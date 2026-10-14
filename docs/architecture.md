@@ -9,15 +9,22 @@ rejects anything it cannot ground.
 
 ```mermaid
 flowchart LR
-  subgraph target["Target repo (legacy Spring app)"]
-    src["Java sources"]
+  subgraph source["Source repo (legacy Spring app, e.g. ncr-dev)"]
+    src["Java · XML · views · SQL"]
+  end
+
+  subgraph target["Target repo = workspace (Spring Modulith, e.g. tsca-api)"]
+    mods["@ApplicationModule<br/>package-info.java"]
+    cfg["derive-spec.yaml<br/>source_root · target_root"]
     amap["architecture-map.yaml<br/>(human-owned)"]
     state[".derive-spec/<br/>index, bundles, statements, ledger"]
-    out["openspec/specs/&lt;module&gt;/&lt;fp&gt;/spec.md<br/>traceability/ · reports/"]
+    out["openspec/changes · specs<br/>traceability/ · reports/"]
   end
 
   subgraph cli["derive-spec CLI (Python)"]
     doctor["doctor"]
+    configure["configure"]
+    importer["archmap import"]
     graph["graph<br/>(joern runner)"]
     ctx["context"]
     submit["submit + verify"]
@@ -29,7 +36,11 @@ flowchart LR
   openspec[["openspec validate --strict"]]
   agent(["Host agent<br/>Claude Code · Copilot CLI · Codex"])
 
+  configure --> cfg
+  mods --> importer --> amap
   src --> graph --> joern --> state
+  src -.->|cited lines| ctx
+  src -.->|cited lines| submit
   amap --> ctx
   state --> ctx --> agent
   agent -- "draft JSON (stdin)" --> submit --> state
@@ -143,7 +154,8 @@ the store. A `draft_key` re-submission returns the same id (idempotent), and `re
 disappeared are marked `stale`.
 
 Assignment lives in `.derive-spec/assignment.json` (`derive-spec assign set/list`, manual in the MVP);
-`archmap import --modulith <target>` seeds the map from a target's `@ApplicationModule` packages.
+`archmap import --modulith <target>` seeds the map from a target's `@ApplicationModule` packages (see
+"Source and target roots" below).
 
 ## Agent integration (Phase 5)
 
@@ -171,3 +183,29 @@ needs no human. `assign clusters` runs Louvain (hub-pruned, fixed seed) over the
 writes `reports/clusters.md`; assignments that cluster away from their module are flagged.
 `archmap approve <m>/<fp> --by <name>` flips proposals (proposed: false, approved_by). The
 `derive-spec-analyze` skill walks the user through the review list and proposes names for new packages.
+
+## Source and target roots
+
+The workspace (`.derive-spec/`, `architecture-map.yaml`, `openspec/`, `traceability/`, `reports/`, installed
+skills) lives in the **target** Modulith repo. Evidence paths point into the **source** legacy repo, named
+by `derive-spec.yaml` (`derive-spec configure --source-root <legacy> [--target-root <modulith>]`; with no
+options it prints the resolved config). Every command that reads source files (`graph`, `context
+build/expand`, `submit`, `refresh`, `render`, `verify`) resolves the root the same way, so the agent skills
+never pass `--source-root`. `assign suggest` uses the target only when one is flagged or configured.
+
+```mermaid
+flowchart LR
+  flag["explicit flag<br/>--source-root · --target-root · --modulith · graph &lt;src&gt;"]
+  yaml["derive-spec.yaml<br/>source_root · target_root<br/>(relative to the workspace)"]
+  ws["workspace root<br/>(find_root: map, .derive-spec/ or derive-spec.yaml)"]
+  flag -->|unset| yaml
+  yaml -->|unset| ws
+```
+
+`archmap import` counts a package as a module only when its `package-info.java` carries an actual
+`@ApplicationModule` annotation (bare or fully qualified; comments and imports ignored), so `@NamedInterface`
+packages such as `users/api` or `status` never become modules. The base package is the common parent of the
+module packages; feature packages are each module's immediate sub-packages minus technical ones. A module
+whose sub-packages are all technical is kept with `W_ARCHMAP_NO_FEATURE_PACKAGES` (no names are invented).
+`--no-write` previews. On tsca-api the import yields six modules (casemanagement, common,
+documentmanagement, reportmanagement, usermanagement, workflowmanagement) and warns on documentmanagement.
