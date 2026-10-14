@@ -40,10 +40,25 @@ def java_major(version_output: str) -> int | None:
 
 
 def joern_candidates() -> list[Path]:
-    """Places joern-install.sh and common setups put the launcher."""
-    found = shutil.which("joern")
-    paths = [Path(found)] if found else []
-    paths += [Path.home() / "bin" / "joern" / "joern-cli" / "joern", Path("/opt/joern/joern-cli/joern")]
+    """Places joern is put on Unix and Windows (user-writable only — no admin).
+
+    Windows installs (the release just unzips) keep `.bat` launchers next to the sh ones.
+    """
+    import os
+
+    paths: list[Path] = []
+    for name in ("joern", "joern.bat"):
+        found = shutil.which(name)
+        if found:
+            paths.append(Path(found))
+    homes = [
+        Path.home() / "bin" / "joern" / "joern-cli",  # joern-install.sh default
+        Path.home() / "joern" / "joern-cli",  # %USERPROFILE%\joern (unzipped zip)
+        Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local")) / "joern" / "joern-cli",
+        Path("/opt/joern/joern-cli"),
+    ]
+    for home in homes:
+        paths += [home / "joern", home / "joern.bat"]
     return paths
 
 

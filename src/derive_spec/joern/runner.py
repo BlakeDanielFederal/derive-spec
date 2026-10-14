@@ -41,6 +41,23 @@ def joern_home() -> Path:
     return joern.parent if joern.parent.name == "joern-cli" else joern.parent / "joern-cli"
 
 
+def launcher(home: Path, rel: str) -> Path:
+    """Resolve a launcher, accepting the Windows ``.bat`` twin (unzip-only installs, no admin)."""
+    plain = home / rel
+    if plain.is_file():
+        return plain
+    bat = home / f"{rel}.bat"
+    if bat.is_file():
+        return bat
+    raise JoernError(f"joern launcher missing: tried {plain} and {bat}")
+
+
+def is_windows() -> bool:
+    import sys
+
+    return sys.platform.startswith("win")
+
+
 def joern_version(home: Path) -> str:
     for jar in (home / "lib").glob("io.joern.console-*.jar"):
         m = re.fullmatch(r"io\.joern\.console-(\d+(?:\.\d+)+)\.jar", jar.name)
@@ -53,6 +70,9 @@ def _run(cmd: list[str], cwd: Path, stats: Stats, log: Path | None) -> None:
     started = time.monotonic()
     import os
 
+    # .bat launchers need cmd.exe to run as a subprocess on Windows.
+    if cmd and str(cmd[0]).endswith(".bat") and is_windows():
+        cmd = ["cmd", "/c", *cmd]
     sink = log.open("w") if log else open(os.devnull, "w")  # noqa: SIM115
     try:
         proc = subprocess.run(cmd, cwd=cwd, stdout=sink, stderr=subprocess.STDOUT, timeout=7200)
@@ -75,7 +95,7 @@ def parse_java(
     log: Path | None = None,
 ) -> None:
     cmd = [
-        str(home / "frontends/javasrc2cpg/bin/javasrc2cpg"),
+        str(launcher(home, "frontends/javasrc2cpg/bin/javasrc2cpg")),
         "-J-Xmx8g",
         str(source_root),
         "-o",
@@ -100,7 +120,7 @@ def parse_js(
     exclude_regex: str | None = None,
     log: Path | None = None,
 ) -> None:
-    cmd = [str(home / "frontends/jssrc2cpg/bin/jssrc2cpg"), str(source_root), "-o", str(out)]
+    cmd = [str(launcher(home, "frontends/jssrc2cpg/bin/jssrc2cpg")), str(source_root), "-o", str(out)]
     if exclude_regex:
         cmd += ["--exclude-regex", exclude_regex]
     _run(cmd, home / "frontends", stats, log)
@@ -117,7 +137,7 @@ def export(
     log: Path | None = None,
 ) -> None:
     cmd = [
-        str(home / "joern"),
+        str(launcher(home, "joern")),
         "-J-Xmx8g",
         "--script",
         str(script),
