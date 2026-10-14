@@ -112,3 +112,40 @@ def test_change_passes_openspec_strict(tmp_path):
     )
     ok, report = run(tmp_path, "changes")
     assert ok, json.dumps(report, indent=2)[:2000]
+
+
+@pytest.mark.openspec
+def test_gate_never_passes_vacuously(tmp_path):
+    import subprocess
+
+    from derive_spec.render.gate import run
+
+    subprocess.run(
+        ["openspec", "init", "--tools", "none", "--no-animation"], cwd=tmp_path, capture_output=True
+    )
+    ok, report = run(tmp_path, "change")  # nothing rendered yet
+    assert not ok and report["summary"]["totals"]["items"] == 0 and report["errors"]
+
+
+@pytest.mark.openspec
+def test_cli_gate_validates_the_rendered_change_by_name(tmp_path):
+    import subprocess
+    from copy import deepcopy
+
+    from typer.testing import CliRunner
+
+    from derive_spec.cli import app
+
+    ws = make_ws(tmp_path)
+    upsert_statement(ws, Ledger(), deepcopy(ST) | {"id": "TBD"}, "k1", purpose=PURPOSE)
+    subprocess.run(
+        ["openspec", "init", "--tools", "none", "--no-animation"], cwd=tmp_path, capture_output=True
+    )
+    result = CliRunner().invoke(
+        app, ["render", "--gate", "--json", "--source-root", str(FIXTURE), "--root", str(tmp_path)]
+    )
+    assert result.exit_code == 0, result.output
+    out = json.loads(result.stdout)
+    totals = out["gate"]["report"]["summary"]["totals"]
+    assert out["ok"] and out["gate"]["ok"] and totals == {"items": 1, "passed": 1, "failed": 0}
+    assert out["gate"]["report"]["items"][0]["id"] == "derive-order-place-order"

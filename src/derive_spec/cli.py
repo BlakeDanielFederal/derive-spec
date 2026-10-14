@@ -218,11 +218,21 @@ def render(
     gate_result: dict = {}
     if gate:
         from derive_spec.render.gate import run as run_gate
+        from derive_spec.render.openspec import change_name
 
-        ok, report = run_gate(ws.root, mode)
+        # Validate exactly what was rendered: change names in change mode, nested spec ids otherwise.
+        names = [change_name(m, f) if mode == "change" else f"{m}/{f}" for m, f in sorted(targets)]
+        ok, report = run_gate(ws.root, mode, names or None)
         gate_result = {"ok": ok, "report": report}
     if as_json:
-        emit_json({"ok": True, "mode": mode, "written": written, **({"gate": gate_result} if gate else {})})
+        emit_json(
+            {
+                "ok": gate_result.get("ok", True),
+                "mode": mode,
+                "written": written,
+                **({"gate": gate_result} if gate else {}),
+            }
+        )
     else:
         for w in written:
             typer.echo(w)
