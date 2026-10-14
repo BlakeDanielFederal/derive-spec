@@ -29,8 +29,9 @@ Draft statements for one entry point (or each entry point of a module), each bou
 
 ## Workflow
 
-1. `derive-spec assign list --json` — confirm the entry (or module)'s assignment; if missing, tell the user
-   to run `derive-spec assign set <entry> <module>/<fp>` or stop.
+1. `derive-spec entrypoints list --grep <name> --json` (or `--module <module>/<fp>` for a whole feature
+   package) — find the entry id and confirm its assignment; if it is unassigned, tell the user to run
+   `derive-spec assign set <entry> <module>/<fp>` or stop.
 2. `derive-spec context build <entry-id> --json` — read the bundle: methods, literals, flows, linked
    views/security/statements.
 3. Draft ONE SpecStatements-style submission: `{"bundle_id": ..., "statements": [{"draft_key", "kind",

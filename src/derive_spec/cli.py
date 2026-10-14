@@ -408,6 +408,75 @@ def assign_list(as_json: JsonOpt = False, root: RootOpt = None) -> None:
             typer.echo(f"{sym}  {a['module']}/{a['feature_package']}  ({a['status']}, by {a['by']})")
 
 
+entrypoints_app = typer.Typer(
+    name="entrypoints", help="Browse the index's entry points.", no_args_is_help=True
+)
+app.add_typer(entrypoints_app, name="entrypoints")
+
+
+@entrypoints_app.command("list")
+def entrypoints_list(
+    kind: Annotated[
+        list[str] | None,
+        typer.Option("--kind", help="http, scheduled, batch_job, event, db_unit, … (repeatable)"),
+    ] = None,
+    grep: Annotated[
+        str | None, typer.Option("--grep", help="Case-insensitive regex over id, symbol, file and HTTP paths")
+    ] = None,
+    module: Annotated[
+        str | None, typer.Option("--module", help="Only entries assigned to <module> or <module>/<fp>")
+    ] = None,
+    unassigned: Annotated[
+        bool, typer.Option("--unassigned", help="Only entries without an assignment")
+    ] = False,
+    limit: Annotated[int | None, typer.Option("--limit", min=1)] = None,
+    as_json: JsonOpt = False,
+    root: RootOpt = None,
+) -> None:
+    """List entry points with their location, HTTP paths, roles and assignment."""
+    import re as _re
+    from collections import Counter
+
+    from derive_spec.assign import load as load_assign
+    from derive_spec.entrypoints import EntryFilter, list_entrypoints
+    from derive_spec.index import Index
+
+    ws = workspace(root)
+    index_path = ws.index_dir / "index.json"
+    if not index_path.exists():
+        raise fail(f"no index at {index_path}; run `derive-spec graph` first", as_json)
+    if grep:
+        try:
+            _re.compile(grep)
+        except _re.error as exc:
+            raise fail(f"--grep is not a valid regex: {exc}", as_json) from exc
+    kinds = frozenset(k.strip() for value in (kind or []) for k in value.split(",") if k.strip())
+    rows = list_entrypoints(
+        Index.load(index_path),
+        load_assign(ws),
+        EntryFilter(kinds=kinds, pattern=grep, module=module, unassigned=unassigned),
+    )
+    total = len(rows)
+    shown = rows[:limit] if limit else rows
+    if as_json:
+        emit_json(
+            {
+                "ok": True,
+                "total": total,
+                "by_kind": dict(Counter(r["kind"] for r in rows)),
+                "entrypoints": shown,
+            }
+        )
+        return
+    for r in shown:
+        placed = r["assignment"]
+        where = f"{placed['module']}/{placed['feature_package']}" if placed else "-"
+        detail = " ".join(r.get("methods", [])) + (" " + ",".join(r["paths"]) if r.get("paths") else "")
+        typer.echo(f"{r['id']}  [{where}]  {r['file']}:{r['line']}  {detail.strip()}".rstrip())
+    suffix = f" (showing {len(shown)})" if limit and total > limit else ""
+    typer.echo(f"{total} entry points{suffix}", err=True)
+
+
 context_app = typer.Typer(name="context", help="Context bundles for drafting.", no_args_is_help=True)
 app.add_typer(context_app, name="context")
 

@@ -7,6 +7,8 @@ W_EVIDENCE_OVERLAP → the core verifier → store. Returns ``{accepted: [{draft
 
 from __future__ import annotations
 
+import json
+from datetime import UTC, datetime
 from typing import Any
 
 from derive_spec import schemas
@@ -55,6 +57,44 @@ def _assignment_index(bundle: dict[str, Any]) -> dict[str, dict[str, str]]:
 
 
 def submit(
+    ws: Workspace,
+    index: Index,
+    source_root,
+    archmap: ArchMap | None,
+    submission: dict[str, Any],
+    config: ProjectConfig,
+    strict: bool = True,
+) -> dict[str, Any]:
+    result = _submit(ws, index, source_root, archmap, submission, config, strict)
+    log_submission(ws, submission, result)
+    return result
+
+
+def log_submission(ws: Workspace, submission: dict[str, Any], result: dict[str, Any]) -> None:
+    """Append one line per submit to ``.derive-spec/log/submissions.jsonl`` (attempt history for metrics)."""
+    bundle_id = submission.get("bundle_id") if isinstance(submission, dict) else None
+    bundle = read_json(ws.bundles_dir / f"{bundle_id}.json", None) if isinstance(bundle_id, str) else None
+    record = {
+        "at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "bundle_id": bundle_id,
+        "entry": (bundle or {}).get("entry", {}).get("id"),
+        "drafted": len(submission.get("statements", [])) if isinstance(submission, dict) else 0,
+        "accepted": [a["id"] for a in result["accepted"]],
+        "rejected": [
+            {"draft_key": r["draft_key"], "codes": sorted({f["code"] for f in r["findings"]})}
+            for r in result["rejected"]
+        ],
+        "retired": result["retired"],
+        "findings": sorted({f["code"] for f in result.get("findings", [])}),
+    }
+    path = ws.state / "log" / "submissions.jsonl"
+    with ws.lock():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+
+def _submit(
     ws: Workspace,
     index: Index,
     source_root,

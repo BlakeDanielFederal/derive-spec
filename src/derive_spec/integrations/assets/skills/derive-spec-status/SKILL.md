@@ -19,7 +19,8 @@ Report extraction state and the next concrete step.
    paths point into) and `target` (the Modulith repo; normally this workspace). Every other command uses
    these, so none needs `--source-root`. If this workspace is the target repo and `source_root` is unset,
    the next step is `derive-spec configure --source-root <legacy repo>`.
-3. Run `derive-spec assign list --json` and summarize how many symbols have assignments.
+3. Run `derive-spec entrypoints list --json` and summarize entry points by kind, and how many are still
+   unassigned (`--unassigned`).
 4. If `.derive-spec/index/index.json` exists, summarize symbols/entry points; otherwise the next step is
    `derive-spec graph` (it analyzes the configured source root).
 5. If `architecture-map.yaml` is missing and the target is a Spring Modulith, preview with

@@ -183,3 +183,27 @@ def test_refresh_marks_stale_when_anchor_gone(fixture_ws, fixture_source_copy):
     result = refresh(fixture_ws, Index.load(fixture_ws.index_dir / "index.json"), fixture_source_copy)
     assert result["stale"] == ["ORD-001"]
     assert Ledger.load(fixture_ws).entries["ORD-001"]["status"] == "stale"
+
+
+def test_submit_appends_to_submission_log(fixture_ws, fixture_source_copy):
+    bundle = build_bundle(fixture_ws, fixture_source_copy)
+    submit_sub(
+        fixture_ws,
+        fixture_source_copy,
+        bundle["bundle_id"],
+        [
+            GOOD,
+            {
+                **GOOD,
+                "draft_key": "k-out",
+                "title": "Out of context rule",
+                "evidence": [{**QTY_EVIDENCE, "start_line": 1, "end_line": 5, "symbol": "OrderServiceImpl"}],
+            },
+        ],
+    )
+    lines = (fixture_ws.state / "log" / "submissions.jsonl").read_text().splitlines()
+    record = json.loads(lines[-1])
+    assert record["entry"] == PLACE_ORDER and record["drafted"] == 2
+    assert record["accepted"] == ["ORD-001"]
+    assert record["rejected"][0]["draft_key"] == "k-out"
+    assert "E_OUT_OF_CONTEXT" in record["rejected"][0]["codes"]
