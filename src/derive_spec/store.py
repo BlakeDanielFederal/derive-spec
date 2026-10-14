@@ -127,7 +127,10 @@ def upsert_statement(
                 doc["statements"].append(statement)
             sid = existing_id
         else:
-            sid = ledger_now.allocate(prefix)
+            # A caller-allocated id (submit allocates up front so verifies see the real id) wins;
+            # otherwise allocate here. Ids are append-only either way.
+            preallocated = ID_RE.match(statement.get("id", ""))
+            sid = preallocated.group(0) if preallocated else ledger_now.allocate(prefix)
             statement["id"] = sid
             doc["statements"].append(statement)
             ledger_now.draft_keys[draft_key] = sid

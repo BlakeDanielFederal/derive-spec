@@ -328,5 +328,231 @@ def graph(
             typer.echo(f"  {step['cmd']}: {step['seconds']}s")
 
 
+assign_app = typer.Typer(
+    name="assign", help="Assign entries/classes to module/feature packages.", no_args_is_help=True
+)
+app.add_typer(assign_app, name="assign")
+
+
+@assign_app.command("set")
+def assign_set(
+    symbol: Annotated[str, typer.Argument(help="Entry-point id or symbol id")],
+    placement: Annotated[str, typer.Argument(help="<module>/<feature-package>")],
+    by: Annotated[str, typer.Option("--by")] = "human",
+    as_json: JsonOpt = False,
+    root: RootOpt = None,
+) -> None:
+    """Manually place a symbol into the target architecture."""
+    from derive_spec.assign import set_assignment
+
+    if "/" not in placement:
+        raise fail("placement must be <module>/<feature-package>", as_json)
+    module, fp = placement.split("/", 1)
+    ws = workspace(root)
+    set_assignment(ws, symbol, module, fp, by)
+    if as_json:
+        emit_json({"ok": True, "symbol": symbol, "module": module, "feature_package": fp})
+    else:
+        typer.echo(f"{symbol} -> {module}/{fp}")
+
+
+@assign_app.command("list")
+def assign_list(as_json: JsonOpt = False, root: RootOpt = None) -> None:
+    from derive_spec.assign import load as load_assign
+
+    ws = workspace(root)
+    data = load_assign(ws)
+    if as_json:
+        emit_json({"ok": True, "assignments": data})
+    else:
+        for sym, a in sorted(data.items()):
+            typer.echo(f"{sym}  {a['module']}/{a['feature_package']}  ({a['status']}, by {a['by']})")
+
+
+context_app = typer.Typer(name="context", help="Context bundles for drafting.", no_args_is_help=True)
+app.add_typer(context_app, name="context")
+
+
+@context_app.command("build")
+def context_build(
+    entry: Annotated[str, typer.Argument(help="Entry-point id, e.g. http:OrderController#placeOrder")],
+    as_json: JsonOpt = False,
+    budget: Annotated[int | None, typer.Option("--budget")] = None,
+    source_root: Annotated[Path | None, typer.Option("--source-root")] = None,
+    root: RootOpt = None,
+) -> None:
+    """Build the bounded bundle for one entry point."""
+
+    from derive_spec.assign import load as load_assign
+    from derive_spec.config import load as load_config
+    from derive_spec.context import build, save_bundle
+    from derive_spec.index import Index
+    from derive_spec.store import Ledger
+
+    ws = workspace(root)
+    config = load_config(ws.root)
+    src = (source_root or ws.root).resolve()
+    index = Index.load(ws.index_dir / "index.json")
+    bundle = build(index, ws, src, entry, load_assign(ws), Ledger.load(ws), config, budget)
+    save_bundle(ws, bundle)
+    if as_json:
+        emit_json(bundle)
+    else:
+        typer.echo(f"bundle {bundle['bundle_id']}  entry {entry}")
+        typer.echo(f"methods: {len(bundle['methods'])}  chars: {bundle['chars']}/{bundle['budget']}")
+        typer.echo(f"file: .derive-spec/bundles/{bundle['bundle_id']}.json")
+
+
+@context_app.command("show")
+def context_show(bundle_id: str, as_json: JsonOpt = False, root: RootOpt = None) -> None:
+    from derive_spec.workspace import read_json
+
+    ws = workspace(root)
+    bundle = read_json(ws.bundles_dir / f"{bundle_id}.json", None)
+    if bundle is None:
+        raise fail(f"unknown bundle {bundle_id!r}", as_json)
+    if as_json:
+        emit_json(bundle)
+    else:
+        typer.echo(f"bundle {bundle['bundle_id']} for {bundle['entry']['id']} ({bundle['entry']['kind']})")
+        typer.echo(f"assignment: {bundle.get('module')}/{bundle.get('feature_package')}")
+        typer.echo(
+            f"coverage windows: {len(bundle['coverage'])}, existing statements: {len(bundle['existing_statements'])}"
+        )
+        for m in bundle["methods"][:12]:
+            typer.echo(
+                f"  d{m['depth']} {m['names'][-1] if m['names'] else m['name']} {m['file']}:{m['start']}-{m['end']}"
+            )
+
+
+@context_app.command("expand")
+def context_expand(
+    bundle_id: str,
+    symbol: Annotated[str | None, typer.Option("--symbol")] = None,
+    file: Annotated[Path | None, typer.Option("--file")] = None,
+    start: Annotated[int | None, typer.Option("--start")] = None,
+    end: Annotated[int | None, typer.Option("--end")] = None,
+    as_json: JsonOpt = False,
+    source_root: Annotated[Path | None, typer.Option("--source-root")] = None,
+    root: RootOpt = None,
+) -> None:
+    from derive_spec.config import load as load_config
+    from derive_spec.context import expand
+    from derive_spec.index import Index
+
+    ws = workspace(root)
+    index = Index.load(ws.index_dir / "index.json")
+    try:
+        bundle = expand(
+            index,
+            ws,
+            (source_root or ws.root).resolve(),
+            bundle_id,
+            symbol=symbol,
+            file=str(file) if file else None,
+            start=start,
+            end=end,
+            config=load_config(ws.root),
+        )
+    except (KeyError, ValueError) as exc:
+        raise fail(str(exc), as_json) from exc
+    if as_json:
+        emit_json({"ok": True, "coverage": bundle["coverage"]})
+    else:
+        typer.echo(f"bundle {bundle['bundle_id']} now has {len(bundle['coverage'])} coverage windows")
+
+
+@app.command()
+def submit(
+    file: Annotated[Path | None, typer.Argument(help="Draft submission JSON (default: stdin)")] = None,
+    use_stdin: Annotated[bool, typer.Option("--stdin", help="Read the submission from stdin")] = False,
+    as_json: JsonOpt = False,
+    source_root: Annotated[Path | None, typer.Option("--source-root")] = None,
+    root: RootOpt = None,
+) -> None:
+    """Intake drafted statements: schema → bundle → verify → store."""
+    import json as _json
+    import sys as _sys
+
+    from derive_spec.config import load as load_config
+    from derive_spec.submit import submit as do_submit
+
+    ws = workspace(root)
+    text = _sys.stdin.read() if use_stdin or file is None else file.read_text(encoding="utf-8")
+    try:
+        submission = _json.loads(text)
+    except _json.JSONDecodeError as exc:
+        raise fail(f"submission is not JSON: {exc}", as_json) from exc
+    from derive_spec.archmap import ArchMapError
+    from derive_spec.archmap import load as load_map
+    from derive_spec.index import Index
+
+    index = Index.load(ws.index_dir / "index.json")
+    try:
+        amap = load_map(ws.arch_map) if ws.arch_map.exists() else None
+    except ArchMapError as exc:
+        raise fail(str(exc), as_json) from exc
+    result = do_submit(ws, index, (source_root or ws.root).resolve(), amap, submission, load_config(ws.root))
+    if as_json:
+        emit_json(result)
+    else:
+        for a in result["accepted"]:
+            typer.echo(f"accepted {a['draft_key']} -> {a['id']}")
+        for r in result["rejected"]:
+            typer.echo(f"rejected {r['draft_key']}")
+            for f in r["findings"]:
+                typer.echo(f"  {f['level']} {f['code']}: {f['message']}" if isinstance(f, dict) else f"  {f}")
+    raise typer.Exit(EXIT_OK if result["ok"] else EXIT_FINDINGS)
+
+
+@app.command()
+def refresh(
+    as_json: JsonOpt = False,
+    source_root: Annotated[Path | None, typer.Option("--source-root")] = None,
+    root: RootOpt = None,
+) -> None:
+    """Re-anchor evidence after code edits; mark moved statements as stale."""
+    from derive_spec.index import Index
+    from derive_spec.refresh import refresh as do_refresh
+
+    ws = workspace(root)
+    index = Index.load(ws.index_dir / "index.json")
+    result = do_refresh(ws, index, (source_root or ws.root).resolve())
+    if as_json:
+        emit_json(result)
+    else:
+        typer.echo(f"moved: {len(result['moved'])}  stale: {len(result['stale'])}")
+
+
+archmap_app = typer.Typer(name="archmap", help="Architecture map commands.", no_args_is_help=True)
+app.add_typer(archmap_app, name="archmap")
+
+
+@archmap_app.command("import")
+def archmap_import(
+    modulith: Annotated[Path, typer.Option("--modulith", help="Target Modulith repo root")],
+    as_json: JsonOpt = False,
+    write: Annotated[
+        bool, typer.Option("--write", help="Write architecture-map.yaml in the workspace")
+    ] = True,
+    root: RootOpt = None,
+) -> None:
+    """Import the target's module structure as the architecture map."""
+    import yaml
+
+    from derive_spec.archmap import import_modulith
+    from derive_spec.config import load as load_config
+
+    ws = workspace(root)
+    doc = import_modulith(modulith.resolve(), set(load_config(ws.root).technical_subpackages))
+    if as_json:
+        emit_json({"ok": True, "map": doc, "written": str(ws.arch_map) if write else None})
+    else:
+        typer.echo(yaml.safe_dump(doc, sort_keys=False))
+    if write:
+        header = "# Imported from a Spring Modulith target; adjust domain text and proposals by hand.\n"
+        ws.arch_map.write_text(header + yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
+
+
 if __name__ == "__main__":
     app()

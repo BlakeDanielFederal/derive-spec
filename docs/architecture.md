@@ -62,7 +62,7 @@ flowchart TD
 | 1 | Fixture app, Joern spike, multi-layer extractors, core verifier, statement store | done |
 | 2 | Render (change/baseline), traceability sidecars, openspec gate, agent experiment | done |
 | 3 | `graph` command (all layers), cross-layer linker, real-code smoke test on ncr-dev | done |
-| 4 | Context bundles, submit loop, refresh | planned |
+| 4 | Context bundles, submit loop, refresh, archmap import, assignment | done |
 | 5 | Agent integration (`init` for claude, copilot, codex) | planned |
 | 6–11 | Assignment, deeper Spring semantics, judge and review, hand-off to tsca-api, distribution, pilot | roadmap |
 
@@ -123,3 +123,23 @@ Measured on ncr-dev (whole stack, `--no-flows`, ~2 min):
   5 scheduled, 4 report); files: 1,210 java, 440 sql, 424 views, 253 ktr, 218 js, 43 ts, 37 kjb.
 - 46,986 call edges, 1,476 injects; 106 renders_view, 50 ajax_calls, 12 invokes_procedure, 5 runs_step.
 - 74,982 Java call sites, 3,875 unresolved (5.2%) with the `classpath.py` jar list.
+
+## Draft → verify loop (Phase 4)
+
+`derive-spec context build <entry>` issues a bundle: assignment, depth-/budget-bounded call tree over linked
+edges, per-method numbered source (full or control-lines ±2, with signature-only beyond budget), linked
+views/security/procedures/properties/batch, literals, flows, and an `existing_statements` digest the drafter
+must keep or retire. The bundle records `coverage` (allowed citation windows) and a `bundle_id`; bundles land
+in `.derive-spec/bundles/<id>.json`. `context expand` enlarges coverage (budget-capped).
+
+`derive-spec submit --stdin` takes a `DraftSubmission` (own schema — draft_key and bundle_id cannot ride
+inside the immutable SpecStatements schema): schema → E_BUNDLE_UNKNOWN/E_BUNDLE_STALE (cpg match) → retry cap
+(E_RETRY_EXHAUSTED) → E_OUT_OF_CONTEXT per citation → placement filled from the assignment of the cited method,
+its class, or the entry point → id allocated up front (append-only, burns on reject) → core verifier → store
+(per-package SpecStatements doc + ledger; accepted/retired/rejected JSON). Retire decisions tombstone ids via
+the store. A `draft_key` re-submission returns the same id (idempotent), and `revise:<id>` rewrites in place.
+`derive-spec refresh` re-anchors evidence whose anchors moved inside the same unit; statements whose anchors
+disappeared are marked `stale`.
+
+Assignment lives in `.derive-spec/assignment.json` (`derive-spec assign set/list`, manual in the MVP);
+`archmap import --modulith <target>` seeds the map from a target's `@ApplicationModule` packages.

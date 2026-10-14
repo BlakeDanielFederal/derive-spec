@@ -66,3 +66,64 @@ def doc(
         "packages": [{"module": m, "feature_package": f, "purpose": purpose} for m, f in sorted(fps)],
         "statements": list(statements),
     }
+
+
+@pytest.fixture()
+def fixture_ws(tmp_path):
+    """A workspace holding the checked-in index, the arch map, and the placeOrder assignment."""
+    import shutil
+
+    from derive_spec.workspace import Workspace
+
+    ws = Workspace(tmp_path)
+    ws.index_dir.mkdir(parents=True)
+    shutil.copy(FIXTURE.parent / "shop-legacy-index" / "index.json", ws.index_dir / "index.json")
+    shutil.copy(FIXTURE / "architecture-map.yaml", ws.arch_map)
+    from derive_spec.assign import set_assignment
+
+    set_assignment(ws, "http:OrderController#placeOrder", "order", "place-order", by="test")
+    return ws
+
+
+@pytest.fixture()
+def fixture_source_copy(tmp_path_factory):
+    import shutil
+
+    dst = tmp_path_factory.mktemp("shop-src") / "shop"
+    shutil.copytree(FIXTURE, dst, ignore=shutil.ignore_patterns("target"))
+    return dst
+
+
+PLACE_ORDER = "http:OrderController#placeOrder"
+QTY_EVIDENCE = {
+    "file": "src/main/java/com/acme/shop/service/impl/OrderServiceImpl.java",
+    "start_line": 64,
+    "end_line": 65,
+    "symbol": "OrderServiceImpl#placeOrder",
+    "anchors": ["if (qty > Limits.MAX_QTY)"],
+}
+
+
+def build_bundle(ws, source):
+    from derive_spec.assign import load as load_assign
+    from derive_spec.config import load as load_config
+    from derive_spec.context import build, save_bundle
+    from derive_spec.index import Index
+    from derive_spec.store import Ledger
+
+    index = Index.load(ws.index_dir / "index.json")
+    bundle = build(index, ws, source, PLACE_ORDER, load_assign(ws), Ledger.load(ws), load_config(ws.root))
+    save_bundle(ws, bundle)
+    return bundle
+
+
+def submit_sub(ws, source, bundle_id, statements, **extra):
+    from derive_spec.archmap import load as load_map
+    from derive_spec.config import load as load_config
+    from derive_spec.index import Index
+    from derive_spec.submit import submit
+
+    sub = {"bundle_id": bundle_id, "statements": statements, **extra}
+    return submit(
+        ws, Index.load(ws.index_dir / "index.json"), source, load_map(ws.arch_map), sub, load_config(ws.root)
+    )

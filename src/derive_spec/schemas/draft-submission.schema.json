@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DraftSubmission",
+  "description": "What a drafting agent POSTs via `derive-spec submit --stdin`. Statements lack id/module/feature_package: the CLI allocates ids and fills placement from the bundle assignment.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["bundle_id", "statements"],
+  "properties": {
+    "bundle_id": { "type": "string", "pattern": "^[0-9a-f]{8,64}$" },
+    "package_purpose": {
+      "type": "string",
+      "minLength": 50,
+      "maxLength": 400,
+      "description": "Required when the feature package has no purpose yet"
+    },
+    "decisions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "action"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[A-Z]{2,6}-[0-9]{3,}$" },
+          "action": { "enum": ["keep", "retire"] },
+          "reason": { "type": "string" }
+        }
+      },
+      "description": "One answer per entry of the bundle's existing_statements; retirement of all known ones is required before re-drafting the same behavior"
+    },
+    "statements": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/draft" }
+    }
+  },
+  "$defs": {
+    "slug": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+    "oneline": { "type": "string", "minLength": 1, "pattern": "^[^\\n\\r]+$" },
+    "scenario": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "when", "then"],
+      "properties": {
+        "name": { "$ref": "#/$defs/oneline" },
+        "when": { "$ref": "#/$defs/oneline" },
+        "then": { "$ref": "#/$defs/oneline" }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "start_line", "end_line", "symbol", "anchors"],
+      "properties": {
+        "file": { "type": "string" },
+        "start_line": { "type": "integer", "minimum": 1 },
+        "end_line": { "type": "integer", "minimum": 1 },
+        "symbol": { "type": "string" },
+        "anchors": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+        "analysis_ref": {
+          "type": "object",
+          "properties": {
+            "kind": { "enum": ["cfg", "dataflow", "callgraph"] },
+            "ids": { "type": "array", "items": { "type": "string" } }
+          }
+        }
+      }
+    },
+    "draft": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["draft_key", "kind", "title", "requirement", "scenarios", "evidence"],
+      "properties": {
+        "draft_key": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Stable per-attempt key; 'revise:<ID>' revises an existing statement in place"
+        },
+        "kind": { "enum": ["validation", "calculation", "state_transition", "authorization", "side_effect", "integration", "rule"] },
+        "title": { "type": "string", "minLength": 3, "maxLength": 100, "pattern": "^[^\\n\\r]+$" },
+        "requirement": { "type": "string", "minLength": 10, "maxLength": 500, "pattern": "^[^\\n\\r]+$" },
+        "scenarios": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/scenario" } },
+        "reads": { "type": "array", "items": { "type": "string" } },
+        "writes": { "type": "array", "items": { "type": "string" } },
+        "emits": { "type": "array", "items": { "type": "string" } },
+        "evidence": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/evidence" } },
+        "gaps": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}
