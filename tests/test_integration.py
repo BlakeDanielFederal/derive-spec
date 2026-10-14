@@ -18,7 +18,7 @@ def make_ws(tmp_path):
 def test_installs_for_all_three_tools(tmp_path):
     ws = make_ws(tmp_path)
     report = init_tools(ws, ["claude", "copilot", "codex"])
-    for skill in ("derive-spec-status", "derive-spec-draft", "derive-spec-publish"):
+    for skill in ("derive-spec-status", "derive-spec-analyze", "derive-spec-draft", "derive-spec-publish"):
         assert (tmp_path / f".claude/skills/{skill}/SKILL.md").exists()
         assert (tmp_path / f".github/skills/{skill}/SKILL.md").exists()
         assert (tmp_path / f".agents/skills/{skill}/SKILL.md").exists()
@@ -26,7 +26,7 @@ def test_installs_for_all_three_tools(tmp_path):
     assert (tmp_path / ".github/agents/derive-spec-drafter.agent.md").exists()
     assert (tmp_path / ".codex/agents/derive-spec-drafter.toml").exists()
     for tool, t in report.items():
-        assert len(t["written"]) == 4 and t["invoke"].startswith(TOOLS[tool].invocation_prefix)
+        assert len(t["written"]) == 5 and t["invoke"].startswith(TOOLS[tool].invocation_prefix)
 
 
 def test_frontmatter_follows_agentskills_spec(tmp_path):

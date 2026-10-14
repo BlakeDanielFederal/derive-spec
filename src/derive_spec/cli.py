@@ -583,5 +583,134 @@ def init(
             typer.echo(f"{tool}: invoke as {r['invoke']}")
 
 
+@assign_app.command("suggest")
+def assign_suggest(
+    as_json: JsonOpt = False,
+    apply_: Annotated[
+        bool, typer.Option("--apply", help="Write 'auto' suggestions into assignment.json")
+    ] = False,
+    source_root: Annotated[Path | None, typer.Option("--source-root")] = None,
+    target_root: Annotated[Path | None, typer.Option("--target-root")] = None,
+    root: RootOpt = None,
+) -> None:
+    """Score unassigned entry points against the architecture map."""
+    from derive_spec.archmap import ArchMapError
+    from derive_spec.archmap import load as load_map
+    from derive_spec.assign import load as load_assign
+    from derive_spec.assign import save as save_assign
+    from derive_spec.assign_scoring import suggest
+    from derive_spec.index import Index
+
+    ws = workspace(root)
+    try:
+        amap = load_map(ws.arch_map)
+    except ArchMapError as exc:
+        raise fail(str(exc), as_json) from exc
+    index = Index.load(ws.index_dir / "index.json")
+    current = load_assign(ws)
+    suggestions = suggest(index, amap, current, target_root=target_root.resolve() if target_root else None)
+    if apply_:
+        for s in suggestions:
+            if s.status == "auto" and s.top:
+                module, fp = s.top.split("/", 1)
+                current[s.symbol] = {
+                    "module": module,
+                    "feature_package": fp,
+                    "status": "auto",
+                    "by": "suggest",
+                    "at": "auto",
+                }
+    if apply_:
+        save_assign(ws, current)
+    if as_json:
+        emit_json({"ok": True, "applied": apply_, "suggestions": [s.as_json() for s in suggestions]})
+    else:
+        for s in suggestions:
+            top = s.scores.get(s.top, 0) if s.top else 0
+            typer.echo(f"{s.status:<13} {s.display:<45} top={s.top} ({top})")
+
+
+@archmap_app.command("approve")
+def archmap_approve(
+    placement: Annotated[str, typer.Argument(help="<module>/<feature-package>")],
+    by: Annotated[str, typer.Option("--by")] = "human",
+    as_json: JsonOpt = False,
+    root: RootOpt = None,
+) -> None:
+    """Approve a proposed feature package (proposed: false + approved_by)."""
+    import yaml
+
+    ws = workspace(root)
+    raw = yaml.safe_load(ws.arch_map.read_text(encoding="utf-8"))
+    module, _, fp = placement.partition("/")
+    mods = raw.get("modules") or {}
+    entries = (mods.get(module) or {}).get("feature_packages") or []
+    hit = None
+    for entry in entries:
+        if entry == fp:
+            hit = fp
+            entries.remove(entry)
+            entries.append({"name": fp, "proposed": False, "approved_by": by})
+            break
+        if isinstance(entry, dict) and entry.get("name") == fp:
+            entry["proposed"] = False
+            entry["approved_by"] = by
+            hit = fp
+            break
+    if hit is None:
+        raise fail(f"{placement} not found in {ws.arch_map}", as_json)
+    ws.arch_map.write_text(yaml.safe_dump(raw, sort_keys=False), encoding="utf-8")
+    if as_json:
+        emit_json({"ok": True, "approved": placement, "by": by})
+    else:
+        typer.echo(f"approved {placement} (by {by})")
+
+
+@assign_app.command("clusters")
+def assign_clusters(
+    as_json: JsonOpt = False,
+    write: Annotated[bool, typer.Option("--write")] = True,
+    root: RootOpt = None,
+) -> None:
+    """Louvain-cluster the call graph and flag assignments that cluster apart."""
+    from derive_spec.assign import load as load_assign
+    from derive_spec.cluster import communities, cross_check
+    from derive_spec.index import Index
+    from derive_spec.workspace import atomic_write_text
+
+    ws = workspace(root)
+    index = Index.load(ws.index_dir / "index.json")
+    comms = communities(index)
+    mismatches = cross_check(index, load_assign(ws))
+    if as_json:
+        emit_json(
+            {
+                "ok": True,
+                "communities": len(comms),
+                "sizes": sorted(len(c) for c in comms)[::-1][:10],
+                "review": mismatches,
+            }
+        )
+    else:
+        typer.echo(f"{len(comms)} communities; {len(mismatches)} assignments to review")
+        for m in mismatches:
+            typer.echo(f"  {m['symbol']}: assigned {m['module']}, community prefers {m['community_prefers']}")
+    if write:
+        lines = ["# Call-graph clustering (Louvain, seed 42)", ""]
+        for i, c in enumerate(sorted(comms, key=len, reverse=True)):
+            lines.append(f"## Community {i} ({len(c)} types)")
+            for t in sorted(c)[:40]:
+                lines.append(f"- {t}")
+        lines.append("\n## Assignments that cluster apart from their module")
+        for m in mismatches:
+            lines.append(
+                f"- `{m['symbol']}` → {m['module']} (community: {m['community_prefers']}, votes {m['votes']})"
+            )
+        path = ws.reports_dir / "clusters.md"
+        atomic_write_text(path, "\n".join(lines) + "\n")
+        if not as_json:
+            typer.echo(f"wrote {path}")
+
+
 if __name__ == "__main__":
     app()

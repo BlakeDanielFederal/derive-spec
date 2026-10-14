@@ -64,7 +64,8 @@ flowchart TD
 | 3 | `graph` command (all layers), cross-layer linker, real-code smoke test on ncr-dev | done |
 | 4 | Context bundles, submit loop, refresh, archmap import, assignment | done |
 | 5 | Agent integration (`init` for claude, copilot, codex) + skills + MVP exit run | done |
-| 6–11 | Assignment, deeper Spring semantics, judge and review, hand-off to tsca-api, distribution, pilot | roadmap |
+| 6 | Automatic assignment (BM25/affinity/tables/target), Louvain cross-check, analyze skill | done |
+| 7–11 | Deeper Spring semantics & flow check, judge & review, hand-off to tsca-api, distribution, pilot | roadmap |
 
 ## Multi-layer index (added in Phase 1)
 
@@ -159,3 +160,14 @@ citations, no invented literals, keep/retire decisions for existing statements, 
 listed the seeded quantity statement as existing, the agent kept it, refused to draft on the unassigned
 batch entry (E_PLACEMENT working), surfaced malformed-input handling as a gap, and `render --gate` passed
 `openspec validate --strict`. Statements: 1 (ORD-001), no duplicates.
+
+## Automatic assignment (Phase 6)
+
+`assign suggest [--apply] [--target-root]` scores each unassigned entry point against the map with four
+signals — BM25 over tokenized names vs module domain text, call-graph affinity to already-assigned
+neighbors, shared table/entity tokens, and class-name overlap with classes already in the target repo's
+feature packages. Scores produce `auto` (margin over runner-up), `propose-new`, `needs-review`; only auto
+needs no human. `assign clusters` runs Louvain (hub-pruned, fixed seed) over the type-level call graph and
+writes `reports/clusters.md`; assignments that cluster away from their module are flagged.
+`archmap approve <m>/<fp> --by <name>` flips proposals (proposed: false, approved_by). The
+`derive-spec-analyze` skill walks the user through the review list and proposes names for new packages.

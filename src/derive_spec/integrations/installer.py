@@ -19,7 +19,7 @@ from derive_spec.integrations.registry import TOOLS
 from derive_spec.workspace import Workspace, atomic_write_json, atomic_write_text, read_json
 
 AGENT_NAME = "derive-spec-drafter"
-SKILLS = ["derive-spec-status", "derive-spec-draft", "derive-spec-publish"]
+SKILLS = ["derive-spec-status", "derive-spec-analyze", "derive-spec-draft", "derive-spec-publish"]
 
 
 def _asset_text(*parts: str) -> str:
