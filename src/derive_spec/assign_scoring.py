@@ -117,6 +117,8 @@ def suggest(
     docs: dict[str, list[str]] = {}
     for module in archmap.modules.values():
         for fp in module.feature_packages.values():
+            if fp.proposed and not fp.approved_by:
+                continue  # unapproved proposals cannot receive placements (E_PLACEMENT)
             key = fp.key
             candidates.append(key)
             docs[key] = _doc_terms(f"{module.domain} {fp.name.replace('-', ' ')} " + (fp.purpose or ""))
@@ -140,6 +142,18 @@ def suggest(
             type_calls[s_t].add(d_t)
             type_calls[d_t].add(s_t)
 
+    # Precomputed once: per-file tables touched and per-type member names (both used per entry point).
+    tables_by_file: dict[str, set[str]] = defaultdict(set)
+    children: dict[str, set[str]] = defaultdict(set)
+    for s in idx.symbols:
+        if s.lang == "java" and s.attrs.get("table"):
+            tables_by_file[s.file].add(str(s.attrs["table"]).lower())
+        elif s.lang == "sql" and s.kind == "table":
+            tables_by_file[s.file].add(s.name.lower())
+        if s.parent:
+            children[s.parent].add(s.name)
+    fp_tokens = {key: set(tokens(key.partition("/")[2].replace("-", " "))) for key in candidates}
+
     out: list[Suggestion] = []
     for ep in idx.entrypoints:
         if ep.id in assignment:
@@ -157,32 +171,21 @@ def suggest(
         if ep.kind == "batch_job":
             query += tokens(ep.id.replace("batch_job:", ""))
         sug = Suggestion(symbol=ep.id, display=f"{ep.kind}:{sym.name}")
+        neighbors = type_calls.get(owner_type.id if owner_type else sym.id, set())
+        files = {sym.file, *([owner_type.file] if owner_type else [])}
+        tables = set().union(*(tables_by_file.get(f, set()) for f in files))
+        member_names = children.get(owner_type.id, set()) if owner_type else set()
 
         scores: dict[str, float] = {}
         why: dict[str, float] = {}
         for key in candidates:
             name_score = corpus.score(key, query) / 8.0  # rough normalization
             affinity = 0.0
-            neighbors = type_calls.get(owner_type.id if owner_type else sym.id, set())
             if neighbors:
-                hits = sum(
-                    1
-                    for n in neighbors
-                    if any(
-                        n in assigned_by_module[key] or n in a
-                        for a in assignment.values()
-                        if a.get("module") + "/" + a.get("feature_package", "") == key
-                    )
-                )
-                # direct: any neighbor assigned to this key (by type id or entry id match)
                 hits = sum(1 for n in neighbors if n in assigned_by_module.get(key, set()))
                 affinity = hits / len(neighbors)
-            table_score = _table_score(idx, sym, key, archmap)
-            tgt = _target_score(
-                target_classes,
-                key,
-                {c.name for c in idx.symbols if c.parent == (owner_type.id if owner_type else "")},
-            )
+            table_score = _table_score(tables, fp_tokens[key])
+            tgt = _target_score(target_classes, key, member_names)
             total = (
                 NAME_WEIGHT * min(name_score, 1.0)
                 + AFFINITY_WEIGHT * affinity
@@ -211,27 +214,10 @@ def suggest(
     return out
 
 
-def _table_score(idx: Index, sym: Any, key: str, archmap: ArchMap) -> float:
-    """Do the entities the code touches share tokens with the fp name?"""
-    _module, _, fp = key.partition("/")
-    fp_tokens = set(tokens(fp.replace("-", " ")))
+def _table_score(tables: set[str], fp_tokens: set[str]) -> float:
+    """Do the tables the code's files touch share tokens with the feature package name?"""
     if not fp_tokens:
         return 0.0
-    owner = idx.symbol(sym.parent) if getattr(sym, "parent", None) else None
-    files: set[str] = {sym.file}
-    if owner:
-        files.add(owner.file)
-    tables = {
-        s.attrs.get("table", "").lower()
-        for s in idx.symbols
-        if s.lang == "java" and s.attrs.get("table") and s.file in files
-    } | {
-        t.lower()
-        for s in idx.symbols
-        if s.lang == "sql" and s.kind == "table"
-        for t in [s.name]
-        if s.file in files
-    }
     hits = sum(1 for t in tables if any(tok in t for tok in fp_tokens))
     return hits / max(1, len(fp_tokens))
 

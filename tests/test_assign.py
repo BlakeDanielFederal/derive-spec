@@ -47,3 +47,14 @@ def test_cluster_cross_check_flags_misassignment(fixture_index):
         assign[node] = {"module": "order" if i % 2 else "billing", "status": "manual"}
     out = cross_check(fixture_index, assign)
     assert isinstance(out, list)  # content depends on graph shape; the call must not crash
+
+
+def test_suggest_skips_unapproved_proposals(fixture_index):
+    amap = _amap()
+    from derive_spec.archmap import FeaturePackage
+
+    amap.modules["order"].feature_packages["track-order"] = FeaturePackage(
+        module="order", name="track-order", proposed=True
+    )
+    sugs = suggest(fixture_index, amap, {}, target_root=SHOP_TARGET)
+    assert sugs and all("order/track-order" not in s.scores for s in sugs)
