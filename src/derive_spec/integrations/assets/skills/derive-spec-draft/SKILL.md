@@ -40,7 +40,13 @@ Draft statements for one entry point (or each entry point of a module), each bou
    `symbol` accepts: `name`, `Class#method`, `Class.FIELD`, and the layer variants (`bean:x`,
    `intercept-url:/pattern`, `view:name#id`, `procedure:NAME`, `prop:key`, `step:id`, `ktr:x/step`).
    `requirement` is one line with SHALL or MUST, 500 characters max.
-4. Pipe it: `echo '<json>' | derive-spec submit --stdin --json` (write nothing yourself).
+4. Submit it with a quoted heredoc, so apostrophes and `$` in the text survive the shell (write no files):
+
+   ```sh
+   derive-spec submit --stdin --json <<'JSON'
+   { "bundle_id": "...", "statements": [ ... ] }
+   JSON
+   ```
 5. For each rejected draft, read the findings, fix, resubmit once. Still failing → stop and surface the
    findings; the bundle's retry budget (`E_RETRY_EXHAUSTED`) is then a human decision.
 6. Finish with the accepted ids and any gaps.
