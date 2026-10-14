@@ -61,7 +61,7 @@ flowchart TD
 | 0 | Bootstrap: CLI skeleton, packaged schemas, `doctor` | done |
 | 1 | Fixture app, Joern spike, multi-layer extractors, core verifier, statement store | done |
 | 2 | Render (change/baseline), traceability sidecars, openspec gate, agent experiment | done |
-| 3 | `graph` command, real-code smoke test | planned |
+| 3 | `graph` command (all layers), cross-layer linker, real-code smoke test on ncr-dev | done |
 | 4 | Context bundles, submit loop, refresh | planned |
 | 5 | Agent integration (`init` for claude, copilot, codex) | planned |
 | 6–11 | Assignment, deeper Spring semantics, judge and review, hand-off to tsca-api, distribution, pilot | roadmap |
@@ -105,3 +105,21 @@ The Phase 2 experiment (marked `agent`, excluded by default) drives `claude -p` 
 bundle and checks the drafted statements pass `derive-spec verify`. It found a real verifier edge case —
 prose apostrophes falsely paired as quoted literals — so literal grounding now only treats double-quoted
 strings as literals.
+
+## Cross-layer linker and `graph` (Phase 3)
+
+After merging, `index/link.py` adds the edges Joern cannot see: XML/annotation bean wiring (prunes
+class-hierarchy dispatch to the wired impl), `renders_view`, `posts_to`/`ajax_calls` → http entries,
+`secures` (intercept-url ant patterns, roles merged into the entry), `invokes_procedure`
+(named query → PL/SQL), `reads_property` (@Value → key), `runs_step` (batch chunk refs → tasklet beans).
+Linking is idempotent.
+
+`derive-spec graph <src> --root <ws> [--no-flows]` runs: classpath build → javasrc2cpg → structural/Java
+export (add `--flows`), jssrc2cpg → export (no flows), all extractors, linker → `.derive-spec/index/index.json`.
+Failures exit 2 with a finding.
+
+Measured on ncr-dev (whole stack, `--no-flows`, ~2 min):
+- 59,974 symbols, 834 entry points (731 http, 42 db_unit, 37 etl_job, 5 batch, 5 event, 5 message,
+  5 scheduled, 4 report); files: 1,210 java, 440 sql, 424 views, 253 ktr, 218 js, 43 ts, 37 kjb.
+- 46,986 call edges, 1,476 injects; 106 renders_view, 50 ajax_calls, 12 invokes_procedure, 5 runs_step.
+- 74,982 Java call sites, 3,875 unresolved (5.2%) with the `classpath.py` jar list.

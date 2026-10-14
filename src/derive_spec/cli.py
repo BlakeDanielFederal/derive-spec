@@ -199,5 +199,134 @@ def render(
     raise typer.Exit(EXIT_FINDINGS if gate and not gate_result["ok"] else EXIT_OK)
 
 
+@app.command()
+def graph(
+    as_json: JsonOpt = False,
+    source_root: Annotated[Path, typer.Argument(help="Repo root to analyze")] = Path("."),
+    flows: Annotated[
+        bool, typer.Option("--flows/--no-flows", help="Run data flow during the export (slow on big repos)")
+    ] = True,
+    layers: Annotated[
+        str, typer.Option("--layers", help="Comma list: java,js,resources")
+    ] = "java,js,resources",
+    root: RootOpt = None,
+) -> None:
+    """Build the unified index: Joern frontends + export script + stdlib extractors."""
+    import json as _json
+
+    from derive_spec.extract import run_all
+    from derive_spec.index import Index, joern_java, joern_js
+    from derive_spec.joern import classpath, runner
+
+    ws = workspace(root)
+    src = source_root.resolve()
+    try:
+        home = runner.joern_home()
+    except Exception as exc:
+        raise fail(str(exc), as_json, EXIT_USAGE) from exc
+    version = runner.joern_version(home)
+    stats = runner.Stats(joern_version=version)
+    ws.cpg_dir.mkdir(parents=True, exist_ok=True)
+    ws.index_dir.mkdir(parents=True, exist_ok=True)
+    logs = ws.index_dir / "logs"
+    logs.mkdir(exist_ok=True)
+
+    want = {layer.strip() for layer in layers.split(",") if layer.strip()}
+    java_raw: dict = {}
+    js_raw: dict = {}
+    try:
+        if "java" in want:
+            cp = classpath.build(src)
+            runner.parse_java(
+                home,
+                src,
+                ws.cpg_dir / "java.cpg.bin",
+                stats,
+                jars=cp.jars or None,
+                exclude_regex=r".*(/src/test/|/target/|/node_modules/|/src/main/angular/).*",
+                log=logs / "parse-java.log",
+            )
+            runner.export(
+                home,
+                Path(__file__).parent / "joern" / "scripts" / "export_all.sc",
+                ws.cpg_dir / "java.cpg.bin",
+                ws.index_dir / "java.raw.json",
+                stats,
+                flows=flows,
+                log=logs / "export-java.log",
+            )
+            java_raw = _json.loads((ws.index_dir / "java.raw.json").read_text())
+            stats.calls_total, stats.calls_unresolved = runner.unresolved_stats(java_raw)
+        if "js" in want:
+            runner.parse_js(
+                home,
+                src,
+                ws.cpg_dir / "js.cpg.bin",
+                stats,
+                exclude_regex=r".*(node_modules|/target/|\.min\.js).*",
+                log=logs / "parse-js.log",
+            )
+            runner.export(
+                home,
+                Path(__file__).parent / "joern" / "scripts" / "export_all.sc",
+                ws.cpg_dir / "js.cpg.bin",
+                ws.index_dir / "js.raw.json",
+                stats,
+                flows=False,
+                log=logs / "export-js.log",
+            )
+            js_raw = _json.loads((ws.index_dir / "js.raw.json").read_text())
+    except runner.JoernError as exc:
+        raise fail(str(exc)[:3000], as_json, EXIT_USAGE) from exc
+
+    merged = Index()
+    if java_raw:
+        merged.add(joern_java.normalize(java_raw, src))
+    if js_raw:
+        merged.add(joern_js.normalize(js_raw, src))
+    if "resources" in want:
+        merged.add(run_all(src))
+    from derive_spec.index.link import link
+
+    merged = link(merged)
+    merged.cpg_id = runner.compute_cpg_id(src, {"joern": version, "flows": str(flows), "layers": layers})
+    stats.cpg_id = merged.cpg_id
+    merged.meta.setdefault(
+        "stats",
+        {
+            "steps": stats.steps,
+            "calls_total": stats.calls_total,
+            "calls_unresolved": stats.calls_unresolved,
+        },
+    )
+    (ws.index_dir / "index.json").unlink(missing_ok=True)
+    merged.save(ws.index_dir / "index.json")
+
+    out = {
+        "ok": True,
+        "cpg_id": merged.cpg_id,
+        "joern": version,
+        "stats": {
+            "steps": stats.steps,
+            "calls_total": stats.calls_total,
+            "calls_unresolved": stats.calls_unresolved,
+            "unresolved_ratio": round(stats.unresolved_ratio, 3),
+            "symbols": len(merged.symbols),
+            "entrypoints": len(merged.entrypoints),
+            "edges": len(merged.edges),
+        },
+    }
+    if as_json:
+        emit_json(out)
+    else:
+        typer.echo(
+            f"index: {out['stats']['symbols']} symbols, {out['stats']['entrypoints']} entry points, "
+            f"{out['stats']['edges']} edges  (cpg_id {merged.cpg_id}, Joern {version})"
+        )
+        typer.echo(f"unresolved calls: {stats.calls_unresolved}/{stats.calls_total}")
+        for step in stats.steps:
+            typer.echo(f"  {step['cmd']}: {step['seconds']}s")
+
+
 if __name__ == "__main__":
     app()
