@@ -1,0 +1,48 @@
+[project]
+name = "derive-spec"
+version = "0.1.0"
+description = "Extract traceable OpenSpec specifications from legacy Spring code with Joern analysis and agent-drafted, verifier-checked statements."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = [
+    "typer>=0.15",
+    "pydantic>=2.9",
+    "jsonschema>=4.23",
+    "pyyaml>=6.0",
+    "filelock>=3.16",
+]
+
+[project.scripts]
+derive-spec = "derive_spec.cli:app"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "ruff>=0.8",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/derive_spec"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+ignore = ["RUF001", "E501"]  # ruff format owns line length; long literals stay readable
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-m 'not joern and not joern_real and not openspec and not agent'"
+markers = [
+    "joern: needs a Joern installation (regenerates fixture exports)",
+    "joern_real: runs Joern on a real open-source Spring app (slow)",
+    "openspec: needs the openspec CLI on PATH",
+    "agent: drives a real host agent headlessly (claude -p); slow and costs tokens",
+]

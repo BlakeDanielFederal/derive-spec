@@ -1,0 +1,25 @@
+# Claude / agent tooling (local only)
+CLAUDE.md
+.claude/
+.serena/
+/.mcp.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+
+# derive-spec workspaces: the code property graph is large and rebuilt on demand
+**/.derive-spec/cpg/
+**/.derive-spec/.lock
+
+# Java fixtures
+**/target/
+
+# OS
+.DS_Store

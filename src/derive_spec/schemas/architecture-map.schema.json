@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ArchitectureMap",
+  "description": "Target Spring Modulith modules and feature packages. Human-owned input to derive-spec.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["modules"],
+  "properties": {
+    "version": { "const": 1 },
+    "base_package": {
+      "type": "string",
+      "pattern": "^[a-z_][a-z0-9_]*(\\.[a-z_][a-z0-9_]*)*$",
+      "description": "Root Java package of the target Modulith application, e.g. com.acme.shop"
+    },
+    "source_roots": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Source directories relative to the repo root. Defaults to src/main/java."
+    },
+    "exclude": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Glob patterns of files to leave out of analysis"
+    },
+    "modules": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/slug" },
+      "additionalProperties": { "$ref": "#/$defs/module" }
+    }
+  },
+  "$defs": {
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "module": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["domain", "feature_packages"],
+      "properties": {
+        "domain": {
+          "type": "string",
+          "minLength": 3,
+          "description": "Short domain description; used to decide where behavior belongs"
+        },
+        "id_prefix": {
+          "type": "string",
+          "pattern": "^[A-Z]{2,6}$",
+          "description": "Statement id prefix, e.g. ORD. Defaults to the module name uppercased and trimmed."
+        },
+        "feature_packages": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              { "$ref": "#/$defs/slug" },
+              { "$ref": "#/$defs/feature_package" }
+            ]
+          }
+        }
+      }
+    },
+    "feature_package": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "$ref": "#/$defs/slug" },
+        "purpose": { "type": "string", "minLength": 50, "maxLength": 400 },
+        "proposed": {
+          "type": "boolean",
+          "description": "True until a human approves this feature package"
+        },
+        "approved_by": { "type": "string" },
+        "rationale": { "type": "string" }
+      }
+    }
+  }
+}

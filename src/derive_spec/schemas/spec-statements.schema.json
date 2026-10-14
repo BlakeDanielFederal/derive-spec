@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SpecStatements",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["packages", "statements"],
+  "properties": {
+    "packages": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/package" },
+      "description": "One entry per module/feature package that statements are filed under"
+    },
+    "statements": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/statement" }
+    }
+  },
+  "$defs": {
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "kebab-case name, matching the architecture map"
+    },
+    "oneline": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^\\n\\r]+$"
+    },
+    "package": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["module", "feature_package", "purpose"],
+      "properties": {
+        "module": { "$ref": "#/$defs/slug" },
+        "feature_package": { "$ref": "#/$defs/slug" },
+        "purpose": {
+          "type": "string",
+          "minLength": 50,
+          "maxLength": 400,
+          "description": "One or two sentences, at least 50 characters (OpenSpec Purpose section)"
+        },
+        "proposed": {
+          "type": "boolean",
+          "description": "True when the feature package is not in the architecture map and awaits human approval"
+        }
+      }
+    },
+    "scenario": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "when", "then"],
+      "properties": {
+        "name": { "$ref": "#/$defs/oneline" },
+        "when": { "$ref": "#/$defs/oneline" },
+        "then": { "$ref": "#/$defs/oneline" }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "start_line", "end_line", "symbol", "anchors"],
+      "properties": {
+        "file": { "type": "string", "description": "Path relative to repo root" },
+        "start_line": { "type": "integer", "minimum": 1 },
+        "end_line": { "type": "integer", "minimum": 1 },
+        "symbol": { "type": "string", "description": "Enclosing method or class name" },
+        "anchors": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" },
+          "description": "Verbatim code fragments inside the cited range that support the statement"
+        },
+        "analysis_ref": {
+          "type": "object",
+          "description": "Optional pointer into deterministic analysis output (CPG node ids, dataflow path ids)",
+          "properties": {
+            "kind": { "enum": ["cfg", "dataflow", "callgraph"] },
+            "ids": { "type": "array", "items": { "type": "string" } }
+          }
+        }
+      }
+    },
+    "statement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "module", "feature_package", "kind", "title", "requirement", "scenarios", "evidence"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[A-Z]{2,6}-[0-9]{3,}$" },
+        "module": { "$ref": "#/$defs/slug" },
+        "feature_package": { "$ref": "#/$defs/slug" },
+        "kind": {
+          "enum": ["validation", "calculation", "state_transition", "authorization", "side_effect", "integration", "rule"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 100,
+          "pattern": "^[^\\n\\r]+$",
+          "description": "Requirement name; unique within its feature package"
+        },
+        "requirement": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 500,
+          "pattern": "^[^\\n\\r]+$",
+          "description": "One behavior, written with SHALL or MUST, 500 characters or fewer. Every literal must appear in the cited code."
+        },
+        "scenarios": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/scenario" }
+        },
+        "reads": { "type": "array", "items": { "type": "string" }, "description": "Fields/columns/entities read" },
+        "writes": { "type": "array", "items": { "type": "string" }, "description": "Fields/columns/entities written" },
+        "emits": { "type": "array", "items": { "type": "string" }, "description": "Candidate domain events" },
+        "evidence": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/evidence" } },
+        "gaps": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Questions the code cannot answer; needs a human"
+        }
+      }
+    }
+  }
+}
