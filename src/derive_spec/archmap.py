@@ -240,3 +240,69 @@ def load(path: Path) -> ArchMap:
     if amap is None:
         raise ArchMapError([f for f in findings if f.level == "ERROR"])
     return amap
+
+
+# -- Modulith import ----------------------------------------------------------------------------------
+
+
+def import_modulith(target_root: Path, technical: set[str]) -> dict:
+    """Derive an architecture-map document from a Spring Modulith repo.
+
+    Modules are the direct children of the base package whose ``package-info.java`` carries
+    ``@ApplicationModule``. Feature packages are their sub-packages, minus technical ones
+    (api/gateways/util/…). The module javadoc seeds the domain text.
+    """
+    import re
+
+    from derive_spec import textio
+
+    src = target_root / "src" / "main" / "java"
+    if not src.is_dir():
+        raise ArchMapError(
+            [error("E_ARCHMAP_IMPORT", f"no src/main/java under {target_root}", path=str(src))]
+        )
+    modules: dict[str, dict] = {}
+    # locate every package-info.java with @ApplicationModule
+    infos = [p for p in src.rglob("package-info.java")]
+    app_modules: dict[Path, str] = {}
+    for info in infos:
+        text = textio.read_text(info)
+        if "@ApplicationModule" in text or "org.springframework.modulith" in text:
+            app_modules[info.parent] = text
+
+    if not app_modules:
+        raise ArchMapError(
+            [error("E_ARCHMAP_IMPORT", "no @ApplicationModule package-info.java found", path=str(src))]
+        )
+
+    import os
+
+    base_dir = Path(os.path.commonpath([str(p) for p in app_modules]))
+    base_pkg_parts = str(base_dir.relative_to(src)).split("/")
+    base_package = ".".join(base_pkg_parts)
+    for app_dir, text in app_modules.items():
+        name = app_dir.relative_to(base_dir).parts[-1] if app_dir != base_dir else base_pkg_parts[-1]
+        display = name
+        m = re.search(r'@ApplicationModule\(\s*displayName\s*=\s*"([^"]+)"', text)
+        if m:
+            display = m.group(1)
+        doc_lines = [line.lstrip(" /*") for line in text.split("/**", 1)[1].split("*/")[0].splitlines()]
+        domain = " ".join(line.split("<p>")[0] for line in doc_lines if line).strip()
+        domain = re.sub(r"<[^>]+>", "", domain).replace("*", "").strip()
+        if len(domain) < 3:
+            domain = f"{display} module."
+        fps = []
+        for sub in sorted(p for p in app_dir.iterdir() if p.is_dir()):
+            subname = sub.name
+            if subname in technical:
+                continue
+            fps.append({"name": re.sub(r"[^a-z0-9-]", "-", subname.lower()).strip("-")})
+        modules[name] = {"domain": domain or f"{display} module.", "feature_packages": fps}
+
+    return {
+        "version": 1,
+        "base_package": base_package,
+        "source_roots": ["src/main/java"],
+        "naming": "any",
+        "modules": modules,
+    }
