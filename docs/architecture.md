@@ -76,6 +76,7 @@ flowchart TD
 | 4 | Context bundles, submit loop, refresh, archmap import, assignment | done |
 | 5 | Agent integration (`init` for claude, copilot, codex) + skills + MVP exit run | done |
 | 6 | Automatic assignment (BM25/affinity/tables/target), Louvain cross-check, analyze skill | done |
+| pilot 1 | 4 real ncr-dev entry points → tsca-api `casemanagement/assignment` (see "Pilot 1") | done |
 | 7–11 | Deeper Spring semantics & flow check, judge & review, hand-off to tsca-api, distribution, pilot | roadmap |
 
 ## Multi-layer index (added in Phase 1)
@@ -209,3 +210,36 @@ module packages; feature packages are each module's immediate sub-packages minus
 whose sub-packages are all technical is kept with `W_ARCHMAP_NO_FEATURE_PACKAGES` (no names are invented).
 `--no-write` previews. On tsca-api the import yields six modules (casemanagement, common,
 documentmanagement, reportmanagement, usermanagement, workflowmanagement) and warns on documentmanagement.
+
+## Pilot 1 (2026-10-14): real ncr-dev code into tsca-api
+
+Four `AssignmentController` entry points of very different size (a 15-line lookup up to a 547-line save) were
+drafted by four agents following the installed draft skill, in a workspace on a worktree of tsca-api's
+`openspec` branch with `source_root` = ncr-dev. The detailed report (it quotes legacy behavior) stays local in
+that workspace under `reports/`.
+
+| Metric | Value |
+|---|---|
+| Index build (`graph --no-flows`) | 2.4 min, 4 GB peak, 59,974 symbols, 834 entry points |
+| Statements accepted | 56 (3 / 14 / 15 / 24 per entry point), 49 gaps recorded |
+| Verifier grounding rejections | 0; one schema rejection (evidence shape guessed) |
+| Reviewed against source | 38 of 56: 36 accepted as written (95%), 2 needed edits, 0 wrong |
+| Agent cost | 661k tokens, 96 CLI calls, ~11 min wall clock with 4 drafters in parallel |
+| `openspec validate --strict` on the rendered change | passes |
+
+Drafters also surfaced several real legacy defects as gaps (swallowed exceptions reported as success, an
+email path that dereferences a just-deleted row, a wrong email template for new assignments).
+
+Fixed during the pilot: the render gate passed vacuously (validated `--specs`, 0 items) — it now validates the
+rendered changes by name and fails on zero items; `assign suggest` went from 3 minutes to 1.6 s; the draft
+skill submits through a quoted heredoc. Open findings, in priority order:
+1. Bundle JSON is 166 KB–1.34 MB for 30–60k chars of code, unreadable for an agent limited to
+   `Bash(derive-spec:*)`; needs a compact text rendering.
+2. Bundle budget goes to accessors and deep utility code ahead of important depth-1 helpers; `context expand`
+   adds coverage but no code; constants/enum declarations and `messages.properties` texts are not linked.
+3. The draft skill does not show the evidence object shape (every drafter had to probe it); add an example and
+   a `submit --dry-run`.
+4. The package purpose is invisible in the bundle, and a drafter-supplied purpose overrode the map's.
+5. `W_EVIDENCE_OVERLAP` is repeated 30–50× per statement pair and lacks ranges.
+6. Shared behavior (permission check, response shape) is re-specified per entry point.
+7. Assignment scores rank correctly but never clear the auto floor; thresholds need calibration on real data.
