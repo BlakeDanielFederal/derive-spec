@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<transformation>
+  <info>
+    <name>load_partner_orders</name>
+    <description>Copies accepted partner orders into ORDERS</description>
+  </info>
+  <order>
+    <hop><from>Read partner orders</from><to>Write orders</to><enabled>Y</enabled></hop>
+  </order>
+  <step>
+    <name>Read partner orders</name>
+    <type>TableInput</type>
+    <connection>SHOP</connection>
+    <sql>SELECT CUSTOMER_ID, QUANTITY, 'Pending' AS STATUS, SYSTIMESTAMP AS CREATED_AT
+FROM PARTNER_ORDERS
+WHERE ACCEPTED = 'Y' AND QUANTITY &lt;= 100</sql>
+  </step>
+  <step>
+    <name>Write orders</name>
+    <type>TableOutput</type>
+    <connection>SHOP</connection>
+    <table>ORDERS</table>
+    <commit>100</commit>
+  </step>
+</transformation>

@@ -1,0 +1,1856 @@
+{
+ "meta": {
+  "language": "JSSRC",
+  "root": "/Users/blakevanfleteren/programs/derive-spec/tests/fixtures/shop-legacy"
+ },
+ "methods": [
+  {
+   "id": "107374182400",
+   "fullName": "src/main/angular/src/app/dashboard/order.service.ts::program",
+   "name": ":program",
+   "signature": "",
+   "filename": "src/main/angular/src/app/dashboard/order.service.ts",
+   "line": 1,
+   "lineEnd": 21,
+   "typeDecl": "src/main/angular/src/app/dashboard/order.service.ts::program",
+   "modifiers": [
+    "MODULE"
+   ],
+   "annotations": [],
+   "params": [
+    {
+     "name": "this",
+     "type": "ANY",
+     "index": 0,
+     "annotations": []
+    }
+   ],
+   "calls": [
+    {
+     "id": "30064771072",
+     "name": "require",
+     "methodFullName": "<unknownFullName>",
+     "dispatch": "DYNAMIC_DISPATCH",
+     "line": 1,
+     "code": "require(\"@angular/core\")",
+     "receiverType": "ANY",
+     "callees": []
+    },
+    {
+     "id": "30064771073",
+     "name": "require",
+     "methodFullName": "<unknownFullName>",
+     "dispatch": "DYNAMIC_DISPATCH",
+     "line": 2,
+     "code": "require(\"@angular/common/http\")",
+     "receiverType": "ANY",
+     "callees": []
+    },
+    {
+     "id": "30064771074",
+     "name": "require",
+     "methodFullName": "<unknownFullName>",
+     "dispatch": "DYNAMIC_DISPATCH",
+     "line": 3,
+     "code": "require(\"rxjs\")",
+     "receiverType": "ANY",
+     "callees": []
+    },
+    {
+     "id": "30064771093",
+     "name": "__decorate",
+     "methodFullName": "<unknownFullName>",
+     "dispatch": "DYNAMIC_DISPATCH",
+     "line": 9,
+     "code": "__decorate([Injectable({ providedIn: 'root' })], OrderService)",
+     "receiverType": "ANY",
+     "callees": []
+    },
+    {
+     "id": "30064771096",
+     "name": "",
+     "methodFullName": "<unknownFullName>",
+     "dispatch": "DYNAMIC_DISPATCH",
+     "line": 9,
+     "code": "_tmp_2.push(Injectable({ providedIn: 'root' }))",
+     "receiverType": "ANY",
+     "callees": []
+    },
+    {
+     "id": "30064771095",
+     "name": "__ecma.Array.factory",
+     "methodFullName": "__ecma.Array.factory",
+     "dispatch": "STATIC_DISPATCH",
+     "line": 9,
+     "code": "__ecma.Array.factory()",
+     "receiverType": "",
+     "callees": []
+    },
+    {
+     "id": "30064771098",
+     "name": "Injectable",
+     "methodFullName": "<unknownFullName>",
+     "dispatch": "DYNAMIC_DISPATCH",
+     "line": 9,
+     "code": "Injectable({ providedIn: 'root' })",
+     "receiverType": "ANY",
+     "callees": []
+    }
+   ],
+   "controls": [],
+   "returns": [
+    {
+     "id": "141733920768",
+     "line": 14,
+     "code": "return this.http.get<OrderSummary>('/orderSummary.do')"
+    },
+    {
+     "id": "141733920769",
+     "line": 18,
+     "code": "return summary.count > 500"
+    }
+   ],
+   "literals": [
+    {
+     "line": 1,
+     "code": "\"@angular/core\"",
+     "type": "ANY"
+    },
+    {
+     "line": 2,
+     "code": "\"@angular/common/http\"",
+     "type": "ANY"
+    },
+    {
+     "line": 3,
+     "code": "\"rxjs\"",
+     "type": "ANY"
+    },
+    {
+     "line": 9,
+     "code": "\"root\"",
+     "type": "__ecma.String"
+    }
+   ],
+   "flows": [
+    {
+     "path": [
+      {
+       "id": "111669149702",
+       "line": 1,
+       "code": "this",
+       "label": "METHOD_PARAMETER_IN",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "68719476744",
+       "line": 1,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "68719476747",
+       "line": 2,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "68719476750",
+       "line": 3,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      }
+     ]
+    },
+    {
+     "path": [
+      {
+       "id": "111669149702",
+       "line": 1,
+       "code": "this",
+       "label": "METHOD_PARAMETER_IN",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "68719476744",
+       "line": 1,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "68719476747",
+       "line": 2,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "68719476750",
+       "line": 3,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "68719476761",
+       "line": 9,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "30064771098",
+       "line": 9,
+       "code": "Injectable({ providedIn: 'root' })",
+       "label": "CALL",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "68719476759",
+       "line": 9,
+       "code": "_tmp_2",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "25769803782",
+       "line": 9,
+       "code": "<empty>",
+       "label": "BLOCK",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "68719476756",
+       "line": 9,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "68719476765",
+       "line": 9,
+       "code": "OrderService",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      }
+     ]
+    },
+    {
+     "path": [
+      {
+       "id": "111669149702",
+       "line": 1,
+       "code": "this",
+       "label": "METHOD_PARAMETER_IN",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "68719476744",
+       "line": 1,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "68719476747",
+       "line": 2,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "68719476750",
+       "line": 3,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "68719476761",
+       "line": 9,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "30064771098",
+       "line": 9,
+       "code": "Injectable({ providedIn: 'root' })",
+       "label": "CALL",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      }
+     ]
+    },
+    {
+     "path": [
+      {
+       "id": "111669149702",
+       "line": 1,
+       "code": "this",
+       "label": "METHOD_PARAMETER_IN",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "68719476744",
+       "line": 1,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "68719476747",
+       "line": 2,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "68719476750",
+       "line": 3,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "68719476761",
+       "line": 9,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "30064771098",
+       "line": 9,
+       "code": "Injectable({ providedIn: 'root' })",
+       "label": "CALL",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "68719476759",
+       "line": 9,
+       "code": "_tmp_2",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "25769803782",
+       "line": 9,
+       "code": "<empty>",
+       "label": "BLOCK",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      }
+     ]
+    },
+    {
+     "path": [
+      {
+       "id": "111669149702",
+       "line": 1,
+       "code": "this",
+       "label": "METHOD_PARAMETER_IN",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "68719476744",
+       "line": 1,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      }
+     ]
+    },
+    {
+     "path": [
+      {
+       "id": "111669149702",
+       "line": 1,
+       "code": "this",
+       "label": "METHOD_PARAMETER_IN",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "68719476744",
+       "line": 1,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "68719476747",
+       "line": 2,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      }
+     ]
+    },
+    {
+     "path": [
+      {
+       "id": "111669149702",
+       "line": 1,
+       "code": "this",
+       "label": "METHOD_PARAMETER_IN",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "68719476744",
+       "line": 1,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "68719476747",
+       "line": 2,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "68719476750",
+       "line": 3,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "68719476761",
+       "line": 9,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      }
+     ]
+    },
+    {
+     "path": [
+      {
+       "id": "111669149702",
+       "line": 1,
+       "code": "this",
+       "label": "METHOD_PARAMETER_IN",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "68719476744",
+       "line": 1,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "68719476747",
+       "line": 2,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "68719476750",
+       "line": 3,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "68719476761",
+       "line": 9,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "30064771098",
+       "line": 9,
+       "code": "Injectable({ providedIn: 'root' })",
+       "label": "CALL",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "68719476759",
+       "line": 9,
+       "code": "_tmp_2",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "25769803782",
+       "line": 9,
+       "code": "<empty>",
+       "label": "BLOCK",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "68719476765",
+       "line": 9,
+       "code": "OrderService",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "68719476756",
+       "line": 9,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      }
+     ]
+    },
+    {
+     "path": [
+      {
+       "id": "111669149702",
+       "line": 1,
+       "code": "this",
+       "label": "METHOD_PARAMETER_IN",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "68719476744",
+       "line": 1,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "68719476747",
+       "line": 2,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "68719476750",
+       "line": 3,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "68719476761",
+       "line": 9,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "30064771098",
+       "line": 9,
+       "code": "Injectable({ providedIn: 'root' })",
+       "label": "CALL",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      },
+      {
+       "id": "68719476759",
+       "line": 9,
+       "code": "_tmp_2",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "107374182401",
+   "fullName": "src/main/angular/src/app/dashboard/order.service.ts::program:OrderSummary:<init>",
+   "name": "<init>",
+   "signature": "",
+   "filename": "src/main/angular/src/app/dashboard/order.service.ts",
+   "line": 5,
+   "lineEnd": 7,
+   "typeDecl": "src/main/angular/src/app/dashboard/order.service.ts::program:OrderSummary",
+   "modifiers": [
+    "VIRTUAL",
+    "CONSTRUCTOR"
+   ],
+   "annotations": [],
+   "params": [
+    {
+     "name": "this",
+     "type": "ANY",
+     "index": 0,
+     "annotations": []
+    }
+   ],
+   "calls": [],
+   "controls": [],
+   "returns": [],
+   "literals": [],
+   "flows": []
+  },
+  {
+   "id": "107374182402",
+   "fullName": "src/main/angular/src/app/dashboard/order.service.ts::program:OrderService:<init>",
+   "name": "<init>",
+   "signature": "",
+   "filename": "src/main/angular/src/app/dashboard/order.service.ts",
+   "line": 11,
+   "lineEnd": 11,
+   "typeDecl": "src/main/angular/src/app/dashboard/order.service.ts::program:OrderService",
+   "modifiers": [
+    "VIRTUAL",
+    "CONSTRUCTOR"
+   ],
+   "annotations": [],
+   "params": [
+    {
+     "name": "this",
+     "type": "ANY",
+     "index": 0,
+     "annotations": []
+    },
+    {
+     "name": "http",
+     "type": "ANY",
+     "index": 1,
+     "annotations": []
+    }
+   ],
+   "calls": [],
+   "controls": [],
+   "returns": [],
+   "literals": [],
+   "flows": []
+  },
+  {
+   "id": "107374182403",
+   "fullName": "src/main/angular/src/app/dashboard/order.service.ts::program:OrderService:summary",
+   "name": "summary",
+   "signature": "",
+   "filename": "src/main/angular/src/app/dashboard/order.service.ts",
+   "line": 13,
+   "lineEnd": 15,
+   "typeDecl": "src/main/angular/src/app/dashboard/order.service.ts::program:OrderService",
+   "modifiers": [
+    "VIRTUAL"
+   ],
+   "annotations": [],
+   "params": [
+    {
+     "name": "this",
+     "type": "ANY",
+     "index": 0,
+     "annotations": []
+    }
+   ],
+   "calls": [
+    {
+     "id": "30064771077",
+     "name": "get",
+     "methodFullName": "<unknownFullName>",
+     "dispatch": "DYNAMIC_DISPATCH",
+     "line": 14,
+     "code": "this.http.get<OrderSummary>('/orderSummary.do')",
+     "receiverType": "ANY",
+     "callees": []
+    }
+   ],
+   "controls": [],
+   "returns": [
+    {
+     "id": "141733920768",
+     "line": 14,
+     "code": "return this.http.get<OrderSummary>('/orderSummary.do')"
+    }
+   ],
+   "literals": [
+    {
+     "line": 14,
+     "code": "\"/orderSummary.do\"",
+     "type": "__ecma.String"
+    }
+   ],
+   "flows": [
+    {
+     "path": [
+      {
+       "id": "111669149699",
+       "line": 13,
+       "code": "this",
+       "label": "METHOD_PARAMETER_IN",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program:OrderService:summary"
+      },
+      {
+       "id": "30064771080",
+       "line": 14,
+       "code": "this.http",
+       "label": "CALL",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program:OrderService:summary"
+      },
+      {
+       "id": "68719476738",
+       "line": 14,
+       "code": "_tmp_0",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program:OrderService:summary"
+      },
+      {
+       "id": "68719476740",
+       "line": 14,
+       "code": "_tmp_0",
+       "label": "IDENTIFIER",
+       "method": "src/main/angular/src/app/dashboard/order.service.ts::program:OrderService:summary"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "107374182404",
+   "fullName": "src/main/angular/src/app/dashboard/order.service.ts::program:OrderService:isBusy",
+   "name": "isBusy",
+   "signature": "",
+   "filename": "src/main/angular/src/app/dashboard/order.service.ts",
+   "line": 17,
+   "lineEnd": 19,
+   "typeDecl": "src/main/angular/src/app/dashboard/order.service.ts::program:OrderService",
+   "modifiers": [
+    "VIRTUAL"
+   ],
+   "annotations": [],
+   "params": [
+    {
+     "name": "this",
+     "type": "ANY",
+     "index": 0,
+     "annotations": []
+    },
+    {
+     "name": "summary",
+     "type": "ANY",
+     "index": 1,
+     "annotations": []
+    }
+   ],
+   "calls": [],
+   "controls": [],
+   "returns": [
+    {
+     "id": "141733920769",
+     "line": 18,
+     "code": "return summary.count > 500"
+    }
+   ],
+   "literals": [
+    {
+     "line": 18,
+     "code": "500",
+     "type": "__ecma.Number"
+    }
+   ],
+   "flows": []
+  },
+  {
+   "id": "107374182405",
+   "fullName": "src/main/webapp/js/orders.js::program:placeOrder:<lambda>0",
+   "name": "<lambda>0",
+   "signature": "",
+   "filename": "src/main/webapp/js/orders.js",
+   "line": 16,
+   "lineEnd": 22,
+   "typeDecl": "src/main/webapp/js/orders.js::program",
+   "modifiers": [
+    "VIRTUAL",
+    "LAMBDA"
+   ],
+   "annotations": [],
+   "params": [
+    {
+     "name": "this",
+     "type": "ANY",
+     "index": 0,
+     "annotations": []
+    },
+    {
+     "name": "result",
+     "type": "ANY",
+     "index": 1,
+     "annotations": []
+    }
+   ],
+   "calls": [
+    {
+     "id": "30064771105",
+     "name": "alert",
+     "methodFullName": "<unknownFullName>",
+     "dispatch": "DYNAMIC_DISPATCH",
+     "line": 18,
+     "code": "alert(result.message)",
+     "receiverType": "ANY",
+     "callees": []
+    }
+   ],
+   "controls": [
+    {
+     "id": "47244640256",
+     "type": "IF",
+     "line": 17,
+     "code": "if (result.status === 'error') {\n                alert(result.message);\n            } else {\n                window.location = 'orderDetails.do?orderId=' + result.orderId;\n            }"
+    }
+   ],
+   "returns": [],
+   "literals": [
+    {
+     "line": 17,
+     "code": "\"error\"",
+     "type": "__ecma.String"
+    },
+    {
+     "line": 20,
+     "code": "\"orderDetails.do?orderId=\"",
+     "type": "__ecma.String"
+    }
+   ],
+   "flows": [
+    {
+     "path": [
+      {
+       "id": "111669149703",
+       "line": 16,
+       "code": "this",
+       "label": "METHOD_PARAMETER_IN",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder:<lambda>0"
+      },
+      {
+       "id": "68719476770",
+       "line": 18,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder:<lambda>0"
+      },
+      {
+       "id": "30064771106",
+       "line": 18,
+       "code": "result.message",
+       "label": "CALL",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder:<lambda>0"
+      }
+     ]
+    },
+    {
+     "path": [
+      {
+       "id": "111669149704",
+       "line": 16,
+       "code": "result",
+       "label": "METHOD_PARAMETER_IN",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder:<lambda>0"
+      },
+      {
+       "id": "30064771106",
+       "line": 18,
+       "code": "result.message",
+       "label": "CALL",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder:<lambda>0"
+      },
+      {
+       "id": "68719476770",
+       "line": 18,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder:<lambda>0"
+      }
+     ]
+    },
+    {
+     "path": [
+      {
+       "id": "111669149704",
+       "line": 16,
+       "code": "result",
+       "label": "METHOD_PARAMETER_IN",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder:<lambda>0"
+      },
+      {
+       "id": "30064771106",
+       "line": 18,
+       "code": "result.message",
+       "label": "CALL",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder:<lambda>0"
+      }
+     ]
+    },
+    {
+     "path": [
+      {
+       "id": "111669149703",
+       "line": 16,
+       "code": "this",
+       "label": "METHOD_PARAMETER_IN",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder:<lambda>0"
+      },
+      {
+       "id": "68719476770",
+       "line": 18,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder:<lambda>0"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "107374182406",
+   "fullName": "src/main/webapp/js/orders.js::program:placeOrder",
+   "name": "placeOrder",
+   "signature": "",
+   "filename": "src/main/webapp/js/orders.js",
+   "line": 2,
+   "lineEnd": 24,
+   "typeDecl": "src/main/webapp/js/orders.js::program",
+   "modifiers": [
+    "VIRTUAL"
+   ],
+   "annotations": [],
+   "params": [
+    {
+     "name": "this",
+     "type": "ANY",
+     "index": 0,
+     "annotations": []
+    }
+   ],
+   "calls": [
+    {
+     "id": "30064771123",
+     "name": "ajax",
+     "methodFullName": "<unknownFullName>",
+     "dispatch": "DYNAMIC_DISPATCH",
+     "line": 12,
+     "code": "$.ajax({\n        url: 'placeOrder.do',\n        type: 'POST',\n        data: { customerId: $('#customerId').val(), qty: qty },\n        success: function (result) {\n            if (result.status === 'error') {\n                alert(result.message);\n            } else {\n                window.location =",
+     "receiverType": "ANY",
+     "callees": []
+    },
+    {
+     "id": "30064771112",
+     "name": "parseInt",
+     "methodFullName": "parseInt",
+     "dispatch": "STATIC_DISPATCH",
+     "line": 3,
+     "code": "parseInt($('#qty').val(), 10)",
+     "receiverType": "",
+     "callees": []
+    },
+    {
+     "id": "30064771113",
+     "name": "val",
+     "methodFullName": "<unknownFullName>",
+     "dispatch": "DYNAMIC_DISPATCH",
+     "line": 3,
+     "code": "$('#qty').val()",
+     "receiverType": "ANY",
+     "callees": []
+    },
+    {
+     "id": "30064771118",
+     "name": "isNaN",
+     "methodFullName": "isNaN",
+     "dispatch": "STATIC_DISPATCH",
+     "line": 4,
+     "code": "isNaN(qty)",
+     "receiverType": "",
+     "callees": []
+    },
+    {
+     "id": "30064771120",
+     "name": "alert",
+     "methodFullName": "<unknownFullName>",
+     "dispatch": "DYNAMIC_DISPATCH",
+     "line": 5,
+     "code": "alert('Please enter a quantity')",
+     "receiverType": "ANY",
+     "callees": []
+    },
+    {
+     "id": "30064771122",
+     "name": "alert",
+     "methodFullName": "<unknownFullName>",
+     "dispatch": "DYNAMIC_DISPATCH",
+     "line": 9,
+     "code": "alert('You can order at most 100 items')",
+     "receiverType": "ANY",
+     "callees": []
+    },
+    {
+     "id": "30064771116",
+     "name": "$",
+     "methodFullName": "<unknownFullName>",
+     "dispatch": "DYNAMIC_DISPATCH",
+     "line": 3,
+     "code": "$('#qty')",
+     "receiverType": "ANY",
+     "callees": []
+    },
+    {
+     "id": "30064771133",
+     "name": "val",
+     "methodFullName": "<unknownFullName>",
+     "dispatch": "DYNAMIC_DISPATCH",
+     "line": 15,
+     "code": "$('#customerId').val()",
+     "receiverType": "ANY",
+     "callees": []
+    },
+    {
+     "id": "30064771136",
+     "name": "$",
+     "methodFullName": "<unknownFullName>",
+     "dispatch": "DYNAMIC_DISPATCH",
+     "line": 15,
+     "code": "$('#customerId')",
+     "receiverType": "ANY",
+     "callees": []
+    }
+   ],
+   "controls": [
+    {
+     "id": "47244640256",
+     "type": "IF",
+     "line": 17,
+     "code": "if (result.status === 'error') {\n                alert(result.message);\n            } else {\n                window.location = 'orderDetails.do?orderId=' + result.orderId;\n            }"
+    },
+    {
+     "id": "47244640257",
+     "type": "IF",
+     "line": 4,
+     "code": "if (isNaN(qty) || qty < 1) {\n        alert('Please enter a quantity');\n        return;\n    }"
+    },
+    {
+     "id": "47244640258",
+     "type": "IF",
+     "line": 8,
+     "code": "if (qty > 100) {\n        alert('You can order at most 100 items');\n        return;\n    }"
+    }
+   ],
+   "returns": [
+    {
+     "id": "141733920770",
+     "line": 6,
+     "code": "return"
+    },
+    {
+     "id": "141733920771",
+     "line": 10,
+     "code": "return"
+    }
+   ],
+   "literals": [
+    {
+     "line": 3,
+     "code": "10",
+     "type": "__ecma.Number"
+    },
+    {
+     "line": 8,
+     "code": "100",
+     "type": "__ecma.Number"
+    },
+    {
+     "line": 4,
+     "code": "1",
+     "type": "__ecma.Number"
+    },
+    {
+     "line": 5,
+     "code": "\"Please enter a quantity\"",
+     "type": "__ecma.String"
+    },
+    {
+     "line": 9,
+     "code": "\"You can order at most 100 items\"",
+     "type": "__ecma.String"
+    },
+    {
+     "line": 13,
+     "code": "\"placeOrder.do\"",
+     "type": "__ecma.String"
+    },
+    {
+     "line": 14,
+     "code": "\"POST\"",
+     "type": "__ecma.String"
+    },
+    {
+     "line": 3,
+     "code": "\"#qty\"",
+     "type": "__ecma.String"
+    },
+    {
+     "line": 15,
+     "code": "\"#customerId\"",
+     "type": "__ecma.String"
+    }
+   ],
+   "flows": [
+    {
+     "path": [
+      {
+       "id": "111669149705",
+       "line": 2,
+       "code": "this",
+       "label": "METHOD_PARAMETER_IN",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "68719476777",
+       "line": 3,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "30064771116",
+       "line": 3,
+       "code": "$('#qty')",
+       "label": "CALL",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "68719476775",
+       "line": 3,
+       "code": "_tmp_0",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "68719476778",
+       "line": 3,
+       "code": "_tmp_0",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "30064771113",
+       "line": 3,
+       "code": "$('#qty').val()",
+       "label": "CALL",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "30064771112",
+       "line": 3,
+       "code": "parseInt($('#qty').val(), 10)",
+       "label": "CALL",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "68719476774",
+       "line": 3,
+       "code": "qty",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "68719476779",
+       "line": 4,
+       "code": "qty",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "68719476780",
+       "line": 4,
+       "code": "qty",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "68719476783",
+       "line": 8,
+       "code": "qty",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "68719476797",
+       "line": 15,
+       "code": "qty",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "30064771138",
+       "line": 15,
+       "code": "_tmp_2.qty",
+       "label": "CALL",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "25769803789",
+       "line": 15,
+       "code": "{ customerId: $('#customerId').val(), qty: qty }",
+       "label": "BLOCK",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "30064771130",
+       "line": 15,
+       "code": "_tmp_1.data",
+       "label": "CALL",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "25769803788",
+       "line": 12,
+       "code": "{\n        url: 'placeOrder.do',\n        type: 'POST',\n        data: { customerId: $('#customerId').val(), qty: qty },\n        success: function (result) {\n            if (result.status === 'error') {\n                alert(result.message);\n            } else {\n                window.location = 'order",
+       "label": "BLOCK",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "68719476787",
+       "line": 12,
+       "code": "$",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      }
+     ]
+    },
+    {
+     "path": [
+      {
+       "id": "111669149705",
+       "line": 2,
+       "code": "this",
+       "label": "METHOD_PARAMETER_IN",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "68719476777",
+       "line": 3,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "68719476794",
+       "line": 15,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "30064771136",
+       "line": 15,
+       "code": "$('#customerId')",
+       "label": "CALL",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "68719476792",
+       "line": 15,
+       "code": "_tmp_3",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "68719476795",
+       "line": 15,
+       "code": "_tmp_3",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      }
+     ]
+    },
+    {
+     "path": [
+      {
+       "id": "111669149705",
+       "line": 2,
+       "code": "this",
+       "label": "METHOD_PARAMETER_IN",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "68719476777",
+       "line": 3,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "30064771116",
+       "line": 3,
+       "code": "$('#qty')",
+       "label": "CALL",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "68719476775",
+       "line": 3,
+       "code": "_tmp_0",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "68719476778",
+       "line": 3,
+       "code": "_tmp_0",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "30064771113",
+       "line": 3,
+       "code": "$('#qty').val()",
+       "label": "CALL",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "30064771112",
+       "line": 3,
+       "code": "parseInt($('#qty').val(), 10)",
+       "label": "CALL",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "68719476774",
+       "line": 3,
+       "code": "qty",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "68719476779",
+       "line": 4,
+       "code": "qty",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "68719476780",
+       "line": 4,
+       "code": "qty",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "68719476783",
+       "line": 8,
+       "code": "qty",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "68719476797",
+       "line": 15,
+       "code": "qty",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "30064771138",
+       "line": 15,
+       "code": "_tmp_2.qty",
+       "label": "CALL",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "25769803789",
+       "line": 15,
+       "code": "{ customerId: $('#customerId').val(), qty: qty }",
+       "label": "BLOCK",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "30064771130",
+       "line": 15,
+       "code": "_tmp_1.data",
+       "label": "CALL",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "25769803788",
+       "line": 12,
+       "code": "{\n        url: 'placeOrder.do',\n        type: 'POST',\n        data: { customerId: $('#customerId').val(), qty: qty },\n        success: function (result) {\n            if (result.status === 'error') {\n                alert(result.message);\n            } else {\n                window.location = 'order",
+       "label": "BLOCK",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      }
+     ]
+    },
+    {
+     "path": [
+      {
+       "id": "111669149705",
+       "line": 2,
+       "code": "this",
+       "label": "METHOD_PARAMETER_IN",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "68719476777",
+       "line": 3,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "30064771116",
+       "line": 3,
+       "code": "$('#qty')",
+       "label": "CALL",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "68719476775",
+       "line": 3,
+       "code": "_tmp_0",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "68719476778",
+       "line": 3,
+       "code": "_tmp_0",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "30064771113",
+       "line": 3,
+       "code": "$('#qty').val()",
+       "label": "CALL",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      }
+     ]
+    },
+    {
+     "path": [
+      {
+       "id": "111669149705",
+       "line": 2,
+       "code": "this",
+       "label": "METHOD_PARAMETER_IN",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "68719476777",
+       "line": 3,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "30064771116",
+       "line": 3,
+       "code": "$('#qty')",
+       "label": "CALL",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "68719476775",
+       "line": 3,
+       "code": "_tmp_0",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "68719476778",
+       "line": 3,
+       "code": "_tmp_0",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      }
+     ]
+    },
+    {
+     "path": [
+      {
+       "id": "111669149705",
+       "line": 2,
+       "code": "this",
+       "label": "METHOD_PARAMETER_IN",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "68719476777",
+       "line": 3,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "68719476794",
+       "line": 15,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      }
+     ]
+    },
+    {
+     "path": [
+      {
+       "id": "111669149705",
+       "line": 2,
+       "code": "this",
+       "label": "METHOD_PARAMETER_IN",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "68719476777",
+       "line": 3,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      }
+     ]
+    },
+    {
+     "path": [
+      {
+       "id": "111669149705",
+       "line": 2,
+       "code": "this",
+       "label": "METHOD_PARAMETER_IN",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "68719476777",
+       "line": 3,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "68719476785",
+       "line": 9,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      }
+     ]
+    },
+    {
+     "path": [
+      {
+       "id": "111669149705",
+       "line": 2,
+       "code": "this",
+       "label": "METHOD_PARAMETER_IN",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "68719476777",
+       "line": 3,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "68719476782",
+       "line": 5,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      }
+     ]
+    },
+    {
+     "path": [
+      {
+       "id": "111669149705",
+       "line": 2,
+       "code": "this",
+       "label": "METHOD_PARAMETER_IN",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "68719476777",
+       "line": 3,
+       "code": "this",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "30064771116",
+       "line": 3,
+       "code": "$('#qty')",
+       "label": "CALL",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "68719476775",
+       "line": 3,
+       "code": "_tmp_0",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "68719476778",
+       "line": 3,
+       "code": "_tmp_0",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "30064771113",
+       "line": 3,
+       "code": "$('#qty').val()",
+       "label": "CALL",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "30064771112",
+       "line": 3,
+       "code": "parseInt($('#qty').val(), 10)",
+       "label": "CALL",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "68719476774",
+       "line": 3,
+       "code": "qty",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      },
+      {
+       "id": "68719476779",
+       "line": 4,
+       "code": "qty",
+       "label": "IDENTIFIER",
+       "method": "src/main/webapp/js/orders.js::program:placeOrder"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "107374182407",
+   "fullName": "src/main/webapp/js/orders.js::program",
+   "name": ":program",
+   "signature": "",
+   "filename": "src/main/webapp/js/orders.js",
+   "line": 1,
+   "lineEnd": 25,
+   "typeDecl": "src/main/webapp/js/orders.js::program",
+   "modifiers": [
+    "MODULE"
+   ],
+   "annotations": [],
+   "params": [
+    {
+     "name": "this",
+     "type": "ANY",
+     "index": 0,
+     "annotations": []
+    }
+   ],
+   "calls": [],
+   "controls": [
+    {
+     "id": "47244640256",
+     "type": "IF",
+     "line": 17,
+     "code": "if (result.status === 'error') {\n                alert(result.message);\n            } else {\n                window.location = 'orderDetails.do?orderId=' + result.orderId;\n            }"
+    },
+    {
+     "id": "47244640257",
+     "type": "IF",
+     "line": 4,
+     "code": "if (isNaN(qty) || qty < 1) {\n        alert('Please enter a quantity');\n        return;\n    }"
+    },
+    {
+     "id": "47244640258",
+     "type": "IF",
+     "line": 8,
+     "code": "if (qty > 100) {\n        alert('You can order at most 100 items');\n        return;\n    }"
+    }
+   ],
+   "returns": [
+    {
+     "id": "141733920770",
+     "line": 6,
+     "code": "return"
+    },
+    {
+     "id": "141733920771",
+     "line": 10,
+     "code": "return"
+    }
+   ],
+   "literals": [],
+   "flows": []
+  }
+ ],
+ "types": [
+  {
+   "fullName": "src/main/angular/src/app/dashboard/order.service.ts::program:OrderSummary:<init>",
+   "name": "<init>",
+   "filename": "src/main/angular/src/app/dashboard/order.service.ts",
+   "line": 5,
+   "code": "<init>",
+   "inherits": [
+    "ANY"
+   ],
+   "modifiers": [],
+   "annotations": [],
+   "members": []
+  },
+  {
+   "fullName": "src/main/angular/src/app/dashboard/order.service.ts::program:OrderSummary",
+   "name": "OrderSummary",
+   "filename": "src/main/angular/src/app/dashboard/order.service.ts",
+   "line": 5,
+   "code": "interface OrderSummary",
+   "inherits": [],
+   "modifiers": [],
+   "annotations": [],
+   "members": [
+    {
+     "name": "<init>",
+     "type": "src/main/angular/src/app/dashboard/order.service.ts::program:OrderSummary",
+     "line": 5,
+     "modifiers": [],
+     "annotations": []
+    },
+    {
+     "name": "count",
+     "type": "__ecma.Number",
+     "line": 6,
+     "modifiers": [],
+     "annotations": []
+    }
+   ]
+  },
+  {
+   "fullName": "src/main/angular/src/app/dashboard/order.service.ts::program:OrderService",
+   "name": "OrderService",
+   "filename": "src/main/angular/src/app/dashboard/order.service.ts",
+   "line": 9,
+   "code": "class OrderService",
+   "inherits": [],
+   "modifiers": [],
+   "annotations": [
+    {
+     "name": "Injectable",
+     "fullName": "Injectable",
+     "code": "@Injectable({ providedIn: 'root' })",
+     "line": 9
+    }
+   ],
+   "members": [
+    {
+     "name": "http",
+     "type": "ANY",
+     "line": 11,
+     "modifiers": [
+      "PRIVATE"
+     ],
+     "annotations": []
+    },
+    {
+     "name": "summary",
+     "type": "ANY",
+     "line": 13,
+     "modifiers": [],
+     "annotations": []
+    },
+    {
+     "name": "isBusy",
+     "type": "__ecma.Boolean",
+     "line": 17,
+     "modifiers": [],
+     "annotations": []
+    }
+   ]
+  },
+  {
+   "fullName": "src/main/angular/src/app/dashboard/order.service.ts::program:OrderService:<init>",
+   "name": "<init>",
+   "filename": "src/main/angular/src/app/dashboard/order.service.ts",
+   "line": 11,
+   "code": "<init>",
+   "inherits": [
+    "ANY"
+   ],
+   "modifiers": [],
+   "annotations": [],
+   "members": []
+  },
+  {
+   "fullName": "src/main/angular/src/app/dashboard/order.service.ts::program:OrderService:summary",
+   "name": "summary",
+   "filename": "src/main/angular/src/app/dashboard/order.service.ts",
+   "line": 13,
+   "code": "summary",
+   "inherits": [
+    "ANY"
+   ],
+   "modifiers": [],
+   "annotations": [],
+   "members": []
+  },
+  {
+   "fullName": "src/main/angular/src/app/dashboard/order.service.ts::program:OrderService:isBusy",
+   "name": "isBusy",
+   "filename": "src/main/angular/src/app/dashboard/order.service.ts",
+   "line": 17,
+   "code": "isBusy",
+   "inherits": [
+    "ANY"
+   ],
+   "modifiers": [],
+   "annotations": [],
+   "members": []
+  },
+  {
+   "fullName": "src/main/angular/src/app/dashboard/order.service.ts::program",
+   "name": ":program",
+   "filename": "src/main/angular/src/app/dashboard/order.service.ts",
+   "line": 1,
+   "code": ":program",
+   "inherits": [
+    "ANY"
+   ],
+   "modifiers": [],
+   "annotations": [],
+   "members": []
+  },
+  {
+   "fullName": "src/main/webapp/js/orders.js::program:placeOrder:<lambda>0",
+   "name": "<lambda>0",
+   "filename": "src/main/webapp/js/orders.js",
+   "line": 16,
+   "code": "<lambda>0",
+   "inherits": [
+    "ANY"
+   ],
+   "modifiers": [],
+   "annotations": [],
+   "members": []
+  },
+  {
+   "fullName": "src/main/webapp/js/orders.js::program:placeOrder",
+   "name": "placeOrder",
+   "filename": "src/main/webapp/js/orders.js",
+   "line": 2,
+   "code": "placeOrder",
+   "inherits": [
+    "ANY"
+   ],
+   "modifiers": [],
+   "annotations": [],
+   "members": []
+  },
+  {
+   "fullName": "src/main/webapp/js/orders.js::program",
+   "name": ":program",
+   "filename": "src/main/webapp/js/orders.js",
+   "line": 1,
+   "code": ":program",
+   "inherits": [
+    "ANY"
+   ],
+   "modifiers": [],
+   "annotations": [],
+   "members": []
+  }
+ ]
+}

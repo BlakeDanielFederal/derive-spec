@@ -1,0 +1,21 @@
+version: 1
+base_package: com.acme.shop
+source_roots: [src/main/java]
+naming: any
+modules:
+  order:
+    domain: Order intake and lifecycle
+    id_prefix: ORD
+    feature_packages:
+      - name: place-order
+        purpose: Defines how an order is accepted or rejected when a customer places it.
+      - name: cancel-order
+        purpose: Defines when a placed order may be cancelled and what cancelling it changes.
+      - expire-order
+  billing:
+    domain: Invoices, payments and refunds
+    id_prefix: BIL
+    feature_packages:
+      - name: issue-invoice
+        purpose: Defines how an invoice is numbered, taxed and stored once an order is placed.
+      - refund-payment

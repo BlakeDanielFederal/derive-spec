@@ -1,0 +1,242 @@
+"""Target architecture map: Modulith modules, their feature packages, and domain descriptions."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import yaml
+
+from derive_spec import schemas
+from derive_spec.findings import Finding, error, warn
+
+# Leading verbs accepted for verb-noun feature package names. Not exhaustive: unknown verbs only warn.
+VERBS = frozenset(
+    [
+        "accept",
+        "add",
+        "allocate",
+        "apply",
+        "approve",
+        "archive",
+        "assign",
+        "authorize",
+        "book",
+        "calculate",
+        "cancel",
+        "capture",
+        "change",
+        "charge",
+        "check",
+        "close",
+        "collect",
+        "complete",
+        "confirm",
+        "create",
+        "deliver",
+        "delete",
+        "dispatch",
+        "enroll",
+        "estimate",
+        "expire",
+        "export",
+        "fulfil",
+        "fulfill",
+        "generate",
+        "get",
+        "handle",
+        "import",
+        "invite",
+        "issue",
+        "list",
+        "lock",
+        "login",
+        "logout",
+        "manage",
+        "match",
+        "merge",
+        "notify",
+        "onboard",
+        "open",
+        "order",
+        "pay",
+        "place",
+        "post",
+        "price",
+        "process",
+        "publish",
+        "purchase",
+        "rate",
+        "receive",
+        "reconcile",
+        "record",
+        "refund",
+        "register",
+        "reject",
+        "release",
+        "remove",
+        "renew",
+        "report",
+        "request",
+        "reserve",
+        "reset",
+        "resolve",
+        "restore",
+        "return",
+        "review",
+        "revoke",
+        "schedule",
+        "search",
+        "send",
+        "settle",
+        "ship",
+        "sign",
+        "submit",
+        "subscribe",
+        "suspend",
+        "sync",
+        "track",
+        "transfer",
+        "unlock",
+        "update",
+        "upload",
+        "validate",
+        "verify",
+        "view",
+        "void",
+        "withdraw",
+    ]
+)
+
+SLUG = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+
+
+@dataclass(frozen=True)
+class FeaturePackage:
+    module: str
+    name: str
+    purpose: str | None = None
+    proposed: bool = False
+    approved_by: str | None = None
+
+    @property
+    def key(self) -> str:
+        return f"{self.module}/{self.name}"
+
+
+@dataclass
+class Module:
+    name: str
+    domain: str
+    id_prefix: str
+    feature_packages: dict[str, FeaturePackage] = field(default_factory=dict)
+
+
+@dataclass
+class ArchMap:
+    modules: dict[str, Module]
+    base_package: str | None = None
+    source_roots: list[str] = field(default_factory=lambda: ["src/main/java"])
+    exclude: list[str] = field(default_factory=list)
+    naming: str = "verb-noun"
+
+    def feature_package(self, module: str, name: str) -> FeaturePackage | None:
+        mod = self.modules.get(module)
+        return mod.feature_packages.get(name) if mod else None
+
+    def prefix_for(self, module: str) -> str:
+        return self.modules[module].id_prefix
+
+    def all_feature_packages(self) -> list[FeaturePackage]:
+        return [fp for m in self.modules.values() for fp in m.feature_packages.values()]
+
+
+class ArchMapError(ValueError):
+    def __init__(self, findings: list[Finding]):
+        self.findings = findings
+        super().__init__("; ".join(f.render() for f in findings))
+
+
+def default_prefix(module: str) -> str:
+    letters = re.sub(r"[^a-z]", "", module.lower()).upper()
+    return letters[:3] if len(letters) >= 2 else (letters + "XX")[:2]
+
+
+def parse(data: dict, source: str = "architecture-map.yaml") -> tuple[ArchMap | None, list[Finding]]:
+    """Validate and build an ``ArchMap``. Returns ``(None, findings)`` when there are blocking errors."""
+    findings = [
+        error("E_ARCHMAP_SCHEMA", msg, path=source, pointer=ptr)
+        for ptr, msg in schemas.errors(schemas.ARCHITECTURE_MAP, data)
+    ]
+    if findings:
+        return None, findings
+
+    modules: dict[str, Module] = {}
+    prefixes: dict[str, str] = {}
+    for name, raw in data["modules"].items():
+        prefix = raw.get("id_prefix") or default_prefix(name)
+        if prefix in prefixes:
+            findings.append(
+                error(
+                    "E_ARCHMAP_PREFIX",
+                    f"id prefix {prefix} is used by modules {prefixes[prefix]} and {name}; set id_prefix explicitly",
+                    element=name,
+                    path=source,
+                )
+            )
+        prefixes.setdefault(prefix, name)
+        module = Module(name=name, domain=raw["domain"], id_prefix=prefix)
+        for entry in raw["feature_packages"]:
+            fp = (
+                FeaturePackage(module=name, name=entry)
+                if isinstance(entry, str)
+                else FeaturePackage(
+                    module=name,
+                    name=entry["name"],
+                    purpose=entry.get("purpose"),
+                    proposed=entry.get("proposed", False),
+                    approved_by=entry.get("approved_by"),
+                )
+            )
+            if fp.name in module.feature_packages:
+                findings.append(
+                    error("E_ARCHMAP_DUP_FP", "feature package listed twice", element=fp.key, path=source)
+                )
+            module.feature_packages[fp.name] = fp
+            if data.get("naming", "verb-noun") != "any" and not is_verb_noun(fp.name):
+                findings.append(
+                    warn(
+                        "W_FP_NOT_VERB_NOUN",
+                        "feature package names should be verb-noun, e.g. place-order",
+                        element=fp.key,
+                        path=source,
+                    )
+                )
+        modules[name] = module
+
+    amap = ArchMap(
+        modules=modules,
+        base_package=data.get("base_package"),
+        source_roots=data.get("source_roots") or ["src/main/java"],
+        exclude=data.get("exclude") or [],
+        naming=data.get("naming", "verb-noun"),
+    )
+    blocking = any(f.level == "ERROR" for f in findings)
+    return (None if blocking else amap), findings
+
+
+def is_verb_noun(name: str) -> bool:
+    parts = name.split("-")
+    return len(parts) >= 2 and parts[0] in VERBS
+
+
+def load(path: Path) -> ArchMap:
+    """Load and validate; raises ``ArchMapError`` on blocking errors (warnings are dropped)."""
+    if not path.exists():
+        raise ArchMapError([error("E_ARCHMAP_MISSING", "architecture map not found", path=str(path))])
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    amap, findings = parse(data, source=path.name)
+    if amap is None:
+        raise ArchMapError([f for f in findings if f.level == "ERROR"])
+    return amap

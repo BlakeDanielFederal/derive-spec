@@ -78,5 +78,66 @@ def doctor(as_json: JsonOpt = False) -> None:
     raise typer.Exit(EXIT_FINDINGS if failed else EXIT_OK)
 
 
+@app.command()
+def verify(
+    file: Annotated[Path, typer.Argument(help="SpecStatements JSON to verify")],
+    as_json: JsonOpt = False,
+    strict: Annotated[bool, typer.Option("--strict", help="Fail on warnings as well as errors")] = False,
+    index_file: Annotated[
+        Path | None, typer.Option("--index", help="Index JSON built by `derive-spec graph`")
+    ] = None,
+    source_root: Annotated[
+        Path | None, typer.Option("--source-root", help="Root evidence paths are relative to")
+    ] = None,
+    map_file: Annotated[
+        Path | None, typer.Option("--map", help="architecture-map.yaml (enables E_PLACEMENT)")
+    ] = None,
+) -> None:
+    """Verify SpecStatements against the code (schema, citations, symbols, literals, placement)."""
+    import json as _json
+
+    from derive_spec.archmap import ArchMapError
+    from derive_spec.archmap import load as load_map
+    from derive_spec.findings import failed, summary
+    from derive_spec.index import Index
+    from derive_spec.verify import verify_document
+
+    root = (source_root or Path.cwd()).resolve()
+    try:
+        doc = _json.loads(file.read_text(encoding="utf-8"))
+    except (OSError, _json.JSONDecodeError) as exc:
+        raise fail(f"cannot read {file}: {exc}", as_json, EXIT_USAGE) from exc
+    try:
+        index = Index.load(index_file or root / ".derive-spec/index/index.json")
+    except (OSError, _json.JSONDecodeError) as exc:
+        raise fail(f"cannot read index: {exc}", as_json, EXIT_USAGE) from exc
+    amap = None
+    if (map_file or root / "architecture-map.yaml").exists():
+        try:
+            amap = load_map(map_file or root / "architecture-map.yaml")
+        except ArchMapError as exc:
+            raise fail(str(exc), as_json, EXIT_USAGE) from exc
+    findings = verify_document(doc, index=index, source_root=root, archmap=amap, input_name=str(file))
+    bad = failed(findings, strict)
+    if as_json:
+        emit_json(
+            {
+                "ok": not bad,
+                "strict": strict,
+                **summary(findings),
+                "findings": [f.to_dict() for f in findings],
+            }
+        )
+    else:
+        for f in findings:
+            typer.echo(f.render())
+        counts = summary(findings)
+        typer.echo(
+            f"{counts['errors']} errors, {counts['warnings']} warnings"
+            + (", strict: failed" if bad and strict else "")
+        )
+    raise typer.Exit(EXIT_FINDINGS if bad else EXIT_OK)
+
+
 if __name__ == "__main__":
     app()

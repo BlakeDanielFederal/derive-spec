@@ -4,9 +4,13 @@
   "description": "Target Spring Modulith modules and feature packages. Human-owned input to derive-spec.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["modules"],
+  "required": [
+    "modules"
+  ],
   "properties": {
-    "version": { "const": 1 },
+    "version": {
+      "const": 1
+    },
     "base_package": {
       "type": "string",
       "pattern": "^[a-z_][a-z0-9_]*(\\.[a-z_][a-z0-9_]*)*$",
@@ -14,19 +18,35 @@
     },
     "source_roots": {
       "type": "array",
-      "items": { "type": "string" },
+      "items": {
+        "type": "string"
+      },
       "description": "Source directories relative to the repo root. Defaults to src/main/java."
     },
     "exclude": {
       "type": "array",
-      "items": { "type": "string" },
+      "items": {
+        "type": "string"
+      },
       "description": "Glob patterns of files to leave out of analysis"
     },
     "modules": {
       "type": "object",
       "minProperties": 1,
-      "propertyNames": { "$ref": "#/$defs/slug" },
-      "additionalProperties": { "$ref": "#/$defs/module" }
+      "propertyNames": {
+        "$ref": "#/$defs/slug"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/module"
+      }
+    },
+    "naming": {
+      "type": "string",
+      "enum": [
+        "verb-noun",
+        "any"
+      ],
+      "description": "Feature-package naming rule. 'verb-noun' warns on names like 'users'; 'any' disables that check (legacy/target maps with noun names)."
     }
   },
   "$defs": {
@@ -37,7 +57,10 @@
     "module": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["domain", "feature_packages"],
+      "required": [
+        "domain",
+        "feature_packages"
+      ],
       "properties": {
         "domain": {
           "type": "string",
@@ -53,8 +76,12 @@
           "type": "array",
           "items": {
             "oneOf": [
-              { "$ref": "#/$defs/slug" },
-              { "$ref": "#/$defs/feature_package" }
+              {
+                "$ref": "#/$defs/slug"
+              },
+              {
+                "$ref": "#/$defs/feature_package"
+              }
             ]
           }
         }
@@ -63,16 +90,28 @@
     "feature_package": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["name"],
+      "required": [
+        "name"
+      ],
       "properties": {
-        "name": { "$ref": "#/$defs/slug" },
-        "purpose": { "type": "string", "minLength": 50, "maxLength": 400 },
+        "name": {
+          "$ref": "#/$defs/slug"
+        },
+        "purpose": {
+          "type": "string",
+          "minLength": 50,
+          "maxLength": 400
+        },
         "proposed": {
           "type": "boolean",
           "description": "True until a human approves this feature package"
         },
-        "approved_by": { "type": "string" },
-        "rationale": { "type": "string" }
+        "approved_by": {
+          "type": "string"
+        },
+        "rationale": {
+          "type": "string"
+        }
       }
     }
   }
