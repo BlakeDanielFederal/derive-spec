@@ -139,5 +139,65 @@ def verify(
     raise typer.Exit(EXIT_FINDINGS if bad else EXIT_OK)
 
 
+@app.command()
+def render(
+    as_json: JsonOpt = False,
+    mode: Annotated[
+        str, typer.Option("--mode", help="change (ADDED deltas) or baseline (main specs)")
+    ] = "change",
+    module: Annotated[str | None, typer.Option("--module")] = None,
+    fp: Annotated[str | None, typer.Option("--fp", help="Feature package")] = None,
+    source_root: Annotated[
+        Path | None, typer.Option("--source-root", help="Repo the evidence paths belong to")
+    ] = None,
+    root: RootOpt = None,
+    gate: Annotated[bool, typer.Option("--gate", help="Run `openspec validate --strict` afterwards")] = False,
+) -> None:
+    """Render verified statements to OpenSpec (change or baseline) plus traceability sidecars."""
+    from derive_spec.render.openspec import render_baseline, render_change
+    from derive_spec.render.traceability import build as build_trace
+    from derive_spec.render.traceability import write as write_trace
+    from derive_spec.store import Ledger, load_doc
+
+    ws = workspace(root)
+    ledger = Ledger.load(ws)
+    src = (source_root or ws.root).resolve()
+    targets: set[tuple[str, str]] = set()
+    for entry in ledger.entries.values():
+        if entry.get("status") in {"accepted", "verified", "judged"}:
+            targets.add((entry["module"], entry["feature_package"]))
+    if module and fp:
+        targets &= {(module, fp)}
+    written: list[str] = []
+    for m, f in sorted(targets):
+        document = load_doc(ws, m, f)
+        purpose = (document["packages"] or [{}])[0].get("purpose") or "TBD"
+        gaps = [
+            {"id": s["id"], "statement": s["title"], "gap": g}
+            for s in document["statements"]
+            for g in s.get("gaps", [])
+        ]
+        if mode == "change":
+            for path in render_change(ws.root, m, f, purpose, document["statements"], gaps):
+                written.append(str(path))
+        else:
+            written.append(str(render_baseline(ws, m, f, purpose, document["statements"])))
+        written.append(str(write_trace(ws, m, f, build_trace(ws, m, f, document, src, source_commit=None))))
+    gate_result: dict = {}
+    if gate:
+        from derive_spec.render.gate import run as run_gate
+
+        ok, report = run_gate(ws.root, mode)
+        gate_result = {"ok": ok, "report": report}
+    if as_json:
+        emit_json({"ok": True, "mode": mode, "written": written, **({"gate": gate_result} if gate else {})})
+    else:
+        for w in written:
+            typer.echo(w)
+        if gate:
+            typer.echo("openspec validate: " + ("passed" if gate_result["ok"] else "FAILED"))
+    raise typer.Exit(EXIT_FINDINGS if gate and not gate_result["ok"] else EXIT_OK)
+
+
 if __name__ == "__main__":
     app()

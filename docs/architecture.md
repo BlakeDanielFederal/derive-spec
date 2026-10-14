@@ -60,7 +60,7 @@ flowchart TD
 | --- | --- | --- |
 | 0 | Bootstrap: CLI skeleton, packaged schemas, `doctor` | done |
 | 1 | Fixture app, Joern spike, multi-layer extractors, core verifier, statement store | done |
-| 2 | Render, traceability, openspec gate, agent experiment | planned |
+| 2 | Render (change/baseline), traceability sidecars, openspec gate, agent experiment | done |
 | 3 | `graph` command, real-code smoke test | planned |
 | 4 | Context bundles, submit loop, refresh | planned |
 | 5 | Agent integration (`init` for claude, copilot, codex) | planned |
@@ -91,3 +91,17 @@ E_ANCHOR_NOT_FOUND, E_SYMBOL_MISMATCH (lambdas resolve to the enclosing method),
 (constants and properties count when cited), E_PLACEMENT, E_DUP_ID, E_DUP_TITLE, E_NO_SHALL, E_PURPOSE_LEN`
 plus `W_SCENARIO_SHAPE`. `store.py` keeps per-feature-package SpecStatements docs and an append-only ledger
 with draft-key idempotency, under a file lock.
+
+## Rendering and the gate (Phase 2)
+
+Verified statements render **as ADDED-delta OpenSpec changes** (`openspec/changes/derive-<module>-<fp>/`)
+because the target (tsca-api) is delta-first; baseline mode writes main specs directly. Output is sorted by
+statement id for minimal diffs; the change embeds a `## Purpose` (≥50 chars) so `openspec validate --strict`
+passes even before the change is archived. Every requirement gets a sidecar `traceability/<module>/<fp>.json`
+with the cited range's sha256, git commit and Joern ids. The gate is literally `openspec validate --strict`,
+with issues mapped back to statement ids.
+
+The Phase 2 experiment (marked `agent`, excluded by default) drives `claude -p` headlessly with a hand-made
+bundle and checks the drafted statements pass `derive-spec verify`. It found a real verifier edge case —
+prose apostrophes falsely paired as quoted literals — so literal grounding now only treats double-quoted
+strings as literals.

@@ -28,7 +28,7 @@ from derive_spec.findings import Finding, error, warn
 from derive_spec.index import Index, Symbol
 
 SHALL = re.compile(r"\b(SHALL|MUST)\b")
-_STRING_LIT = re.compile(r'"([^"\n]+)"|\'([^\'\n]+)\'')
+_STRING_LIT = re.compile('(?m)"([^"\n]+)"')  # only double quotes: apostrophes in prose ("order's") pair badly
 _NUMBER = re.compile(r"[-+]?\b\d[\d_]*(?:\.\d+)?[lLfFdD]?\b")
 _CONST_REF = re.compile(r"\b([A-Z]\w*)[.#]([A-Z][\w]*)\b")
 _PROP_REF = re.compile(r"\$\{([^}:]+)")
@@ -213,7 +213,7 @@ def _verify_symbol(st: dict[str, Any], ev: dict[str, Any], index: Index) -> list
 
 
 def _literals(text: str) -> tuple[list[str], list[str]]:
-    strings = [g1 or g2 for g1, g2 in _STRING_LIT.findall(text)]
+    strings = list(_STRING_LIT.findall(text))
     numbers: list[str] = []
     for m in _NUMBER.finditer(text):
         num = m.group(0).replace("_", "").rstrip("lLfFdD").lstrip("+")
