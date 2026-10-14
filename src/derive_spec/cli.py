@@ -40,6 +40,27 @@ def workspace(root: Path | None) -> Workspace:
     return Workspace(root.resolve() if root else find_root())
 
 
+def source_dir(ws: Workspace, explicit: Path | None) -> Path:
+    """Where evidence paths point: ``--source-root``, else derive-spec.yaml's ``source_root``, else ws."""
+    from derive_spec.config import resolve_source
+
+    return resolve_source(ws.root, explicit)
+
+
+def missing_source(exc: FileNotFoundError, src: Path) -> str:
+    return (
+        f"{exc.filename} not found: the source root is {src}. Point it at the legacy repo with "
+        "`derive-spec configure --source-root <path>` or pass --source-root"
+    )
+
+
+def target_dir(ws: Workspace, explicit: Path | None) -> Path:
+    """The Modulith repo: the explicit flag, else derive-spec.yaml's ``target_root``, else ws."""
+    from derive_spec.config import resolve_target
+
+    return resolve_target(ws.root, explicit)
+
+
 def emit_json(data: Any) -> None:
     sys.stdout.write(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
 
@@ -87,11 +108,13 @@ def verify(
         Path | None, typer.Option("--index", help="Index JSON built by `derive-spec graph`")
     ] = None,
     source_root: Annotated[
-        Path | None, typer.Option("--source-root", help="Root evidence paths are relative to")
+        Path | None,
+        typer.Option("--source-root", help="Root evidence paths are relative to (default: derive-spec.yaml)"),
     ] = None,
     map_file: Annotated[
         Path | None, typer.Option("--map", help="architecture-map.yaml (enables E_PLACEMENT)")
     ] = None,
+    root: RootOpt = None,
 ) -> None:
     """Verify SpecStatements against the code (schema, citations, symbols, literals, placement)."""
     import json as _json
@@ -101,23 +124,31 @@ def verify(
     from derive_spec.findings import failed, summary
     from derive_spec.index import Index
     from derive_spec.verify import verify_document
+    from derive_spec.workspace import find_workspace
 
-    root = (source_root or Path.cwd()).resolve()
+    ws_root = root.resolve() if root else find_workspace()
+    if ws_root is not None:  # index and map from the workspace, evidence from the configured source
+        ws = Workspace(ws_root)
+        src = source_dir(ws, source_root)
+        default_index, default_map = ws.index_dir / "index.json", ws.arch_map
+    else:  # no workspace: everything relative to the source root (or cwd)
+        src = (source_root or Path.cwd()).resolve()
+        default_index, default_map = src / ".derive-spec/index/index.json", src / "architecture-map.yaml"
     try:
         doc = _json.loads(file.read_text(encoding="utf-8"))
     except (OSError, _json.JSONDecodeError) as exc:
         raise fail(f"cannot read {file}: {exc}", as_json, EXIT_USAGE) from exc
     try:
-        index = Index.load(index_file or root / ".derive-spec/index/index.json")
+        index = Index.load(index_file or default_index)
     except (OSError, _json.JSONDecodeError) as exc:
         raise fail(f"cannot read index: {exc}", as_json, EXIT_USAGE) from exc
     amap = None
-    if (map_file or root / "architecture-map.yaml").exists():
+    if (map_file or default_map).exists():
         try:
-            amap = load_map(map_file or root / "architecture-map.yaml")
+            amap = load_map(map_file or default_map)
         except ArchMapError as exc:
             raise fail(str(exc), as_json, EXIT_USAGE) from exc
-    findings = verify_document(doc, index=index, source_root=root, archmap=amap, input_name=str(file))
+    findings = verify_document(doc, index=index, source_root=src, archmap=amap, input_name=str(file))
     bad = failed(findings, strict)
     if as_json:
         emit_json(
@@ -148,7 +179,8 @@ def render(
     module: Annotated[str | None, typer.Option("--module")] = None,
     fp: Annotated[str | None, typer.Option("--fp", help="Feature package")] = None,
     source_root: Annotated[
-        Path | None, typer.Option("--source-root", help="Repo the evidence paths belong to")
+        Path | None,
+        typer.Option("--source-root", help="Repo the evidence paths belong to (default: derive-spec.yaml)"),
     ] = None,
     root: RootOpt = None,
     gate: Annotated[bool, typer.Option("--gate", help="Run `openspec validate --strict` afterwards")] = False,
@@ -161,7 +193,7 @@ def render(
 
     ws = workspace(root)
     ledger = Ledger.load(ws)
-    src = (source_root or ws.root).resolve()
+    src = source_dir(ws, source_root)
     targets: set[tuple[str, str]] = set()
     for entry in ledger.entries.values():
         if entry.get("status") in {"accepted", "verified", "judged"}:
@@ -202,7 +234,12 @@ def render(
 @app.command()
 def graph(
     as_json: JsonOpt = False,
-    source_root: Annotated[Path, typer.Argument(help="Repo root to analyze")] = Path("."),
+    source_root: Annotated[
+        Path | None,
+        typer.Argument(
+            help="Legacy repo to analyze (default: source_root in derive-spec.yaml, else the workspace)"
+        ),
+    ] = None,
     flows: Annotated[
         bool, typer.Option("--flows/--no-flows", help="Run data flow during the export (slow on big repos)")
     ] = True,
@@ -219,7 +256,9 @@ def graph(
     from derive_spec.joern import classpath, runner
 
     ws = workspace(root)
-    src = source_root.resolve()
+    src = source_dir(ws, source_root)
+    if not src.is_dir():
+        raise fail(f"source root {src} is not a directory", as_json, EXIT_USAGE)
     try:
         home = runner.joern_home()
     except Exception as exc:
@@ -391,9 +430,12 @@ def context_build(
 
     ws = workspace(root)
     config = load_config(ws.root)
-    src = (source_root or ws.root).resolve()
+    src = source_dir(ws, source_root)
     index = Index.load(ws.index_dir / "index.json")
-    bundle = build(index, ws, src, entry, load_assign(ws), Ledger.load(ws), config, budget)
+    try:
+        bundle = build(index, ws, src, entry, load_assign(ws), Ledger.load(ws), config, budget)
+    except FileNotFoundError as exc:
+        raise fail(missing_source(exc, src), as_json) from exc
     save_bundle(ws, bundle)
     if as_json:
         emit_json(bundle)
@@ -446,7 +488,7 @@ def context_expand(
         bundle = expand(
             index,
             ws,
-            (source_root or ws.root).resolve(),
+            source_dir(ws, source_root),
             bundle_id,
             symbol=symbol,
             file=str(file) if file else None,
@@ -454,6 +496,8 @@ def context_expand(
             end=end,
             config=load_config(ws.root),
         )
+    except FileNotFoundError as exc:
+        raise fail(missing_source(exc, source_dir(ws, source_root)), as_json) from exc
     except (KeyError, ValueError) as exc:
         raise fail(str(exc), as_json) from exc
     if as_json:
@@ -492,7 +536,7 @@ def submit(
         amap = load_map(ws.arch_map) if ws.arch_map.exists() else None
     except ArchMapError as exc:
         raise fail(str(exc), as_json) from exc
-    result = do_submit(ws, index, (source_root or ws.root).resolve(), amap, submission, load_config(ws.root))
+    result = do_submit(ws, index, source_dir(ws, source_root), amap, submission, load_config(ws.root))
     if as_json:
         emit_json(result)
     else:
@@ -517,7 +561,7 @@ def refresh(
 
     ws = workspace(root)
     index = Index.load(ws.index_dir / "index.json")
-    result = do_refresh(ws, index, (source_root or ws.root).resolve())
+    result = do_refresh(ws, index, source_dir(ws, source_root))
     if as_json:
         emit_json(result)
     else:
@@ -530,28 +574,107 @@ app.add_typer(archmap_app, name="archmap")
 
 @archmap_app.command("import")
 def archmap_import(
-    modulith: Annotated[Path, typer.Option("--modulith", help="Target Modulith repo root")],
+    modulith: Annotated[
+        Path | None,
+        typer.Option(
+            "--modulith", help="Target Modulith repo root (default: target_root in derive-spec.yaml)"
+        ),
+    ] = None,
     as_json: JsonOpt = False,
     write: Annotated[
-        bool, typer.Option("--write", help="Write architecture-map.yaml in the workspace")
+        bool,
+        typer.Option("--write/--no-write", help="Write architecture-map.yaml in the workspace (or dry-run)"),
     ] = True,
     root: RootOpt = None,
 ) -> None:
-    """Import the target's module structure as the architecture map."""
+    """Import the target's @ApplicationModule structure as the architecture map."""
     import yaml
 
-    from derive_spec.archmap import import_modulith
+    from derive_spec.archmap import ArchMapError, import_modulith, parse
+    from derive_spec.config import load as load_config
+    from derive_spec.findings import Level
+    from derive_spec.workspace import atomic_write_text
+
+    ws = workspace(root)
+    try:
+        doc, warnings = import_modulith(
+            target_dir(ws, modulith), set(load_config(ws.root).technical_subpackages)
+        )
+    except ArchMapError as exc:
+        raise fail(str(exc), as_json) from exc
+    _, checks = parse(doc, source=ws.arch_map.name)  # surface what `load` would reject later
+    findings = warnings + checks
+    ok = not any(f.level == Level.ERROR for f in findings)
+    if write:
+        header = "# Imported from a Spring Modulith target; adjust domain text and proposals by hand.\n"
+        atomic_write_text(ws.arch_map, header + yaml.safe_dump(doc, sort_keys=False))
+    if as_json:
+        emit_json(
+            {
+                "ok": ok,
+                "map": doc,
+                "warnings": [f.to_dict() for f in findings],
+                "written": str(ws.arch_map) if write else None,
+            }
+        )
+    else:
+        typer.echo(yaml.safe_dump(doc, sort_keys=False))
+        for f in findings:  # stderr, so `--no-write > map.yaml` stays clean YAML
+            typer.echo(f.render(), err=True)
+        if write:
+            typer.echo(f"wrote {ws.arch_map}", err=True)
+    raise typer.Exit(EXIT_OK if ok else EXIT_FINDINGS)
+
+
+@app.command()
+def configure(
+    source_root: Annotated[
+        Path | None, typer.Option("--source-root", help="Legacy repo the evidence paths point into")
+    ] = None,
+    target_root: Annotated[
+        Path | None, typer.Option("--target-root", help="Target Modulith repo (usually this workspace)")
+    ] = None,
+    as_json: JsonOpt = False,
+    root: RootOpt = None,
+) -> None:
+    """Set source/target roots in derive-spec.yaml; with no options, show the resolved config."""
+    from derive_spec.config import CONFIG_NAME, anchor
+    from derive_spec.config import configure as write_config
     from derive_spec.config import load as load_config
 
     ws = workspace(root)
-    doc = import_modulith(modulith.resolve(), set(load_config(ws.root).technical_subpackages))
+    updates: dict[str, str] = {}
+    for key, value in (("source_root", source_root), ("target_root", target_root)):
+        if value is None:
+            continue
+        resolved = anchor(ws.root, value)  # same resolution every command applies to the stored value
+        if not resolved.is_dir():
+            raise fail(f"{key} {value} is not a directory (resolved to {resolved})", as_json)
+        updates[key] = str(value)
+    if updates:
+        write_config(ws, **updates)
+    cfg = load_config(ws.root)
+    path = ws.root / CONFIG_NAME
+    out = {
+        "ok": True,
+        "workspace": str(ws.root),
+        "config": str(path),
+        "config_exists": path.exists(),
+        "written": sorted(updates),
+        "source_root": cfg.source_root,
+        "target_root": cfg.target_root,
+        "source": str(cfg.source(ws.root)),
+        "target": str(cfg.target(ws.root)),
+    }
     if as_json:
-        emit_json({"ok": True, "map": doc, "written": str(ws.arch_map) if write else None})
+        emit_json(out)
     else:
-        typer.echo(yaml.safe_dump(doc, sort_keys=False))
-    if write:
-        header = "# Imported from a Spring Modulith target; adjust domain text and proposals by hand.\n"
-        ws.arch_map.write_text(header + yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
+        state = "updated" if updates else ("present" if out["config_exists"] else "absent, defaults apply")
+        typer.echo(f"workspace: {ws.root}")
+        typer.echo(f"config: {path} ({state})")
+        for key, resolved in (("source_root", out["source"]), ("target_root", out["target"])):
+            raw = out[key] if out[key] is not None else "(unset: workspace root)"
+            typer.echo(f"{key}: {raw} -> {resolved}")
 
 
 @app.command()
@@ -590,7 +713,12 @@ def assign_suggest(
         bool, typer.Option("--apply", help="Write 'auto' suggestions into assignment.json")
     ] = False,
     source_root: Annotated[Path | None, typer.Option("--source-root")] = None,
-    target_root: Annotated[Path | None, typer.Option("--target-root")] = None,
+    target_root: Annotated[
+        Path | None,
+        typer.Option(
+            "--target-root", help="Modulith repo for the target-class signal (default: derive-spec.yaml)"
+        ),
+    ] = None,
     root: RootOpt = None,
 ) -> None:
     """Score unassigned entry points against the architecture map."""
@@ -606,9 +734,13 @@ def assign_suggest(
         amap = load_map(ws.arch_map)
     except ArchMapError as exc:
         raise fail(str(exc), as_json) from exc
+    from derive_spec.config import load as load_config
+
     index = Index.load(ws.index_dir / "index.json")
     current = load_assign(ws)
-    suggestions = suggest(index, amap, current, target_root=target_root.resolve() if target_root else None)
+    # The target-class signal only runs against a repo someone named: the flag, or a configured target_root.
+    tgt = target_dir(ws, target_root) if target_root or load_config(ws.root).target_root else None
+    suggestions = suggest(index, amap, current, target_root=tgt)
     if apply_:
         for s in suggestions:
             if s.status == "auto" and s.top:

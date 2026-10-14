@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import yaml
 
-from derive_spec import schemas
+from derive_spec import schemas, textio
 from derive_spec.findings import Finding, error, warn
 
 # Leading verbs accepted for verb-noun feature package names. Not exhaustive: unknown verbs only warn.
@@ -245,64 +246,106 @@ def load(path: Path) -> ArchMap:
 # -- Modulith import ----------------------------------------------------------------------------------
 
 
-def import_modulith(target_root: Path, technical: set[str]) -> dict:
+# String literals are matched (and kept) so a "/*" inside an annotation argument cannot open a comment.
+_JAVA_COMMENT_OR_STRING = re.compile(r'"(?:\\.|[^"\\\n])*"|/\*.*?\*/|//[^\n]*', re.S)
+# The annotation itself, bare or fully qualified, with or without arguments. ``@NamedInterface``, imports
+# and mentions in comments do not match.
+_APPLICATION_MODULE = re.compile(r"@(?:org\.springframework\.modulith\.)?ApplicationModule\b")
+
+
+def _strip_comments(java: str) -> str:
+    return _JAVA_COMMENT_OR_STRING.sub(lambda m: m.group(0) if m.group(0).startswith('"') else " ", java)
+
+
+def is_application_module(package_info: str) -> bool:
+    """True when a ``package-info.java`` declares ``@ApplicationModule`` (not just names it)."""
+    return bool(_APPLICATION_MODULE.search(_strip_comments(package_info)))
+
+
+def _slug(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+
+
+def _module_domain(package_info: str, fallback: str) -> str:
+    """The package javadoc as one line (block tags, HTML and ``{@code x}`` markup removed)."""
+    m = re.search(r"/\*\*(.*?)\*/", package_info, re.S)
+    if not m:
+        return fallback
+    lines = [line.strip().lstrip("*").strip() for line in m.group(1).splitlines()]
+    body = " ".join(line for line in lines if line and not line.startswith("@"))
+    body = re.sub(r"\{@\w+\s+([^}]*)\}", r"\1", body)
+    body = " ".join(re.sub(r"<[^>]+>", " ", body).split())
+    return body if len(body) >= 3 else fallback
+
+
+def import_modulith(target_root: Path, technical: set[str]) -> tuple[dict, list[Finding]]:
     """Derive an architecture-map document from a Spring Modulith repo.
 
-    Modules are the direct children of the base package whose ``package-info.java`` carries
-    ``@ApplicationModule``. Feature packages are their sub-packages, minus technical ones
-    (api/gateways/util/…). The module javadoc seeds the domain text.
+    A module is a package whose ``package-info.java`` carries an actual ``@ApplicationModule``
+    annotation; ``@NamedInterface`` packages never count. The base package is the common parent of the
+    module packages and a module's name is its first package segment under the base. Feature packages are
+    a module's immediate sub-packages minus ``technical`` ones (api/dto/util/…). The module javadoc seeds
+    the domain text.
+
+    Returns the document plus warnings: modules left without any feature package (kept, so the user can
+    add one by hand; names are never invented) and nested modules folded into their parent.
     """
-    import re
-
-    from derive_spec import textio
-
     src = target_root / "src" / "main" / "java"
     if not src.is_dir():
         raise ArchMapError(
             [error("E_ARCHMAP_IMPORT", f"no src/main/java under {target_root}", path=str(src))]
         )
-    modules: dict[str, dict] = {}
-    # locate every package-info.java with @ApplicationModule
-    infos = [p for p in src.rglob("package-info.java")]
-    app_modules: dict[Path, str] = {}
-    for info in infos:
+    found: dict[Path, str] = {}
+    for info in sorted(src.rglob("package-info.java")):
         text = textio.read_text(info)
-        if "@ApplicationModule" in text or "org.springframework.modulith" in text:
-            app_modules[info.parent] = text
-
-    if not app_modules:
+        if is_application_module(text):
+            found[info.parent] = text
+    if not found:
         raise ArchMapError(
             [error("E_ARCHMAP_IMPORT", "no @ApplicationModule package-info.java found", path=str(src))]
         )
 
-    import os
+    base_dir = Path(os.path.commonpath([str(p) for p in found]))
+    if base_dir in found:  # a single module, or every other module nests inside this one
+        base_dir = base_dir.parent
+    base_parts = base_dir.relative_to(src).parts
 
-    base_dir = Path(os.path.commonpath([str(p) for p in app_modules]))
-    base_pkg_parts = str(base_dir.relative_to(src)).split("/")
-    base_package = ".".join(base_pkg_parts)
-    for app_dir, text in app_modules.items():
-        name = app_dir.relative_to(base_dir).parts[-1] if app_dir != base_dir else base_pkg_parts[-1]
-        display = name
-        m = re.search(r'@ApplicationModule\(\s*displayName\s*=\s*"([^"]+)"', text)
-        if m:
-            display = m.group(1)
-        doc_lines = [line.lstrip(" /*") for line in text.split("/**", 1)[1].split("*/")[0].splitlines()]
-        domain = " ".join(line.split("<p>")[0] for line in doc_lines if line).strip()
-        domain = re.sub(r"<[^>]+>", "", domain).replace("*", "").strip()
-        if len(domain) < 3:
-            domain = f"{display} module."
-        fps = []
-        for sub in sorted(p for p in app_dir.iterdir() if p.is_dir()):
-            subname = sub.name
-            if subname in technical:
-                continue
-            fps.append({"name": re.sub(r"[^a-z0-9-]", "-", subname.lower()).strip("-")})
-        modules[name] = {"domain": domain or f"{display} module.", "feature_packages": fps}
+    modules: dict[str, dict] = {}
+    warnings: list[Finding] = []
+    for app_dir in sorted(found):  # parents sort before the packages nested in them
+        text = found[app_dir]
+        info_path = (app_dir / "package-info.java").relative_to(target_root).as_posix()
+        package = ".".join(app_dir.relative_to(src).parts)
+        name = _slug(app_dir.relative_to(base_dir).parts[0])
+        if name in modules:
+            warnings.append(
+                warn(
+                    "W_ARCHMAP_NESTED_MODULE",
+                    f"@ApplicationModule {package} lies inside module {name}; folded into {name}",
+                    element=name,
+                    path=info_path,
+                )
+            )
+            continue
+        m = re.search(r'displayName\s*=\s*"([^"]*)"', _strip_comments(text))
+        display = (m.group(1) if m else "") or name
+        subs = sorted(p.name for p in app_dir.iterdir() if p.is_dir())
+        fps = [{"name": _slug(s)} for s in subs if s not in technical and _slug(s)]
+        if not fps:
+            why = f"every sub-package is technical: {', '.join(subs)}" if subs else "no sub-packages"
+            warnings.append(
+                warn(
+                    "W_ARCHMAP_NO_FEATURE_PACKAGES",
+                    f"module {name} has no feature packages ({why}); add one by hand before assigning "
+                    "code to it",
+                    element=name,
+                    path=info_path,
+                )
+            )
+        modules[name] = {"domain": _module_domain(text, f"{display} module."), "feature_packages": fps}
 
-    return {
-        "version": 1,
-        "base_package": base_package,
-        "source_roots": ["src/main/java"],
-        "naming": "any",
-        "modules": modules,
-    }
+    doc: dict = {"version": 1}
+    if base_parts:
+        doc["base_package"] = ".".join(base_parts)
+    doc.update({"source_roots": ["src/main/java"], "naming": "any", "modules": modules})
+    return doc, warnings

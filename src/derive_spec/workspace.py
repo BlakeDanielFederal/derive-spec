@@ -20,6 +20,7 @@ from filelock import FileLock
 
 STATE_DIR = ".derive-spec"
 ARCH_MAP = "architecture-map.yaml"
+PROJECT_CONFIG = "derive-spec.yaml"
 LOCK_TIMEOUT_S = 60
 
 
@@ -106,12 +107,25 @@ class Workspace:
         return out.stdout.strip() or None
 
 
-def find_root(start: Path | None = None) -> Path:
-    """Walk up from ``start`` to the nearest dir holding an architecture map, a state dir, or ``.git``."""
+def find_workspace(start: Path | None = None) -> Path | None:
+    """Nearest dir at or above ``start`` holding an architecture map, a state dir, or ``derive-spec.yaml``."""
     here = (start or Path.cwd()).resolve()
     for candidate in (here, *here.parents):
-        if (candidate / ARCH_MAP).exists() or (candidate / STATE_DIR).is_dir():
+        if (
+            (candidate / ARCH_MAP).exists()
+            or (candidate / STATE_DIR).is_dir()
+            or (candidate / PROJECT_CONFIG).exists()
+        ):
             return candidate
+    return None
+
+
+def find_root(start: Path | None = None) -> Path:
+    """The nearest workspace (see ``find_workspace``), else the nearest ``.git`` dir, else ``start``."""
+    here = (start or Path.cwd()).resolve()
+    found = find_workspace(here)
+    if found is not None:
+        return found
     for candidate in (here, *here.parents):
         if (candidate / ".git").exists():
             return candidate

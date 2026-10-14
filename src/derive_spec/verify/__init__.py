@@ -122,7 +122,7 @@ def _range_lines(
 ) -> tuple[list[str] | None, str]:
     """(source lines, range text) for a citation; lines=None when the file is unknown."""
     lines: list[str] | None = None
-    if file in index.files or (source_root / file).exists():
+    if (source_root / file).exists():
         lines = textio.read_lines(source_root / file)
     if lines is None:
         return None, ""
@@ -135,11 +135,11 @@ def _verify_evidence(st: dict[str, Any], index: Index, source_root: Path) -> lis
         elem = st["id"]
         pointer = f"$.statements[{st['id']}].evidence[{i}]"
         file = ev["file"]
-        if file not in index.files and not (source_root / file).exists():
+        if not (source_root / file).exists():  # indexed files too: a wrong source root must not crash
             out.append(
                 error(
                     "E_FILE_MISSING",
-                    f"{file} does not exist in the source root",
+                    f"{file} does not exist in the source root ({source_root})",
                     element=elem,
                     pointer=pointer,
                 )

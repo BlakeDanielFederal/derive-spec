@@ -10,7 +10,7 @@ SHOP_TARGET = Path(__file__).parent / "fixtures" / "shop-modulith"
 
 
 def _amap():
-    doc = import_modulith(SHOP_TARGET, {"api", "util", "config"})
+    doc, _warnings = import_modulith(SHOP_TARGET, {"api", "util", "config"})
     amap, findings = parse(doc)
     assert amap is not None and findings == []
     return amap
