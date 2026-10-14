@@ -63,7 +63,7 @@ flowchart TD
 | 2 | Render (change/baseline), traceability sidecars, openspec gate, agent experiment | done |
 | 3 | `graph` command (all layers), cross-layer linker, real-code smoke test on ncr-dev | done |
 | 4 | Context bundles, submit loop, refresh, archmap import, assignment | done |
-| 5 | Agent integration (`init` for claude, copilot, codex) | planned |
+| 5 | Agent integration (`init` for claude, copilot, codex) + skills + MVP exit run | done |
 | 6–11 | Assignment, deeper Spring semantics, judge and review, hand-off to tsca-api, distribution, pilot | roadmap |
 
 ## Multi-layer index (added in Phase 1)
@@ -143,3 +143,19 @@ disappeared are marked `stale`.
 
 Assignment lives in `.derive-spec/assignment.json` (`derive-spec assign set/list`, manual in the MVP);
 `archmap import --modulith <target>` seeds the map from a target's `@ApplicationModule` packages.
+
+## Agent integration (Phase 5)
+
+`derive-spec init --tools claude,copilot,codex [--force]` installs three skills and the drafter subagent into
+each tool's directories (skills: `.claude/skills`, `.github/skills`, `.agents/skills`; subagents:
+`.claude/agents`, `.github/agents/*.agent.md`, `.codex/agents/*.toml`). Frontmatter follows the Agent Skills
+spec and carries `metadata.generatedBy`. A per-tool sha256 manifest in `.derive-spec/integrations/` makes
+re-init safe: unchanged files are kept, locally edited files block unless `--force`.
+
+Skills call the CLI only (`allowed-tools: Bash(derive-spec:*)`) and carry the hard rules: bundle-only
+citations, no invented literals, keep/retire decisions for existing statements, gaps for unknowns.
+
+**MVP exit (measured on the fixture, headless)** `claude -p` with the installed skill: the entry's bundle
+listed the seeded quantity statement as existing, the agent kept it, refused to draft on the unassigned
+batch entry (E_PLACEMENT working), surfaced malformed-input handling as a gap, and `render --gate` passed
+`openspec validate --strict`. Statements: 1 (ORD-001), no duplicates.

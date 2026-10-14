@@ -554,5 +554,34 @@ def archmap_import(
         ws.arch_map.write_text(header + yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
 
 
+@app.command()
+def init(
+    tools: Annotated[
+        str, typer.Option("--tools", help="Comma list: claude,copilot,codex")
+    ] = "claude,copilot,codex",
+    force: Annotated[bool, typer.Option("--force", help="Overwrite locally edited files")] = False,
+    as_json: JsonOpt = False,
+    root: RootOpt = None,
+) -> None:
+    """Install skills and the drafter subagent into the agents' config directories."""
+    from derive_spec.integrations.installer import init_tools
+
+    ws = workspace(root)
+    ids = [t.strip() for t in tools.split(",") if t.strip()]
+    try:
+        report = init_tools(ws, ids, force)
+    except (KeyError, FileExistsError) as exc:
+        raise fail(str(exc), as_json) from exc
+    if as_json:
+        emit_json({"ok": True, "tools": report})
+    else:
+        for tool, r in report.items():
+            for w in r["written"]:
+                typer.echo(f"  wrote {w}")
+            for k in r["kept"]:
+                typer.echo(f"  kept  {k} (unchanged)")
+            typer.echo(f"{tool}: invoke as {r['invoke']}")
+
+
 if __name__ == "__main__":
     app()
