@@ -255,6 +255,42 @@ The flow check (`W_FLOW_UNPROVEN`) fires when a statement's `reads`/`writes` cla
 cited code has no known path to — positive knowledge only (SQL unit reads/writes, `invokes_procedure`
 targets, `touches_table` edges); a `--no-flows` index without those links simply never warns.
 
+## Proposal packages
+
+A rendered change used to be a requirements list. A full OpenSpec change also needs the why, a grouping,
+what is out of scope, the decisions a human owes, a design and an ordered task list — OpenSpec's own
+artifact instructions (`openspec instructions <proposal|design|tasks|specs>`) and the target repo's
+`openspec/config.yaml` rules define each one. That part is synthesis, so it follows the same split as the
+statements: the agent writes a **proposal plan**, the CLI computes the facts under it, verifies it and
+renders the artifacts.
+
+```mermaid
+flowchart LR
+  facts["proposal facts<br/>(statements · gaps incl. prior versions · labels ·<br/>tables · legacy entry points · target package)"] --> agentp(["agent writes the plan<br/>(derive-spec-proposal skill)"])
+  agentp --> psub{"proposal submit<br/>every statement in one theme ·<br/>every gap addressed · no jargon/tool talk"}
+  psub -- "findings" --> agentp
+  psub -- "stored" --> rend["render --gate<br/>proposal.md · design.md · tasks.md ·<br/>spec delta ordered by theme"]
+  rend --> chk{"proposal check<br/>(rubric) + openspec validate --strict"}
+  chk -- "errors" --> agentp
+  chk -- "0 errors" --> readers(["PM + developer reviewers"])
+```
+
+- `proposal.md`: Why (business problem), What Changes by theme, Capabilities, Impact (users, data,
+  integrations, report domains, code location), Out of Scope, Decisions Needed (question, why it matters,
+  options, recommendation, affected requirements).
+- `design.md`: Context (legacy endpoints covered, target package and its classes), Goals/Non-Goals,
+  Decisions with alternatives, Risks → mitigations, Migration plan, payload/schema notes (migrations go to
+  `tsca-db`), Open Questions (deferrable only), traceability pointer.
+- `tasks.md`: a decisions group first, then one numbered group per theme with one verifiable task per
+  requirement (the test kind follows the requirement kind) and `mvn clean test` closing each group.
+- `proposal check` fails a package on missing sections, more than 12 What Changes bullets, code identifiers
+  in proposal.md, unnumbered or unverifiable tasks, any requirement written in legacy mechanics, an
+  implementation-detail share above 10%, or a probable legacy defect with no decision.
+
+Re-drafting for this goal exposed and fixed: `revise:<id>` created duplicates instead of revising; the
+bundle digest hid judged statements; verifier warnings never reached submit; revisions dropped gaps (now
+every replaced version is kept in the ledger and the plan must address `prior_gaps`).
+
 ## Judge, review, metrics (Phase 8)
 
 Grounding is mechanical; entailment is not. `judge.py` asks a **local** Ollama System One decision model
