@@ -266,7 +266,7 @@ renders the artifacts.
 
 ```mermaid
 flowchart LR
-  facts["proposal facts<br/>(statements · gaps incl. prior versions · labels ·<br/>tables · legacy entry points · target package)"] --> agentp(["agent writes the plan<br/>(derive-spec-proposal skill)"])
+  facts["proposal facts<br/>(statements · gaps incl. prior versions · labels ·<br/>tables · legacy entry points · target package<br/>+ module sibling packages incl. gateways/api)"] --> agentp(["agent writes the plan<br/>(derive-spec-proposal skill)"])
   agentp --> psub{"proposal submit<br/>every statement in one theme ·<br/>every gap addressed · no jargon/tool talk"}
   psub -- "findings" --> agentp
   psub -- "stored" --> rend["render --gate<br/>proposal.md · design.md · tasks.md ·<br/>spec delta ordered by theme"]
@@ -285,9 +285,14 @@ flowchart LR
   question, why it matters, options, recommendation and the requirement titles it gates), Risks →
   mitigations, Migration plan, payload/schema notes (migrations go to `tsca-db`), Open Questions
   (deferrable only), traceability pointer.
-- `tasks.md`: a decisions group first, then the plan's Setup and conventions group (`setup_tasks`), then
-  one numbered group per theme with one verifiable task per requirement (the test kind follows the
-  requirement kind) and `mvn clean test` closing each group.
+- `tasks.md`: a decisions group first (ONE ratification task: walk the product owner through the
+  decisions, record answers in design.md, re-verify gated requirements — not one checkbox per decision),
+  then the plan's Setup and conventions group (`setup_tasks`), then one numbered group per theme with one
+  verifiable task per requirement (the test kind follows the requirement kind) and `mvn clean test`
+  closing each group.
+- The spec delta marks every requirement a pending decision gates with a blockquote ("Pending decision N …
+  records the verified legacy behavior"), so the spec (legacy truth) and the proposal (proposed change)
+  never read as contradicting.
 - `proposal check` fails a package on missing sections, more than 12 What Changes bullets, a core
   narrative (Why + What Changes + Capabilities + Impact) over ~1100 words (extra sections are
   shape-checked instead), code identifiers in proposal.md, unnumbered or unverifiable tasks, any
