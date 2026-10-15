@@ -224,7 +224,8 @@ def _submit(
     for st in submission["statements"]:
         key = st["draft_key"]
         findings: list[Finding] = []
-        if ledger.known(key):
+        revise_id = key.removeprefix("revise:") if key.startswith("revise:") else None
+        if not revise_id and ledger.known(key):
             result["accepted"].append({"draft_key": key, "id": ledger.known(key), "note": "already accepted"})
             continue
         for ev in st["evidence"]:
@@ -260,9 +261,24 @@ def _submit(
                 )
         else:
             purpose = sub_purpose or _purpose_for(ws, *placement)
-        # Allocate the id up front — ids are append-only and never reused, even for rejects.
-        allocated = key if key.startswith("revise:") and ledger.draft_keys.get(key) else None
-        new_id = allocated or _allocate(module_prefix(ws, placement[0]))
+        # A revision (draft_key "revise:<id>") replaces a live statement in place and keeps its id; it may
+        # not move the statement to another package (retire it and draft a new one instead).
+        target = ledger.entries.get(revise_id) if revise_id else None
+        if revise_id:
+            problem = None
+            if not target or "id" not in target or target.get("status") in ("retired", "rejected"):
+                problem = f"revise:{revise_id} names no live statement"
+            elif (target["module"], target["feature_package"]) != placement:
+                problem = (
+                    f"revising {revise_id} would move it from {target['module']}/{target['feature_package']} "
+                    f"to {placement[0]}/{placement[1]}; retire it and draft a new statement instead"
+                )
+            if problem:
+                findings.append(error("E_REVISE_TARGET", problem, element=key))
+                result["rejected"].append({"draft_key": key, "findings": [f.to_dict() for f in findings]})
+                continue
+        # Otherwise allocate the id up front — ids are append-only and never reused, even for rejects.
+        new_id = revise_id or _allocate(module_prefix(ws, placement[0]))
         st_full = {
             **{k: v for k, v in st.items() if k != "draft_key"},
             "id": new_id,
@@ -280,11 +296,9 @@ def _submit(
             ],
             "statements": [st_full],
         }
-        findings.extend(
-            x
-            for x in verify_document(doc, index=index, source_root=source_root, archmap=archmap)
-            if x.level in ("ERROR",)
-        )
+        # Errors reject the draft; verifier warnings (W_IMPL_DETAIL, W_FLOW_UNPROVEN, W_SCENARIO_SHAPE) are
+        # reported with the acceptance so a dry run shows them to the drafter.
+        findings.extend(verify_document(doc, index=index, source_root=source_root, archmap=archmap))
         if dry_run and not any(f.level == "ERROR" for f in findings):
             # what upsert_statement would enforce: the merged package doc must stay schema-valid
             merged = load_doc(ws, *placement)
@@ -309,7 +323,7 @@ def _submit(
             ws,
             ledger,
             st_full,
-            key,
+            target["draft_key"] if target else key,  # a revision updates the original draft key's statement
             purpose=purpose,
             verifier={"warnings": warnings},
             bundle_id=bundle.get("bundle_id"),

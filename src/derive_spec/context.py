@@ -344,6 +344,7 @@ def build(
                         {
                             "id": st["id"],
                             "title": st["title"],
+                            "requirement": st["requirement"],
                             "module": ent["module"],
                             "feature_package": ent["feature_package"],
                             "evidence": [
@@ -483,6 +484,8 @@ def render_text(
     for st in existing:
         evs = ", ".join(f"{ev['file']}:{ev['start_line']}-{ev['end_line']}" for ev in st["evidence"])
         out.append(f'- {st["id"]} "{st["title"]}" [{st["module"]}/{st["feature_package"]}] {evs}')
+        if st.get("requirement"):  # bundles issued before the text was carried have titles only
+            out.append(f"    {st['requirement']}")
 
     linked = bundle.get("linked", {})
     out.append("")

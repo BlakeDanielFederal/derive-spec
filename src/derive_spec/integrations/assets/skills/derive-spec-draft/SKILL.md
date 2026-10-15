@@ -6,7 +6,7 @@ compatibility: Requires the derive-spec CLI on PATH and a built index (.derive-s
 allowed-tools: Bash(derive-spec:*)
 metadata:
   author: derive-spec
-  version: "1.1"
+  version: "1.2"
 ---
 
 # derive-spec-draft
@@ -28,6 +28,20 @@ Draft statements for one entry point (or each entry point of a module), each bou
 - Every `existing_statements` entry must get a decision: `{"id": ..., "action": "keep"|"retire", "reason"}`.
   To change one, re-draft it with draft_key `revise:<id>`.
 - One testable behavior per statement. Kind: validation|calculation|state_transition|authorization|side_effect|integration|rule.
+- **Write for the rewrite, in domain language.** The statements specify what the new system must do, not
+  how the legacy code does it. Legacy URLs (`/x.do`), `Class#method` names, `Enum.CONSTANT`s, transaction
+  propagation, wrapper/DTO classes and UI-widget request parameters (DataTables `search[value]`, `draw`)
+  belong in the evidence and anchors, never in the requirement or scenarios — the verifier flags them as
+  `W_IMPL_DETAIL`. Say "an authenticated user may change an assignment's due date", not
+  "POST /updateAssignmentDueDate.do requires ROLE_PERMISSION_LOGGED_IN". Quoting a user-visible message
+  text is fine; quoting a code identifier is not.
+- **Probable defects are decisions, not requirements.** If the code does something that looks accidental —
+  a count that ignores the active filter, an empty or null response instead of an error, a missing guard
+  against repeating an action, a failure reported as success — do not write it as SHALL. Record it as a gap
+  phrased as a decision ("Legacy reports the deletion as successful when the email fails — preserve or
+  fix?"), and specify only the intended behavior you can ground (or nothing).
+- **Revising.** To rewrite an existing statement, submit it with `"draft_key": "revise:<ID>"` — it keeps its
+  id and replaces the old text in place (its judge verdict and quality label are cleared for re-judging).
 - Behavior shared with other bundles (a permission check, a standard response shape) belongs in ONE
   statement citing the shared method itself — not restated per call path. If the bundle's
   `existing_statements` already covers it, `keep` it.
@@ -77,5 +91,6 @@ Draft statements for one entry point (or each entry point of a module), each bou
    Then submit for real with the same payload minus `--dry-run`. Always use a quoted heredoc, so apostrophes
    and `$` in the text survive the shell (write no files).
 5. For each rejected draft, read the findings, fix, resubmit once. Still failing → stop and surface the
-   findings; the bundle's retry budget (`E_RETRY_EXHAUSTED`) is then a human decision.
+   findings; the bundle's retry budget (`E_RETRY_EXHAUSTED`) is then a human decision. Treat a
+   `W_IMPL_DETAIL` warning from the dry run as something to fix before the real submit.
 6. Finish with the accepted ids and any gaps.

@@ -13,6 +13,9 @@ Checks (Phase 1 core; Phase 4 adds E_OUT_OF_CONTEXT, W_EVIDENCE_OVERLAP, E_BUNDL
    code, in a resolved constant's value, or in a property the code reads
    E_PLACEMENT — module/feature package is not in the architecture map (or is an unapproved proposal)
    E_DUP_ID / E_DUP_TITLE / E_NO_SHALL / E_PURPOSE_LEN, W_SCENARIO_SHAPE
+   W_IMPL_DETAIL — the requirement or a scenario is written in legacy mechanics (a .do URL, Class#method,
+   an Enum.CONSTANT, transaction propagation, a wrapper class or DTO, DataTables request parameters)
+   instead of domain language; the identifier belongs in the evidence, not the requirement
    W_FLOW_UNPROVEN — a reads/writes claim names an entity the cited code has no known path to (only
    fires when the index positively knows what the cited code touches: SQL unit reads/writes,
    invokes_procedure targets, touches_table edges)
@@ -35,6 +38,19 @@ _STRING_LIT = re.compile('(?m)"([^"\n]+)"')  # only double quotes: apostrophes i
 _NUMBER = re.compile(r"[-+]?\b\d[\d_]*(?:\.\d+)?[lLfFdD]?\b")
 _CONST_REF = re.compile(r"\b([A-Z]\w*)[.#]([A-Z][\w]*)\b")
 _PROP_REF = re.compile(r"\$\{([^}:]+)")
+_IMPL_DETAIL = {
+    "legacy URL": re.compile(r"/[\w/{}.-]*\.do\b"),
+    "Class#method": re.compile(r"\b[A-Z]\w+#\w+"),
+    "enum or constant reference": re.compile(r"\b[A-Z][a-z]\w*\.[A-Z][A-Z0-9_]{2,}\b"),
+    "transaction mechanics": re.compile(r"REQUIRES_NEW|\bpropagation\b|transaction ?manager", re.I),
+    "wrapper class": re.compile(
+        r"\b(MessageBean|BeanUtils|ResponseEntity|ModelAndView|HttpServletRequest|JPAQuery|EntityManager|"
+        r"\w+DTO)\b"
+    ),
+    "DataTables parameter": re.compile(
+        r"search\[value\]|order\[\d+\]|columns\[\d+\]|records(?:Total|Filtered)"
+    ),
+}
 
 
 def verify_document(
@@ -94,6 +110,7 @@ def verify_document(
         findings.extend(_verify_evidence(st, index, source_root))
         findings.extend(_verify_literals(st, index, source_root))
         findings.extend(_verify_flows(st, index))
+        findings.extend(_verify_impl_detail(st))
         if archmap is not None:
             findings.extend(_verify_placement(st, archmap))
     return findings
@@ -287,6 +304,26 @@ def _verify_literals(st: dict[str, Any], index: Index, source_root: Path) -> lis
                 )
             )
     return out
+
+
+def _verify_impl_detail(st: dict[str, Any]) -> list[Finding]:
+    """One W_IMPL_DETAIL per statement naming every legacy-mechanics fragment in its requirement/scenarios."""
+    texts = [st["requirement"]] + [f"{sc['when']} {sc['then']}" for sc in st["scenarios"]]
+    hits: list[str] = []
+    for kind, pattern in _IMPL_DETAIL.items():
+        found = sorted({m.group(0) for text in texts for m in pattern.finditer(text)})
+        if found:
+            hits.append(f"{kind}: {', '.join(found[:4])}")
+    if not hits:
+        return []
+    return [
+        warn(
+            "W_IMPL_DETAIL",
+            "written in legacy mechanics — state the behavior in domain terms and keep these in the evidence "
+            f"({'; '.join(hits)})",
+            element=st["id"],
+        )
+    ]
 
 
 def _known_sinks(st: dict[str, Any], index: Index) -> set[str]:

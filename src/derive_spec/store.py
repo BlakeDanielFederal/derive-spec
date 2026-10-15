@@ -148,12 +148,20 @@ def upsert_statement(
             "created": _now(),
             "history": [],
         }
+        # A revision invalidates what was said about the old text: the judge's verdict, its quality label
+        # and any human review mark are cleared (and named in the history entry).
+        cleared = [
+            k for k in ("judge", "quality", "review") if existing_id and entry.pop(k, None) is not None
+        ]
         entry.update({"status": status, "summary": statement.get("title", ""), "updated": _now()})
         if verifier is not None:
             entry["verifier"] = verifier
         if bundle_id:
             entry["bundle_id"] = bundle_id
-        entry["history"].append({"at": entry["updated"], "status": status, "by": "verify"})
+        event = {"at": entry["updated"], "status": status, "by": "revise" if existing_id else "verify"}
+        if cleared:
+            event["cleared"] = cleared
+        entry["history"].append(event)
         ledger_now.entries[sid] = entry
 
         doc["statements"].sort(key=lambda s: s["id"])
