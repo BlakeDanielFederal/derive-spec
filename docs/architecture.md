@@ -58,11 +58,11 @@ flowchart TD
   C --> D["agent drafts statements"]
   D --> E{"submit: schema + verifier"}
   E -- "findings" --> D
-  E -- "verified" --> F["judge (subagent) → review"]
-  F --> G["render OpenSpec + traceability"]
+  E -- "verified" --> F["judge (local Ollama System One: nimble/tev1) → review (human marks)"]
+  F --> G["render OpenSpec + traceability · metrics"]
   G --> H{"openspec validate --strict"}
   H -- "issues" --> D
-  H -- "pass" --> I["migrate: OpenRewrite moves, Modulith verify, characterization tests"]
+  H -- "pass" --> I["handoff: label vs target repo (added/modified/satisfied) → tasks.md"]
 ```
 
 ## Implementation status
@@ -77,7 +77,12 @@ flowchart TD
 | 5 | Agent integration (`init` for claude, copilot, codex) + skills + MVP exit run | done |
 | 6 | Automatic assignment (BM25/affinity/tables/target), Louvain cross-check, analyze skill | done |
 | pilot 1 | 4 real ncr-dev entry points → tsca-api `casemanagement/assignment` (see "Pilot 1") | done |
-| 7–11 | Deeper Spring semantics & flow check, judge & review, hand-off to tsca-api, distribution, pilot | roadmap |
+| pilot-1 fixes | bundle text rendering, budget order, grounding links, dry-run, purpose precedence, overlap dedup, scorer calibration | done |
+| 7 | Deeper Spring semantics (Qualifier/Primary/Profile + class-hierarchy pruning, events, Activiti delegates, Spring Data/QueryDSL sinks) + `W_FLOW_UNPROVEN` | done |
+| 8 | Judge (local Ollama System One model), review marks + queue, metrics | done |
+| 9 | Hand-off skill + plan/record/tasks/report against the target repo | done |
+| 10 | Plugin marketplace manifest, README, doctor dependency check | done |
+| 11 | Pilot 2 on a full ncr-dev area with the fixed tooling + metrics targets | roadmap |
 
 ## Multi-layer index (added in Phase 1)
 
@@ -121,11 +126,60 @@ strings as literals.
 
 ## Cross-layer linker and `graph` (Phase 3)
 
-After merging, `index/link.py` adds the edges Joern cannot see: XML/annotation bean wiring (prunes
-class-hierarchy dispatch to the wired impl), `renders_view`, `posts_to`/`ajax_calls` → http entries,
-`secures` (intercept-url ant patterns, roles merged into the entry), `invokes_procedure`
-(named query → PL/SQL), `reads_property` (@Value → key), `runs_step` (batch chunk refs → tasklet beans).
-Linking is idempotent.
+After merging, `index/link.py` adds the edges Joern cannot see: bean wiring that prunes class-hierarchy
+dispatch to the wired impl (per injecting class; XML field name → `@Qualifier` name → `@Primary` → the
+concrete declared class over its subclass overrides → single non-`@Profile`'d impl), `renders_view`,
+`posts_to`/`ajax_calls` → http entries, `secures` (intercept-url ant patterns, roles merged into the
+entry), `invokes_procedure` (named query → PL/SQL), `reads_property` (@Value → key), `runs_step` (batch
+chunk refs → tasklet beans), `notifies` (`publishEvent(new FooEvent())` → `@EventListener` methods on
+FooEvent), `delegates` (BPMN service tasks — `extract/bpmn.py` turns processes into `workflow` entry
+points — reach the delegate's `execute()` via `activiti:class` FQN or `delegateExpression ${bean}`), and
+`touches_table` (Spring Data repository calls by receiver type, read/write in the reason; QueryDSL Q-class
+usages found by scanning the source of files that import `mysema.query`/`querydsl` — the Q-reference lives
+in a local assignment invisible to Joern call records). Linking is idempotent.
+
+On ncr-dev (rebuilt after Phase 7): 1,342 `touches_table` edges (705 from QueryDSL — ncr-dev's dominant
+data-access idiom), e.g. the assignment area's 36 paths touching `ASSIGNMENT`, `CASES` and the
+`*_LK` lookups. `notifies`/`delegates` are correctly absent there (no `publishEvent`, no BPMN files —
+ncr-dev's workflow is table-driven). The 490 remaining ambiguous dispatches are `this`-calls on the
+abstract LK-service base (16 subclasses at runtime): genuine late binding with no injection to resolve
+them, so they stay ambiguous by design.
+
+The flow check (`W_FLOW_UNPROVEN`) fires when a statement's `reads`/`writes` claim names an entity the
+cited code has no known path to — positive knowledge only (SQL unit reads/writes, `invokes_procedure`
+targets, `touches_table` edges); a `--no-flows` index without those links simply never warns.
+
+## Judge, review, metrics (Phase 8)
+
+Grounding is mechanical; entailment is not. `judge.py` asks a **local** Ollama System One decision model
+(Ollama 0.35+; `nimble`, `tev1`) whether the cited code supports each verified statement: one
+`POST /v1/systemone` per statement with two typed questions — a `choice` verdict
+(supported/partially-supported/unsupported/contradicted) and a `noul` support probability — over the
+requirement, scenarios and the cited lines (anchor-centered windows capped at 6k chars). No remote API, no
+host agent: the judge is a local decision model and stays advisory — a verdict of `supported` flips the
+ledger to `judged`, anything else keeps `verified` and enters the review queue at high priority.
+`review.py` records human marks (`accepted`/`needs-edits`/`rejected`; rejected flips the ledger status).
+`metrics.py` aggregates the submission log, ledger and store (accept rates, finding histograms, retry
+distribution, judge verdicts, queue depth) — the pilot's instrumentation. New CLI: `judge` (--dry-run lists
+candidates without calling the model), `review list/set`, `metrics`; new skill `derive-spec-review`.
+
+## Hand-off to the target repo (Phase 9)
+
+`handoff.py` closes the loop into tsca-api: `plan` packs each verified/judged statement with its legacy
+evidence; the host agent (skill `derive-spec-handoff`, running in the TARGET repo) compares it with the
+code that exists and labels it `added`/`modified`/`satisfied` — the latter two must cite target code, and
+the legacy requirement is never weakened to match (disagreements are `modified`). `tasks` turns
+added/modified statements into the OpenSpec change's `tasks.md`: one task per scenario, a collapsible
+"Already satisfied" section with target citations, and a final verify task from the target repo's own
+conventions (`AGENTS.md`/`openspec/project.md`, default `mvn clean test`; keep `ApplicationModules.verify()`
+green). `report` tracks label coverage. CLI: `handoff plan|record --stdin|tasks|report`.
+
+## Distribution (Phase 10)
+
+`.claude-plugin/marketplace.json` exposes the six skills over the Claude plugin channel
+(`/plugin install derive-spec@derive-spec` after adding the marketplace); Copilot and Codex use
+`init --tools` as before. `doctor` now also reports the runtime dependency set and the installed
+derive-spec version with the `uv tool install --editable . --force` remediation for stale editable envs.
 
 `derive-spec graph <src> --root <ws> [--no-flows]` runs: classpath build → javasrc2cpg → structural/Java
 export (add `--flows`), jssrc2cpg → export (no flows), all extractors, linker → `.derive-spec/index/index.json`.
