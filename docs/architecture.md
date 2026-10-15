@@ -275,14 +275,17 @@ flowchart LR
   chk -- "0 errors" --> readers(["PM + developer reviewers"])
 ```
 
-- `proposal.md`: Why (business problem), What Changes by theme, Capabilities, Impact (users, data,
-  integrations, report domains, code location), Out of Scope, Decisions Needed (question, why it matters,
-  options, recommendation, affected requirements).
+- `proposal.md`: Why (business problem), optional Terms (glossary), What Changes by theme, Capabilities,
+  Impact (users, data, integrations, report domains, code location — grouped sub-bullets), Out of Scope
+  (the only place that may cite retired/rejected statements), Decisions Needed (question, why it matters,
+  options, recommendation).
 - `design.md`: Context (legacy endpoints covered, target package and its classes), Goals/Non-Goals,
-  Decisions with alternatives, Risks → mitigations, Migration plan, payload/schema notes (migrations go to
-  `tsca-db`), Open Questions (deferrable only), traceability pointer.
-- `tasks.md`: a decisions group first, then one numbered group per theme with one verifiable task per
-  requirement (the test kind follows the requirement kind) and `mvn clean test` closing each group.
+  Decisions with alternatives, Product Decisions and the Requirements They Affect (the proposal's pending
+  decisions, mapped to requirement titles), Risks → mitigations, Migration plan, payload/schema notes
+  (migrations go to `tsca-db`), Open Questions (deferrable only), traceability pointer.
+- `tasks.md`: a decisions group first, then the plan's Setup and conventions group (`setup_tasks`), then
+  one numbered group per theme with one verifiable task per requirement (the test kind follows the
+  requirement kind) and `mvn clean test` closing each group.
 - `proposal check` fails a package on missing sections, more than 12 What Changes bullets, code identifiers
   in proposal.md, unnumbered or unverifiable tasks, any requirement written in legacy mechanics, an
   implementation-detail share above 10%, or a probable legacy defect with no decision.
@@ -308,7 +311,9 @@ candidates without calling the model), `review list/set`, `metrics`; new skill `
 ### The quality question (added after pilot 2)
 
 Grounded is not the same as useful: pilot 2's statements were faithful to the legacy code, but many were
-written as legacy mechanics (`.do` URLs, `MessageBean`, `REQUIRES_NEW`, DataTables parameters) or wrote
+written as legacy mechanics (`.do` URLs, `MessageBean`, `REQUIRES_NEW`, DataTables parameters — the
+verifier's `W_IMPL_DETAIL` lint, which also scans titles and flags `null` talk, camelCase identifiers,
+message keys and transport detail) or wrote
 probable defects as SHALL. A second System One request per statement now asks a `quality` choice —
 `business_rule` / `implementation_detail` / `legacy_quirk` — with **the requirement text only** as state
 and **worked examples inside each label's criteria** (the API has no examples field). Measured on 13
