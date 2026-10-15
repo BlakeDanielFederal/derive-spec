@@ -42,6 +42,7 @@ _IMPL_DETAIL = {
     "legacy URL": re.compile(r"/[\w/{}.-]*\.do\b"),
     "Class#method": re.compile(r"\b[A-Z]\w+#\w+"),
     "enum or constant reference": re.compile(r"\b[A-Z][a-z]\w*\.[A-Z][A-Z0-9_]{2,}\b"),
+    "code constant": re.compile(r"\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b"),
     "transaction mechanics": re.compile(r"REQUIRES_NEW|\bpropagation\b|transaction ?manager", re.I),
     "wrapper class": re.compile(
         r"\b(MessageBean|BeanUtils|ResponseEntity|ModelAndView|HttpServletRequest|JPAQuery|EntityManager|"

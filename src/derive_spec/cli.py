@@ -1048,9 +1048,10 @@ def judge(
         typer.echo(f"{out['correct']}/{out['n']} correct ({mode}) — {per}")
         return
     src = source_dir(ws, source_root)
-    if dry_run and not statement:  # list the work without waking the model
+    if dry_run:  # list the work without waking the model — with or without --statement
         from derive_spec.judge import candidates, quality_pending
 
+        wanted = (lambda sid: sid == statement) if statement else (lambda sid: True)
         out = {
             "ok": True,
             "dry_run": True,
@@ -1059,8 +1060,9 @@ def judge(
             else [
                 {"id": c.id, "module": c.module, "feature_package": c.feature_package}
                 for c in candidates(ws, src)
+                if wanted(c.id)
             ],
-            "quality_pending": quality_pending(ws),
+            "quality_pending": [sid for sid in quality_pending(ws) if wanted(sid)],
         }
         if as_json:
             emit_json(out)

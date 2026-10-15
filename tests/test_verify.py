@@ -45,17 +45,21 @@ class TestPositive:
             fp="cancel-order",
             kind="authorization",
             title="Admin area restricted",
-            requirement='The system SHALL require role "ROLE_ADMIN" for requests under "/admin/**".',
+            requirement="The system SHALL let only administrators use the administration area.",
             scenarios=[
                 {
-                    "name": "Admin URL",
-                    "when": "a request targets /admin/**",
-                    "then": 'role "ROLE_ADMIN" is required',
+                    "name": "Admin area",
+                    "when": "a user opens a page of the administration area",
+                    "then": "access is granted only if the user is an administrator",
                 }
             ],
             evidence=[evidence(SECURITY, 10, 10, "intercept-url:/admin/**", ["hasRole('ROLE_ADMIN')"])],
         )
         assert run(doc(st), fixture_index, source_root, fixture_map) == []
+        # the role constant belongs in the evidence: written into the requirement it warns, never errors
+        raw = {**st, "requirement": 'The system SHALL require role "ROLE_ADMIN" for the administration area.'}
+        found = run(doc(raw), fixture_index, source_root, fixture_map)
+        assert [f.code for f in found] == ["W_IMPL_DETAIL"]
 
     def test_view_evidence(self, fixture_index, source_root, fixture_map):
         st = statement(

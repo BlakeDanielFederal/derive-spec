@@ -119,8 +119,9 @@ def _map_purpose(ws: Workspace, module: str, fp: str) -> str | None:
 def _overlap_findings(
     ws: Workspace, ledger: Ledger, bundle: dict[str, Any], placement: tuple[str, str], st_full: dict
 ) -> list[Finding]:
-    """One W_EVIDENCE_OVERLAP per overlapping verified statement, with both ranges; statements drafted from
-    this same bundle are skipped (shared helpers are expected there)."""
+    """One W_EVIDENCE_OVERLAP per overlapping live statement, with both ranges; statements drafted from
+    this same bundle are skipped (shared helpers are expected there), and so are message-template files:
+    many statements legitimately cite the same `messages.properties` line."""
     from collections import defaultdict
 
     statements = [e for e in ledger.entries.values() if "id" in e]  # bundle records have no id
@@ -130,7 +131,8 @@ def _overlap_findings(
     verified = {
         e["id"]
         for e in statements
-        if e.get("status") == "verified" and (e.get("module"), e.get("feature_package")) == placement
+        if e.get("status") in ("verified", "judged", "accepted")
+        and (e.get("module"), e.get("feature_package")) == placement
     }
     overlaps: dict[str, list[str]] = defaultdict(list)
     doc = load_doc(ws, *placement)
@@ -139,6 +141,8 @@ def _overlap_findings(
         if kid not in verified or kid in same_bundle or kid == st_full["id"]:
             continue
         for ev in st_full["evidence"]:
+            if ev["file"].endswith(".properties"):
+                continue
             for kev in known["evidence"]:
                 if (
                     ev["file"] == kev["file"]
@@ -335,6 +339,35 @@ def _submit(
                 "warnings": warnings,
             }
         )
+
+    # Every statement the bundle listed needs a decision (keep / retire) or a revise:<id> draft, and a
+    # decision should name a listed statement; both are warnings the dry run shows the drafter.
+    listed = {s["id"] for s in bundle.get("existing_statements", [])}
+    decided = {d["id"] for d in submission.get("decisions", [])}
+    revised = {
+        st["draft_key"].removeprefix("revise:")
+        for st in submission["statements"]
+        if st["draft_key"].startswith("revise:")
+    }
+    submission_findings = []
+    missing = sorted(listed - decided - revised)
+    if missing:
+        submission_findings.append(
+            warn(
+                "W_DECISION_MISSING",
+                f"existing statements without a keep/retire decision: {', '.join(missing)}",
+            )
+        )
+    stray = sorted(decided - listed)
+    if stray:
+        submission_findings.append(
+            warn(
+                "W_DECISION_UNKNOWN",
+                f"decisions for statements this bundle does not list: {', '.join(stray)}",
+            )
+        )
+    if submission_findings:
+        result["findings"] = [*result.get("findings", []), *(f.to_dict() for f in submission_findings)]
 
     for decision in submission.get("decisions", []):
         if decision["action"] != "retire":

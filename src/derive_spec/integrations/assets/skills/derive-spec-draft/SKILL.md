@@ -6,7 +6,7 @@ compatibility: Requires the derive-spec CLI on PATH and a built index (.derive-s
 allowed-tools: Bash(derive-spec:*)
 metadata:
   author: derive-spec
-  version: "1.2"
+  version: "1.3"
 ---
 
 # derive-spec-draft
@@ -92,5 +92,6 @@ Draft statements for one entry point (or each entry point of a module), each bou
    and `$` in the text survive the shell (write no files).
 5. For each rejected draft, read the findings, fix, resubmit once. Still failing → stop and surface the
    findings; the bundle's retry budget (`E_RETRY_EXHAUSTED`) is then a human decision. Treat a
-   `W_IMPL_DETAIL` warning from the dry run as something to fix before the real submit.
+   `W_IMPL_DETAIL` warning from the dry run as something to fix before the real submit, and the same for
+   `W_DECISION_MISSING` (a listed existing statement got no keep/retire decision) and `W_DECISION_UNKNOWN`.
 6. Finish with the accepted ids and any gaps.

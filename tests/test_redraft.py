@@ -126,3 +126,88 @@ def test_bundle_digest_carries_the_requirement_text(fixture_ws, fixture_source_c
     [existing] = rebuilt["existing_statements"]
     assert existing["id"] == "ORD-001" and existing["requirement"] == GOOD["requirement"]
     assert f"    {GOOD['requirement']}" in render_text(rebuilt)  # a reviser sees what it is rewriting
+
+
+def test_digest_lists_judged_statements_too(fixture_ws, fixture_source_copy):
+    """A judged statement must stay visible to revisers (the pilot's digest hid every judged one)."""
+    from derive_spec.judge import judge_statement
+
+    bundle = build_bundle(fixture_ws, fixture_source_copy)
+    submit_sub(fixture_ws, fixture_source_copy, bundle["bundle_id"], [GOOD])
+    judge_statement(fixture_ws, fixture_source_copy, "ORD-001", transport=fake_transport())
+    assert Ledger.load(fixture_ws).entries["ORD-001"]["status"] == "judged"
+    assert [s["id"] for s in build_bundle(fixture_ws, fixture_source_copy)["existing_statements"]] == [
+        "ORD-001"
+    ]
+
+
+def test_decision_coverage_warnings(fixture_ws, fixture_source_copy):
+    bundle = build_bundle(fixture_ws, fixture_source_copy)
+    submit_sub(fixture_ws, fixture_source_copy, bundle["bundle_id"], [GOOD])
+    rebuilt = build_bundle(fixture_ws, fixture_source_copy)  # now lists ORD-001
+    silent = submit_sub(fixture_ws, fixture_source_copy, rebuilt["bundle_id"], [], decisions=[])
+    assert {f["code"] for f in silent.get("findings", [])} == {"W_DECISION_MISSING"}
+    stray = submit_sub(
+        fixture_ws,
+        fixture_source_copy,
+        rebuilt["bundle_id"],
+        [],
+        decisions=[{"id": "ORD-001", "action": "keep"}, {"id": "ORD-777", "action": "keep"}],
+    )
+    assert {f["code"] for f in stray.get("findings", [])} == {"W_DECISION_UNKNOWN"}
+    revised = submit_sub(fixture_ws, fixture_source_copy, rebuilt["bundle_id"], [REWORDED])
+    assert "W_DECISION_MISSING" not in {f["code"] for f in revised.get("findings", [])}  # a revise decides
+
+
+def test_overlap_ignores_shared_message_templates(fixture_ws, fixture_source_copy):
+    from derive_spec.submit import _overlap_findings
+
+    bundle = build_bundle(fixture_ws, fixture_source_copy)
+    msg = {
+        "file": "src/main/resources/shop.properties",
+        "start_line": 2,
+        "end_line": 2,
+        "symbol": "prop:x",
+        "anchors": ["x"],
+    }
+    first = {**GOOD, "evidence": [*GOOD["evidence"], msg]}
+    submit_sub(fixture_ws, fixture_source_copy, bundle["bundle_id"], [first])
+    other = {"id": "ORD-050", "evidence": [msg]}
+    found = _overlap_findings(
+        fixture_ws, Ledger.load(fixture_ws), {"bundle_id": "other"}, ("order", "place-order"), other
+    )
+    assert found == []
+
+
+def test_judge_dry_run_statement_never_calls_the_model(fixture_ws, fixture_source_copy, monkeypatch):
+    import json
+
+    from typer.testing import CliRunner
+
+    from derive_spec import judge as judge_mod
+    from derive_spec.cli import app
+
+    bundle = build_bundle(fixture_ws, fixture_source_copy)
+    submit_sub(fixture_ws, fixture_source_copy, bundle["bundle_id"], [GOOD])
+
+    def boom(url, payload):
+        raise AssertionError("dry run contacted the judge")
+
+    monkeypatch.setattr(judge_mod, "default_transport", boom)
+    res = CliRunner().invoke(
+        app,
+        [
+            "judge",
+            "--dry-run",
+            "--statement",
+            "ORD-001",
+            "--json",
+            "--root",
+            str(fixture_ws.root),
+            "--source-root",
+            str(fixture_source_copy),
+        ],
+    )
+    assert res.exit_code == 0, res.output
+    out = json.loads(res.stdout)
+    assert [c["id"] for c in out["candidates"]] == ["ORD-001"] and out["quality_pending"] == ["ORD-001"]

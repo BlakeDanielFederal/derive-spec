@@ -331,7 +331,11 @@ def build(
     bundle_methods = {m["id"] for m in out_methods}
     existing = []
     for ent in ledger.entries.values():
-        if ent.get("status") != "verified":
+        if ent.get("status") not in (
+            "verified",
+            "judged",
+            "accepted",
+        ):  # judged ones too, or revisers go blind
             continue
         doc = load_doc(ws, ent["module"], ent["feature_package"])
         for st in doc["statements"]:
