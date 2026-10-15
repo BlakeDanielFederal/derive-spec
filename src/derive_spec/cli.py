@@ -972,5 +972,121 @@ def assign_clusters(
             typer.echo(f"wrote {path}")
 
 
+# --------------------------------------------------------------------------- judge, review, metrics (Phase 8)
+
+
+@app.command()
+def judge(
+    as_json: JsonOpt = False,
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="List what would be judged; ask nothing")
+    ] = False,
+    limit: Annotated[int | None, typer.Option("--limit")] = None,
+    statement: Annotated[str | None, typer.Option("--statement", help="Judge one statement id")] = None,
+    source_root: Annotated[Path | None, typer.Option("--source-root")] = None,
+    root: RootOpt = None,
+) -> None:
+    """Ask the local Ollama System One judge whether cited code supports each verified statement."""
+    from derive_spec.judge import JudgeError, judge_pending, judge_statement
+
+    ws = workspace(root)
+    src = source_dir(ws, source_root)
+    if dry_run and not statement:  # list the candidates without waking the model
+        from derive_spec.judge import candidates
+
+        todo = candidates(ws, src)
+        out = {
+            "ok": True,
+            "dry_run": True,
+            "candidates": [
+                {"id": c.id, "module": c.module, "feature_package": c.feature_package} for c in todo
+            ],
+        }
+        if as_json:
+            emit_json(out)
+        else:
+            for c in out["candidates"]:
+                typer.echo(f"{c['id']}  {c['module']}/{c['feature_package']}")
+            typer.echo(f"{len(out['candidates'])} candidates", err=True)
+        return
+    try:
+        if statement:
+            result = judge_statement(ws, src, statement, dry_run=dry_run)
+            out = {"ok": True, "results": [{"id": statement, "judge": result}]}
+        else:
+            results = judge_pending(ws, src, limit=limit, dry_run=dry_run)
+            out = {"ok": True, "results": results}
+    except (JudgeError, KeyError) as exc:
+        raise fail(str(exc), as_json) from exc
+    if as_json:
+        emit_json(out)
+    else:
+        prefix = "[dry-run] " if dry_run else ""
+        for r in out["results"]:
+            j = r["judge"]
+            typer.echo(
+                f"{prefix}{r['id']}: {j['verdict']} (support {j['support']}, confidence {j.get('confidence')})"
+            )
+        if not out["results"]:
+            typer.echo("nothing to judge (no verified statements awaiting judgement)")
+
+
+review_app = typer.Typer(name="review", help="Human review marks and the review queue.", no_args_is_help=True)
+app.add_typer(review_app, name="review")
+
+
+@review_app.command("list")
+def review_list(as_json: JsonOpt = False, root: RootOpt = None) -> None:
+    """Statements awaiting a human decision, judged-unsupported first."""
+    from derive_spec.review import review_queue
+
+    queue = review_queue(workspace(root))
+    if as_json:
+        emit_json({"queue": queue, "depth": len(queue)})
+    else:
+        for item in queue:
+            typer.echo(
+                f"{item['id']}  [{item['priority']}]  {item['module']}/{item['feature_package']}  {item['title']}  ({item['reason']})"
+            )
+        typer.echo(f"{len(queue)} awaiting review", err=True)
+
+
+@review_app.command("set")
+def review_set(
+    statement_id: Annotated[str, typer.Argument(help="Statement id, e.g. CASE-001")],
+    status: Annotated[str, typer.Option("--status", help="accepted | needs-edits | rejected")],
+    by: Annotated[str, typer.Option("--by", help="Reviewer's name")],
+    note: Annotated[str, typer.Option("--note")] = "",
+    as_json: JsonOpt = False,
+    root: RootOpt = None,
+) -> None:
+    """Record a human review decision. 'rejected' also flips the ledger status."""
+    from derive_spec.review import set_review
+    from derive_spec.store import Ledger
+
+    ws = workspace(root)
+    try:
+        entry = set_review(ws, Ledger.load(ws), statement_id, status, by, note)
+    except (KeyError, ValueError) as exc:
+        raise fail(str(exc), as_json) from exc
+    if as_json:
+        emit_json({"ok": True, "entry": entry})
+    else:
+        typer.echo(f"{statement_id}: review {entry['review']['status']} by {entry['review']['by']}")
+
+
+@app.command()
+def metrics(as_json: JsonOpt = False, root: RootOpt = None) -> None:
+    """Submission, store, judge and review metrics from the workspace's own artifacts."""
+    from derive_spec.metrics import compute, render_text
+
+    out = compute(workspace(root))
+    if as_json:
+        emit_json(out)
+    else:
+        typer.echo(render_text(out))
+
+
+
 if __name__ == "__main__":
     app()
