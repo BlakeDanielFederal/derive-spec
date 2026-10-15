@@ -23,8 +23,17 @@ PROPOSAL_WHY = (
 )
 
 
-def requirement_block(st: dict[str, Any]) -> str:
+def requirement_block(st: dict[str, Any], pending: list[tuple[int, str]] | None = None) -> str:
+    """`pending`: (decision number, question) pairs from the proposal plan that may change this
+    requirement — rendered as a note so the spec (verified legacy behavior) never reads as
+    contradicting the decision (the proposed change)."""
     lines = [f"### Requirement: {st['title']}", "", st["requirement"], ""]
+    for n, question in pending or []:
+        lines += [
+            f"> Pending decision {n}: “{question}” (proposal.md, Decisions Needed). This requirement "
+            "records the verified legacy behavior; the decision may change it.",
+            "",
+        ]
     for sc in st["scenarios"]:
         lines += [
             f"#### Scenario: {sc['name']}",
@@ -37,9 +46,20 @@ def requirement_block(st: dict[str, Any]) -> str:
 
 
 def spec_doc(
-    purpose: str, statements: list[dict[str, Any]], *, header: str, req_section: str, ordered: bool = False
+    purpose: str,
+    statements: list[dict[str, Any]],
+    *,
+    header: str,
+    req_section: str,
+    ordered: bool = False,
+    pending: dict[str, list[tuple[int, str]]] | None = None,
 ) -> str:
-    blocks = [requirement_block(s) + "\n" for s in statements] if ordered else sort_blocks(statements)
+    pend = pending or {}
+    blocks = (
+        [requirement_block(s, pend.get(s["id"])) + "\n" for s in statements]
+        if ordered
+        else sort_blocks(statements)
+    )
     body = "".join(blocks).rstrip() + "\n"
     return f"{header}\n\n## Purpose\n{purpose}\n\n## {req_section}\n\n{body}"
 
@@ -69,6 +89,10 @@ def render_change(
         from derive_spec.proposal import render_package, statements_by_theme
 
         written = render_package(base, plan, statements, facts or {}, change_name(module, fp))
+        pending: dict[str, list[tuple[int, str]]] = {}
+        for n, decision in enumerate(plan["decisions"], start=1):
+            for sid in decision["statement_ids"]:
+                pending.setdefault(sid, []).append((n, decision["question"]))
         specs_dir = base / "specs" / module / fp
         atomic_write_text(
             specs_dir / "spec.md",
@@ -78,6 +102,7 @@ def render_change(
                 header=f"# {fp} (delta)",
                 req_section="ADDED Requirements",
                 ordered=True,
+                pending=pending,
             ),
         )
         return [*written, specs_dir / "spec.md"]

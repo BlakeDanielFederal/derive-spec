@@ -112,7 +112,17 @@ def _target_layout(target_root: Path | None, module: str, fp: str) -> dict[str, 
         if test_dir.is_dir()
         else []
     )
-    return {"package_dir": rel, "files": dict(files), "tests": tests}
+    # The fp package is not the whole story: the module's other packages (tsca-api keeps a module's REST
+    # controllers in `gateways`, its published interface in `api`) are where the change may actually land.
+    # Without them the plan can claim a controller is missing while one already exists in `gateways`.
+    siblings = {}
+    for sub in sorted(package_dir.parent.iterdir()):
+        if not sub.is_dir() or sub == package_dir:
+            continue
+        classes = sorted(p.stem for p in sub.rglob("*.java"))
+        if classes:
+            siblings[sub.name] = classes
+    return {"package_dir": rel, "files": dict(files), "tests": tests, "module_packages": siblings}
 
 
 def facts(
@@ -370,9 +380,6 @@ def proposal_md(plan: dict[str, Any], live: list[dict[str, Any]], fct: dict[str,
     ):
         lines.append(f"- **{label}**")
         lines += [f"  - {item}" for item in items] or ["  - None."]
-    target = (fct.get("target") or {}).get("package_dir")
-    if target:
-        lines += ["- **Code**", f"  - `{target}` in tsca-api (see design.md)."]
     lines += ["", "## Out of Scope", ""]
     for item in plan["out_of_scope"]:
         lines.append(f"- **{item['item']}** — {item['reason']}")
@@ -413,6 +420,16 @@ def design_md(plan: dict[str, Any], live: list[dict[str, Any]], fct: dict[str, A
             lines.append(f"- `{sub}`: " + ", ".join(f"`{c}`" for c in classes))
         if target["tests"]:
             lines.append("- existing tests: " + ", ".join(f"`{Path(t).name}`" for t in target["tests"]))
+        siblings = target.get("module_packages") or {}
+        for name in ("gateways", "api"):
+            if name in siblings:
+                lines.append(f"- module's `{name}` package: " + ", ".join(f"`{c}`" for c in siblings[name]))
+        rest = sorted(set(siblings) - {"gateways", "api"})
+        if rest:
+            lines.append(
+                "- other module packages: "
+                + ", ".join(f"`{name}` ({len(siblings[name])} classes)" for name in rest)
+            )
         lines.append("")
     lines += ["## Goals / Non-Goals", "", "### Goals", ""]
     lines += [f"- {g}" for g in d["goals"]]
@@ -461,19 +478,19 @@ def design_md(plan: dict[str, Any], live: list[dict[str, Any]], fct: dict[str, A
 
 
 def tasks_md(plan: dict[str, Any], live: list[dict[str, Any]], fct: dict[str, Any]) -> str:
-    by_id = {s["id"]: s for s in live}
     target = (fct.get("target") or {}).get("package_dir") or f"{plan['module']}/{plan['feature_package']}"
     lines = ["# Tasks", ""]
     group = 0
     if plan["decisions"]:
         group += 1
-        lines += [f"## {group}. Confirm open decisions", ""]
-        for n, d in enumerate(plan["decisions"], start=1):
-            lines.append(
-                f"- [ ] {group}.{n} Get a product-owner answer to “{d['question']}” "
-                f"(recommended: {d['recommendation']}) and verify the affected requirements "
-                f"({_titles(d['statement_ids'], by_id)}) still match the answer"
-            )
+        lines += [f"## {group}. Ratify the open product decisions", ""]
+        lines.append(
+            f"- [ ] {group}.1 Walk the product owner through the {len(plan['decisions'])} decisions in "
+            "proposal.md (Decisions Needed), record each answer beside it in design.md (Product Decisions "
+            "and the Requirements They Affect), and verify every requirement a decision gates still "
+            "matches the recorded answer — any requirement it overturns is updated in the spec delta "
+            "before its theme is built"
+        )
         lines.append("")
     setup = plan.get("setup_tasks") or []
     if setup:

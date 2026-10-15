@@ -166,7 +166,8 @@ def test_render_writes_the_full_package_and_check_passes(package):
     design = (base / "design.md").read_text()
     assert "Alternatives considered" in design and "tsca-db" in design
     tasks = (base / "tasks.md").read_text()
-    assert "## 1. Confirm open decisions" in tasks and "## 2. Quantity limits" in tasks
+    assert "## 1. Ratify the open product decisions" in tasks and "## 2. Quantity limits" in tasks
+    assert tasks.count("Get a product-owner answer") == 0 and "- [ ] 1.1 " in tasks
     assert "- [ ] 2.3 Run `mvn clean test`" in tasks
     found = check(ws, ws.root, "order", "place-order", "derive-order-place-order")
     assert [f for f in found if f.level == "ERROR"] == [], [f.render() for f in found]
@@ -246,7 +247,7 @@ def test_setup_tasks_render_as_the_first_build_group(package):
     assert submit_plan(ws, plan)["stored"]
     assert render(ws, src).exit_code == 0
     tasks = (ws.root / "openspec/changes/derive-order-place-order/tasks.md").read_text()
-    decisions = tasks.index("## 1. Confirm open decisions")
+    decisions = tasks.index("## 1. Ratify the open product decisions")
     setup = tasks.index("## 2. Setup and conventions")
     theme = tasks.index("## 3. Quantity limits")
     assert decisions < setup < theme
@@ -302,3 +303,32 @@ def test_product_decisions_move_to_design_with_their_affected_requirements(packa
     section = design.index("## Product Decisions and the Requirements They Affect")
     assert section < design.index("## Risks / Trade-offs")
     assert "Affects: “Quantity must be positive”" in design
+
+
+def test_decision_gated_requirements_carry_a_pending_note_in_the_spec(package):
+    ws, src = package
+    submit_plan(ws, PLAN)  # decision 1 gates ORD-002
+    render(ws, src)
+    spec = (ws.root / "openspec/changes/derive-order-place-order/specs/order/place-order/spec.md").read_text()
+    block = spec.split("### Requirement: Quantity must be positive", 1)[1]
+    assert "Pending decision 1: “Should a negative quantity get its own message?”" in block
+    assert "records the verified legacy behavior" in block
+    assert (
+        "Pending decision"
+        not in spec.split("### Requirement: Quantity limit", 1)[1].split("### Requirement:")[0]
+    )
+
+
+def test_facts_report_module_sibling_packages(tmp_path):
+    from derive_spec.proposal import _target_layout
+
+    pkg = tmp_path / "src/main/java/gov/epa/tsca/casemanagement/assignment"
+    pkg.mkdir(parents=True)
+    (pkg / "service").mkdir()
+    (pkg / "service/AssignmentService.java").write_text("class AssignmentService {}")
+    gateways = tmp_path / "src/main/java/gov/epa/tsca/casemanagement/gateways"
+    gateways.mkdir()
+    (gateways / "AssignmentController.java").write_text("class AssignmentController {}")
+    layout = _target_layout(tmp_path, "casemanagement", "assignment")
+    assert layout["module_packages"] == {"gateways": ["AssignmentController"]}
+    assert layout["files"] == {"service": ["AssignmentService"]}
