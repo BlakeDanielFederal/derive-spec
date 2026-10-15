@@ -378,9 +378,14 @@ def proposal_md(plan: dict[str, Any], live: list[dict[str, Any]], fct: dict[str,
         lines.append(f"- **{item['item']}** — {item['reason']}")
     lines += ["", "## Decisions Needed", ""]
     if plan["decisions"]:
+        lines.append(
+            "Open product questions — full context and the affected requirements are in design.md "
+            "(Product Decisions and the Requirements They Affect)."
+        )
+        lines.append("")
         for n, d in enumerate(plan["decisions"], start=1):
             lines += [
-                f"{n}. **{d['question']}** {d['why_it_matters']}",
+                f"{n}. **{d['question']}**",
                 "   - Options: " + " / ".join(d["options"]),
                 f"   - Recommended: {d['recommendation']}",
             ]
@@ -424,9 +429,11 @@ def design_md(plan: dict[str, Any], live: list[dict[str, Any]], fct: dict[str, A
             lines += [
                 f"### {pending['question']}",
                 "",
-                f"Recommended: {pending['recommendation']}",
+                pending["why_it_matters"],
                 "",
-                f"Affects: {_titles(pending['statement_ids'], by_id)}",
+                "- Options: " + " / ".join(pending["options"]),
+                f"- Recommended: {pending['recommendation']}",
+                f"- Affects: {_titles(pending['statement_ids'], by_id)}",
                 "",
             ]
     lines += ["## Risks / Trade-offs", ""]
@@ -571,10 +578,20 @@ def check(ws: Workspace, root: Path, module: str, fp: str, change: str) -> list[
                     f"{len(bullets)} What Changes bullets; a PM reads ≤{MAX_WHAT_CHANGES}",
                 )
             )
-        words = len(proposal.split())
+        # OpenSpec's "keep it concise (1-2 pages)" governs the core narrative; the extra sections the
+        # target repo's rules demand (Terms, Out of Scope, Decisions Needed) are shape-checked instead.
+        core = ""
+        for sect in ("## Why", "## What Changes", "## Capabilities", "## Impact"):
+            if sect in proposal:
+                core += proposal.split(sect, 1)[-1].split("\n## ", 1)[0] + " "
+        words = len(core.split())
         if words > MAX_PROPOSAL_WORDS:
             found.append(
-                warn("P_PROPOSAL_LONG", f"proposal.md is {words} words (~2 pages is ≤{MAX_PROPOSAL_WORDS})")
+                warn(
+                    "P_PROPOSAL_LONG",
+                    f"proposal.md's core narrative (Why, What Changes, Capabilities, Impact) is {words} "
+                    f"words (~2 pages is ≤{MAX_PROPOSAL_WORDS}); move detail to design.md",
+                )
             )
         for kind, pattern in _IMPL_DETAIL.items():
             hit = pattern.search(proposal)
