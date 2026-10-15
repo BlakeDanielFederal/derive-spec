@@ -292,7 +292,8 @@ flowchart LR
   closing each group.
 - The spec delta marks every requirement a pending decision gates with a blockquote ("Pending decision N …
   records the verified legacy behavior"), so the spec (legacy truth) and the proposal (proposed change)
-  never read as contradicting.
+  never read as contradicting; a deferred question whose answer could change a requirement sets
+  `spec_affecting: true` in the plan and renders the same kind of note ("Open question … design.md").
 - `proposal check` fails a package on missing sections, more than 12 What Changes bullets, a core
   narrative (Why + What Changes + Capabilities + Impact) over ~1100 words (extra sections are
   shape-checked instead), code identifiers in proposal.md, unnumbered or unverifiable tasks, any
