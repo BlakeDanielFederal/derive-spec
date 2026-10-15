@@ -26,6 +26,7 @@ SKILLS = [
     "derive-spec-review",
     "derive-spec-publish",
     "derive-spec-handoff",
+    "derive-spec-proposal",
 ]
 
 

@@ -1,0 +1,215 @@
+"""Proposal packages: plan verification, full-package rendering, and the rubric check."""
+
+import json
+import subprocess
+from copy import deepcopy
+
+import pytest
+from typer.testing import CliRunner
+
+from derive_spec.cli import app
+from derive_spec.proposal import check, facts, load_plan, submit_plan
+from derive_spec.store import Ledger
+
+from .conftest import FIXTURE, build_bundle, submit_sub
+from .test_phase4 import GOOD
+
+SECOND = {
+    **GOOD,
+    "draft_key": "k-pos",
+    "title": "Quantity must be positive",
+    "requirement": 'The system SHALL reject an order whose quantity is not positive with "quantity must be positive".',
+    "scenarios": [
+        {
+            "name": "Zero quantity",
+            "when": "a customer orders zero items",
+            "then": 'rejected with "quantity must be positive"',
+        }
+    ],
+    "evidence": [
+        {
+            "file": "src/main/java/com/acme/shop/service/impl/OrderServiceImpl.java",
+            "start_line": 61,
+            "end_line": 62,
+            "symbol": "OrderServiceImpl#placeOrder",
+            "anchors": ["if (qty <= 0)"],
+        }
+    ],
+    "gaps": ["Should a negative quantity be reported differently from zero?"],
+}
+
+PLAN = {
+    "module": "order",
+    "feature_package": "place-order",
+    "title": "Order quantity limits",
+    "why": (
+        "Customers can place orders the warehouse cannot fulfil. The new ordering service must refuse "
+        "impossible quantities with a clear message before payment is taken."
+    ),
+    "themes": [
+        {
+            "name": "Quantity limits",
+            "summary": "Orders outside the allowed quantity range are refused with a message the customer understands.",
+            "statement_ids": ["ORD-001", "ORD-002"],
+        }
+    ],
+    "out_of_scope": [
+        {"item": "Bulk-order approvals", "reason": "Handled by the sales team outside the system"}
+    ],
+    "decisions": [
+        {
+            "question": "Should a negative quantity get its own message?",
+            "why_it_matters": "Customers see the same message for zero and negative quantities today.",
+            "options": ["Keep one message", "Separate messages"],
+            "recommendation": "Keep one message",
+            "statement_ids": ["ORD-002"],
+        }
+    ],
+    "impact": {
+        "users": ["Customers placing orders"],
+        "data": ["Orders"],
+        "integrations": [],
+        "report_domains": [],
+    },
+    "design": {
+        "context": "The ordering module already accepts orders; the quantity checks are new in the rewrite.",
+        "goals": ["Refuse out-of-range quantities before payment"],
+        "non_goals": [],
+        "decisions": [
+            {
+                "decision": "Validate quantity in the service layer",
+                "rationale": "All entry points share the service, so one check covers them.",
+                "alternatives": ["Validate in each controller"],
+            }
+        ],
+        "risks": [
+            {"risk": "Clients relying on large orders", "mitigation": "Announce the limit before release"}
+        ],
+        "migration": ["Ship behind the existing order endpoint; no data migration"],
+        "payload_shapes": ["Errors use the CommonApiErrorResponse envelope"],
+        "schema_changes": "none",
+    },
+}
+
+
+@pytest.fixture()
+def package(fixture_ws, fixture_source_copy):
+    bundle = build_bundle(fixture_ws, fixture_source_copy)
+    result = submit_sub(fixture_ws, fixture_source_copy, bundle["bundle_id"], [GOOD, SECOND])
+    assert [a["id"] for a in result["accepted"]] == ["ORD-001", "ORD-002"], result
+    return fixture_ws, fixture_source_copy
+
+
+def codes(result):
+    return {f["code"] for f in result["findings"]}
+
+
+def test_plan_must_cover_every_statement_exactly_once(package):
+    ws, _ = package
+    missing = deepcopy(PLAN)
+    missing["themes"][0]["statement_ids"] = ["ORD-001"]
+    assert "E_PLAN_COVERAGE" in codes(submit_plan(ws, missing, dry_run=True))
+    twice = deepcopy(PLAN)
+    twice["themes"].append({**twice["themes"][0], "name": "Again", "statement_ids": ["ORD-001"]})
+    assert "E_PLAN_COVERAGE" in codes(submit_plan(ws, twice, dry_run=True))
+    unknown = deepcopy(PLAN)
+    unknown["themes"][0]["statement_ids"].append("ORD-404")
+    assert "E_PLAN_UNKNOWN_ID" in codes(submit_plan(ws, unknown, dry_run=True))
+
+
+def test_plan_must_address_every_gap_and_stay_product_facing(package):
+    ws, _ = package
+    no_gap = deepcopy(PLAN)
+    no_gap["decisions"] = []
+    assert "E_PLAN_GAPS" in codes(submit_plan(ws, no_gap, dry_run=True))
+    jargon = deepcopy(PLAN)
+    jargon["themes"][0]["summary"] = (
+        "POST /placeOrder.do rejects orders via OrderServiceImpl#placeOrder checks."
+    )
+    assert "E_PLAN_JARGON" in codes(submit_plan(ws, jargon, dry_run=True))
+    tooly = deepcopy(PLAN)
+    tooly["why"] = (
+        "These statements were extracted from the legacy code and verified; they need to be ported now."
+    )
+    assert "E_PLAN_TOOL_TALK" in codes(submit_plan(ws, tooly, dry_run=True))
+
+
+def test_dry_run_stores_nothing_and_real_submit_stores(package):
+    ws, _ = package
+    assert submit_plan(ws, PLAN, dry_run=True)["ok"] and load_plan(ws, "order", "place-order") is None
+    assert submit_plan(ws, PLAN)["stored"] and load_plan(ws, "order", "place-order") == PLAN
+
+
+def test_facts_carry_gaps_tables_and_entry_points(package, fixture_index):
+    ws, _ = package
+    fct = facts(ws, fixture_index, "order", "place-order", None)
+    by_id = {s["id"]: s for s in fct["statements"]}
+    assert by_id["ORD-002"]["gaps"] and fct["gap_count"] == 1
+    assert "ORDERS" in by_id["ORD-001"]["tables"]  # placeOrder saves through OrderRepository
+    assert [e["id"] for e in fct["legacy_entry_points"]] == ["http:OrderController#placeOrder"]
+
+
+def render(ws, src):
+    return CliRunner().invoke(app, ["render", "--json", "--source-root", str(src), "--root", str(ws.root)])
+
+
+def test_render_writes_the_full_package_and_check_passes(package):
+    ws, src = package
+    assert check(ws, ws.root, "order", "place-order", "derive-order-place-order")[0].code == "P_NO_PLAN"
+    submit_plan(ws, PLAN)
+    assert render(ws, src).exit_code == 0
+    base = ws.root / "openspec/changes/derive-order-place-order"
+    proposal = (base / "proposal.md").read_text()
+    for section in ("## Why", "## What Changes", "## Capabilities", "## Out of Scope", "## Decisions Needed"):
+        assert section in proposal
+    assert "**Quantity limits**" in proposal and "Keep one message" in proposal
+    design = (base / "design.md").read_text()
+    assert "Alternatives considered" in design and "tsca-db" in design
+    tasks = (base / "tasks.md").read_text()
+    assert "## 1. Confirm open decisions" in tasks and "## 2. Quantity limits" in tasks
+    assert "- [ ] 2.3 Run `mvn clean test`" in tasks
+    found = check(ws, ws.root, "order", "place-order", "derive-order-place-order")
+    assert [f for f in found if f.level == "ERROR"] == [], [f.render() for f in found]
+
+
+def test_rejected_statements_do_not_render(package):
+    from derive_spec.review import set_review
+
+    ws, src = package
+    set_review(ws, Ledger.load(ws), "ORD-002", "rejected", by="pm")
+    render(ws, src)
+    spec = (ws.root / "openspec/changes/derive-order-place-order/specs/order/place-order/spec.md").read_text()
+    assert "Quantity must be positive" not in spec
+
+
+def test_check_fails_on_mechanics_and_unaddressed_quirks(package):
+    ws, src = package
+    submit_plan(ws, PLAN)
+    render(ws, src)
+    ledger = Ledger.load(ws)
+    ledger.entries["ORD-001"]["quality"] = {"label": "legacy_quirk"}
+    ledger.save(ws)
+    found = {f.code for f in check(ws, ws.root, "order", "place-order", "derive-order-place-order")}
+    assert "P_SPEC_QUIRK" in found
+
+
+@pytest.mark.openspec
+def test_rendered_package_passes_openspec_strict(package):
+    ws, src = package
+    subprocess.run(
+        ["openspec", "init", "--tools", "none", "--no-animation"], cwd=ws.root, capture_output=True
+    )
+    submit_plan(ws, PLAN)
+    result = CliRunner().invoke(
+        app, ["render", "--gate", "--json", "--source-root", str(src), "--root", str(ws.root)]
+    )
+    out = json.loads(result.stdout)
+    assert out["gate"]["ok"], json.dumps(out["gate"], indent=1)[:2000]
+    status = subprocess.run(
+        ["openspec", "status", "--change", "derive-order-place-order"],
+        cwd=ws.root,
+        capture_output=True,
+        text=True,
+    )
+    assert "4/4 artifacts complete" in status.stdout, status.stdout
+    assert FIXTURE.exists()

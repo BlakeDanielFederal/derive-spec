@@ -36,8 +36,11 @@ def requirement_block(st: dict[str, Any]) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
-def spec_doc(purpose: str, statements: list[dict[str, Any]], *, header: str, req_section: str) -> str:
-    body = "".join(sort_blocks(statements)).rstrip() + "\n"
+def spec_doc(
+    purpose: str, statements: list[dict[str, Any]], *, header: str, req_section: str, ordered: bool = False
+) -> str:
+    blocks = [requirement_block(s) + "\n" for s in statements] if ordered else sort_blocks(statements)
+    body = "".join(blocks).rstrip() + "\n"
     return f"{header}\n\n## Purpose\n{purpose}\n\n## {req_section}\n\n{body}"
 
 
@@ -56,8 +59,28 @@ def render_change(
     purpose: str,
     statements: list[dict[str, Any]],
     gaps: list[dict[str, Any]],
+    plan: dict[str, Any] | None = None,
+    facts: dict[str, Any] | None = None,
 ) -> list[Path]:
+    """Without a proposal plan: a requirements-only change (the proposal check fails it). With one: the full
+    package — proposal.md, design.md, tasks.md from the plan, and the spec delta ordered by theme."""
     base = root / "openspec" / "changes" / change_name(module, fp)
+    if plan is not None:
+        from derive_spec.proposal import render_package, statements_by_theme
+
+        written = render_package(base, plan, statements, facts or {}, change_name(module, fp))
+        specs_dir = base / "specs" / module / fp
+        atomic_write_text(
+            specs_dir / "spec.md",
+            spec_doc(
+                purpose,
+                statements_by_theme(plan, statements),
+                header=f"# {fp} (delta)",
+                req_section="ADDED Requirements",
+                ordered=True,
+            ),
+        )
+        return [*written, specs_dir / "spec.md"]
     key = f"{module}/{fp}"
     why = PROPOSAL_WHY.format(key=key, module=module, fp=fp)
     if len(why) < 50:

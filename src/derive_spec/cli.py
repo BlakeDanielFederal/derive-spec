@@ -201,8 +201,18 @@ def render(
     if module and fp:
         targets &= {(module, fp)}
     written: list[str] = []
+    index_cache: list = []
     for m, f in sorted(targets):
         document = load_doc(ws, m, f)
+        # only live statements render: a reviewer-rejected statement stays in the doc but is not a requirement
+        document = {
+            **document,
+            "statements": [
+                s
+                for s in document["statements"]
+                if (ledger.entries.get(s["id"]) or {}).get("status") in {"accepted", "verified", "judged"}
+            ],
+        }
         purpose = (document["packages"] or [{}])[0].get("purpose") or "TBD"
         gaps = [
             {"id": s["id"], "statement": s["title"], "gap": g}
@@ -210,7 +220,18 @@ def render(
             for g in s.get("gaps", [])
         ]
         if mode == "change":
-            for path in render_change(ws.root, m, f, purpose, document["statements"], gaps):
+            from derive_spec.proposal import facts as package_facts
+            from derive_spec.proposal import load_plan
+
+            plan = load_plan(ws, m, f)
+            fct = None
+            if plan is not None:
+                from derive_spec.index import Index
+
+                if not index_cache:
+                    index_cache.append(Index.load(ws.index_dir / "index.json"))
+                fct = package_facts(ws, index_cache[0], m, f, target_dir(ws, None))
+            for path in render_change(ws.root, m, f, purpose, document["statements"], gaps, plan, fct):
                 written.append(str(path))
         else:
             written.append(str(render_baseline(ws, m, f, purpose, document["statements"])))
@@ -1141,6 +1162,92 @@ def metrics(as_json: JsonOpt = False, root: RootOpt = None) -> None:
         emit_json(out)
     else:
         typer.echo(render_text(out))
+
+
+# --------------------------------------------------------------------------- proposal packages
+
+proposal_app = typer.Typer(
+    name="proposal", help="Full OpenSpec proposal packages (proposal, design, tasks).", no_args_is_help=True
+)
+app.add_typer(proposal_app, name="proposal")
+
+
+@proposal_app.command("facts")
+def proposal_facts(
+    module: Annotated[str, typer.Option("--module")],
+    fp: Annotated[str, typer.Option("--fp")],
+    as_json: JsonOpt = True,
+    target_root: Annotated[Path | None, typer.Option("--target-root")] = None,
+    root: RootOpt = None,
+) -> None:
+    """The computed facts a proposal plan must rest on: live statements with gaps and labels, tables
+    touched, legacy entry points, the target package layout."""
+    from derive_spec.index import Index
+    from derive_spec.proposal import facts
+
+    ws = workspace(root)
+    index = Index.load(ws.index_dir / "index.json")
+    emit_json(facts(ws, index, module, fp, target_dir(ws, target_root)))
+
+
+@proposal_app.command("submit")
+def proposal_submit(
+    use_stdin: Annotated[bool, typer.Option("--stdin", help="Read the plan JSON from stdin")] = False,
+    file: Annotated[Path | None, typer.Argument(help="Plan JSON (default: stdin)")] = None,
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="Check only; store nothing")] = False,
+    as_json: JsonOpt = False,
+    root: RootOpt = None,
+) -> None:
+    """Verify a proposal plan (coverage, gaps addressed, product-facing wording) and store it."""
+    import json as _json
+    import sys as _sys
+
+    from derive_spec.proposal import submit_plan
+
+    ws = workspace(root)
+    text = _sys.stdin.read() if use_stdin or file is None else file.read_text(encoding="utf-8")
+    try:
+        plan = _json.loads(text)
+    except _json.JSONDecodeError as exc:
+        raise fail(f"plan is not JSON: {exc}", as_json) from exc
+    if not isinstance(plan, dict):
+        raise fail("plan must be a JSON object", as_json)
+    result = submit_plan(ws, plan, dry_run=dry_run)
+    if as_json:
+        emit_json(result)
+    else:
+        for f in result["findings"]:
+            typer.echo(
+                f"{f['level']} {f['code']} {f.get('element') or f.get('pointer') or ''}: {f['message']}"
+            )
+        state = "stored" if result["stored"] else ("ok (dry run)" if result["ok"] else "rejected")
+        typer.echo(f"plan {state}")
+    raise typer.Exit(EXIT_OK if result["ok"] else EXIT_FINDINGS)
+
+
+@proposal_app.command("check")
+def proposal_check(
+    module: Annotated[str, typer.Option("--module")],
+    fp: Annotated[str, typer.Option("--fp")],
+    as_json: JsonOpt = False,
+    root: RootOpt = None,
+) -> None:
+    """The definition of done for a package: OpenSpec's artifact contract, the target repo's rules, and a
+    product manager and a developer both served. Exit 1 on any error."""
+    from derive_spec.findings import summary
+    from derive_spec.proposal import check
+    from derive_spec.render.openspec import change_name
+
+    ws = workspace(root)
+    found = check(ws, ws.root, module, fp, change_name(module, fp))
+    counts = summary(found)
+    if as_json:
+        emit_json({"ok": counts["errors"] == 0, "summary": counts, "findings": [f.to_dict() for f in found]})
+    else:
+        for f in found:
+            typer.echo(f.render())
+        typer.echo(f"{counts['errors']} errors, {counts['warnings']} warnings")
+    raise typer.Exit(EXIT_OK if counts["errors"] == 0 else EXIT_FINDINGS)
 
 
 # --------------------------------------------------------------------------- hand-off (Phase 9)

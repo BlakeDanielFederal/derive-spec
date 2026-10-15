@@ -1,0 +1,590 @@
+"""Proposal packages: turn a feature package's verified statements into an OpenSpec change that a product
+manager can read and a developer can build.
+
+Statements render as a requirements list, but the rest of an OpenSpec change — why it matters, how the
+requirements group, what is deliberately out of scope, which decisions a human owes, the design notes and
+an ordered, verifiable task list — is synthesis. The host agent writes that synthesis as a **proposal plan**
+(``schemas/proposal-plan.schema.json``). This module:
+
+- :func:`facts` computes what the plan must rest on (live statements with their gaps, judge and quality
+  labels, tables touched, legacy entry points, the target package layout);
+- :func:`verify_plan` / :func:`submit_plan` check it mechanically — every live statement in exactly one
+  theme, every gap-bearing statement addressed, no code identifiers or tool talk in product-facing text;
+- :func:`render_package` writes ``proposal.md``, ``design.md``, ``tasks.md`` and orders the spec delta by
+  theme, following OpenSpec's artifact instructions and the target repo's ``openspec/config.yaml`` rules;
+- :func:`check` is the rubric: a package passes only when both readers are served.
+"""
+
+from __future__ import annotations
+
+import re
+from collections import defaultdict
+from pathlib import Path
+from typing import Any
+
+from derive_spec import schemas
+from derive_spec.findings import Finding, error, warn
+from derive_spec.index import Index
+from derive_spec.store import Ledger, load_doc
+from derive_spec.workspace import Workspace, atomic_write_json, read_json
+
+LIVE = ("verified", "judged", "accepted")
+MAX_WHAT_CHANGES = 12
+MAX_PROPOSAL_WORDS = 1100  # ~2 pages
+MAX_IMPL_DETAIL_SHARE = 0.10
+TOOL_TALK = re.compile(
+    r"\b(statements?|drafted|derive-spec|bundle|verifier|machine-verified|extracted|extraction|ledger)\b",
+    re.I,
+)
+VERIFY_CMD = "mvn clean test"
+
+
+# ---------------------------------------------------------------- facts
+
+
+def plan_path(ws: Workspace, module: str, fp: str) -> Path:
+    return ws.state / "proposals" / module / f"{fp}.json"
+
+
+def load_plan(ws: Workspace, module: str, fp: str) -> dict[str, Any] | None:
+    return read_json(plan_path(ws, module, fp), None)
+
+
+def live_statements(ws: Workspace, module: str, fp: str) -> list[dict[str, Any]]:
+    ledger = Ledger.load(ws)
+    return [
+        st
+        for st in sorted(load_doc(ws, module, fp)["statements"], key=lambda s: s["id"])
+        if (ledger.entries.get(st["id"]) or {}).get("status") in LIVE
+    ]
+
+
+def _short(symbol_id: str) -> str:
+    return symbol_id.rsplit(":", 1)[-1].rsplit(".", 1)[-1]
+
+
+def _tables(index: Index, statement: dict[str, Any], by_src: dict[str, list]) -> list[str]:
+    found: set[str] = set()
+    for ev in statement["evidence"]:
+        symbols = index.resolve(ev["file"], ev["symbol"]) or [
+            s for s in [index.innermost(ev["file"], ev["start_line"], ev["end_line"])] if s
+        ]
+        for sym in symbols:
+            for edge in by_src.get(sym.id, []):
+                if edge.kind in ("touches_table", "invokes_procedure"):
+                    found.add(_short(edge.dst))
+    return sorted(found)
+
+
+def _target_layout(target_root: Path | None, module: str, fp: str) -> dict[str, Any] | None:
+    if target_root is None:
+        return None
+    main = target_root / "src" / "main" / "java"
+    if not main.is_dir():
+        return None
+    package_dir = next(
+        (d for d in sorted(main.rglob(fp)) if d.is_dir() and d.parent.name == module.replace("-", "")), None
+    )
+    if package_dir is None:
+        return None
+    rel = package_dir.relative_to(target_root).as_posix()
+    files: dict[str, list[str]] = defaultdict(list)
+    for java in sorted(package_dir.rglob("*.java")):
+        sub = java.parent.relative_to(package_dir).as_posix()
+        files[sub if sub != "." else "(root)"].append(java.stem)
+    test_dir = target_root / "src" / "test" / "java" / package_dir.relative_to(main)
+    tests = (
+        sorted(p.relative_to(target_root).as_posix() for p in test_dir.rglob("*.java"))
+        if test_dir.is_dir()
+        else []
+    )
+    return {"package_dir": rel, "files": dict(files), "tests": tests}
+
+
+def facts(
+    ws: Workspace, index: Index, module: str, fp: str, target_root: Path | None = None
+) -> dict[str, Any]:
+    """Everything a proposal plan must rest on, computed — never written by the agent."""
+    from derive_spec.assign import load as load_assign
+    from derive_spec.store import _arch_purpose
+
+    ledger = Ledger.load(ws)
+    by_src: dict[str, list] = defaultdict(list)
+    for edge in index.edges:
+        by_src[edge.src].append(edge)
+    statements = []
+    for st in live_statements(ws, module, fp):
+        entry = ledger.entries.get(st["id"], {})
+        statements.append(
+            {
+                "id": st["id"],
+                "title": st["title"],
+                "kind": st["kind"],
+                "requirement": st["requirement"],
+                "scenarios": [sc["name"] for sc in st["scenarios"]],
+                "gaps": st.get("gaps", []),
+                "quality": (entry.get("quality") or {}).get("label"),
+                "verdict": (entry.get("judge") or {}).get("verdict"),
+                "review": (entry.get("review") or {}).get("status"),
+                "handoff": (entry.get("handoff") or {}).get("verdict"),
+                "tables": _tables(index, st, by_src),
+            }
+        )
+    dropped = []
+    for sid, entry in sorted(ledger.entries.items()):
+        in_package = (entry.get("module"), entry.get("feature_package")) == (module, fp)
+        if "id" in entry and in_package and entry.get("status") in ("retired", "rejected"):
+            why = next((h.get("why") for h in reversed(entry.get("history", [])) if h.get("why")), "")
+            dropped.append(
+                {"id": sid, "status": entry["status"], "title": entry.get("summary"), "reason": why}
+            )
+    entries = []
+    for ep_id, owner in sorted(load_assign(ws).items()):
+        if (owner.get("module"), owner.get("feature_package")) != (module, fp):
+            continue
+        ep = next((e for e in index.entrypoints if e.id == ep_id), None)
+        if ep is not None:
+            entries.append(
+                {
+                    "id": ep.id,
+                    "kind": ep.kind,
+                    "paths": ep.attrs.get("paths", []),
+                    "methods": ep.attrs.get("methods", []),
+                    "roles": ep.attrs.get("roles", []),
+                }
+            )
+    tables = sorted({t for s in statements for t in s["tables"]})
+    return {
+        "module": module,
+        "feature_package": fp,
+        "purpose": _arch_purpose(ws, module, fp),
+        "statements": statements,
+        "dropped": dropped,
+        "legacy_entry_points": entries,
+        "tables": tables,
+        "gap_count": sum(len(s["gaps"]) for s in statements),
+        "target": _target_layout(target_root, module, fp),
+    }
+
+
+# ---------------------------------------------------------------- plan verification
+
+
+def _product_texts(plan: dict[str, Any]) -> list[tuple[str, str]]:
+    """(where, text) for every field a product manager reads."""
+    out = [("why", plan["why"]), ("title", plan["title"])]
+    out += [(f"themes[{i}]", f"{t['name']} {t['summary']}") for i, t in enumerate(plan["themes"])]
+    out += [(f"out_of_scope[{i}]", f"{o['item']} {o['reason']}") for i, o in enumerate(plan["out_of_scope"])]
+    for i, d in enumerate(plan["decisions"]):
+        out.append(
+            (
+                f"decisions[{i}]",
+                " ".join([d["question"], d["why_it_matters"], *d["options"], d["recommendation"]]),
+            )
+        )
+    for key in ("users", "data", "integrations", "report_domains"):
+        out += [(f"impact.{key}", text) for text in plan["impact"][key]]
+    return out
+
+
+def verify_plan(plan: dict[str, Any], live: list[dict[str, Any]]) -> list[Finding]:
+    from derive_spec.verify import _IMPL_DETAIL
+
+    found = [error("E_SCHEMA", msg, pointer=ptr) for ptr, msg in schemas.errors(schemas.PROPOSAL_PLAN, plan)]
+    if found:
+        return found
+    live_ids = {s["id"] for s in live}
+    placed: dict[str, list[str]] = defaultdict(list)
+    for theme in plan["themes"]:
+        for sid in theme["statement_ids"]:
+            placed[sid].append(theme["name"])
+    for sid in sorted(set(placed) - live_ids):
+        found.append(
+            error("E_PLAN_UNKNOWN_ID", f"{sid} is not a live statement of this package", element=sid)
+        )
+    for sid in sorted(live_ids - set(placed)):
+        found.append(error("E_PLAN_COVERAGE", "live statement belongs to no theme", element=sid))
+    for sid, names in sorted(placed.items()):
+        if len(names) > 1:
+            found.append(
+                error(
+                    "E_PLAN_COVERAGE", f"statement is in {len(names)} themes: {', '.join(names)}", element=sid
+                )
+            )
+    referenced = {
+        sid
+        for group in ("decisions", "deferred_questions", "out_of_scope")
+        for item in plan.get(group, [])
+        for sid in item.get("statement_ids", [])
+    }
+    for sid in sorted(referenced - live_ids):
+        found.append(
+            error("E_PLAN_UNKNOWN_ID", f"{sid} is referenced but is not a live statement", element=sid)
+        )
+    for st in live:
+        if st.get("gaps") and st["id"] not in referenced:
+            found.append(
+                error(
+                    "E_PLAN_GAPS",
+                    f"{len(st['gaps'])} open question(s) not addressed by a decision, deferred question or "
+                    "out-of-scope item",
+                    element=st["id"],
+                )
+            )
+    for where, text in _product_texts(plan):
+        for kind, pattern in _IMPL_DETAIL.items():
+            hit = pattern.search(text)
+            if hit:
+                found.append(
+                    error("E_PLAN_JARGON", f"{kind} '{hit.group(0)}' in product-facing text", pointer=where)
+                )
+        talk = TOOL_TALK.search(text)
+        if talk and (where in ("why", "title") or where.startswith("themes")):
+            found.append(
+                error(
+                    "E_PLAN_TOOL_TALK",
+                    f"'{talk.group(0)}' — describe the business, not the tooling",
+                    pointer=where,
+                )
+            )
+    if len(re.findall(r"[.!?](\s|$)", plan["why"])) > 3:
+        found.append(warn("W_PLAN_WHY_LONG", "Why should be one to three sentences", pointer="why"))
+    return found
+
+
+def submit_plan(ws: Workspace, plan: dict[str, Any], dry_run: bool = False) -> dict[str, Any]:
+    module, fp = plan.get("module"), plan.get("feature_package")
+    live = live_statements(ws, module, fp) if module and fp else []
+    findings = verify_plan(plan, live)
+    ok = not any(f.level == "ERROR" for f in findings)
+    if ok and not dry_run:
+        with ws.lock():
+            atomic_write_json(plan_path(ws, module, fp), plan)
+    return {
+        "ok": ok,
+        "dry_run": dry_run,
+        "stored": ok and not dry_run,
+        "findings": [f.to_dict() for f in findings],
+    }
+
+
+# ---------------------------------------------------------------- rendering
+
+
+def _ordered(
+    plan: dict[str, Any], live: list[dict[str, Any]]
+) -> list[tuple[dict[str, Any], list[dict[str, Any]]]]:
+    by_id = {s["id"]: s for s in live}
+    return [(t, [by_id[sid] for sid in sorted(t["statement_ids"]) if sid in by_id]) for t in plan["themes"]]
+
+
+def _titles(ids: list[str], by_id: dict[str, dict[str, Any]]) -> str:
+    return "; ".join(f"“{by_id[i]['title']}”" for i in ids if i in by_id)
+
+
+def _test_kind(st: dict[str, Any]) -> str:
+    if st["kind"] in ("authorization", "validation"):
+        return "@WebMvcTest (with TestSecurityConfig)"
+    return "H2 @SpringBootTest"
+
+
+def proposal_md(plan: dict[str, Any], live: list[dict[str, Any]], fct: dict[str, Any], change: str) -> str:
+    by_id = {s["id"]: s for s in live}
+    key = f"{plan['module']}/{plan['feature_package']}"
+    lines = [f"# Proposal: {plan['title']}", "", "## Why", "", plan["why"], "", "## What Changes", ""]
+    for theme, members in _ordered(plan, live):
+        lines.append(f"- **{theme['name']}** — {theme['summary']} ({len(members)} requirements)")
+    lines += [
+        "",
+        "## Capabilities",
+        "",
+        "### New Capabilities",
+        "",
+        f"- `{key}`: {fct.get('purpose') or plan['themes'][0]['summary']}",
+        "",
+        "### Modified Capabilities",
+        "",
+        "- None.",
+        "",
+        "## Impact",
+        "",
+    ]
+    impact = plan["impact"]
+    for label, items in (
+        ("Users and roles", impact["users"]),
+        ("Data", impact["data"]),
+        ("Integrations", impact["integrations"]),
+        ("Report domains", impact["report_domains"] or ["None."]),
+    ):
+        lines.append(f"- **{label}:** " + "; ".join(items) if items else f"- **{label}:** None.")
+    target = (fct.get("target") or {}).get("package_dir")
+    if target:
+        lines.append(f"- **Code:** `{target}` in tsca-api (see design.md).")
+    lines += ["", "## Out of Scope", ""]
+    for item in plan["out_of_scope"]:
+        lines.append(f"- **{item['item']}** — {item['reason']}")
+    lines += ["", "## Decisions Needed", ""]
+    if plan["decisions"]:
+        for n, d in enumerate(plan["decisions"], start=1):
+            lines += [
+                f"{n}. **{d['question']}** {d['why_it_matters']}",
+                "   - Options: " + " / ".join(d["options"]),
+                f"   - Recommended: {d['recommendation']}",
+                f"   - Affects: {_titles(d['statement_ids'], by_id)}",
+            ]
+    else:
+        lines.append("- None.")
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def design_md(plan: dict[str, Any], live: list[dict[str, Any]], fct: dict[str, Any]) -> str:
+    d = plan["design"]
+    by_id = {s["id"]: s for s in live}
+    lines = [f"# Design: {plan['title']}", "", "## Context", "", d["context"], ""]
+    entries = fct.get("legacy_entry_points") or []
+    if entries:
+        lines += ["Legacy behavior covered (ChemReview):", ""]
+        for e in entries:
+            where = ", ".join(e["paths"]) or e["id"]
+            methods = "/".join(e["methods"]) if e["methods"] else e["kind"]
+            lines.append(f"- {methods} `{where}`")
+        lines.append("")
+    target = fct.get("target")
+    if target:
+        lines += [f"Target package in tsca-api: `{target['package_dir']}`", ""]
+        for sub, classes in sorted(target["files"].items()):
+            lines.append(f"- `{sub}`: " + ", ".join(f"`{c}`" for c in classes))
+        if target["tests"]:
+            lines.append("- existing tests: " + ", ".join(f"`{Path(t).name}`" for t in target["tests"]))
+        lines.append("")
+    lines += ["## Goals / Non-Goals", "", "### Goals", ""]
+    lines += [f"- {g}" for g in d["goals"]]
+    lines += ["", "### Non-Goals", ""]
+    lines += [f"- {g}" for g in d["non_goals"]] or ["- None beyond the proposal's Out of Scope."]
+    lines += ["", "## Decisions", ""]
+    for dec in d["decisions"]:
+        lines += [f"### {dec['decision']}", "", dec["rationale"], "", "Alternatives considered:", ""]
+        lines += [f"- {a}" for a in dec["alternatives"]]
+        lines.append("")
+    lines += ["## Risks / Trade-offs", ""]
+    lines += [f"- [{r['risk']}] → {r['mitigation']}" for r in d["risks"]]
+    lines += ["", "## Migration Plan", ""]
+    lines += [f"{n}. {step}" for n, step in enumerate(d["migration"], start=1)]
+    lines += ["", "## Payload and Schema Notes", ""]
+    lines += [f"- {p}" for p in d["payload_shapes"]]
+    lines.append(
+        f"- Schema changes: {d['schema_changes']} (any migration goes to the sibling `tsca-db` repo)."
+    )
+    lines += ["", "## Open Questions", ""]
+    deferred = plan.get("deferred_questions") or []
+    lines += [f"- {q['question']} (affects {_titles(q['statement_ids'], by_id)})" for q in deferred] or [
+        "- None that can wait; see proposal.md Decisions Needed."
+    ]
+    lines += [
+        "",
+        "## Traceability",
+        "",
+        f"Every requirement traces to the legacy source lines it was derived from, with content hashes, in "
+        f"`traceability/{plan['module']}/{plan['feature_package']}.json`.",
+    ]
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def tasks_md(plan: dict[str, Any], live: list[dict[str, Any]], fct: dict[str, Any]) -> str:
+    by_id = {s["id"]: s for s in live}
+    target = (fct.get("target") or {}).get("package_dir") or f"{plan['module']}/{plan['feature_package']}"
+    lines = ["# Tasks", ""]
+    group = 0
+    if plan["decisions"]:
+        group += 1
+        lines += [f"## {group}. Confirm open decisions", ""]
+        for n, d in enumerate(plan["decisions"], start=1):
+            lines.append(
+                f"- [ ] {group}.{n} Get a product-owner answer to “{d['question']}” "
+                f"(recommended: {d['recommendation']}) and verify the affected requirements "
+                f"({_titles(d['statement_ids'], by_id)}) still match the answer"
+            )
+        lines.append("")
+    for theme, members in _ordered(plan, live):
+        group += 1
+        lines += [f"## {group}. {theme['name']}", ""]
+        n = 0
+        for st in members:
+            n += 1
+            scenarios = ", ".join(f"“{name}”" for name in st["scenario_names"])
+            action = "Confirm existing behavior for" if st.get("handoff") == "satisfied" else "Implement"
+            lines.append(
+                f"- [ ] {group}.{n} {action} “{st['title']}” in `{target}` and verify with "
+                f"{_test_kind(st)} tests for the scenarios {scenarios}"
+            )
+        n += 1
+        lines += [f"- [ ] {group}.{n} Run `{VERIFY_CMD}` and verify the full suite passes", ""]
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def statements_by_theme(plan: dict[str, Any], statements: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Spec-delta order: theme order, then id; statements outside the plan keep id order at the end."""
+    order = {sid: (i, sid) for i, t in enumerate(plan["themes"]) for sid in t["statement_ids"]}
+    return sorted(statements, key=lambda s: order.get(s["id"], (len(plan["themes"]), s["id"])))
+
+
+def render_package(
+    base: Path, plan: dict[str, Any], live: list[dict[str, Any]], fct: dict[str, Any], change: str
+) -> list[Path]:
+    from derive_spec.workspace import atomic_write_text
+
+    enriched = [{**s, "scenario_names": [sc["name"] for sc in s["scenarios"]]} for s in live]
+    handoff = {s["id"]: s.get("handoff") for s in fct.get("statements", [])}
+    for s in enriched:
+        s["handoff"] = handoff.get(s["id"])
+    files = {
+        "proposal.md": proposal_md(plan, enriched, fct, change),
+        "design.md": design_md(plan, enriched, fct),
+        "tasks.md": tasks_md(plan, enriched, fct),
+    }
+    written = []
+    for name, text in files.items():
+        atomic_write_text(base / name, text)
+        written.append(base / name)
+    return written
+
+
+# ---------------------------------------------------------------- the rubric
+
+
+def check(ws: Workspace, root: Path, module: str, fp: str, change: str) -> list[Finding]:
+    """The definition of done for one package: OpenSpec's artifact contract, the target repo's rules, and
+    the two readers. Errors fail the package; warnings are worth fixing."""
+    from derive_spec.verify import _IMPL_DETAIL, _verify_impl_detail
+
+    found: list[Finding] = []
+    plan = load_plan(ws, module, fp)
+    live = live_statements(ws, module, fp)
+    if plan is None:
+        return [
+            error(
+                "P_NO_PLAN",
+                "no proposal plan; write one and `derive-spec proposal submit` it",
+                element=change,
+            )
+        ]
+    found += verify_plan(plan, live)
+    base = root / "openspec" / "changes" / change
+    texts = {}
+    for name in ("proposal.md", "design.md", "tasks.md"):
+        path = base / name
+        if not path.exists():
+            found.append(
+                error("P_MISSING_ARTIFACT", f"{name} is missing; run `derive-spec render`", element=change)
+            )
+        else:
+            texts[name] = path.read_text(encoding="utf-8")
+    proposal = texts.get("proposal.md", "")
+    if proposal:
+        for section in (
+            "## Why",
+            "## What Changes",
+            "## Capabilities",
+            "## Impact",
+            "## Out of Scope",
+            "## Decisions Needed",
+        ):
+            if section not in proposal:
+                found.append(error("P_PROPOSAL_SECTION", f"proposal.md lacks '{section}'", element=change))
+        bullets = re.findall(
+            r"^- \*\*", proposal.split("## What Changes", 1)[-1].split("## Capabilities", 1)[0], re.M
+        )
+        if len(bullets) > MAX_WHAT_CHANGES:
+            found.append(
+                error(
+                    "P_WHAT_CHANGES_LONG",
+                    f"{len(bullets)} What Changes bullets; a PM reads ≤{MAX_WHAT_CHANGES}",
+                )
+            )
+        words = len(proposal.split())
+        if words > MAX_PROPOSAL_WORDS:
+            found.append(
+                warn("P_PROPOSAL_LONG", f"proposal.md is {words} words (~2 pages is ≤{MAX_PROPOSAL_WORDS})")
+            )
+        for kind, pattern in _IMPL_DETAIL.items():
+            hit = pattern.search(proposal)
+            if hit:
+                found.append(error("P_PROPOSAL_JARGON", f"{kind} '{hit.group(0)}' in proposal.md"))
+    design = texts.get("design.md", "")
+    if design:
+        for section in (
+            "## Context",
+            "## Goals / Non-Goals",
+            "## Decisions",
+            "## Risks / Trade-offs",
+            "## Migration Plan",
+            "## Open Questions",
+        ):
+            if section not in design:
+                found.append(error("P_DESIGN_SECTION", f"design.md lacks '{section}'"))
+        if "tsca-db" not in design:
+            found.append(error("P_DESIGN_SCHEMA", "design.md must say schema changes go to the tsca-db repo"))
+    tasks = texts.get("tasks.md", "")
+    if tasks:
+        groups = re.split(r"^## ", tasks, flags=re.M)[1:]
+        if not groups:
+            found.append(error("P_TASKS_GROUPS", "tasks.md needs numbered '## N. Group' headings"))
+        for g in groups:
+            head = g.splitlines()[0]
+            if not re.match(r"\d+\. ", head):
+                found.append(error("P_TASKS_GROUPS", f"group heading '{head}' is not numbered"))
+            boxes = re.findall(r"^- \[ \] (\S+) (.*)$", g, re.M)
+            if not boxes:
+                found.append(error("P_TASKS_EMPTY", f"group '{head}' has no tasks"))
+            for num, text in boxes:
+                if not re.match(r"\d+\.\d+$", num):
+                    found.append(error("P_TASKS_NUMBER", f"task '{num} {text[:40]}' is not numbered N.M"))
+                if "verify" not in text.lower():
+                    found.append(error("P_TASKS_VERIFY", f"task {num} does not state how to verify it"))
+            if "Implement" in g and VERIFY_CMD not in g:
+                found.append(
+                    error("P_TASKS_SUITE", f"group '{head}' changes src but never runs `{VERIFY_CMD}`")
+                )
+    impl = [s["id"] for s in live if _verify_impl_detail(s)]
+    if impl:
+        found.append(
+            error(
+                "P_SPEC_IMPL_DETAIL",
+                f"{len(impl)} requirement(s) written in legacy mechanics: {', '.join(impl[:12])}",
+            )
+        )
+    ledger = Ledger.load(ws)
+    labels = {s["id"]: (ledger.entries[s["id"]].get("quality") or {}).get("label") for s in live}
+    unlabelled = [sid for sid, lab in labels.items() if lab is None]
+    if unlabelled:
+        found.append(
+            warn(
+                "P_QUALITY_UNJUDGED",
+                f"{len(unlabelled)} requirement(s) have no quality label; run `derive-spec judge`",
+            )
+        )
+    detail = [sid for sid, lab in labels.items() if lab == "implementation_detail"]
+    if live and len(detail) / len(live) > MAX_IMPL_DETAIL_SHARE:
+        found.append(
+            error(
+                "P_SPEC_QUALITY",
+                f"{len(detail)}/{len(live)} requirements judged implementation detail (max {MAX_IMPL_DETAIL_SHARE:.0%})",
+            )
+        )
+    addressed = {
+        sid
+        for item in plan.get("out_of_scope", []) + plan.get("decisions", [])
+        for sid in item.get("statement_ids", [])
+    }
+    quirks = [sid for sid, lab in labels.items() if lab == "legacy_quirk" and sid not in addressed]
+    if quirks:
+        found.append(
+            error(
+                "P_SPEC_QUIRK",
+                f"probable legacy defects stated as requirements with no decision: {', '.join(quirks)}",
+            )
+        )
+    long_reqs = [s["id"] for s in live if len(s["requirement"]) > 500]
+    if long_reqs:
+        found.append(error("P_SPEC_LENGTH", f"requirement text over 500 characters: {', '.join(long_reqs)}"))
+    return found

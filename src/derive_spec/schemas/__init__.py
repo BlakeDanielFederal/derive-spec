@@ -12,6 +12,7 @@ from jsonschema import Draft202012Validator
 SPEC_STATEMENTS = "spec-statements"
 ARCHITECTURE_MAP = "architecture-map"
 DRAFT_SUBMISSION = "draft-submission"
+PROPOSAL_PLAN = "proposal-plan"
 
 
 @cache

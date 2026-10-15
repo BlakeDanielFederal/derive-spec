@@ -25,6 +25,7 @@ def test_installs_for_all_three_tools(tmp_path):
         "derive-spec-review",
         "derive-spec-publish",
         "derive-spec-handoff",
+        "derive-spec-proposal",
     ):
         assert (tmp_path / f".claude/skills/{skill}/SKILL.md").exists()
         assert (tmp_path / f".github/skills/{skill}/SKILL.md").exists()
