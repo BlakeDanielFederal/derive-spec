@@ -102,7 +102,7 @@ flowchart TD
 The verifier (`verify/`) rejects ungrounded statements: `E_SCHEMA, E_FILE_MISSING, E_RANGE,
 E_ANCHOR_NOT_FOUND, E_SYMBOL_MISMATCH (lambdas resolve to the enclosing method), E_LITERAL_UNGROUNDED
 (constants and properties count when cited), E_PLACEMENT, E_DUP_ID, E_DUP_TITLE, E_NO_SHALL, E_PURPOSE_LEN`
-plus `W_SCENARIO_SHAPE`. `store.py` keeps per-feature-package SpecStatements docs and an append-only ledger
+plus `W_SCENARIO_SHAPE` and `W_PURPOSE_OVERRIDDEN`/`W_EVIDENCE_OVERLAP` from the submit loop. `store.py` keeps per-feature-package SpecStatements docs and an append-only ledger
 with draft-key idempotency, under a file lock.
 
 ## Rendering and the gate (Phase 2)
@@ -139,11 +139,14 @@ Measured on ncr-dev (whole stack, `--no-flows`, ~2 min):
 
 ## Draft → verify loop (Phase 4)
 
-`derive-spec context build <entry>` issues a bundle: assignment, depth-/budget-bounded call tree over linked
-edges, per-method numbered source (full or control-lines ±2, with signature-only beyond budget), linked
-views/security/procedures/properties/batch, literals, flows, and an `existing_statements` digest the drafter
-must keep or retire. The bundle records `coverage` (allowed citation windows) and a `bundle_id`; bundles land
-in `.derive-spec/bundles/<id>.json`. `context expand` enlarges coverage (budget-capped).
+`derive-spec context build <entry>` issues a bundle: assignment, package purpose, depth-/budget-bounded call
+tree over linked edges (trivial accessors demoted two depth levels), per-method numbered source (full if it
+fits, control-lines ±2 on overflow, signature-only beyond budget), linked
+views/security/procedures/properties/batch, grounding declarations (constants, enums, message properties the
+shown code references, with values), literals, flows, and an `existing_statements` digest the drafter must
+keep or retire. The bundle records `coverage` (allowed citation windows) and a `bundle_id`; bundles land in
+`.derive-spec/bundles/<id>.json`. `context expand` enlarges coverage *and* shows the added source
+(`expansions`, count-capped); drafters read the bundle with `context show --text [--depth N] [--stub-depth N]`.
 
 `derive-spec submit --stdin` takes a `DraftSubmission` (own schema — draft_key and bundle_id cannot ride
 inside the immutable SpecStatements schema): schema → E_BUNDLE_UNKNOWN/E_BUNDLE_STALE (cpg match) → retry cap
@@ -232,14 +235,32 @@ email path that dereferences a just-deleted row, a wrong email template for new 
 
 Fixed during the pilot: the render gate passed vacuously (validated `--specs`, 0 items) — it now validates the
 rendered changes by name and fails on zero items; `assign suggest` went from 3 minutes to 1.6 s; the draft
-skill submits through a quoted heredoc. Open findings, in priority order:
-1. Bundle JSON is 166 KB–1.34 MB for 30–60k chars of code, unreadable for an agent limited to
-   `Bash(derive-spec:*)`; needs a compact text rendering.
-2. Bundle budget goes to accessors and deep utility code ahead of important depth-1 helpers; `context expand`
-   adds coverage but no code; constants/enum declarations and `messages.properties` texts are not linked.
-3. The draft skill does not show the evidence object shape (every drafter had to probe it); add an example and
-   a `submit --dry-run`.
-4. The package purpose is invisible in the bundle, and a drafter-supplied purpose overrode the map's.
-5. `W_EVIDENCE_OVERLAP` is repeated 30–50× per statement pair and lacks ranges.
-6. Shared behavior (permission check, response shape) is re-specified per entry point.
+skill submits through a quoted heredoc. Fixed after the pilot (findings 1–5): bundles now have a compact text
+rendering (`context show --text`, paged with `--depth`, stubs listed to `--stub-depth`; 166 KB–1.34 MB JSON
+became 36–65 KB of readable text), the budget demotes trivial accessors and falls back to control-lines views
+on overflow, `context expand` shows the code it adds, constant/enum/message-property declarations referenced
+by the shown code are linked (with values) and citable, the draft skill documents the evidence shape and
+`submit --dry-run`, the archmap purpose always wins (`W_PURPOSE_OVERRIDDEN`), and `W_EVIDENCE_OVERLAP` is
+deduped per statement pair with ranges (same-bundle siblings skipped). Open findings:
+6. Shared behavior (permission check, response shape) is re-specified per entry point — addressed in the
+   draft skill (one statement at the shared method), still unenforced.
 7. Assignment scores rank correctly but never clear the auto floor; thresholds need calibration on real data.
+
+### Bundle structure (bundle v2)
+
+```mermaid
+flowchart TD
+  subgraph bundle["context bundle (per entry point)"]
+    hdr["entry · assignment · package_purpose · budget"]
+    meth["methods: numbered source (full → control-lines ±2 → stub),<br/>budget order = depth + accessor penalty"]
+    gr["grounding: constant/enum + message-property declarations<br/>referenced by shown code (citable)"]
+    lk["linked: views · procedures · properties · ajax · secures · batch"]
+    ex["existing_statements digest (keep/retire/revise)"]
+    xp["expansions (context expand materializes source)"]
+    cov["coverage: every citable window (verifier enforces)"]
+  end
+  hdr --> meth --> gr
+  meth --> lk
+  agent2(["drafter reads `context show --text`"]) --> bundle
+  bundle --> sub["submit --stdin [--dry-run]"]
+```
