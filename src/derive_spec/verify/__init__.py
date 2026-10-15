@@ -45,6 +45,9 @@ _IMPL_DETAIL = {
     "code constant": re.compile(r"\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b"),
     "camelCase identifier": re.compile(r"\b[a-z]{2,}(?:[A-Z][a-z0-9]+)+\b"),
     "message key": re.compile(r"\b[a-z]{3,}(?:\.[a-z]{3,})+\b"),
+    "transport detail": re.compile(
+        r"\bas JSON\b|\bJSON (?:body|response)\b|application/json|\bHTTP (?:GET|POST|PUT|DELETE)\b"
+    ),
     "transaction mechanics": re.compile(r"REQUIRES_NEW|\bpropagation\b|transaction ?manager", re.I),
     "wrapper class": re.compile(
         r"\b(MessageBean|BeanUtils|ResponseEntity|ModelAndView|HttpServletRequest|JPAQuery|EntityManager|"

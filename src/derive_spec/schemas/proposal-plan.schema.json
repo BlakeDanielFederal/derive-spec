@@ -4,49 +4,108 @@
   "description": "The synthesis an agent writes so a feature package's verified statements render as a complete OpenSpec change (proposal.md, design.md, tasks.md, ordered spec delta). Submitted with `derive-spec proposal submit --stdin`; the CLI checks coverage and wording before storing it.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["module", "feature_package", "title", "why", "themes", "out_of_scope", "decisions", "impact", "design"],
+  "required": [
+    "module",
+    "feature_package",
+    "title",
+    "why",
+    "themes",
+    "out_of_scope",
+    "decisions",
+    "impact",
+    "design"
+  ],
   "$defs": {
-    "line": { "type": "string", "minLength": 1, "pattern": "^[^\\n\\r]+$" },
+    "line": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^\\n\\r]+$"
+    },
     "ids": {
       "type": "array",
-      "items": { "type": "string", "pattern": "^[A-Z]{2,6}-[0-9]{3,}$" },
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Z]{2,6}-[0-9]{3,}$"
+      },
       "uniqueItems": true
     }
   },
   "properties": {
-    "module": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
-    "feature_package": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+    "module": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "feature_package": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
     "title": {
-      "type": "string", "minLength": 5, "maxLength": 80, "pattern": "^[^\\n\\r]+$",
+      "type": "string",
+      "minLength": 5,
+      "maxLength": 80,
+      "pattern": "^[^\\n\\r]+$",
       "description": "Plain-language name of the change, e.g. 'Case assignments for review work'"
     },
     "why": {
-      "type": "string", "minLength": 80, "maxLength": 600,
-      "description": "The business problem in one to three sentences — for a product manager; no tool or extraction talk"
+      "type": "string",
+      "minLength": 80,
+      "maxLength": 600,
+      "description": "The business problem in one to three sentences \u2014 for a product manager; no tool or extraction talk"
     },
     "themes": {
-      "type": "array", "minItems": 1, "maxItems": 12,
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 12,
       "description": "Cohesive behavior areas; every live statement belongs to exactly one. Order = task-group order.",
       "items": {
-        "type": "object", "additionalProperties": false,
-        "required": ["name", "summary", "statement_ids"],
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "summary",
+          "statement_ids"
+        ],
         "properties": {
-          "name": { "type": "string", "minLength": 3, "maxLength": 60, "pattern": "^[^\\n\\r]+$" },
-          "summary": { "type": "string", "minLength": 20, "maxLength": 300, "pattern": "^[^\\n\\r]+$" },
-          "statement_ids": { "$ref": "#/$defs/ids", "minItems": 1 }
+          "name": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 60,
+            "pattern": "^[^\\n\\r]+$"
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 20,
+            "maxLength": 300,
+            "pattern": "^[^\\n\\r]+$"
+          },
+          "statement_ids": {
+            "$ref": "#/$defs/ids",
+            "minItems": 1
+          }
         }
       }
     },
     "out_of_scope": {
-      "type": "array", "minItems": 1,
+      "type": "array",
+      "minItems": 1,
       "description": "What this change deliberately does not carry over or build, and why",
       "items": {
-        "type": "object", "additionalProperties": false,
-        "required": ["item", "reason"],
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "item",
+          "reason"
+        ],
         "properties": {
-          "item": { "$ref": "#/$defs/line" },
-          "reason": { "$ref": "#/$defs/line" },
-          "statement_ids": { "$ref": "#/$defs/ids" }
+          "item": {
+            "$ref": "#/$defs/line"
+          },
+          "reason": {
+            "$ref": "#/$defs/line"
+          },
+          "statement_ids": {
+            "$ref": "#/$defs/ids"
+          }
         }
       }
     },
@@ -54,14 +113,36 @@
       "type": "array",
       "description": "Questions a product owner must answer before implementation because they change behavior",
       "items": {
-        "type": "object", "additionalProperties": false,
-        "required": ["question", "why_it_matters", "options", "recommendation", "statement_ids"],
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "question",
+          "why_it_matters",
+          "options",
+          "recommendation",
+          "statement_ids"
+        ],
         "properties": {
-          "question": { "$ref": "#/$defs/line" },
-          "why_it_matters": { "$ref": "#/$defs/line" },
-          "options": { "type": "array", "minItems": 2, "items": { "$ref": "#/$defs/line" } },
-          "recommendation": { "$ref": "#/$defs/line" },
-          "statement_ids": { "$ref": "#/$defs/ids", "minItems": 1 }
+          "question": {
+            "$ref": "#/$defs/line"
+          },
+          "why_it_matters": {
+            "$ref": "#/$defs/line"
+          },
+          "options": {
+            "type": "array",
+            "minItems": 2,
+            "items": {
+              "$ref": "#/$defs/line"
+            }
+          },
+          "recommendation": {
+            "$ref": "#/$defs/line"
+          },
+          "statement_ids": {
+            "$ref": "#/$defs/ids",
+            "minItems": 1
+          }
         }
       }
     },
@@ -69,62 +150,178 @@
       "type": "array",
       "description": "Unknowns that can be answered later without changing the specs or the task list (design.md Open Questions)",
       "items": {
-        "type": "object", "additionalProperties": false,
-        "required": ["question", "statement_ids"],
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "question",
+          "statement_ids"
+        ],
         "properties": {
-          "question": { "$ref": "#/$defs/line" },
-          "statement_ids": { "$ref": "#/$defs/ids", "minItems": 1 }
+          "question": {
+            "$ref": "#/$defs/line"
+          },
+          "statement_ids": {
+            "$ref": "#/$defs/ids",
+            "minItems": 1
+          }
         }
       }
     },
     "impact": {
-      "type": "object", "additionalProperties": false,
-      "required": ["users", "data", "integrations", "report_domains"],
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "users",
+        "data",
+        "integrations",
+        "report_domains"
+      ],
       "properties": {
-        "users": { "type": "array", "items": { "$ref": "#/$defs/line" } },
-        "data": { "type": "array", "items": { "$ref": "#/$defs/line" } },
-        "integrations": { "type": "array", "items": { "$ref": "#/$defs/line" } },
+        "users": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/line"
+          }
+        },
+        "data": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/line"
+          }
+        },
+        "integrations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/line"
+          }
+        },
         "report_domains": {
-          "type": "array", "items": { "$ref": "#/$defs/line" },
-          "description": "Report domains touched (fate, engineering, ecotox, health…) or empty when none"
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/line"
+          },
+          "description": "Report domains touched (fate, engineering, ecotox, health\u2026) or empty when none"
         }
       }
     },
     "design": {
-      "type": "object", "additionalProperties": false,
-      "required": ["context", "goals", "non_goals", "decisions", "risks", "migration", "payload_shapes", "schema_changes"],
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "context",
+        "goals",
+        "non_goals",
+        "decisions",
+        "risks",
+        "migration",
+        "payload_shapes",
+        "schema_changes"
+      ],
       "properties": {
-        "context": { "type": "string", "minLength": 40, "maxLength": 1500 },
-        "goals": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/line" } },
-        "non_goals": { "type": "array", "items": { "$ref": "#/$defs/line" } },
-        "decisions": {
-          "type": "array", "minItems": 1,
+        "context": {
+          "type": "string",
+          "minLength": 40,
+          "maxLength": 1500
+        },
+        "goals": {
+          "type": "array",
+          "minItems": 1,
           "items": {
-            "type": "object", "additionalProperties": false,
-            "required": ["decision", "rationale", "alternatives"],
+            "$ref": "#/$defs/line"
+          }
+        },
+        "non_goals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/line"
+          }
+        },
+        "decisions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "decision",
+              "rationale",
+              "alternatives"
+            ],
             "properties": {
-              "decision": { "$ref": "#/$defs/line" },
-              "rationale": { "$ref": "#/$defs/line" },
-              "alternatives": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/line" } }
+              "decision": {
+                "$ref": "#/$defs/line"
+              },
+              "rationale": {
+                "$ref": "#/$defs/line"
+              },
+              "alternatives": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/$defs/line"
+                }
+              }
             }
           }
         },
         "risks": {
-          "type": "array", "minItems": 1,
+          "type": "array",
+          "minItems": 1,
           "items": {
-            "type": "object", "additionalProperties": false,
-            "required": ["risk", "mitigation"],
-            "properties": { "risk": { "$ref": "#/$defs/line" }, "mitigation": { "$ref": "#/$defs/line" } }
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "risk",
+              "mitigation"
+            ],
+            "properties": {
+              "risk": {
+                "$ref": "#/$defs/line"
+              },
+              "mitigation": {
+                "$ref": "#/$defs/line"
+              }
+            }
           }
         },
-        "migration": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/line" } },
+        "migration": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/line"
+          }
+        },
         "payload_shapes": {
-          "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/line" },
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/line"
+          },
           "description": "DTO / response-envelope shapes the change touches"
         },
         "schema_changes": {
           "$ref": "#/$defs/line",
           "description": "Database changes needed (they go to the sibling tsca-db repo) or 'none'"
+        }
+      }
+    },
+    "glossary": {
+      "type": "array",
+      "description": "Domain terms a product manager or new developer needs, used consistently across the requirements (rendered as proposal.md Terms)",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "term",
+          "meaning"
+        ],
+        "properties": {
+          "term": {
+            "$ref": "#/$defs/line"
+          },
+          "meaning": {
+            "$ref": "#/$defs/line"
+          }
         }
       }
     }

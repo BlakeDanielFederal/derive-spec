@@ -199,6 +199,7 @@ def _product_texts(plan: dict[str, Any]) -> list[tuple[str, str]]:
         )
     for key in ("users", "data", "integrations", "report_domains"):
         out += [(f"impact.{key}", text) for text in plan["impact"][key]]
+    out += [(f"glossary[{i}]", f"{g['term']} {g['meaning']}") for i, g in enumerate(plan.get("glossary", []))]
     return out
 
 
@@ -307,7 +308,12 @@ def _test_kind(st: dict[str, Any]) -> str:
 def proposal_md(plan: dict[str, Any], live: list[dict[str, Any]], fct: dict[str, Any], change: str) -> str:
     by_id = {s["id"]: s for s in live}
     key = f"{plan['module']}/{plan['feature_package']}"
-    lines = [f"# Proposal: {plan['title']}", "", "## Why", "", plan["why"], "", "## What Changes", ""]
+    lines = [f"# Proposal: {plan['title']}", "", "## Why", "", plan["why"], ""]
+    if plan.get("glossary"):
+        lines += ["## Terms", ""]
+        lines += [f"- **{g['term']}** — {g['meaning']}" for g in plan["glossary"]]
+        lines.append("")
+    lines += ["## What Changes", ""]
     for theme, members in _ordered(plan, live):
         lines.append(f"- **{theme['name']}** — {theme['summary']} ({len(members)} requirements)")
     lines += [

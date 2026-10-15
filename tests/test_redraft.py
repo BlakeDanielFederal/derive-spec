@@ -239,3 +239,8 @@ def test_lint_flags_parameter_names_and_message_keys():
     assert (
         _verify_impl_detail(_statement(requirement="The system SHALL let the branch chief be copied.")) == []
     )
+
+
+def test_lint_flags_transport_detail():
+    assert _verify_impl_detail(_statement(requirement="The system SHALL return the listing as JSON."))
+    assert _verify_impl_detail(_statement(requirement="The check SHALL be an HTTP POST endpoint."))

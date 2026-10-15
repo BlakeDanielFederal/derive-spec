@@ -222,3 +222,13 @@ def test_prior_gaps_must_be_addressed_by_the_plan(package):
     ledger.save(ws)
     result = submit_plan(ws, PLAN, dry_run=True)  # PLAN's only decision references ORD-002
     assert [f["element"] for f in result["findings"] if f["code"] == "E_PLAN_GAPS"] == ["ORD-001"]
+
+
+def test_glossary_renders_as_terms(package):
+    ws, src = package
+    plan = {**PLAN, "glossary": [{"term": "Order", "meaning": "A customer's request to buy products"}]}
+    assert submit_plan(ws, plan)["stored"]
+    render(ws, src)
+    proposal = (ws.root / "openspec/changes/derive-order-place-order/proposal.md").read_text()
+    assert "## Terms" in proposal and "- **Order** — A customer's request to buy products" in proposal
+    assert proposal.index("## Terms") < proposal.index("## What Changes")
