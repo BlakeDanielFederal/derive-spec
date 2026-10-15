@@ -65,6 +65,54 @@ flowchart TD
   H -- "pass" --> I["handoff: label vs target repo (added/modified/satisfied) → tasks.md"]
 ```
 
+### What each stage produces — and why the rewrite cares
+
+Every stage emits one durable artifact, and each artifact is the *input contract* of a later stage. Nothing
+downstream trusts prose: consumers read the previous stage's machine-checked output.
+
+```mermaid
+flowchart LR
+  subgraph analysis["Analyze legacy (Joern + extractors)"]
+    index["index.json<br/>symbols · 834 entry points · 49k edges<br/>(ncr-dev only)"]
+  end
+  subgraph intend["Pin the intent (human)"]
+    amap2["architecture-map.yaml<br/>modules · fps · purposes"]:::human
+    assign["assignment.json<br/>entry → module/fp (auto + reviewed)"]
+  end
+  subgraph capture["Capture behavior (agent + verifier)"]
+    bund["context bundle<br/>bounded, citable code slice"]
+    stmts["statements + ledger<br/>SHALL-requirements, citations,<br/>gaps instead of guesses"]
+    verdicts["judge verdicts + review marks<br/>(local model screens, human decides)"]
+  end
+  subgraph port["Port (target repo)"]
+    change["openspec/changes/derive-m-fp/<br/>spec.md + traceability + tasks.md"]
+    goal["tsca-api implements the tasks;<br/>ApplicationModules.verify() green"]:::goal
+  end
+
+  analysis --> intend --> capture --> port
+  index --> assign
+  amap2 --> bund
+  index --> bund --> stmts --> verdicts --> change --> goal
+  classDef human fill:#eef4ff,stroke:#446;
+  classDef goal fill:#eaf7ea,stroke:#353,stroke-width:2px;
+```
+
+| Stage | Key output | Feeds | Why it matters for legacy → modernized |
+| --- | --- | --- | --- |
+| `graph` | `index.json` — every symbol, entry point, edge across Java/XML/views/SQL/ETL | assign, context, refresh | One honest map of *everything* the legacy app does — no behavior hides in a layer nobody reads. |
+| `archmap import` + curation | `architecture-map.yaml` — modules, feature packages, curated purposes | assignments, placement checks, id prefixes, bundle purposes | The rewrite's intended structure becomes the enforceable filing system: every behavior must land in a real target package or a human-approved proposal. |
+| `assign` | `assignment.json` (+ `clusters.md` cross-check) | context builds, placement | Answers "where does this behavior live in the rewrite?" *before* any spec is written — wrong homes are caught while cheap. |
+| `context build` | context bundle (text render, citable coverage) | the drafting agent | The agent sees only the code it may cite; bundle size bounds the blast radius of any drafting mistake. |
+| `submit` | verified statements + append-only ledger + `submissions.jsonl` | judge, review, render, metrics | Legacy behavior becomes structured, testable requirements with mechanical proof of grounding — the corpus the rewrite is built from. |
+| `judge` + `review` | verdicts and review marks on the ledger | render (status), metrics, humans | A cheap local model screens semantics at scale; humans spend their time where the model is unsure (queue is priority-ordered). |
+| `render --gate` | OpenSpec change `derive-<module>-<fp>` + sha256-pinned traceability | openspec validate; implementers | The porting contract in tsca-api's own native format, validated by the target repo's own tool — every requirement traceable to the exact legacy lines. |
+| `handoff` | per-requirement verdicts (added/modified/satisfied) + `tasks.md` | implementers in tsca-api | Each scenario becomes an implementation task with the repo's verify step; existing target behavior is credited, not re-implemented blindly. |
+| `refresh` | re-anchored or stale evidence | store health | When legacy code moves, statements move with it — or go stale instead of silently lying. |
+| `metrics` | accept rates, finding histograms, judge distribution | the operator | Each pilot run has targets to beat; regressions show up as numbers, not vibes. |
+
+The end goal of the chain: tsca-api implements `tasks.md` while `ApplicationModules.verify()` stays green —
+and every implemented task traces back through a reviewed requirement to cited legacy code.
+
 ### A day in the life (who does what)
 
 ```mermaid
