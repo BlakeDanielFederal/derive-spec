@@ -277,18 +277,22 @@ flowchart LR
 
 - `proposal.md`: Why (business problem), optional Terms (glossary), What Changes by theme, Capabilities,
   Impact (users, data, integrations, report domains, code location — grouped sub-bullets), Out of Scope
-  (the only place that may cite retired/rejected statements), Decisions Needed (question, why it matters,
-  options, recommendation).
+  (the only place that may cite retired/rejected statements), Decisions Needed (numbered question +
+  options + recommendation; OpenSpec wants proposals concise, so the why and the affected requirements
+  live in design.md).
 - `design.md`: Context (legacy endpoints covered, target package and its classes), Goals/Non-Goals,
-  Decisions with alternatives, Product Decisions and the Requirements They Affect (the proposal's pending
-  decisions, mapped to requirement titles), Risks → mitigations, Migration plan, payload/schema notes
-  (migrations go to `tsca-db`), Open Questions (deferrable only), traceability pointer.
+  Decisions with alternatives, Product Decisions and the Requirements They Affect (each pending decision's
+  question, why it matters, options, recommendation and the requirement titles it gates), Risks →
+  mitigations, Migration plan, payload/schema notes (migrations go to `tsca-db`), Open Questions
+  (deferrable only), traceability pointer.
 - `tasks.md`: a decisions group first, then the plan's Setup and conventions group (`setup_tasks`), then
   one numbered group per theme with one verifiable task per requirement (the test kind follows the
   requirement kind) and `mvn clean test` closing each group.
-- `proposal check` fails a package on missing sections, more than 12 What Changes bullets, code identifiers
-  in proposal.md, unnumbered or unverifiable tasks, any requirement written in legacy mechanics, an
-  implementation-detail share above 10%, or a probable legacy defect with no decision.
+- `proposal check` fails a package on missing sections, more than 12 What Changes bullets, a core
+  narrative (Why + What Changes + Capabilities + Impact) over ~1100 words (extra sections are
+  shape-checked instead), code identifiers in proposal.md, unnumbered or unverifiable tasks, any
+  requirement written in legacy mechanics, an implementation-detail share above 10%, or a probable
+  legacy defect with no decision.
 
 Re-drafting for this goal exposed and fixed: `revise:<id>` created duplicates instead of revising; the
 bundle digest hid judged statements; verifier warnings never reached submit; revisions dropped gaps (now
