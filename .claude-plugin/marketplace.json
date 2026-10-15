@@ -1,0 +1,33 @@
+{
+  "name": "derive-spec",
+  "owner": {
+    "name": "BlakeDanielFederal",
+    "url": "https://github.com/BlakeDanielFederal"
+  },
+  "description": "derive-spec: traceable OpenSpec specifications from legacy Spring code, driven by agent Agent Skills.",
+  "plugins": [
+    {
+      "name": "derive-spec",
+      "source": "./",
+      "description": "Agent skills that drive the derive-spec CLI (status, analyze, draft, publish) for extracting traceable OpenSpec specs from legacy Spring code.",
+      "version": "0.1.0",
+      "license": "Apache-2.0",
+      "keywords": [
+        "openspec",
+        "spring",
+        "modulith",
+        "joern",
+        "specifications",
+        "migration"
+      ],
+      "skills": [
+        "./src/derive_spec/integrations/assets/skills/derive-spec-status",
+        "./src/derive_spec/integrations/assets/skills/derive-spec-analyze",
+        "./src/derive_spec/integrations/assets/skills/derive-spec-draft",
+        "./src/derive_spec/integrations/assets/skills/derive-spec-publish",
+        "./src/derive_spec/integrations/assets/skills/derive-spec-review",
+        "./src/derive_spec/integrations/assets/skills/derive-spec-handoff"
+      ]
+    }
+  ]
+}

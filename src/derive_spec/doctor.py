@@ -2,11 +2,24 @@
 
 from __future__ import annotations
 
+import importlib.metadata
+import importlib.util
 import re
 import shutil
 import subprocess
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+
+# Distribution name → import name, from pyproject.toml [project.dependencies]
+# (pyyaml installs as `yaml`; the rest match their distribution name).
+RUNTIME_DEPENDENCIES: dict[str, str] = {
+    "filelock": "filelock",
+    "jsonschema": "jsonschema",
+    "networkx": "networkx",
+    "pydantic": "pydantic",
+    "pyyaml": "yaml",
+    "typer": "typer",
+}
 
 
 @dataclass
@@ -139,8 +152,45 @@ def check_docker() -> Check:
     return Check("docker", code == 0, out, ["graph"], optional=True)
 
 
+def _dist_version(dist_name: str) -> str | None:
+    try:
+        return importlib.metadata.version(dist_name)
+    except importlib.metadata.PackageNotFoundError:
+        return None
+
+
+def check_python_deps() -> Check:
+    """The runtime dependencies pyproject.toml names, plus the installed derive-spec version.
+
+    An editable `uv tool install` does not see dependencies added to pyproject.toml until it is
+    reinstalled, which is why the hint tells the user to force a reinstall (bit us in Pilot 1 with
+    the missing networkx).
+    """
+    version = _dist_version("derive-spec")
+    parts = [f"derive-spec {version}" if version else "derive-spec version unknown (not installed?)"]
+    missing: list[str] = []
+    for dist, module in sorted(RUNTIME_DEPENDENCIES.items()):
+        if importlib.util.find_spec(module) is None:
+            missing.append(dist)
+        elif installed := _dist_version(dist):
+            parts.append(f"{dist} {installed}")
+        else:
+            parts.append(dist)
+    detail = "; ".join(parts)
+    if missing:
+        return Check(
+            "python dependencies",
+            False,
+            f"{detail} — missing: {', '.join(missing)}",
+            ["all commands"],
+            "uv tool install --editable . --force  (an editable tool env keeps stale deps until reinstalled)",
+        )
+    return Check("python dependencies", True, detail, ["all commands"])
+
+
 def run_checks() -> list[Check]:
     return [
+        check_python_deps(),
         check_java(),
         check_joern(),
         check_maven(),
