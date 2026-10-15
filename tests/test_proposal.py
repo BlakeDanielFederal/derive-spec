@@ -332,3 +332,23 @@ def test_facts_report_module_sibling_packages(tmp_path):
     layout = _target_layout(tmp_path, "casemanagement", "assignment")
     assert layout["module_packages"] == {"gateways": ["AssignmentController"]}
     assert layout["files"] == {"service": ["AssignmentService"]}
+
+
+def test_spec_affecting_deferred_questions_mark_the_requirement(package):
+    ws, src = package
+    plan = deepcopy(PLAN)
+    del plan["decisions"]  # isolate the deferred-question marker
+    plan["decisions"] = [deepcopy(PLAN["decisions"][0])]
+    plan["deferred_questions"] = [
+        {
+            "question": "Should an unknown sort column fail instead of answering unsorted?",
+            "statement_ids": ["ORD-001"],
+            "spec_affecting": True,
+        }
+    ]
+    assert submit_plan(ws, plan)["stored"]
+    render(ws, src)
+    spec = (ws.root / "openspec/changes/derive-order-place-order/specs/order/place-order/spec.md").read_text()
+    block = spec.split("### Requirement: Quantity limit", 1)[1].split("### Requirement:")[0]
+    assert "> Open question: “Should an unknown sort column fail instead of answering unsorted?”" in block
+    assert "design.md, Open Questions" in block

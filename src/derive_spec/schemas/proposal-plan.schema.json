@@ -148,7 +148,7 @@
     },
     "deferred_questions": {
       "type": "array",
-      "description": "Unknowns that can be answered later without changing the specs or the task list (design.md Open Questions)",
+      "description": "Unknowns that can be answered later without changing the specs or the task list (design.md Open Questions); set spec_affecting when the answer could change a requirement — spec.md then marks that requirement as open",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -163,6 +163,10 @@
           "statement_ids": {
             "$ref": "#/$defs/ids",
             "minItems": 1
+          },
+          "spec_affecting": {
+            "type": "boolean",
+            "description": "true when the answer could change the referenced requirements (spec.md marks them 'Open question')"
           }
         }
       }
