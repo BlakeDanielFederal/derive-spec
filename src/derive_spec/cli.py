@@ -983,38 +983,81 @@ def judge(
     ] = False,
     limit: Annotated[int | None, typer.Option("--limit")] = None,
     statement: Annotated[str | None, typer.Option("--statement", help="Judge one statement id")] = None,
+    quality_only: Annotated[
+        bool, typer.Option("--quality-only", help="Only label quality (skip the verdict pass)")
+    ] = False,
+    evaluate: Annotated[
+        bool, typer.Option("--eval", help="Score the quality question against human labels; writes nothing")
+    ] = False,
+    labels: Annotated[
+        Path | None, typer.Option("--labels", help="With --eval: JSON {statement id: quality label}")
+    ] = None,
+    no_examples: Annotated[
+        bool, typer.Option("--no-examples", help="With --eval: ask without examples (the baseline)")
+    ] = False,
     source_root: Annotated[Path | None, typer.Option("--source-root")] = None,
     root: RootOpt = None,
 ) -> None:
-    """Ask the local Ollama System One judge whether cited code supports each verified statement."""
-    from derive_spec.judge import JudgeError, judge_pending, judge_statement
+    """Ask the local Ollama System One judge whether cited code supports each verified statement, and
+    whether each requirement is a business rule, an implementation detail, or a legacy quirk."""
+    import json as _json
+
+    from derive_spec.judge import JudgeError, eval_quality, judge_pending, judge_statement
 
     ws = workspace(root)
+    if evaluate:
+        try:
+            given = _json.loads(labels.read_text(encoding="utf-8")) if labels else None
+            out = eval_quality(ws, given, use_examples=not no_examples)
+        except (JudgeError, ValueError, OSError) as exc:
+            raise fail(str(exc), as_json) from exc
+        if as_json:
+            emit_json({"ok": True, **out})
+            return
+        if not out["n"]:
+            typer.echo("no labelled statements: record labels with `review set --quality` or pass --labels")
+            return
+        for r in out["rows"]:
+            mark = "" if r["truth"] == r["predicted"] else "  x"
+            typer.echo(
+                f"{r['id']}  truth={r['truth']:<22} got={r['predicted']:<22} conf={r['confidence']:.2f}{mark}"
+            )
+        per = ", ".join(f"{k} {v['correct']}/{v['n']}" for k, v in out["per_label"].items())
+        mode = "with examples" if out["examples"] else "no examples"
+        typer.echo(f"{out['correct']}/{out['n']} correct ({mode}) — {per}")
+        return
     src = source_dir(ws, source_root)
-    if dry_run and not statement:  # list the candidates without waking the model
-        from derive_spec.judge import candidates
+    if dry_run and not statement:  # list the work without waking the model
+        from derive_spec.judge import candidates, quality_pending
 
-        todo = candidates(ws, src)
         out = {
             "ok": True,
             "dry_run": True,
-            "candidates": [
-                {"id": c.id, "module": c.module, "feature_package": c.feature_package} for c in todo
+            "candidates": []
+            if quality_only
+            else [
+                {"id": c.id, "module": c.module, "feature_package": c.feature_package}
+                for c in candidates(ws, src)
             ],
+            "quality_pending": quality_pending(ws),
         }
         if as_json:
             emit_json(out)
         else:
             for c in out["candidates"]:
                 typer.echo(f"{c['id']}  {c['module']}/{c['feature_package']}")
-            typer.echo(f"{len(out['candidates'])} candidates", err=True)
+            typer.echo(
+                f"{len(out['candidates'])} verdict candidates, {len(out['quality_pending'])} quality labels pending",
+                err=True,
+            )
         return
     try:
         if statement:
             result = judge_statement(ws, src, statement, dry_run=dry_run)
-            out = {"ok": True, "results": [{"id": statement, "judge": result}]}
+            quality = result.pop("quality")
+            out = {"ok": True, "results": [{"id": statement, "judge": result, "quality": quality}]}
         else:
-            results = judge_pending(ws, src, limit=limit, dry_run=dry_run)
+            results = judge_pending(ws, src, limit=limit, dry_run=dry_run, quality_only=quality_only)
             out = {"ok": True, "results": results}
     except (JudgeError, KeyError) as exc:
         raise fail(str(exc), as_json) from exc
@@ -1023,12 +1066,15 @@ def judge(
     else:
         prefix = "[dry-run] " if dry_run else ""
         for r in out["results"]:
-            j = r["judge"]
-            typer.echo(
-                f"{prefix}{r['id']}: {j['verdict']} (support {j['support']}, confidence {j.get('confidence')})"
-            )
+            parts = []
+            if "judge" in r:
+                j = r["judge"]
+                parts.append(f"{j['verdict']} (support {j['support']}, confidence {j.get('confidence')})")
+            if "quality" in r:
+                parts.append(f"quality {r['quality']['label']} ({r['quality']['confidence']:.2f})")
+            typer.echo(f"{prefix}{r['id']}: " + "; ".join(parts))
         if not out["results"]:
-            typer.echo("nothing to judge (no verified statements awaiting judgement)")
+            typer.echo("nothing to judge (no verified statements awaiting judgement or a quality label)")
 
 
 review_app = typer.Typer(name="review", help="Human review marks and the review queue.", no_args_is_help=True)
@@ -1057,16 +1103,26 @@ def review_set(
     status: Annotated[str, typer.Option("--status", help="accepted | needs-edits | rejected")],
     by: Annotated[str, typer.Option("--by", help="Reviewer's name")],
     note: Annotated[str, typer.Option("--note")] = "",
+    quality: Annotated[
+        str | None,
+        typer.Option("--quality", help="Your label: business_rule | implementation_detail | legacy_quirk"),
+    ] = None,
+    example: Annotated[
+        bool, typer.Option("--example", help="Also use this requirement as a judge example for its label")
+    ] = False,
     as_json: JsonOpt = False,
     root: RootOpt = None,
 ) -> None:
-    """Record a human review decision. 'rejected' also flips the ledger status."""
+    """Record a human review decision. 'rejected' also flips the ledger status; --quality/--example feed the
+    judge's quality question (its evaluation set and its examples)."""
     from derive_spec.review import set_review
     from derive_spec.store import Ledger
 
     ws = workspace(root)
     try:
-        entry = set_review(ws, Ledger.load(ws), statement_id, status, by, note)
+        entry = set_review(
+            ws, Ledger.load(ws), statement_id, status, by, note, quality=quality, example=example
+        )
     except (KeyError, ValueError) as exc:
         raise fail(str(exc), as_json) from exc
     if as_json:

@@ -32,11 +32,15 @@ APPROVED = {
 }
 
 
-def fake_transport(approved=APPROVED, support=0.93):
+def fake_transport(approved=APPROVED, support=0.93, quality="business_rule"):
+    """Answers the verdict/support request and the separate quality request (real Ollama shape: `answers`)."""
     calls: list[tuple[str, dict]] = []
 
     def transport(url: str, payload: dict) -> dict:
         calls.append((url, payload))
+        if "quality" in payload["questions"]:
+            label = quality(payload) if callable(quality) else quality
+            return {"answers": {"quality": {"type": "choice", "choice": label, "confidence": 0.8}}}
         return {"questions": {"verdict": approved, "support": {"type": "noul", "noul": support}}}
 
     transport.calls = calls  # type: ignore[attr-defined]
@@ -133,13 +137,17 @@ def test_judge_statement_records_supported_verdict(fixture_ws, fixture_source_co
         "support": 0.93,
         "confidence": 0.85,
         "at": out["at"],
+        "quality": out["quality"],
     }
+    assert out["quality"]["label"] == "business_rule"
     url, packet = transport.calls[0]
     assert url.endswith("/v1/systemone") and "requirement" in packet["state"]
+    assert len(transport.calls) == 2  # verdict + support first, then the separate quality request
     entry = Ledger.load(fixture_ws).entries["ORD-001"]
     assert entry["status"] == "judged"  # supported flips the status
     assert entry["judge"]["verdict"] == "supported" and entry["judge"]["support"] == 0.93
-    assert entry["history"][-1]["by"] == "judge"
+    assert [h["by"] for h in entry["history"][-2:]] == ["judge", "judge:quality"]
+    assert entry["quality"]["label"] == "business_rule" and "quality" not in entry["judge"]
 
 
 def test_judge_unsupported_keeps_verified_and_queues_review(fixture_ws, fixture_source_copy):
@@ -164,7 +172,7 @@ def test_judge_dry_run_writes_nothing(fixture_ws, fixture_source_copy):
     assert out["verdict"] == "supported"
     assert (fixture_ws.state / "ledger.json").read_bytes() == ledger_before
     entry = Ledger.load(fixture_ws).entries["ORD-001"]
-    assert "judge" not in entry and entry["status"] == "verified"
+    assert "judge" not in entry and "quality" not in entry and entry["status"] == "verified"
 
 
 def test_judge_pending_judges_all_candidates_in_id_order(fixture_ws, fixture_source_copy):
@@ -179,7 +187,8 @@ def test_judge_pending_judges_all_candidates_in_id_order(fixture_ws, fixture_sou
     transport = fake_transport()
     out = judge_pending(fixture_ws, fixture_source_copy, transport=transport)
     assert [r["id"] for r in out] == ids
-    assert len(transport.calls) == 2  # one System One request per statement
+    assert len(transport.calls) == 4  # per statement: one verdict request, one quality request
+    assert all("quality" in r for r in out)
 
 
 def test_judge_connection_error_maps_to_clear_message(fixture_ws, fixture_source_copy):

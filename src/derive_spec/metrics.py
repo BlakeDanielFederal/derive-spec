@@ -71,6 +71,9 @@ def _store(ws: Workspace, ledger: Ledger) -> dict[str, Any]:
     totals: Counter[str] = Counter()
     verdicts: Counter[str] = Counter()
     reviewed: Counter[str] = Counter()
+    quality: Counter[str] = Counter()
+    human_quality: Counter[str] = Counter()
+    examples = 0
     for _sid, entry in ledger.entries.items():
         if "id" not in entry:
             continue  # bundle retry record
@@ -82,9 +85,15 @@ def _store(ws: Workspace, ledger: Ledger) -> dict[str, Any]:
         verdict = (entry.get("judge") or {}).get("verdict")
         if verdict:
             verdicts[verdict] += 1
-        mark = (entry.get("review") or {}).get("status")
-        if mark:
-            reviewed[mark] += 1
+        review = entry.get("review") or {}
+        if review.get("status"):
+            reviewed[review["status"]] += 1
+        if review.get("quality"):
+            human_quality[review["quality"]] += 1
+        examples += bool(review.get("example"))
+        label = (entry.get("quality") or {}).get("label")
+        if label:
+            quality[label] += 1
     for verdict in VERDICTS:
         verdicts.setdefault(verdict, 0)
     unjudged = sum(1 for e in ledger.entries.values() if "id" in e and not e.get("judge"))
@@ -95,8 +104,17 @@ def _store(ws: Workspace, ledger: Ledger) -> dict[str, Any]:
             "by_status": dict(sorted(totals.items())),
             "by_module": {place: dict(sorted(s.items())) for place, s in sorted(by_places.items())},
         },
-        "judge": {"verdicts": dict(sorted(verdicts.items())), "unjudged": unjudged},
-        "review": {"marks": dict(sorted(reviewed.items())), "queue_depth": len(queue)},
+        "judge": {
+            "verdicts": dict(sorted(verdicts.items())),
+            "unjudged": unjudged,
+            "quality": dict(sorted(quality.items())),
+        },
+        "review": {
+            "marks": dict(sorted(reviewed.items())),
+            "queue_depth": len(queue),
+            "quality_labels": dict(sorted(human_quality.items())),
+            "examples": examples,
+        },
     }
 
 
@@ -123,8 +141,12 @@ def render_text(metrics: dict[str, Any]) -> str:
         lines.append(f"  {place}: {_pairs(statuses)}")
     j = store["judge"]
     lines.append(f"judge verdicts: {_pairs(j['verdicts'])}")
+    lines.append(f"quality labels (judge): {_pairs(j['quality'])}")
     r = store["review"]
     lines.append(f"review marks: {_pairs(r['marks'])} | queue depth: {r['queue_depth']}")
+    lines.append(
+        f"quality labels (human): {_pairs(r['quality_labels'])} | examples promoted: {r['examples']}"
+    )
     return "\n".join(lines)
 
 

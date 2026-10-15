@@ -8,8 +8,18 @@ a remote API or the host agent. Each statement gets one request with two questio
 - ``support`` (noul): probability that every literal and behavioral claim is directly evidenced.
 
 A verdict of ``supported`` flips the ledger status ``verified → judged``; anything else keeps ``verified``
-so the statement stays in the review queue with priority (see ``derive_spec.review``). Transport is an
-injected callable so tests never touch the network; the default uses only ``urllib`` and ``socket``:
+so the statement stays in the review queue with priority (see ``derive_spec.review``).
+
+A second request per statement asks the ``quality`` question: is the requirement a business rule, an
+implementation detail of the legacy code, or a legacy quirk (probable defect) written as if required?
+Its state is the requirement text **only** and its criteria carry worked examples — on the pilot that setup
+scored 12/13 against 9/13 without examples, and scenarios (full of legacy URLs and wrapper classes) drowned
+the signal. Examples come from statements a reviewer promoted (``review set --quality L --example``) first,
+then the packaged ``judge_examples.json``; the statement being judged is never its own example. The label
+lands in ``entry["quality"]``, separate from ``entry["judge"]``, so either pass can run alone.
+
+Transport is an injected callable so tests never touch the network; the default uses only ``urllib`` and
+``socket``:
 
 - ``OLLAMA_HOST`` (default ``http://localhost:11434``), ``DERIVE_SPEC_JUDGE_MODEL`` (default ``nimble``).
 - connect timeout 5 s (a pre-flight socket connect that yields a "start Ollama" message on refusal),
@@ -76,6 +86,25 @@ SUPPORT_CRITERIA = {
     "false": "At least one claim in the requirement or scenarios is not directly evidenced by the cited code.",
     "true": "Every claim, including quoted literals and numbers, is directly evidenced by the cited code.",
 }
+
+QUALITY_LABELS = ("business_rule", "implementation_detail", "legacy_quirk")
+QUALITY_INSTRUCTIONS = (
+    "This requirement was extracted from legacy code to guide a rewrite. Classify what kind of "
+    "statement it is, judging only the requirement."
+)
+QUALITY_DESCRIPTIONS = {
+    "business_rule": "Domain behavior the rewrite must preserve, stated in business terms.",
+    "implementation_detail": (
+        "Describes how the legacy code is built (framework, transactions, class or enum names, URLs, "
+        "UI widget request parameters, response wrapper objects) rather than what the business needs."
+    ),
+    "legacy_quirk": (
+        "Describes behavior that looks like a defect or accident (inconsistent counts, missing guards, "
+        "silent null or empty responses) as if it were required."
+    ),
+}
+MAX_EXAMPLES_PER_LABEL = 3
+DEFAULT_EXAMPLES_FILE = Path(__file__).with_name("judge_examples.json")
 
 
 class JudgeError(RuntimeError):
@@ -280,6 +309,174 @@ def record_verdict(ws: Workspace, statement_id: str, judge: dict[str, Any]) -> d
         return entry
 
 
+def _statement_for(ws: Workspace, entry: dict[str, Any]) -> dict[str, Any] | None:
+    from derive_spec.store import load_doc
+
+    doc = load_doc(ws, entry["module"], entry["feature_package"])
+    return next((s for s in doc["statements"] if s["id"] == entry["id"]), None)
+
+
+# ---------------------------------------------------------------- quality: examples, packet, record
+
+
+def load_examples(ws: Workspace, exclude: str | None = None) -> dict[str, list[str]]:
+    """Requirement texts per quality label, up to MAX_EXAMPLES_PER_LABEL each: statements a reviewer
+    promoted (``review.example``, newest first), then the packaged defaults. ``exclude`` keeps the
+    statement being judged (or evaluated) out of its own examples."""
+    defaults = json.loads(DEFAULT_EXAMPLES_FILE.read_text(encoding="utf-8"))
+    promoted: dict[str, list[str]] = {label: [] for label in QUALITY_LABELS}
+    entries = [
+        e
+        for e in Ledger.load(ws).entries.values()
+        if "id" in e and e["id"] != exclude and (e.get("review") or {}).get("example")
+    ]
+    for entry in sorted(entries, key=lambda e: e["review"].get("at", ""), reverse=True):
+        label = entry["review"].get("quality")
+        statement = _statement_for(ws, entry) if label in promoted else None
+        if statement is not None:
+            promoted[label].append(statement["requirement"])
+    return {
+        label: (promoted[label] + list(defaults.get(label, [])))[:MAX_EXAMPLES_PER_LABEL]
+        for label in QUALITY_LABELS
+    }
+
+
+def quality_criteria(examples: dict[str, list[str]] | None) -> dict[str, str]:
+    """Label descriptions with the examples appended as a list (requirement texts carry their own quotes)."""
+    out = {}
+    for label in QUALITY_LABELS:
+        shown = (examples or {}).get(label) or []
+        listed = "".join(f"\n- {text}" for text in shown)
+        out[label] = QUALITY_DESCRIPTIONS[label] + (f" Examples:{listed}" if shown else "")
+    return out
+
+
+def quality_packet(
+    requirement: str, examples: dict[str, list[str]] | None, model: str | None = None
+) -> dict[str, Any]:
+    """The quality request: state is the requirement text only (scenarios drown the signal)."""
+    return {
+        "model": model or _env_model(),
+        "state": {"requirement": requirement},
+        "questions": {
+            "quality": {
+                "type": "choice",
+                "instructions": QUALITY_INSTRUCTIONS,
+                "criteria": quality_criteria(examples),
+            }
+        },
+    }
+
+
+def parse_quality(response: dict[str, Any], model: str) -> dict[str, Any]:
+    answers = response.get("answers", response.get("questions", {}))
+    answer = answers.get("quality") if isinstance(answers, dict) else None
+    if not isinstance(answer, dict) or answer.get("choice") not in QUALITY_LABELS:
+        raise JudgeError(f"unrecognized quality answer: {response!r:.200}")
+    return {
+        "model": model,
+        "label": answer["choice"],
+        "confidence": answer.get("confidence"),
+        "probabilities": answer.get("probabilities", {}),
+    }
+
+
+def record_quality(ws: Workspace, statement_id: str, quality: dict[str, Any]) -> dict[str, Any]:
+    """Write ``entry["quality"]`` under the workspace lock; the status is never changed by a label."""
+    from derive_spec.store import _now
+
+    with ws.lock():
+        ledger = Ledger.load(ws)
+        entry = ledger.entries.get(statement_id)
+        if not entry or "id" not in entry:
+            raise KeyError(f"unknown statement id {statement_id!r} in the ledger")
+        entry["quality"] = dict(quality)
+        entry["updated"] = _now()
+        entry["history"].append(
+            {
+                "at": entry["updated"],
+                "status": entry["status"],
+                "by": "judge:quality",
+                "label": quality["label"],
+            }
+        )
+        ledger.save(ws)
+        return entry
+
+
+def quality_pending(ws: Workspace) -> list[str]:
+    """Live statements (verified or judged) that have no quality label yet, in id order."""
+    return sorted(
+        sid
+        for sid, e in Ledger.load(ws).entries.items()
+        if "id" in e and e.get("status") in ("verified", "judged") and not e.get("quality")
+    )
+
+
+# ---------------------------------------------------------------- requests
+
+
+def _ask(packet: dict[str, Any], *, transport: Transport | None, host: str | None) -> dict[str, Any]:
+    url = host or _env_host()
+    ask = transport or default_transport
+    try:
+        return ask(f"{url.rstrip('/')}/v1/systemone", packet)
+    except JudgeError:
+        raise
+    except OSError as exc:  # ConnectionRefusedError, socket timeouts, ...
+        raise _unreachable(url, exc) from exc
+    except json.JSONDecodeError as exc:
+        raise JudgeError(_failed(url, exc)) from exc
+
+
+def _now_iso() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def _ask_verdict(
+    ws: Workspace,
+    candidate: Candidate,
+    *,
+    transport: Transport | None,
+    model: str | None,
+    host: str | None,
+    dry_run: bool,
+) -> dict[str, Any]:
+    packet = judge_packet(candidate, model=model)
+    response = _ask(packet, transport=transport, host=host)
+    try:
+        judge = parse_response(response, packet["model"])
+    except (KeyError, TypeError, AttributeError, ValueError) as exc:
+        raise JudgeError(f"unrecognized judge response: {exc}") from exc
+    judge["at"] = _now_iso()
+    if not dry_run:
+        record_verdict(ws, candidate.id, judge)
+    return judge
+
+
+def _ask_quality(
+    ws: Workspace,
+    statement_id: str,
+    requirement: str,
+    *,
+    transport: Transport | None,
+    model: str | None,
+    host: str | None,
+    dry_run: bool,
+    use_examples: bool = True,
+) -> dict[str, Any]:
+    examples = load_examples(ws, exclude=statement_id) if use_examples else None
+    packet = quality_packet(requirement, examples, model=model)
+    quality = parse_quality(_ask(packet, transport=transport, host=host), packet["model"])
+    quality["at"] = _now_iso()
+    if not dry_run:
+        record_quality(ws, statement_id, quality)
+    return quality
+
+
+# ---------------------------------------------------------------- entry points
+
+
 def judge_statement(
     ws: Workspace,
     source_root: Path,
@@ -290,19 +487,16 @@ def judge_statement(
     host: str | None = None,
     dry_run: bool = False,
 ) -> dict[str, Any]:
-    """Ask the judge about one statement: returns ``{id, verdict, support, confidence}``.
+    """Ask the judge about one statement (verdict + support, then quality): returns
+    ``{model, verdict, support, confidence, at, quality}``.
 
-    Unless ``dry_run``, the verdict is recorded on the ledger (``supported`` flips the status to
+    Unless ``dry_run``, both answers are recorded on the ledger (``supported`` flips the status to
     ``judged``). ``transport`` is injectable so tests never touch the network.
     """
-    from derive_spec.store import load_doc
-
-    ledger = Ledger.load(ws)
-    entry = ledger.entries.get(statement_id)
+    entry = Ledger.load(ws).entries.get(statement_id)
     if not entry or "id" not in entry:
         raise KeyError(f"unknown statement id {statement_id!r} in the ledger")
-    doc = load_doc(ws, entry["module"], entry["feature_package"])
-    statement = next((s for s in doc["statements"] if s["id"] == statement_id), None)
+    statement = _statement_for(ws, entry)
     if statement is None:
         raise KeyError(f"statement {statement_id!r} is not in its feature-package doc (retired?)")
     candidate = Candidate(
@@ -312,9 +506,9 @@ def judge_statement(
         statement=statement,
         evidence_text=evidence_text(statement, source_root),
     )
-    return _ask_and_record(ws, candidate, transport=transport, model=model, host=host, dry_run=dry_run)[
-        "judge"
-    ]
+    opts = {"transport": transport, "model": model, "host": host, "dry_run": dry_run}
+    judge = _ask_verdict(ws, candidate, **opts)
+    return {**judge, "quality": _ask_quality(ws, statement_id, statement["requirement"], **opts)}
 
 
 def judge_pending(
@@ -326,44 +520,86 @@ def judge_pending(
     host: str | None = None,
     limit: int | None = None,
     dry_run: bool = False,
+    quality_only: bool = False,
 ) -> list[dict[str, Any]]:
-    """Judge every candidate in id order; stop on the first judge error so the caller can surface it."""
-    results: list[dict[str, Any]] = []
-    todo = candidates(ws, source_root)
+    """Verdicts for every unjudged candidate, then quality labels for every live statement without one,
+    in id order; stops on the first judge error so the caller can surface it. ``quality_only`` skips the
+    verdict pass (labels the statements judged before the quality question existed)."""
+    opts = {"transport": transport, "model": model, "host": host, "dry_run": dry_run}
+    results: dict[str, dict[str, Any]] = {}
+    if not quality_only:
+        todo = candidates(ws, source_root)
+        for candidate in todo[:limit] if limit is not None else todo:
+            results[candidate.id] = {"id": candidate.id, "judge": _ask_verdict(ws, candidate, **opts)}
+    # dry runs record nothing, so the verdict pass's statements still show up as quality-pending
+    ledger = Ledger.load(ws)
+    todo_quality = quality_pending(ws)
     if limit is not None:
-        todo = todo[:limit]
-    for candidate in todo:
-        results.append(
-            _ask_and_record(ws, candidate, transport=transport, model=model, host=host, dry_run=dry_run)
-        )
-    return results
+        todo_quality = todo_quality[:limit]
+    for sid in todo_quality:
+        statement = _statement_for(ws, ledger.entries[sid])
+        if statement is None:
+            continue
+        quality = _ask_quality(ws, sid, statement["requirement"], **opts)
+        results.setdefault(sid, {"id": sid})["quality"] = quality
+    return [results[sid] for sid in sorted(results)]
 
 
-def _ask_and_record(
+def eval_quality(
     ws: Workspace,
-    candidate: Candidate,
+    labels: dict[str, str] | None = None,
     *,
-    transport: Transport | None,
-    model: str | None,
-    host: str | None,
-    dry_run: bool,
+    transport: Transport | None = None,
+    model: str | None = None,
+    host: str | None = None,
+    use_examples: bool = True,
 ) -> dict[str, Any]:
-    packet = judge_packet(candidate, model=model)
-    url = host or _env_host()
-    ask = transport or default_transport
-    try:
-        response = ask(f"{url.rstrip('/')}/v1/systemone", packet)
-    except JudgeError:
-        raise
-    except OSError as exc:  # ConnectionRefusedError, socket timeouts, ...
-        raise _unreachable(url, exc) from exc
-    except json.JSONDecodeError as exc:
-        raise JudgeError(_failed(url, exc)) from exc
-    try:
-        judge = parse_response(response, packet["model"])
-    except (KeyError, TypeError, AttributeError, ValueError) as exc:
-        raise JudgeError(f"unrecognized judge response from {url}: {exc}") from exc
-    judge.update({"at": datetime.now(UTC).isoformat(timespec="seconds")})
-    if not dry_run:
-        record_verdict(ws, candidate.id, judge)
-    return {"id": candidate.id, "judge": judge}
+    """Accuracy of the quality question against human labels: ``review.quality`` marks plus ``labels``
+    (id → label, which win). Leave-one-out: no statement is its own example. Writes nothing."""
+    ledger = Ledger.load(ws)
+    truth = {
+        sid: e["review"]["quality"]
+        for sid, e in ledger.entries.items()
+        if "id" in e and (e.get("review") or {}).get("quality") in QUALITY_LABELS
+    }
+    for sid, label in (labels or {}).items():
+        if label not in QUALITY_LABELS:
+            raise ValueError(f"{sid}: unknown quality label {label!r}; use: {', '.join(QUALITY_LABELS)}")
+        truth[sid] = label
+    confusion = {t: {p: 0 for p in QUALITY_LABELS} for t in QUALITY_LABELS}
+    rows = []
+    for sid in sorted(truth):
+        entry = ledger.entries.get(sid)
+        statement = _statement_for(ws, entry) if entry and "id" in entry else None
+        if statement is None:
+            continue
+        got = _ask_quality(
+            ws,
+            sid,
+            statement["requirement"],
+            transport=transport,
+            model=model,
+            host=host,
+            dry_run=True,
+            use_examples=use_examples,
+        )
+        confusion[truth[sid]][got["label"]] += 1
+        rows.append(
+            {"id": sid, "truth": truth[sid], "predicted": got["label"], "confidence": got["confidence"]}
+        )
+    correct = sum(r["truth"] == r["predicted"] for r in rows)
+    return {
+        "examples": use_examples,
+        "n": len(rows),
+        "correct": correct,
+        "accuracy": round(correct / len(rows), 3) if rows else None,
+        "per_label": {
+            label: {
+                "n": sum(confusion[label].values()),
+                "correct": confusion[label][label],
+            }
+            for label in QUALITY_LABELS
+        },
+        "confusion": confusion,
+        "rows": rows,
+    }

@@ -30,6 +30,8 @@ def test_judge_records_via_cli(ws_with_statement, monkeypatch):
     from derive_spec import judge as judge_mod
 
     def fake_transport(url, payload):
+        if "quality" in payload["questions"]:
+            return {"answers": {"quality": {"choice": "business_rule", "confidence": 0.8}}}
         return {
             "questions": {
                 "verdict": {"choice": "supported", "confidence": 0.9},
@@ -43,6 +45,7 @@ def test_judge_records_via_cli(ws_with_statement, monkeypatch):
     assert result.exit_code == 0, result.output
     out = json.loads(result.stdout)
     assert out["results"][0]["judge"]["verdict"] == "supported"
+    assert out["results"][0]["quality"]["label"] == "business_rule"
 
 
 def test_review_and_metrics_cli(ws_with_statement):

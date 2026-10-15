@@ -3,7 +3,11 @@
 ``set_review`` writes ``entry["review"] = {status, by, note, at}`` on the ledger. A ``rejected`` review
 also flips the ledger status to ``rejected`` (the statement is dead); ``accepted`` and ``needs-edits`` keep
 the store status (verified/judged) — they record that a human looked at it, for the review queue and metrics.
-``review_queue`` lists live statements still lacking a mark, judged-but-unsupported ones first.
+``review_queue`` lists live statements still lacking a mark: judged-but-unsupported ones, and ones the
+quality question labelled an implementation detail or a legacy quirk, come first.
+
+A mark can also carry the reviewer's own quality label (``--quality``), which ``judge --eval`` scores the
+judge against, and ``--example`` promotes the statement's requirement text into the judge's examples.
 """
 
 from __future__ import annotations
@@ -11,6 +15,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
+from derive_spec.judge import QUALITY_LABELS
 from derive_spec.store import Ledger, load_doc
 from derive_spec.workspace import Workspace
 
@@ -25,20 +30,34 @@ def set_review(
     status: str,
     by: str,
     note: str = "",
+    quality: str | None = None,
+    example: bool = False,
 ) -> dict[str, Any]:
     """Record the human's review decision on the ledger entry; returns the updated entry.
 
-    Unknown ids raise ``KeyError``; unknown review statuses raise ``ValueError`` (both are usage errors).
-    A ``rejected`` verdict also flips the ledger status to ``rejected``.
+    Unknown ids raise ``KeyError``; unknown review statuses or quality labels, and ``example`` without a
+    quality label, raise ``ValueError`` (all usage errors). A ``rejected`` verdict also flips the ledger
+    status to ``rejected``. A later decision without ``quality`` keeps the earlier label and example flag.
     """
     if status not in REVIEW_STATUSES:
         raise ValueError(f"unknown review status {status!r}; use: {', '.join(REVIEW_STATUSES)}")
+    if quality is not None and quality not in QUALITY_LABELS:
+        raise ValueError(f"unknown quality label {quality!r}; use: {', '.join(QUALITY_LABELS)}")
     with ws.lock():
         entry = ledger.entries.get(statement_id)
         if not entry or "id" not in entry:
             raise KeyError(f"unknown statement id {statement_id!r} in the ledger")
+        previous = entry.get("review") or {}
+        quality = quality or previous.get("quality")
+        example = example or (previous.get("example", False) and quality == previous.get("quality"))
+        if example and not quality:
+            raise ValueError("--example needs a quality label (--quality) to file the example under")
         at = datetime.now(UTC).isoformat(timespec="seconds")
         entry["review"] = {"status": status, "by": by, "note": note, "at": at}
+        if quality:
+            entry["review"]["quality"] = quality
+        if example:
+            entry["review"]["example"] = True
         if status == "rejected":
             entry["status"] = "rejected"
         entry["updated"] = at
@@ -50,11 +69,12 @@ def set_review(
 
 
 def review_queue(ws: Workspace, ledger: Ledger | None = None) -> list[dict[str, Any]]:
-    """Statements awaiting a human decision, unsupported ones first.
+    """Statements awaiting a human decision, most worrying first.
 
-    Each item is ``{id, module, feature_package, title, priority, reason}``; ``high`` means the judge said
-    the code does not (fully) support the claim or outright contradicts it. Statements that carry a review
-    mark are done and never listed.
+    Each item is ``{id, module, feature_package, title, priority, rank, reason}``. ``rank`` orders the queue:
+    0 = contradicted/unsupported or a legacy quirk, 1 = partially supported, 2 = implementation detail,
+    3 = nothing flagged (``priority`` is ``high`` for ranks 0-2). Statements that carry a review mark are
+    done and never listed.
     """
     ledger = ledger or Ledger.load(ws)
     items: list[dict[str, Any]] = []
@@ -65,12 +85,22 @@ def review_queue(ws: Workspace, ledger: Ledger | None = None) -> list[dict[str, 
         statement = next((s for s in doc["statements"] if s["id"] == sid), None)
         if statement is None:
             continue  # retired/rejected body without a review mark: nothing left to decide
-        judge = entry.get("judge") or {}
-        verdict = judge.get("verdict")
-        if verdict and verdict != "supported":
-            priority, reason = "high", f"judge verdict: {verdict}"
-        else:
-            priority, reason = "normal", "no review mark yet"
+        verdict = (entry.get("judge") or {}).get("verdict")
+        label = (entry.get("quality") or {}).get("label")
+        reasons, rank = [], 3
+        if verdict in ("contradicted", "unsupported"):
+            reasons.append(f"judge verdict: {verdict}")
+            rank = 0
+        if label == "legacy_quirk":
+            reasons.append(f"quality: {label}")
+            rank = 0
+        if verdict == "partially_supported":
+            reasons.append(f"judge verdict: {verdict}")
+            rank = min(rank, 1)
+        if label == "implementation_detail":
+            reasons.append(f"quality: {label}")
+            rank = min(rank, 2)
+        priority, reason = ("high", "; ".join(reasons)) if reasons else ("normal", "no review mark yet")
         items.append(
             {
                 "id": sid,
@@ -78,8 +108,9 @@ def review_queue(ws: Workspace, ledger: Ledger | None = None) -> list[dict[str, 
                 "feature_package": entry["feature_package"],
                 "title": entry.get("summary", ""),
                 "priority": priority,
+                "rank": rank,
                 "reason": reason,
             }
         )
-    items.sort(key=lambda i: (0 if i["priority"] == "high" else 1, i["id"]))
+    items.sort(key=lambda i: (i["rank"], i["id"]))
     return items

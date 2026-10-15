@@ -260,6 +260,42 @@ ledger to `judged`, anything else keeps `verified` and enters the review queue a
 distribution, judge verdicts, queue depth) — the pilot's instrumentation. New CLI: `judge` (--dry-run lists
 candidates without calling the model), `review list/set`, `metrics`; new skill `derive-spec-review`.
 
+### The quality question (added after pilot 2)
+
+Grounded is not the same as useful: pilot 2's statements were faithful to the legacy code, but many were
+written as legacy mechanics (`.do` URLs, `MessageBean`, `REQUIRES_NEW`, DataTables parameters) or wrote
+probable defects as SHALL. A second System One request per statement now asks a `quality` choice —
+`business_rule` / `implementation_detail` / `legacy_quirk` — with **the requirement text only** as state
+and **worked examples inside each label's criteria** (the API has no examples field). Measured on 13
+hand-labelled pilot statements (deterministic across reruns):
+
+| State | Criteria | Correct | Quirks caught |
+|---|---|---|---|
+| requirement + scenarios | plain or with examples | 8/13 | 0/3 |
+| requirement only | plain | 9/13 | 0/3 |
+| requirement only | with examples | **12/13** | **3/3** |
+
+```mermaid
+flowchart LR
+  defaults["judge_examples.json<br/>(packaged, made-up shop domain)"] --> ex["examples per label<br/>(max 3, never the statement itself)"]
+  promoted["review set --quality L --example<br/>(reviewer-promoted statements, newest first)"] --> ex
+  ex --> crit["quality criteria"]
+  req["requirement text only"] --> q{"nimble: quality choice"}
+  crit --> q
+  q --> label["ledger entry.quality<br/>(status untouched)"]
+  label --> queue["review queue rank<br/>quirk 0 · partial 1 · detail 2"]
+  human["review set --quality L"] --> evalq["judge --eval<br/>(leave-one-out vs human labels)"]
+  q --> evalq
+```
+
+Labels live in `entry["quality"]`, apart from the verdict in `entry["judge"]`; `judge --quality-only`
+labels statements judged earlier. Reviewer labels (`review set --quality`) are the evaluation set for
+`judge --eval [--labels file] [--no-examples]`, and `--example` promotes a statement's requirement into the
+examples ahead of the packaged defaults, so the judge's guidance comes from this project's own decisions.
+The review queue sorts by `rank`. On the 95 pilot statements: 56 business rules, 35 implementation
+details, 4 quirks — including CASE-013 (an email failure reported as a successful deletion) with no gap
+pointing at it.
+
 ## Hand-off to the target repo (Phase 9)
 
 `handoff.py` closes the loop into tsca-api: `plan` packs each verified/judged statement with its legacy

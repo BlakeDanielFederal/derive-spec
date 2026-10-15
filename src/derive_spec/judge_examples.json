@@ -1,0 +1,17 @@
+{
+  "_comment": "Default examples for the judge's quality question, written for a made-up shop domain so they never leak a real project's answers. Workspace examples promoted with `review set --quality L --example` are used first; these fill up to judge.MAX_EXAMPLES_PER_LABEL per label.",
+  "business_rule": [
+    "The system SHALL reject an order whose quantity exceeds the maximum with the message too many.",
+    "The system SHALL let only the order's creator cancel a pending order."
+  ],
+  "implementation_detail": [
+    "The save SHALL run in a REQUIRES_NEW transaction on orderTxManager.",
+    "The system SHALL read the filter from request parameter columns[2][search].",
+    "The endpoint /placeOrder.do SHALL return a ResultBean with severity ok."
+  ],
+  "legacy_quirk": [
+    "The total-count field SHALL equal the unfiltered count even when a filter is applied.",
+    "The system SHALL return an empty body when the order id is missing.",
+    "Cancelling an already-cancelled order SHALL succeed again and overwrite the cancel date."
+  ]
+}
