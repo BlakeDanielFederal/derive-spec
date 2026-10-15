@@ -212,8 +212,8 @@ def default_transport(url: str, payload: dict[str, Any]) -> dict[str, Any]:
         socket.create_connection((host, port), timeout=CONNECT_TIMEOUT_S).close()
     except OSError as exc:
         raise _unreachable(url, exc) from exc
-    request = urllib.request.Request(
-        f"{url.rstrip('/')}/v1/systemone",
+    request = urllib.request.Request(  # `url` is already the full endpoint (caller appends /v1/systemone)
+        url,
         data=json.dumps(payload).encode("utf-8"),
         headers={"Content-Type": "application/json"},
     )

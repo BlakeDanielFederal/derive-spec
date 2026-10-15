@@ -353,3 +353,40 @@ def test_submission_log_holds_dry_run_flag(fixture_ws, fixture_source_copy):
     _dry_run_submit(fixture_ws, fixture_source_copy, bundle["bundle_id"], [GOOD])
     lines = (fixture_ws.state / "log" / "submissions.jsonl").read_text().splitlines()
     assert json.loads(lines[-1])["dry_run"] is True
+
+
+def test_default_transport_posts_to_systemone_endpoint(monkeypatch):
+    """Regression: the endpoint path was doubled (…/v1/systemone/v1/systemone → 404 on real Ollama)."""
+    import json as _json
+
+    from derive_spec import judge
+
+    seen = {}
+
+    class _Sock:
+        def close(self):
+            pass
+
+    class _Resp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return _json.dumps({"answers": {}}).encode()
+
+    def fake_connect(addr, timeout):
+        seen["addr"] = addr
+        return _Sock()
+
+    def fake_urlopen(request, timeout):
+        seen["url"] = request.full_url
+        return _Resp()
+
+    monkeypatch.setattr(judge.socket, "create_connection", fake_connect)
+    monkeypatch.setattr(judge.urllib.request, "urlopen", fake_urlopen)
+    judge.default_transport("http://localhost:11434/v1/systemone", {"model": "nimble"})
+    assert seen["url"] == "http://localhost:11434/v1/systemone"
+    assert seen["addr"] == ("localhost", 11434)

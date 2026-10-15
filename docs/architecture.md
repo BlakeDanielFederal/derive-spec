@@ -82,7 +82,18 @@ flowchart TD
 | 8 | Judge (local Ollama System One model), review marks + queue, metrics | done |
 | 9 | Hand-off skill + plan/record/tasks/report against the target repo | done |
 | 10 | Plugin marketplace manifest, README, doctor dependency check | done |
-| 11 | Pilot 2 on a full ncr-dev area with the fixed tooling + metrics targets | roadmap |
+| 11 | Pilot 2 on a full ncr-dev area with the fixed tooling + metrics targets | done |
+
+### Pilot 2 (2026-10-14): AssignmentController core, fixed toolchain + local judge
+
+Five further `AssignmentController` entry points (3.9k–60k char bundles, incl. a 1,647-method reachability
+fan-out) were drafted on the pilot-1 tooling fixes: **39 statements (CASE-057–095), 0 grounding rejections
+again**, every real submit preceded by a dry-run; ~10.5k tokens/statement. The judge (local nimble) covered
+all 95 statements: 69 supported, 25 partially, 1 unsupported (a negative/absence requirement — correctly
+flagged for human review), 0 contradicted. Render gate green. Detailed report (quotes legacy behavior) stays
+local: pilot workspace `reports/pilot-2026-10-14-pilot2.md`. Metric targets for the next pilot: accept rate
+≥90% with 0 grounding rejections, ≤12k tokens/statement, dry-run before every real submit, 0 contradicted,
+gate green.
 
 ## Multi-layer index (added in Phase 1)
 
