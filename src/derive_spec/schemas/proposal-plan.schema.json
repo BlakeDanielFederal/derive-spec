@@ -324,6 +324,26 @@
           }
         }
       }
+    },
+    "setup_tasks": {
+      "type": "array",
+      "description": "Scaffolding work the requirement tasks depend on (wiring, shared permission checks, reference data), rendered as the first build group of tasks.md",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "task",
+          "verify"
+        ],
+        "properties": {
+          "task": {
+            "$ref": "#/$defs/line"
+          },
+          "verify": {
+            "$ref": "#/$defs/line"
+          }
+        }
+      }
     }
   }
 }

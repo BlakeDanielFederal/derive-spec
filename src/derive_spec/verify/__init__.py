@@ -45,6 +45,7 @@ _IMPL_DETAIL = {
     "code constant": re.compile(r"\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b"),
     "camelCase identifier": re.compile(r"\b[a-z]{2,}(?:[A-Z][a-z0-9]+)+\b"),
     "message key": re.compile(r"\b[a-z]{3,}(?:\.[a-z]{3,})+\b"),
+    "null literal": re.compile(r"\bnulls?\b"),
     "transport detail": re.compile(
         r"\bas JSON\b|\bJSON (?:body|response)\b|application/json|\bHTTP (?:GET|POST|PUT|DELETE)\b"
     ),
@@ -313,8 +314,11 @@ def _verify_literals(st: dict[str, Any], index: Index, source_root: Path) -> lis
 
 
 def _verify_impl_detail(st: dict[str, Any]) -> list[Finding]:
-    """One W_IMPL_DETAIL per statement naming every legacy-mechanics fragment in its requirement/scenarios."""
-    texts = [st["requirement"]] + [f"{sc['when']} {sc['then']}" for sc in st["scenarios"]]
+    """One W_IMPL_DETAIL per statement naming the legacy-mechanics fragments in it (title included: a
+    camelCase entry-point name as the title is the same leak as one in the requirement)."""
+    texts = [st.get("title") or "", st["requirement"]] + [
+        f"{sc['when']} {sc['then']}" for sc in st["scenarios"]
+    ]
     hits: list[str] = []
     for kind, pattern in _IMPL_DETAIL.items():
         found = sorted({m.group(0) for text in texts for m in pattern.finditer(text)})

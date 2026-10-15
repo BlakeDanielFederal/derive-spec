@@ -19,6 +19,7 @@ REWORDED = {
 def _statement(**kw):
     return {
         "id": "ORD-009",
+        "title": kw.get("title", "Some title"),
         "requirement": kw.get("requirement", "The system SHALL do the thing."),
         "scenarios": kw.get("scenarios", [{"name": "n", "when": "a customer acts", "then": "it happens"}]),
     }
@@ -244,3 +245,18 @@ def test_lint_flags_parameter_names_and_message_keys():
 def test_lint_flags_transport_detail():
     assert _verify_impl_detail(_statement(requirement="The system SHALL return the listing as JSON."))
     assert _verify_impl_detail(_statement(requirement="The check SHALL be an HTTP POST endpoint."))
+
+
+def test_lint_flags_technical_titles_and_null_talk():
+    assert _verify_impl_detail(_statement(title="updateAssignmentDueDate"))
+    assert _verify_impl_detail(
+        _statement(requirement="The system SHALL return a null value when the lookup finds nothing.")
+    )
+    assert (
+        _verify_impl_detail(
+            _statement(
+                title="When the file is missing", requirement="The system SHALL leave the field empty."
+            )
+        )
+        == []
+    )

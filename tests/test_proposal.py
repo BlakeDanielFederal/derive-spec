@@ -232,3 +232,73 @@ def test_glossary_renders_as_terms(package):
     proposal = (ws.root / "openspec/changes/derive-order-place-order/proposal.md").read_text()
     assert "## Terms" in proposal and "- **Order** — A customer's request to buy products" in proposal
     assert proposal.index("## Terms") < proposal.index("## What Changes")
+
+
+def test_setup_tasks_render_as_the_first_build_group(package):
+    ws, src = package
+    plan = deepcopy(PLAN)
+    plan["setup_tasks"] = [
+        {
+            "task": "Wire the shared order-permission check into the module",
+            "verify": "the wiring unit test passes",
+        }
+    ]
+    assert submit_plan(ws, plan)["stored"]
+    assert render(ws, src).exit_code == 0
+    tasks = (ws.root / "openspec/changes/derive-order-place-order/tasks.md").read_text()
+    decisions = tasks.index("## 1. Confirm open decisions")
+    setup = tasks.index("## 2. Setup and conventions")
+    theme = tasks.index("## 3. Quantity limits")
+    assert decisions < setup < theme
+    assert (
+        "- [ ] 2.1 Wire the shared order-permission check into the module — verify: the wiring unit test passes"
+        in tasks
+    )
+    found = check(ws, ws.root, "order", "place-order", "derive-order-place-order")
+    assert [f for f in found if f.level == "ERROR"] == [], [f.render() for f in found]
+
+
+def test_out_of_scope_may_cite_dropped_statements(package):
+    from derive_spec.store import retire_statement
+
+    ws, _ = package
+    assert retire_statement(ws, Ledger.load(ws), "ORD-002", "dead in the legacy code")
+    plan = deepcopy(PLAN)
+    plan["themes"][0]["statement_ids"] = ["ORD-001"]  # ORD-002 is no longer live
+    plan["decisions"] = []  # the gap left with the retired statement
+    plan["out_of_scope"].append(
+        {
+            "item": "Positive-quantity message",
+            "reason": "The legacy check never fires; deliberately not carried over",
+            "statement_ids": ["ORD-002"],
+        }
+    )
+    result = submit_plan(ws, plan, dry_run=True)
+    assert result["ok"], result["findings"]
+    bad = deepcopy(plan)
+    bad["decisions"] = [deepcopy(PLAN["decisions"][0])]  # decisions must not cite a dropped id
+    assert "E_PLAN_UNKNOWN_ID" in codes(submit_plan(ws, bad, dry_run=True))
+
+
+def test_impact_renders_as_sub_bullets_and_compact_proposals_stay_warn_free(package):
+    ws, src = package
+    submit_plan(ws, PLAN)
+    render(ws, src)
+    proposal = (ws.root / "openspec/changes/derive-order-place-order/proposal.md").read_text()
+    assert "- **Users and roles**\n  - Customers placing orders" in proposal
+    assert "- **Integrations**\n  - None." in proposal
+    found = check(ws, ws.root, "order", "place-order", "derive-order-place-order")
+    assert [f for f in found if f.level == "ERROR"] == [], [f.render() for f in found]
+    assert not any(f.code == "P_PROPOSAL_LONG" for f in found)
+
+
+def test_product_decisions_move_to_design_with_their_affected_requirements(package):
+    ws, src = package
+    submit_plan(ws, PLAN)
+    render(ws, src)
+    proposal = (ws.root / "openspec/changes/derive-order-place-order/proposal.md").read_text()
+    assert "Affects:" not in proposal
+    design = (ws.root / "openspec/changes/derive-order-place-order/design.md").read_text()
+    section = design.index("## Product Decisions and the Requirements They Affect")
+    assert section < design.index("## Risks / Trade-offs")
+    assert "Affects: “Quantity must be positive”" in design

@@ -203,7 +203,11 @@ def _product_texts(plan: dict[str, Any]) -> list[tuple[str, str]]:
     return out
 
 
-def verify_plan(plan: dict[str, Any], live: list[dict[str, Any]]) -> list[Finding]:
+def verify_plan(
+    plan: dict[str, Any], live: list[dict[str, Any]], dropped_ids: set[str] | None = None
+) -> list[Finding]:
+    """`dropped_ids` are retired/rejected statements of the package: only out_of_scope items may cite
+    them (themes and decision/deferred references still require a live statement)."""
     from derive_spec.verify import _IMPL_DETAIL
 
     found = [error("E_SCHEMA", msg, pointer=ptr) for ptr, msg in schemas.errors(schemas.PROPOSAL_PLAN, plan)]
@@ -227,15 +231,30 @@ def verify_plan(plan: dict[str, Any], live: list[dict[str, Any]]) -> list[Findin
                     "E_PLAN_COVERAGE", f"statement is in {len(names)} themes: {', '.join(names)}", element=sid
                 )
             )
+    dropped = dropped_ids or set()
     referenced = {
         sid
         for group in ("decisions", "deferred_questions", "out_of_scope")
         for item in plan.get(group, [])
         for sid in item.get("statement_ids", [])
     }
-    for sid in sorted(referenced - live_ids):
+    for sid in sorted(referenced - live_ids - dropped):
         found.append(
             error("E_PLAN_UNKNOWN_ID", f"{sid} is referenced but is not a live statement", element=sid)
+        )
+    misplaced = {
+        sid
+        for group in ("decisions", "deferred_questions")
+        for item in plan.get(group, [])
+        for sid in item.get("statement_ids", [])
+    } - live_ids
+    for sid in sorted(misplaced):
+        found.append(
+            error(
+                "E_PLAN_UNKNOWN_ID",
+                f"{sid} is not a live statement; only out_of_scope items may cite dropped statements",
+                element=sid,
+            )
         )
     for st in live:
         open_questions = len(st.get("gaps", [])) + len(st.get("prior_gaps", []))
@@ -269,10 +288,22 @@ def verify_plan(plan: dict[str, Any], live: list[dict[str, Any]]) -> list[Findin
     return found
 
 
+def _dropped_ids(ws: Workspace, module: str, fp: str) -> set[str]:
+    ledger = Ledger.load(ws)
+    return {
+        sid
+        for sid, entry in ledger.entries.items()
+        if "id" in entry
+        and (entry.get("module"), entry.get("feature_package")) == (module, fp)
+        and entry.get("status") in ("retired", "rejected")
+    }
+
+
 def submit_plan(ws: Workspace, plan: dict[str, Any], dry_run: bool = False) -> dict[str, Any]:
     module, fp = plan.get("module"), plan.get("feature_package")
     live = live_statements(ws, module, fp) if module and fp else []
-    findings = verify_plan(plan, live)
+    dropped = _dropped_ids(ws, module, fp) if module and fp else set()
+    findings = verify_plan(plan, live, dropped)
     ok = not any(f.level == "ERROR" for f in findings)
     if ok and not dry_run:
         with ws.lock():
@@ -306,7 +337,6 @@ def _test_kind(st: dict[str, Any]) -> str:
 
 
 def proposal_md(plan: dict[str, Any], live: list[dict[str, Any]], fct: dict[str, Any], change: str) -> str:
-    by_id = {s["id"]: s for s in live}
     key = f"{plan['module']}/{plan['feature_package']}"
     lines = [f"# Proposal: {plan['title']}", "", "## Why", "", plan["why"], ""]
     if plan.get("glossary"):
@@ -336,12 +366,13 @@ def proposal_md(plan: dict[str, Any], live: list[dict[str, Any]], fct: dict[str,
         ("Users and roles", impact["users"]),
         ("Data", impact["data"]),
         ("Integrations", impact["integrations"]),
-        ("Report domains", impact["report_domains"] or ["None."]),
+        ("Report domains", impact["report_domains"]),
     ):
-        lines.append(f"- **{label}:** " + "; ".join(items) if items else f"- **{label}:** None.")
+        lines.append(f"- **{label}**")
+        lines += [f"  - {item}" for item in items] or ["  - None."]
     target = (fct.get("target") or {}).get("package_dir")
     if target:
-        lines.append(f"- **Code:** `{target}` in tsca-api (see design.md).")
+        lines += ["- **Code**", f"  - `{target}` in tsca-api (see design.md)."]
     lines += ["", "## Out of Scope", ""]
     for item in plan["out_of_scope"]:
         lines.append(f"- **{item['item']}** — {item['reason']}")
@@ -352,7 +383,6 @@ def proposal_md(plan: dict[str, Any], live: list[dict[str, Any]], fct: dict[str,
                 f"{n}. **{d['question']}** {d['why_it_matters']}",
                 "   - Options: " + " / ".join(d["options"]),
                 f"   - Recommended: {d['recommendation']}",
-                f"   - Affects: {_titles(d['statement_ids'], by_id)}",
             ]
     else:
         lines.append("- None.")
@@ -388,6 +418,17 @@ def design_md(plan: dict[str, Any], live: list[dict[str, Any]], fct: dict[str, A
         lines += [f"### {dec['decision']}", "", dec["rationale"], "", "Alternatives considered:", ""]
         lines += [f"- {a}" for a in dec["alternatives"]]
         lines.append("")
+    if plan["decisions"]:
+        lines += ["## Product Decisions and the Requirements They Affect", ""]
+        for pending in plan["decisions"]:
+            lines += [
+                f"### {pending['question']}",
+                "",
+                f"Recommended: {pending['recommendation']}",
+                "",
+                f"Affects: {_titles(pending['statement_ids'], by_id)}",
+                "",
+            ]
     lines += ["## Risks / Trade-offs", ""]
     lines += [f"- [{r['risk']}] → {r['mitigation']}" for r in d["risks"]]
     lines += ["", "## Migration Plan", ""]
@@ -426,6 +467,13 @@ def tasks_md(plan: dict[str, Any], live: list[dict[str, Any]], fct: dict[str, An
                 f"(recommended: {d['recommendation']}) and verify the affected requirements "
                 f"({_titles(d['statement_ids'], by_id)}) still match the answer"
             )
+        lines.append("")
+    setup = plan.get("setup_tasks") or []
+    if setup:
+        group += 1
+        lines += [f"## {group}. Setup and conventions", ""]
+        for n, task in enumerate(setup, start=1):
+            lines.append(f"- [ ] {group}.{n} {task['task']} — verify: {task['verify']}")
         lines.append("")
     for theme, members in _ordered(plan, live):
         group += 1
@@ -490,7 +538,7 @@ def check(ws: Workspace, root: Path, module: str, fp: str, change: str) -> list[
                 element=change,
             )
         ]
-    found += verify_plan(plan, live)
+    found += verify_plan(plan, live, _dropped_ids(ws, module, fp))
     base = root / "openspec" / "changes" / change
     texts = {}
     for name in ("proposal.md", "design.md", "tasks.md"):
@@ -546,6 +594,13 @@ def check(ws: Workspace, root: Path, module: str, fp: str, change: str) -> list[
                 found.append(error("P_DESIGN_SECTION", f"design.md lacks '{section}'"))
         if "tsca-db" not in design:
             found.append(error("P_DESIGN_SCHEMA", "design.md must say schema changes go to the tsca-db repo"))
+        if plan.get("decisions") and "## Product Decisions" not in design:
+            found.append(
+                error(
+                    "P_DESIGN_SECTION",
+                    "design.md lacks '## Product Decisions and the Requirements They Affect'",
+                )
+            )
     tasks = texts.get("tasks.md", "")
     if tasks:
         groups = re.split(r"^## ", tasks, flags=re.M)[1:]
