@@ -3,29 +3,44 @@
 A bundle holds, for one entry point: the assignment, the call tree over the linked index (depth- and
 confidence-bounded), per-method numbered source (full when it fits, otherwise control lines ±2 within the
 character budget), the security/view/procedure facts linked to the entry, the literal table, data flows,
-and an ``existing_statements`` digest (nearby verified statements the drafter must keep/revise/retire).
+grounding links (constant/enum declarations and message-property texts the shown code references), and an
+``existing_statements`` digest (nearby verified statements the drafter must keep/revise/retire).
 
 ``coverage`` is what the verifier later enforces: every cited evidence range must lie inside a cited window.
+
+Budget order is (call depth + accessor penalty): trivial getters/setters count as two depths deeper, so real
+depth-1 helpers are shown in full before accessors and deep utility code. ``context expand`` materializes the
+requested method/window's source into the bundle (not just a coverage window). ``render_text`` produces the
+compact text form a shell-only drafter reads; the JSON form is the storage/submission contract.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from derive_spec import textio
 from derive_spec.config import ProjectConfig
-from derive_spec.index import Index
+from derive_spec.index import Index, Symbol
 from derive_spec.store import Ledger, load_doc
 from derive_spec.workspace import Workspace, atomic_write_json, read_json
 
 CALL_CONFIDENCE_MIN = 0.5
 MAX_DEPTH = 6
+ACCESSOR_PENALTY = 2
 EXPAND_PAD = 25
 TRIM_PAD = 2
+BUNDLE_VERSION = 2
+STUB_DEPTH_DEFAULT = 2
+
+_CONST_REF = re.compile(r"\b([A-Z]\w*)\.([A-Z][\w]*)\b")
+_BARE_CONST = re.compile(r"\b[A-Z][A-Z0-9_]{2,}\b")
+_ACCESSOR_BODY = re.compile(r"(?:return\s+\w[\w.()]*|this\.\w+\s*=\s*\w+|return)\s*;")
+_GETTER_NAME = re.compile(r"^(get|is|set|with)[A-Z_]\w*$")
 
 
 def _callee_ids(idx: Index, symbol_id: str) -> list[str]:
@@ -55,21 +70,52 @@ def reachable_methods(idx: Index, entry_symbol: str, max_depth: int = MAX_DEPTH)
     return depth
 
 
-def _windows(lines: list[int], max_line: int) -> list[tuple[int, int]]:
+def _windows(lines: list[tuple[int, int]], max_line: int) -> list[tuple[int, int]]:
     return [(max(1, a), min(max_line, b)) for a, b in lines]
 
 
-def _method_source(idx: Index, source_root: Path, sym_id: str, full: bool) -> tuple[list[dict], list[dict]]:
-    """(shown lines with numbers, coverage windows)."""
+class _SourceCache:
+    """Per-build file cache so ordering passes and rendering share reads."""
+
+    def __init__(self, root: Path):
+        self.root = root
+        self._cache: dict[str, list[str]] = {}
+
+    def lines(self, file: str) -> list[str]:
+        if file not in self._cache:
+            self._cache[file] = textio.read_lines(self.root / file)
+        return self._cache[file]
+
+    def total(self, file: str) -> int:
+        return len(self.lines(file))
+
+
+def _is_trivial_accessor(sym: Symbol, src: _SourceCache) -> bool:
+    """True for methods whose body is a single return/assignment (getters, setters, one-line delegates),
+    whether the body spans lines or shares one line with the signature."""
+    if sym.kind not in ("method", "constructor"):
+        return False
+    raw = "\n".join(src.lines(sym.file)[sym.start - 1 : sym.end])
+    open_brace = raw.find("{")
+    close_brace = raw.rfind("}")
+    if open_brace < 0 or close_brace <= open_brace:
+        return False
+    stmts = [s.strip() for s in raw[open_brace + 1 : close_brace].split(";") if s.strip()]
+    if len(stmts) != 1 or not _ACCESSOR_BODY.fullmatch(stmts[0] + ";"):
+        return False
+    return bool(_GETTER_NAME.match(sym.name)) or sym.end - sym.start <= 3
+
+
+def _method_source(idx: Index, src: _SourceCache, sym_id: str, full: bool) -> tuple[list[list], list[dict]]:
+    """(shown lines as [n, text] pairs, coverage windows)."""
     sym = idx.symbol(sym_id)
     if sym is None:
         return [], []
-    file = sym.file
-    lines = textio.read_lines(source_root / file)
+    lines = src.lines(sym.file)
     total = len(lines)
     if full:
-        shown = [{"n": n, "text": lines[n - 1]} for n in range(sym.start, min(sym.end, total) + 1)]
-        return shown, [{"file": file, "start": sym.start, "end": min(sym.end, total)}]
+        shown = [[n, lines[n - 1]] for n in range(sym.start, min(sym.end, total) + 1)]
+        return shown, [{"file": sym.file, "start": sym.start, "end": min(sym.end, total)}]
     unit = idx.units.get(sym_id, {})
     keep: set[int] = set()
     windows: list[tuple[int, int]] = []
@@ -78,8 +124,97 @@ def _method_source(idx: Index, source_root: Path, sym_id: str, full: bool) -> tu
             for n in range(c["line"] - TRIM_PAD, c["line"] + TRIM_PAD + 1):
                 keep.add(n)
             windows.append((max(sym.start, c["line"] - TRIM_PAD), min(sym.end, c["line"] + TRIM_PAD)))
-    shown = [{"n": n, "text": lines[n - 1]} for n in sorted(keep) if sym.start <= n <= min(sym.end, total)]
-    return shown, _windows(windows, total)
+    shown = [[n, lines[n - 1]] for n in sorted(keep) if sym.start <= n <= min(sym.end, total)]
+    return shown, [{"file": sym.file, "start": a, "end": b} for a, b in _windows(windows, total)]
+
+
+def _const_lookup(idx: Index) -> dict[str, list[Symbol]]:
+    """Every spelling of a constant/field name -> symbols (covers Class.CONST and FQN spellings)."""
+    out: dict[str, list[Symbol]] = {}
+    for s in idx.symbols:
+        if s.kind in ("constant", "field"):
+            for name in s.names:
+                out.setdefault(name, []).append(s)
+    return out
+
+
+def _prop_lookup(idx: Index) -> dict[str, Symbol]:
+    out: dict[str, Symbol] = {}
+    for s in idx.symbols:
+        if s.kind == "property":
+            for name in s.names:
+                out[name] = s
+    return out
+
+
+def _grounding(
+    idx: Index,
+    src: _SourceCache,
+    methods: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict]]:
+    """(constants, messages, coverage windows): constant/enum declarations and message-property texts the
+    shown code references, so a drafter can see and cite their values."""
+    consts = _const_lookup(idx)
+    props = _prop_lookup(idx)
+    found_consts: dict[str, Symbol] = {}
+    found_props: dict[str, Symbol] = {}
+    for m in methods:
+        if not m.get("lines"):
+            continue
+        text = "\n".join(t for _, t in m["lines"])
+        owner = m["names"][-1].split("#")[0] if m.get("names") else ""
+        for cls, field_name in _CONST_REF.findall(text):
+            for s in consts.get(f"{cls}.{field_name}", []):
+                found_consts.setdefault(s.id, s)
+
+        if owner:
+            for token in set(_BARE_CONST.findall(text)):
+                for s in consts.get(f"{owner}.{token}", []):
+                    found_consts.setdefault(s.id, s)
+        for lit in m.get("literals", []):
+            if isinstance(lit, str) and len(lit) >= 2 and lit.startswith('"') and lit.endswith('"'):
+                key = lit[1:-1]
+                prop = props.get(key) or props.get(f"prop:{key}")
+                if prop is not None:
+                    found_props.setdefault(prop.id, prop)
+
+    def _entry(s: Symbol) -> dict[str, Any]:
+        lines = src.lines(s.file)
+        total = len(lines)
+        shown = [[n, lines[n - 1]] for n in range(s.start, min(s.end, total) + 1)]
+        entry = {
+            "id": s.id,
+            "name": s.names[0] if s.names else s.name,
+            "file": s.file,
+            "start": s.start,
+            "end": s.end,
+            "lines": shown,
+        }
+        if isinstance(s.attrs.get("value"), str):
+            entry["value"] = s.attrs["value"]
+        return entry
+
+    constants = [_entry(s) for s in sorted(found_consts.values(), key=lambda s: s.id)]
+    messages = [_entry(s) for s in sorted(found_props.values(), key=lambda s: s.id)]
+    windows = [{"file": s.file, "start": s.start, "end": s.end} for s in found_consts.values()]
+    windows += [{"file": s.file, "start": s.start, "end": s.end} for s in found_props.values()]
+    return constants, messages, windows
+
+
+def _package_purpose(ws: Workspace, module: str | None, fp: str | None) -> str | None:
+    """The package purpose a drafter must respect: architecture map first, then an existing stored doc."""
+    if not module or not fp:
+        return None
+    from derive_spec.store import _arch_purpose
+
+    purpose = _arch_purpose(ws, module, fp)
+    if purpose:
+        return purpose
+    doc = load_doc(ws, module, fp)
+    for pkg in doc.get("packages", []):
+        if pkg.get("purpose"):
+            return pkg["purpose"]
+    return None
 
 
 def build(
@@ -103,39 +238,55 @@ def build(
     methods.pop(entry.symbol, None)
     methods[entry.symbol] = 0
 
+    src = _SourceCache(source_root)
+    java_methods = {sid: d for sid, d in methods.items() if (s := idx.symbol(sid)) and s.lang == "java"}
+    ordered = sorted(
+        java_methods.items(),
+        key=lambda item: (
+            item[1] + (ACCESSOR_PENALTY if _is_trivial_accessor(idx.symbol(item[0]), src) else 0),
+            item[0],
+        ),
+    )
+
     out_methods: list[dict[str, Any]] = []
     coverage: list[dict[str, int | str]] = []
     used = 0
-    for sym_id, depth in sorted(methods.items(), key=lambda item: (item[1], item[0])):
+    for sym_id, depth in ordered:
         sym = idx.symbol(sym_id)
-        if sym is None or sym.lang != "java":
-            continue
-        shown, windows = _method_source(idx, source_root, sym_id, full=used < budget)
-        chars = sum(len(x["text"]) for x in shown)
-        if used >= budget:
-            shown, chars = [], 0  # signature only; out of coverage
-            windows = []
+        if used < budget:
+            shown, windows = _method_source(idx, src, sym_id, full=True)
+            chars = sum(len(t) for _, t in shown)
+            if used + chars > budget:
+                shown, windows = _method_source(idx, src, sym_id, full=False)
+                chars = sum(len(t) for _, t in shown)
+        else:
+            shown, chars, windows = [], 0, []
         used += chars
         unit = idx.units.get(sym_id, {})
-        out_methods.append(
-            {
-                "id": sym_id,
-                "file": sym.file,
-                "name": sym.name,
-                "depth": depth,
-                "start": sym.start,
-                "end": sym.end,
-                "names": sym.names,
-                "signature": sym.attrs.get("signature"),
-                "annotations": [a["code"] for a in sym.attrs.get("annotations", [])],
-                "lines": shown,
-                "trimmed": not (
-                    windows and windows[0]["start"] == sym.start and windows[0]["end"] == sym.end
-                ),
-                "literals": [lit["code"] for lit in unit.get("literals", [])][:30],
-                "flows": unit.get("flows", [])[:20],
-            }
-        )
+        trimmed = not (windows and windows[0]["start"] == sym.start and windows[0]["end"] == sym.end)
+        rec: dict[str, Any] = {
+            "id": sym_id,
+            "file": sym.file,
+            "name": sym.name,
+            "depth": depth,
+            "start": sym.start,
+            "end": sym.end,
+            "names": sym.names,
+        }
+        if sym.attrs.get("signature"):
+            rec["signature"] = sym.attrs["signature"]
+        if shown:  # only methods with source carry the bulky fields
+            rec["lines"] = shown
+            rec["trimmed"] = trimmed
+            annotations = [a["code"] for a in sym.attrs.get("annotations", [])]
+            if annotations:
+                rec["annotations"] = annotations
+            literals = [lit["code"] for lit in unit.get("literals", [])][:30]
+            if literals:
+                rec["literals"] = literals
+            if unit.get("flows"):
+                rec["flows"] = unit["flows"][:20]
+        out_methods.append(rec)
         coverage.extend(windows)
 
     def _linked(item: Any) -> Any:
@@ -169,6 +320,11 @@ def build(
         "batch": [e.src for e in idx.edges if e.kind == "runs_step" and e.dst == entry.symbol],
     }
 
+    constants, messages, grounding_windows = _grounding(idx, src, out_methods)
+    for w in grounding_windows:
+        if w not in coverage:
+            coverage.append(w)
+
     bundle_methods = {m["id"] for m in out_methods}
     existing = []
     for ent in ledger.entries.values():
@@ -201,15 +357,18 @@ def build(
                     break
 
     bundle = {
-        "version": 1,
+        "version": BUNDLE_VERSION,
         "cpg_id": idx.cpg_id,
         "entry": {"id": entry_id, "kind": entry.kind, "symbol": entry.symbol, **entry.attrs},
         "assignment": owner,
         "module": owner.get("module"),
         "feature_package": owner.get("feature_package"),
+        "package_purpose": _package_purpose(ws, owner.get("module"), owner.get("feature_package")),
         "methods": out_methods,
         "linked": {k: [_linked(x) for x in v if x] for k, v in linked.items()},
+        "grounding": {"constants": constants, "messages": messages},
         "existing_statements": existing,
+        "expansions": [],
         "coverage": coverage,
         "chars": used,
         "budget": budget,
@@ -249,7 +408,8 @@ def expand(
     end: int | None = None,
     config: ProjectConfig,
 ) -> dict[str, Any]:
-    """Add a method or a window to the bundle's coverage (bounded by ``expand_budget``)."""
+    """Add a method or a window to the bundle: coverage plus the actual source, under ``expansions``
+    (count-capped by ``expand_budget``)."""
     path = ws.bundles_dir / f"{bundle_id}.json"
     bundle = read_json(path, None)
     if bundle is None:
@@ -266,11 +426,20 @@ def expand(
         sym = candidates[0]
         window = {"file": sym.file, "start": sym.start, "end": sym.end}
     elif file and start and end:
-        window = {"file": file, "start": start, "end": end}
+        window = {"file": str(file), "start": start, "end": end}
     else:
         raise ValueError("expand needs --symbol or --file/--start/--end")
     if window not in bundle["coverage"]:
         bundle["coverage"].append(window)
+    lines = textio.read_lines(source_root / window["file"])
+    hi = min(window["end"], len(lines))
+    shown = [[n, lines[n - 1]] for n in range(window["start"], hi + 1)]
+    expansions = bundle.setdefault("expansions", [])
+    if not any(
+        e["file"] == window["file"] and e["start"] == window["start"] and e["end"] == window["end"]
+        for e in expansions
+    ):
+        expansions.append({**window, "lines": shown, **({"symbol": symbol} if symbol else {})})
     entry_rec["expands"] = expands + 1
     ledger.entries[bundle["bundle_id"]] = entry_rec
     ledger.save(ws)
@@ -282,3 +451,109 @@ def coverage_contains(bundle: dict[str, Any], file: str, start: int, end: int) -
     return any(
         w["file"] == file and w["start"] <= start and end <= w["end"] for w in bundle.get("coverage", [])
     )
+
+
+def render_text(
+    bundle: dict[str, Any], stub_depth: int = STUB_DEPTH_DEFAULT, code_depth: int | None = None
+) -> str:
+    """Compact text form of a bundle for a shell-only drafter: numbered code per method, linked facts,
+    grounding values, and signature-only stubs summarized beyond ``stub_depth``.
+
+    ``code_depth`` pages big bundles: methods deeper than it render as stub lines even when the JSON
+    carries their code, keeping one rendering under a shell output limit; drill down by raising it or
+    with `context expand`.
+    """
+    out: list[str] = []
+    entry = bundle["entry"]
+    out.append(f"# bundle {bundle['bundle_id']} — entry {entry['id']} ({entry['kind']})")
+    assignment = f"{bundle.get('module')}/{bundle.get('feature_package')}"
+    out.append(f"assignment: {assignment}")
+    if bundle.get("package_purpose"):
+        out.append(f"purpose: {bundle['package_purpose']}  (fixed — do not send package_purpose)")
+    out.append(f"budget: {bundle['chars']}/{bundle['budget']} chars")
+
+    existing = bundle.get("existing_statements", [])
+    out.append("")
+    out.append(
+        f"## existing statements ({len(existing)}) — each needs a decision: keep | retire | revise:<id>"
+    )
+    for st in existing:
+        evs = ", ".join(f"{ev['file']}:{ev['start_line']}-{ev['end_line']}" for ev in st["evidence"])
+        out.append(f'- {st["id"]} "{st["title"]}" [{st["module"]}/{st["feature_package"]}] {evs}')
+
+    linked = bundle.get("linked", {})
+    out.append("")
+    out.append("## linked")
+    for key in ("views", "procedures", "properties", "ajax_in", "secures", "batch"):
+        items = linked.get(key) or []
+        if not items:
+            continue
+        parts = []
+        for it in items:
+            if isinstance(it, str):
+                parts.append(it)
+            elif it.get("kind"):  # edge
+                parts.append(f"{it['kind']} {it.get('file') or it['dst']}:{it.get('line') or ''}".rstrip(":"))
+            else:
+                parts.append(f"{it['id']} ({it['file']}:{it['start']}-{it['end']})")
+        out.append(f"{key}: " + "; ".join(parts))
+
+    grounding = bundle.get("grounding", {})
+    constants = grounding.get("constants", [])
+    messages = grounding.get("messages", [])
+    if constants or messages:
+        out.append("")
+        out.append("## grounding (cite the declaration line when you use a value)")
+        for c in constants:
+            value = f" = {c['value']}" if "value" in c else ""
+            out.append(f"- constant {c['name']}{value} — {c['file']}:{c['start']}-{c['end']}")
+        for msg in messages:
+            value = f" = {msg['value']}" if "value" in msg else ""
+            out.append(f"- message {msg['name']}{value} — {msg['file']}:{msg['start']}-{msg['end']}")
+
+    out.append("")
+    out.append("## methods")
+    stubs: dict[int, list[str]] = {}
+    deep_count = 0
+    for m in bundle.get("methods", []):
+        label = m["names"][-1] if m.get("names") else m["name"]
+        where = f"{m['file']}:{m['start']}-{m['end']}"
+        if not m.get("lines") or (code_depth is not None and m["depth"] > code_depth):
+            stub = f"  d{m['depth']} {label} — {where} — {m.get('signature', '')}".rstrip(" —")
+            if m.get("lines"):
+                stub += " [code available: raise --depth]"
+            if m["depth"] <= stub_depth:
+                stubs.setdefault(m["depth"], []).append(stub)
+            else:
+                deep_count += 1
+            continue
+        state = "trimmed" if m.get("trimmed") else "full"
+        out.append(f"### d{m['depth']} {label} — {where} [{state}]")
+        if m.get("annotations"):
+            out.append("annotations: " + "; ".join(m["annotations"]))
+        for n, text in m["lines"]:
+            out.append(f"{n:>5}  {text}")
+        if m.get("literals"):
+            out.append("literals: " + ", ".join(m["literals"]))
+        out.append("")
+    if stubs or deep_count:
+        out.append(
+            "## stubs (signature only — run `derive-spec context expand <bundle> --symbol <Class#method>` to see and cite)"
+        )
+        for depth in sorted(stubs):
+            out.extend(stubs[depth])
+        if deep_count:
+            out.append(
+                f"  … {deep_count} methods deeper than d{stub_depth} omitted (use --stub-depth {MAX_DEPTH} to list)"
+            )
+
+    expansions = bundle.get("expansions", [])
+    if expansions:
+        out.append("")
+        out.append(f"## expansions ({len(expansions)})")
+        for e in expansions:
+            label = f" ({e['symbol']})" if e.get("symbol") else ""
+            out.append(f"### {e['file']}:{e['start']}-{e['end']}{label}")
+            for n, text in e["lines"]:
+                out.append(f"{n:>5}  {text}")
+    return "\n".join(out)

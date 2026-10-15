@@ -495,6 +495,16 @@ app.add_typer(context_app, name="context")
 def context_build(
     entry: Annotated[str, typer.Argument(help="Entry-point id, e.g. http:OrderController#placeOrder")],
     as_json: JsonOpt = False,
+    text: Annotated[
+        bool, typer.Option("--text", help="Print the compact text rendering a drafter reads")
+    ] = False,
+    stub_depth: Annotated[
+        int, typer.Option("--stub-depth", help="Deepest call depth whose stubs are listed in --text")
+    ] = 2,
+    depth: Annotated[
+        int | None,
+        typer.Option("--depth", help="In --text, page big bundles: show code only down to this depth"),
+    ] = None,
     budget: Annotated[int | None, typer.Option("--budget")] = None,
     source_root: Annotated[Path | None, typer.Option("--source-root")] = None,
     root: RootOpt = None,
@@ -503,7 +513,7 @@ def context_build(
 
     from derive_spec.assign import load as load_assign
     from derive_spec.config import load as load_config
-    from derive_spec.context import build, save_bundle
+    from derive_spec.context import build, render_text, save_bundle
     from derive_spec.index import Index
     from derive_spec.store import Ledger
 
@@ -518,14 +528,30 @@ def context_build(
     save_bundle(ws, bundle)
     if as_json:
         emit_json(bundle)
+    elif text:
+        typer.echo(render_text(bundle, stub_depth=stub_depth, code_depth=depth))
     else:
         typer.echo(f"bundle {bundle['bundle_id']}  entry {entry}")
         typer.echo(f"methods: {len(bundle['methods'])}  chars: {bundle['chars']}/{bundle['budget']}")
+        typer.echo(f"read with: derive-spec context show {bundle['bundle_id']} --text")
         typer.echo(f"file: .derive-spec/bundles/{bundle['bundle_id']}.json")
 
 
 @context_app.command("show")
-def context_show(bundle_id: str, as_json: JsonOpt = False, root: RootOpt = None) -> None:
+def context_show(
+    bundle_id: str,
+    as_json: JsonOpt = False,
+    text: Annotated[bool, typer.Option("--text", help="Compact text rendering for drafting")] = False,
+    stub_depth: Annotated[
+        int, typer.Option("--stub-depth", help="Deepest call depth whose stubs are listed in --text")
+    ] = 2,
+    depth: Annotated[
+        int | None,
+        typer.Option("--depth", help="In --text, page big bundles: show code only down to this depth"),
+    ] = None,
+    root: RootOpt = None,
+) -> None:
+    from derive_spec.context import render_text
     from derive_spec.workspace import read_json
 
     ws = workspace(root)
@@ -534,16 +560,19 @@ def context_show(bundle_id: str, as_json: JsonOpt = False, root: RootOpt = None)
         raise fail(f"unknown bundle {bundle_id!r}", as_json)
     if as_json:
         emit_json(bundle)
+    elif text:
+        typer.echo(render_text(bundle, stub_depth=stub_depth, code_depth=depth))
     else:
         typer.echo(f"bundle {bundle['bundle_id']} for {bundle['entry']['id']} ({bundle['entry']['kind']})")
         typer.echo(f"assignment: {bundle.get('module')}/{bundle.get('feature_package')}")
+        if bundle.get("package_purpose"):
+            typer.echo(f"purpose: {bundle['package_purpose']}")
         typer.echo(
             f"coverage windows: {len(bundle['coverage'])}, existing statements: {len(bundle['existing_statements'])}"
         )
         for m in bundle["methods"][:12]:
-            typer.echo(
-                f"  d{m['depth']} {m['names'][-1] if m['names'] else m['name']} {m['file']}:{m['start']}-{m['end']}"
-            )
+            label = m["names"][-1] if m.get("names") else m["name"]
+            typer.echo(f"  d{m['depth']} {label} {m['file']}:{m['start']}-{m['end']}")
 
 
 @context_app.command("expand")
@@ -580,20 +609,29 @@ def context_expand(
     except (KeyError, ValueError) as exc:
         raise fail(str(exc), as_json) from exc
     if as_json:
-        emit_json({"ok": True, "coverage": bundle["coverage"]})
+        emit_json(
+            {"ok": True, "coverage": bundle["coverage"], "expansions": len(bundle.get("expansions", []))}
+        )
     else:
-        typer.echo(f"bundle {bundle['bundle_id']} now has {len(bundle['coverage'])} coverage windows")
+        typer.echo(
+            f"bundle {bundle['bundle_id']} now has {len(bundle['coverage'])} coverage windows "
+            f"({len(bundle.get('expansions', []))} expansions — `context show --text` to read the code)"
+        )
 
 
 @app.command()
 def submit(
     file: Annotated[Path | None, typer.Argument(help="Draft submission JSON (default: stdin)")] = None,
     use_stdin: Annotated[bool, typer.Option("--stdin", help="Read the submission from stdin")] = False,
+    dry_run: Annotated[
+        bool,
+        typer.Option("--dry-run", help="Run every check but store nothing and burn no retry budget"),
+    ] = False,
     as_json: JsonOpt = False,
     source_root: Annotated[Path | None, typer.Option("--source-root")] = None,
     root: RootOpt = None,
 ) -> None:
-    """Intake drafted statements: schema → bundle → verify → store."""
+    """Intake drafted statements: schema → bundle → verify → store. --dry-run validates only."""
     import json as _json
     import sys as _sys
 
@@ -615,14 +653,25 @@ def submit(
         amap = load_map(ws.arch_map) if ws.arch_map.exists() else None
     except ArchMapError as exc:
         raise fail(str(exc), as_json) from exc
-    result = do_submit(ws, index, source_dir(ws, source_root), amap, submission, load_config(ws.root))
+    result = do_submit(
+        ws,
+        index,
+        source_dir(ws, source_root),
+        amap,
+        submission,
+        load_config(ws.root),
+        dry_run=dry_run,
+    )
     if as_json:
         emit_json(result)
     else:
+        prefix = "[dry-run] " if dry_run else ""
         for a in result["accepted"]:
-            typer.echo(f"accepted {a['draft_key']} -> {a['id']}")
+            typer.echo(f"{prefix}accepted {a['draft_key']} -> {a['id']}")
+            for w in a.get("warnings", []):
+                typer.echo(f"  {w['level']} {w['code']}: {w['message']}")
         for r in result["rejected"]:
-            typer.echo(f"rejected {r['draft_key']}")
+            typer.echo(f"{prefix}rejected {r['draft_key']}")
             for f in r["findings"]:
                 typer.echo(f"  {f['level']} {f['code']}: {f['message']}" if isinstance(f, dict) else f"  {f}")
     raise typer.Exit(EXIT_OK if result["ok"] else EXIT_FINDINGS)

@@ -107,8 +107,13 @@ def upsert_statement(
     status: str = "verified",
     verifier: dict[str, Any] | None = None,
     purpose: str | None = None,
+    bundle_id: str | None = None,
 ) -> str:
-    """Insert or revise a verified statement. Returns its id (append-only across the workspace)."""
+    """Insert or revise a verified statement. Returns its id (append-only across the workspace).
+
+    ``bundle_id`` records which context bundle produced the statement, so submit can skip
+    same-bundle evidence-overlap warnings (shared helpers inside one bundle are expected).
+    """
     module, fp = statement["module"], statement["feature_package"]
     prefix = module_prefix(ws, module)
     with ws.lock():
@@ -146,6 +151,8 @@ def upsert_statement(
         entry.update({"status": status, "summary": statement.get("title", ""), "updated": _now()})
         if verifier is not None:
             entry["verifier"] = verifier
+        if bundle_id:
+            entry["bundle_id"] = bundle_id
         entry["history"].append({"at": entry["updated"], "status": status, "by": "verify"})
         ledger_now.entries[sid] = entry
 

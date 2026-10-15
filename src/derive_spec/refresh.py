@@ -21,8 +21,8 @@ def refresh(ws: Workspace, index: Index, source_root: Path) -> dict[str, Any]:
     moved: list[dict[str, Any]] = []
     stale: list[str] = []
     for entry in list(ledger.entries.values()):
-        if "bundle_id" in entry:
-            continue  # bundle records, not statements
+        if "id" not in entry:
+            continue  # bundle records, not statements (statements now also carry a provenance bundle_id)
         doc = load_doc(ws, entry["module"], entry["feature_package"])
         changed = False
         for st in doc["statements"]:

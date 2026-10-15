@@ -2,7 +2,12 @@
 
 Order: schema → bundle match (E_BUNDLE_STALE) → retry budget (E_RETRY_EXHAUSTED) → per statement:
 E_OUT_OF_CONTEXT (evidence within the bundle's coverage) → placement fill + id allocation →
-W_EVIDENCE_OVERLAP → the core verifier → store. Returns ``{accepted: [{draft_key, id}], rejected: [...]}``.
+W_EVIDENCE_OVERLAP (deduped per statement pair, with ranges; same-bundle siblings are skipped) →
+the core verifier → store. Returns ``{accepted: [{draft_key, id}], rejected: [...]}``.
+
+Purpose precedence: the architecture map's curated purpose wins; a drafter-supplied ``package_purpose`` is
+used only when the map has none (and then W_PURPOSE_OVERRIDDEN reports it was ignored). Ids are allocated
+up front and never reused. ``dry_run=True`` runs every check but writes nothing and burns no retry budget.
 """
 
 from __future__ import annotations
@@ -17,7 +22,7 @@ from derive_spec.config import ProjectConfig
 from derive_spec.context import coverage_contains
 from derive_spec.findings import Finding, error, warn
 from derive_spec.index import Index
-from derive_spec.store import Ledger, load_doc, retire_statement, upsert_statement
+from derive_spec.store import Ledger, load_doc, retire_statement, upsert_statement, validate_doc
 from derive_spec.verify import verify_document
 from derive_spec.workspace import Workspace, read_json
 
@@ -64,13 +69,16 @@ def submit(
     submission: dict[str, Any],
     config: ProjectConfig,
     strict: bool = True,
+    dry_run: bool = False,
 ) -> dict[str, Any]:
-    result = _submit(ws, index, source_root, archmap, submission, config, strict)
-    log_submission(ws, submission, result)
+    result = _submit(ws, index, source_root, archmap, submission, config, strict, dry_run)
+    log_submission(ws, submission, result, dry_run=dry_run)
     return result
 
 
-def log_submission(ws: Workspace, submission: dict[str, Any], result: dict[str, Any]) -> None:
+def log_submission(
+    ws: Workspace, submission: dict[str, Any], result: dict[str, Any], dry_run: bool = False
+) -> None:
     """Append one line per submit to ``.derive-spec/log/submissions.jsonl`` (attempt history for metrics)."""
     bundle_id = submission.get("bundle_id") if isinstance(submission, dict) else None
     bundle = read_json(ws.bundles_dir / f"{bundle_id}.json", None) if isinstance(bundle_id, str) else None
@@ -87,11 +95,68 @@ def log_submission(ws: Workspace, submission: dict[str, Any], result: dict[str, 
         "retired": result["retired"],
         "findings": sorted({f["code"] for f in result.get("findings", [])}),
     }
+    if dry_run:
+        record["dry_run"] = True
     path = ws.state / "log" / "submissions.jsonl"
     with ws.lock():
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+
+def _map_purpose(ws: Workspace, module: str, fp: str) -> str | None:
+    """The architecture map's curated purpose for the package, or None when the map has none."""
+    from derive_spec.archmap import ArchMapError, load
+
+    try:
+        pkg = load(ws.arch_map).feature_package(module, fp)
+    except ArchMapError:
+        return None
+    purpose = pkg.purpose if pkg else None
+    return purpose or None
+
+
+def _overlap_findings(
+    ws: Workspace, ledger: Ledger, bundle: dict[str, Any], placement: tuple[str, str], st_full: dict
+) -> list[Finding]:
+    """One W_EVIDENCE_OVERLAP per overlapping verified statement, with both ranges; statements drafted from
+    this same bundle are skipped (shared helpers are expected there)."""
+    from collections import defaultdict
+
+    statements = [e for e in ledger.entries.values() if "id" in e]  # bundle records have no id
+    same_bundle = {
+        e["id"] for e in statements if bundle.get("bundle_id") and e.get("bundle_id") == bundle["bundle_id"]
+    }
+    verified = {
+        e["id"]
+        for e in statements
+        if e.get("status") == "verified" and (e.get("module"), e.get("feature_package")) == placement
+    }
+    overlaps: dict[str, list[str]] = defaultdict(list)
+    doc = load_doc(ws, *placement)
+    for known in doc["statements"]:
+        kid = known["id"]
+        if kid not in verified or kid in same_bundle or kid == st_full["id"]:
+            continue
+        for ev in st_full["evidence"]:
+            for kev in known["evidence"]:
+                if (
+                    ev["file"] == kev["file"]
+                    and kev["end_line"] >= ev["start_line"]
+                    and ev["end_line"] >= kev["start_line"]
+                ):
+                    overlaps[kid].append(
+                        f"{ev['file']}:{ev['start_line']}-{ev['end_line']}"
+                        f" overlaps {kev['start_line']}-{kev['end_line']}"
+                    )
+    return [
+        warn(
+            "W_EVIDENCE_OVERLAP",
+            f"evidence overlaps {kid}: {'; '.join(sorted(set(ranges)))}",
+            element=st_full["id"],
+        )
+        for kid, ranges in sorted(overlaps.items())
+    ]
 
 
 def _submit(
@@ -102,8 +167,11 @@ def _submit(
     submission: dict[str, Any],
     config: ProjectConfig,
     strict: bool = True,
+    dry_run: bool = False,
 ) -> dict[str, Any]:
     result: dict[str, Any] = {"ok": False, "accepted": [], "rejected": [], "retired": []}
+    if dry_run:
+        result["dry_run"] = True
     schema_errors = schemas.errors(schemas.DRAFT_SUBMISSION, submission)
     if schema_errors:
         result["findings"] = [error("E_SCHEMA", msg, pointer=ptr).to_dict() for ptr, msg in schema_errors]
@@ -127,9 +195,10 @@ def _submit(
             ).to_dict()
         ]
         return result
-    rec["attempts"] = rec.get("attempts", 0) + 1
-    ledger.entries[bundle_id] = rec
-    ledger.save(ws)
+    if not dry_run:  # a dry run burns no retry budget
+        rec["attempts"] = rec.get("attempts", 0) + 1
+        ledger.entries[bundle_id] = rec
+        ledger.save(ws)
 
     if index.cpg_id and bundle.get("cpg_id") and index.cpg_id != bundle["cpg_id"]:
         result["findings"] = [
@@ -140,7 +209,18 @@ def _submit(
         ]
         return result
 
-    purpose = submission.get("package_purpose")
+    sub_purpose = submission.get("package_purpose")
+    dry_seq: dict[str, int] = dict(ledger.next_seq)  # dry-run ids are peeked, never persisted
+
+    def _allocate(prefix: str) -> str:
+        if dry_run:
+            seq = dry_seq.get(prefix, 0) + 1
+            dry_seq[prefix] = seq
+            return f"{prefix}-{seq:03d}"
+        return ledger.allocate(prefix)
+
+    from derive_spec.store import module_prefix
+
     for st in submission["statements"]:
         key = st["draft_key"]
         findings: list[Finding] = []
@@ -164,45 +244,38 @@ def _submit(
                     "E_PLACEMENT", "no assignment found for the cited method or the entry point", element=key
                 )
             )
+            result["rejected"].append({"draft_key": key, "findings": [f.to_dict() for f in findings]})
             continue
+        # Purpose: the architecture map wins; a drafter-supplied purpose is only a fallback.
+        map_purpose = _map_purpose(ws, *placement)
+        if map_purpose:
+            purpose = map_purpose
+            if sub_purpose and sub_purpose != map_purpose:
+                findings.append(
+                    warn(
+                        "W_PURPOSE_OVERRIDDEN",
+                        "package_purpose ignored: the architecture map already defines this package's purpose",
+                        element=key,
+                    )
+                )
+        else:
+            purpose = sub_purpose or _purpose_for(ws, *placement)
         # Allocate the id up front — ids are append-only and never reused, even for rejects.
-        from derive_spec.store import module_prefix
-
         allocated = key if key.startswith("revise:") and ledger.draft_keys.get(key) else None
-        new_id = allocated or ledger.allocate(module_prefix(ws, placement[0]))
+        new_id = allocated or _allocate(module_prefix(ws, placement[0]))
         st_full = {
             **{k: v for k, v in st.items() if k != "draft_key"},
             "id": new_id,
             "module": placement[0],
             "feature_package": placement[1],
         }
-        # evidence overlap with verified statements in the same package
-        existing = ledger.entries
-        for ent in existing.values():
-            if ent.get("status") != "verified" or (ent["module"], ent["feature_package"]) != placement:
-                continue
-            doc = load_doc(ws, ent["module"], ent["feature_package"])
-            for known in doc["statements"]:
-                for known_ev in known["evidence"]:
-                    for ev in st_full["evidence"]:
-                        if (
-                            ev["file"] == known_ev["file"]
-                            and known_ev["end_line"] >= ev["start_line"]
-                            and ev["end_line"] >= known_ev["start_line"]
-                        ):
-                            findings.append(
-                                warn(
-                                    "W_EVIDENCE_OVERLAP",
-                                    f"evidence overlaps {known['id']} ({ev['file']} lines)",
-                                    element=key,
-                                )
-                            )
+        findings.extend(_overlap_findings(ws, ledger, bundle, placement, st_full))
         doc = {
             "packages": [
                 {
                     "module": placement[0],
                     "feature_package": placement[1],
-                    "purpose": purpose or _purpose_for(ws, *placement),
+                    "purpose": purpose,
                 }
             ],
             "statements": [st_full],
@@ -212,29 +285,50 @@ def _submit(
             for x in verify_document(doc, index=index, source_root=source_root, archmap=archmap)
             if x.level in ("ERROR",)
         )
+        if dry_run and not any(f.level == "ERROR" for f in findings):
+            # what upsert_statement would enforce: the merged package doc must stay schema-valid
+            merged = load_doc(ws, *placement)
+            if not any(
+                p["module"] == placement[0] and p["feature_package"] == placement[1]
+                for p in merged["packages"]
+            ):
+                merged["packages"].append(
+                    {"module": placement[0], "feature_package": placement[1], "purpose": purpose}
+                )
+            merged["statements"] = [s for s in merged["statements"] if s["id"] != new_id] + [st_full]
+            for ptr_msg in validate_doc(merged):
+                findings.append(error("E_SCHEMA", ptr_msg, element=key))
         if any(f.level == "ERROR" for f in findings):
             result["rejected"].append({"draft_key": key, "findings": [f.to_dict() for f in findings]})
+            continue
+        warnings = [f.to_dict() for f in findings if f.level == "WARN"]
+        if dry_run:
+            result["accepted"].append({"draft_key": key, "id": new_id, "dry_run": True, "warnings": warnings})
             continue
         sid = upsert_statement(
             ws,
             ledger,
             st_full,
             key,
-            purpose=doc["packages"][0]["purpose"],
-            verifier={"warnings": [f.to_dict() for f in findings if f.level == "WARN"]},
+            purpose=purpose,
+            verifier={"warnings": warnings},
+            bundle_id=bundle.get("bundle_id"),
         )
         result["accepted"].append(
             {
                 "draft_key": key,
                 "id": sid,
-                **({"warnings": [f.to_dict() for f in findings if f.level == "WARN"]} if findings else {}),
+                "warnings": warnings,
             }
         )
 
     for decision in submission.get("decisions", []):
-        if decision["action"] == "retire" and retire_statement(
-            ws, ledger, decision["id"], decision.get("reason", "agent decision")
-        ):
+        if decision["action"] != "retire":
+            continue
+        if dry_run:
+            if decision["id"] in ledger.entries:
+                result["retired"].append(decision["id"])
+        elif retire_statement(ws, ledger, decision["id"], decision.get("reason", "agent decision")):
             result["retired"].append(decision["id"])
 
     result["ok"] = bool(result["accepted"] or result["retired"]) and not result["rejected"]
@@ -244,13 +338,7 @@ def _submit(
 
 
 def _purpose_for(ws: Workspace, module: str, fp: str) -> str:
-    from derive_spec.archmap import ArchMapError, load
-
-    try:
-        pkg = load(ws.arch_map).feature_package(module, fp)
-        purpose = pkg.purpose if pkg else None
-        if purpose:
-            return purpose
-    except ArchMapError:
-        pass
+    purpose = _map_purpose(ws, module, fp)
+    if purpose:
+        return purpose
     return f"Behavior of the {fp} feature package in the {module} module."
