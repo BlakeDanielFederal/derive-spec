@@ -25,7 +25,7 @@ flowchart LR
     doctor["doctor"]
     configure["configure"]
     importer["archmap import"]
-    graph["graph<br/>(joern runner)"]
+    graphcmd["graph<br/>(joern runner)"]
     ctx["context"]
     submit["submit + verify"]
     render["render + gate"]
@@ -38,7 +38,7 @@ flowchart LR
 
   configure --> cfg
   mods --> importer --> amap
-  src --> graph --> joern --> state
+  src --> graphcmd --> joern --> state
   src -.->|cited lines| ctx
   src -.->|cited lines| submit
   amap --> ctx
@@ -63,6 +63,44 @@ flowchart TD
   G --> H{"openspec validate --strict"}
   H -- "issues" --> D
   H -- "pass" --> I["handoff: label vs target repo (added/modified/satisfied) → tasks.md"]
+```
+
+### A day in the life (who does what)
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor H as Human (owns the map + review)
+  participant A as Host agent (Claude · Copilot · Codex)
+  participant C as derive-spec CLI
+  participant Jn as Joern
+  participant Jd as Ollama judge (nimble)
+  participant O as openspec validate
+
+  H->>C: doctor, then configure (source root + target root)
+  C->>Jn: graph (java + js frontends, then the extractors)
+  Jn-->>C: raw JSON merged into index.json (symbols, entry points, edges)
+  H->>C: archmap import, then curate domain text + purposes
+  H->>C: assign suggest (autos applied) or assign set
+  loop per entry point
+    A->>C: context build the entry, read it with context show
+    A->>C: submit statements: dry-run first, then the real submit
+    C-->>A: accepted ids, or findings to fix and resubmit
+    Note over A,C: gaps recorded where the code cannot answer
+  end
+  C->>Jd: judge each verified statement (verdict + support score)
+  Jd-->>C: supported | partially_supported | unsupported | contradicted
+  A->>H: review list (judged-unsupported first)
+  H->>C: review set: accepted / needs-edits / rejected, with name
+  A->>C: render the change and run the gate
+  C->>O: strict validation of the rendered change
+  O-->>A: pass, or findings routed back to drafting
+  loop per statement (handoff, run in the target repo)
+    A->>C: handoff plan, compare with the target code
+    A->>C: handoff record: added / modified / satisfied (+ target evidence)
+  end
+  A->>C: handoff tasks → tasks.md (one per scenario + the repo's verify command)
+  H->>H: implement the tasks, keeping ApplicationModules.verify() green
 ```
 
 ## Implementation status
