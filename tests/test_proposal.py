@@ -352,3 +352,19 @@ def test_spec_affecting_deferred_questions_mark_the_requirement(package):
     block = spec.split("### Requirement: Quantity limit", 1)[1].split("### Requirement:")[0]
     assert "> Open question: “Should an unknown sort column fail instead of answering unsorted?”" in block
     assert "design.md, Open Questions" in block
+
+
+def test_test_kind_follows_what_the_scenarios_assert():
+    from derive_spec.proposal import _test_kind
+
+    gate = {"kind": "authorization", "scenarios": [{"when": "signed in", "then": "the page loads"}]}
+    assert _test_kind(gate) == "@WebMvcTest (with TestSecurityConfig)"
+    persisting_gate = {
+        "kind": "authorization",
+        "scenarios": [{"when": "permitted", "then": "the assignment is deleted"}],
+    }
+    assert _test_kind(persisting_gate) == "H2 @SpringBootTest"
+    assert (
+        _test_kind({"kind": "validation", "scenarios": [{"when": "x", "then": "nothing is saved"}]})
+        == "H2 @SpringBootTest"
+    )

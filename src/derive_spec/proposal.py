@@ -340,10 +340,17 @@ def _titles(ids: list[str], by_id: dict[str, dict[str, Any]]) -> str:
     return "; ".join(f"“{by_id[i]['title']}”" for i in ids if i in by_id)
 
 
+_PERSISTENCE_VERBS = re.compile(r"\b(deleted|saved|created|recorded|completed|emailed|sent|marked)\b", re.I)
+
+
 def _test_kind(st: dict[str, Any]) -> str:
-    # Only sign-in/permission gates are web-layer (@PreAuthorize slices); business rules — validation
-    # included — persist or refuse state and need service+db, so they take the H2 integration test.
-    if st["kind"] == "authorization":
+    # Business rules persist or refuse state and need service+db — the H2 integration test. A pure
+    # sign-in/permission gate (kind=authorization whose scenarios assert nothing persists) is
+    # web-layer and gets the @WebMvcTest slice; the moment a scenario asserts something saved,
+    # deleted or emailed, a mocked-service slice cannot verify it and it gets the H2 test instead.
+    if st["kind"] == "authorization" and not any(
+        _PERSISTENCE_VERBS.search(f"{sc['when']} {sc['then']}") for sc in st["scenarios"]
+    ):
         return "@WebMvcTest (with TestSecurityConfig)"
     return "H2 @SpringBootTest"
 
