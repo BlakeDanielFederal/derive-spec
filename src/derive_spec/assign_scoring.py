@@ -27,8 +27,11 @@ NAME_WEIGHT = 0.45
 AFFINITY_WEIGHT = 0.30
 TABLES_WEIGHT = 0.15
 TARGET_WEIGHT = 0.10
-AUTO_MARGIN = 0.15
-AUTO_FLOOR = 0.45
+# Calibrated on the ncr-dev pilot (830 unassigned entries): top scores median 0.14, p90 0.28; margins
+# median 0.009, p90 0.10. `auto` additionally requires the feature-package name to literally hit the query
+# (a domain-text-only match like db_unit:GET_YEAR → reportmanagement/exposure must stay human-reviewed).
+AUTO_MARGIN = 0.10
+AUTO_FLOOR = 0.30
 
 _TOKEN = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z][a-z0-9]*|[a-z0-9]+")
 
@@ -155,9 +158,11 @@ def suggest(
     fp_tokens = {key: set(tokens(key.partition("/")[2].replace("-", " "))) for key in candidates}
 
     out: list[Suggestion] = []
+    seen_eps: set[str] = set()  # legacy repos repeat one unit across files (older indexes pre-date dedupe)
     for ep in idx.entrypoints:
-        if ep.id in assignment:
+        if ep.id in assignment or ep.id in seen_eps:
             continue
+        seen_eps.add(ep.id)
         sym = idx.symbol(ep.symbol)
         if sym is None:
             continue
@@ -196,7 +201,8 @@ def suggest(
             why[key] = round(min(name_score, 1.0), 3)
         ranked = sorted(scores.items(), key=lambda kv: -kv[1])
         top, second = ranked[0], ranked[1] if len(ranked) > 1 else ("", 0.0)
-        if top[1] >= AUTO_FLOOR and top[1] - second[1] >= AUTO_MARGIN:
+        fp_name_hit = bool(fp_tokens.get(top[0], set()) & set(query))
+        if top[1] >= AUTO_FLOOR and top[1] - second[1] >= AUTO_MARGIN and fp_name_hit:
             sug.status = "auto"
             sug.top = top[0]
         elif top[1] < AUTO_FLOOR and second[1] < AUTO_FLOOR:

@@ -82,11 +82,31 @@ class Index:
             self._by_file[s.file].append(s)
 
     def add(self, other: Index) -> None:
-        """Merge another partial index (one layer) into this one."""
+        """Merge another partial index (one layer) into this one.
+
+        Rows dedupe: legacy repos repeat the same DDL/units across many files (the pilot index had 6,685
+        duplicate symbol rows, e.g. one Spring Batch table defined in 52 .sql DDL dumps), which corrupts
+        id lookups and duplicates entry points. Symbols dedupe by (id, file, start, end), entry points by
+        id, edges by (kind, src, dst, file, line).
+        """
         self.files.update(other.files)
-        self.symbols.extend(other.symbols)
-        self.entrypoints.extend(other.entrypoints)
-        self.edges.extend(other.edges)
+        seen_sym = {(s.id, s.file, s.start, s.end) for s in self.symbols}
+        for s in other.symbols:
+            key = (s.id, s.file, s.start, s.end)
+            if key not in seen_sym:
+                seen_sym.add(key)
+                self.symbols.append(s)
+        seen_ep = {e.id for e in self.entrypoints}
+        for e in other.entrypoints:
+            if e.id not in seen_ep:
+                seen_ep.add(e.id)
+                self.entrypoints.append(e)
+        seen_edge = {(e.kind, e.src, e.dst, e.file, e.line) for e in self.edges}
+        for e in other.edges:
+            key = (e.kind, e.src, e.dst, e.file, e.line)
+            if key not in seen_edge:
+                seen_edge.add(key)
+                self.edges.append(e)
         self.units.update(other.units)
         self._reindex()
 
