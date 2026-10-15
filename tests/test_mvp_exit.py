@@ -15,6 +15,8 @@ from pathlib import Path
 
 import pytest
 
+from .conftest import agent_command
+
 FIXTURE = Path(__file__).parent / "fixtures" / "shop-legacy"
 
 pytestmark = pytest.mark.agent
@@ -28,8 +30,10 @@ def _cli(wd: Path, *args: str, input: str | None = None) -> subprocess.Completed
 
 @pytest.fixture(scope="module")
 def workspace(tmp_path_factory) -> Path:
-    if not (shutil.which("claude") and shutil.which("derive-spec") and shutil.which("openspec")):
-        pytest.skip("needs claude, derive-spec (uv tool install) and openspec on PATH")
+    if not (agent_command() and shutil.which("derive-spec") and shutil.which("openspec")):
+        pytest.skip(
+            "needs a headless agent (claude or DERIVE_SPEC_AGENT=ollamacode), derive-spec and openspec"
+        )
     ws = tmp_path_factory.mktemp("mvp-ws")
     shutil.copy(FIXTURE / "architecture-map.yaml", ws / "architecture-map.yaml")
     shutil.copytree(FIXTURE / "src", ws / "src")
@@ -71,7 +75,7 @@ def workspace(tmp_path_factory) -> Path:
 def test_agent_drafts_and_respects_existing(workspace):
     proc = subprocess.run(
         [
-            "claude",
+            *agent_command(),
             "-p",
             "Run /derive-spec-draft for the entry point batch_job:importOrdersJob."
             " Its bundle shows an existing statement already covering the quantity rule — keep it."

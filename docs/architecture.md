@@ -221,6 +221,15 @@ bundle and checks the drafted statements pass `derive-spec verify`. It found a r
 prose apostrophes falsely paired as quoted literals — so literal grounding now only treats double-quoted
 strings as literals.
 
+The agent suite also runs on Ollama models through `ollamacode` (Claude Code against Ollama's
+Anthropic-compatible endpoint): `DERIVE_SPEC_AGENT=ollamacode uv run pytest -m agent`, defaulting to
+`glm-5.3-flash:cloud` (`DERIVE_SPEC_AGENT_MODEL` overrides). First run (2026-10-15): the **MVP exit test
+passes** — the installed skill's dry-run → findings → fix loop carried it — while the **one-shot draft test
+fails** on instruction following, not on grounding: of 9 statements, 8 were fully grounded, but the model
+wrapped the JSON in a code fence, added an unknown top-level `cross_cutting_gaps` field (`E_SCHEMA`) and
+invented a `qty = -1` example (`E_LITERAL_UNGROUNDED`). The verifier caught all three; the lesson for scaling
+on cheaper models is that the submit loop's findings, not the first draft, are what make them viable.
+
 ## Cross-layer linker and `graph` (Phase 3)
 
 After merging, `index/link.py` adds the edges Joern cannot see: bean wiring that prunes class-hierarchy

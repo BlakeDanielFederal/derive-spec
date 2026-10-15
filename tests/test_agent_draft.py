@@ -7,11 +7,12 @@ the default suite.
 """
 
 import json
-import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
+
+from .conftest import agent_command
 
 FIXTURE = Path(__file__).parent / "fixtures" / "shop-legacy"
 
@@ -49,11 +50,12 @@ def bundle() -> str:
 
 
 def test_agent_drafts_verifiable_statements(tmp_path):
-    if not shutil.which("claude"):
-        pytest.skip("claude CLI not installed")
+    agent = agent_command()
+    if agent is None:
+        pytest.skip("no headless agent launcher (claude, or DERIVE_SPEC_AGENT=ollamacode)")
     prompt = INSTRUCTIONS + "\n\nCONTEXT BUNDLE\n" + bundle()
     proc = subprocess.run(
-        ["claude", "-p", prompt],
+        [*agent, "-p", prompt],
         capture_output=True,
         text=True,
         timeout=600,

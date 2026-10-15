@@ -127,3 +127,42 @@ def submit_sub(ws, source, bundle_id, statements, **extra):
     return submit(
         ws, Index.load(ws.index_dir / "index.json"), source, load_map(ws.arch_map), sub, load_config(ws.root)
     )
+
+
+def agent_command() -> list[str] | None:
+    """The headless agent launcher for the `agent` suite (the tests append `-p <prompt>` and flags).
+
+    - default: `claude` (needs a working Anthropic key)
+    - `DERIVE_SPEC_AGENT=ollamacode`: the user's `ollamacode` zsh function — Claude Code on Ollama models.
+      A shell function cannot be exec'd, so it runs through `zsh -i -c 'ollamacode "$@"'`, which passes the
+      arguments through untouched.
+    - `DERIVE_SPEC_AGENT_CMD`: any other command prefix, shlex-split.
+    - `DERIVE_SPEC_AGENT_MODEL`: the model, appended as `--model` (a later `--model` overrides the one the
+      ollamacode function bakes in). The ollamacode launcher defaults to `glm-5.3-flash:cloud`.
+
+    Returns None when the launcher is unavailable (the tests skip).
+    """
+    import os
+    import shlex
+    import shutil
+    import subprocess
+
+    model = os.environ.get("DERIVE_SPEC_AGENT_MODEL")
+    custom = os.environ.get("DERIVE_SPEC_AGENT_CMD")
+    if custom:
+        cmd = shlex.split(custom)
+    elif os.environ.get("DERIVE_SPEC_AGENT") == "ollamacode":
+        if not shutil.which("zsh"):
+            return None
+        probe = subprocess.run(
+            ["zsh", "-i", "-c", "typeset -f ollamacode >/dev/null"], capture_output=True, timeout=30
+        )
+        if probe.returncode != 0:
+            return None
+        cmd = ["zsh", "-i", "-c", 'ollamacode "$@"', "ollamacode"]
+        model = model or "glm-5.3-flash:cloud"
+    elif shutil.which("claude"):
+        cmd = ["claude"]
+    else:
+        return None
+    return [*cmd, "--model", model] if model else cmd
