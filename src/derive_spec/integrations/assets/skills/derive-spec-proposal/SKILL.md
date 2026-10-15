@@ -6,7 +6,7 @@ compatibility: Requires the derive-spec CLI on PATH, verified statements for the
 allowed-tools: Bash(derive-spec:*)
 metadata:
   author: derive-spec
-  version: "1.0"
+  version: "1.1"
 ---
 
 # derive-spec-proposal
@@ -35,6 +35,9 @@ a **product manager** reading proposal.md, and a **developer** implementing from
 2. Write the plan (one JSON object, schema `proposal-plan`):
    - `title`: the change in plain words, e.g. "Case assignments for review work".
    - `why`: the business problem in one to three sentences. Who is affected, what goes wrong without it.
+   - `glossary`: the 6–15 domain terms a product manager or new developer needs (e.g. what an
+     "assignment type" is vs an "assignment role", "QA/QC review", "work-group product", "Final Review"),
+     one plain sentence each. Pick one word per concept and use it the same way everywhere in the plan.
    - `themes`: 4–10 cohesive behavior areas named for what users do or rely on (e.g. "Removing an
      assignment", "Who may manage which assignment types"). **Every live statement goes in exactly one
      theme.** A summary is one sentence a product manager understands. Theme order is the build order —
@@ -46,8 +49,8 @@ a **product manager** reading proposal.md, and a **developer** implementing from
      recommendation, and the statement ids it affects. Probable legacy defects (quality label
      `legacy_quirk`) are decisions ("preserve or fix?") or out of scope — never silent.
    - `deferred_questions`: technical unknowns that will not change the requirements or the task list.
-     **Every statement that has gaps must be referenced by a decision, a deferred question or an out-of-
-     scope item.**
+     **Every statement that has gaps — including `prior_gaps` from earlier versions — must be referenced by a
+     decision, a deferred question or an out-of-scope item.**
    - `impact`: users and roles; data (business names for the tables in facts); integrations (email,
      history/audit, other modules); report domains touched (or empty).
    - `design`: context (legacy behavior vs the target package and its existing classes from facts),
