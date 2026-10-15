@@ -213,3 +213,12 @@ def test_rendered_package_passes_openspec_strict(package):
     )
     assert "4/4 artifacts complete" in status.stdout, status.stdout
     assert FIXTURE.exists()
+
+
+def test_prior_gaps_must_be_addressed_by_the_plan(package):
+    ws, _ = package
+    ledger = Ledger.load(ws)
+    ledger.entries["ORD-001"]["versions"] = [{"gaps": ["Does the limit apply to returns?"]}]
+    ledger.save(ws)
+    result = submit_plan(ws, PLAN, dry_run=True)  # PLAN's only decision references ORD-002
+    assert [f["element"] for f in result["findings"] if f["code"] == "E_PLAN_GAPS"] == ["ORD-001"]

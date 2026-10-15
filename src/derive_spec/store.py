@@ -122,10 +122,12 @@ def upsert_statement(
         doc = load_doc(ws, module, fp)
         if not any(p["module"] == module and p["feature_package"] == fp for p in doc["packages"]):
             register_package(doc, module, fp, purpose or _arch_purpose(ws, module, fp))
+        replaced: dict[str, Any] | None = None
         if existing_id:
             statement["id"] = existing_id
             for i, old in enumerate(doc["statements"]):
                 if old["id"] == existing_id:
+                    replaced = old
                     doc["statements"][i] = statement
                     break
             else:
@@ -153,6 +155,16 @@ def upsert_statement(
         cleared = [
             k for k in ("judge", "quality", "review") if existing_id and entry.pop(k, None) is not None
         ]
+        if replaced is not None:  # nothing a revision drops is lost: earlier versions stay in the ledger
+            entry.setdefault("versions", []).append(
+                {
+                    "at": _now(),
+                    "title": replaced["title"],
+                    "requirement": replaced["requirement"],
+                    "scenarios": replaced["scenarios"],
+                    "gaps": replaced.get("gaps", []),
+                }
+            )
         entry.update({"status": status, "summary": statement.get("title", ""), "updated": _now()})
         if verifier is not None:
             entry["verifier"] = verifier

@@ -51,12 +51,14 @@ def load_plan(ws: Workspace, module: str, fp: str) -> dict[str, Any] | None:
 
 
 def live_statements(ws: Workspace, module: str, fp: str) -> list[dict[str, Any]]:
+    """Live statements in id order, each with ``prior_gaps`` from its ledger history attached."""
     ledger = Ledger.load(ws)
-    return [
-        st
-        for st in sorted(load_doc(ws, module, fp)["statements"], key=lambda s: s["id"])
-        if (ledger.entries.get(st["id"]) or {}).get("status") in LIVE
-    ]
+    out = []
+    for st in sorted(load_doc(ws, module, fp)["statements"], key=lambda s: s["id"]):
+        entry = ledger.entries.get(st["id"]) or {}
+        if entry.get("status") in LIVE:
+            out.append({**st, "prior_gaps": _prior_gaps(entry, st)})
+    return out
 
 
 def _short(symbol_id: str) -> str:
@@ -74,6 +76,18 @@ def _tables(index: Index, statement: dict[str, Any], by_src: dict[str, list]) ->
                 if edge.kind in ("touches_table", "invokes_procedure"):
                     found.add(_short(edge.dst))
     return sorted(found)
+
+
+def _prior_gaps(entry: dict[str, Any], statement: dict[str, Any]) -> list[str]:
+    """Gaps an earlier version of the statement carried that the current one no longer does — revisions
+    may resolve a question, but the plan must say so rather than lose it."""
+    current = set(statement.get("gaps", []))
+    seen: list[str] = []
+    for version in entry.get("versions", []):
+        for gap in version.get("gaps", []):
+            if gap not in current and gap not in seen:
+                seen.append(gap)
+    return seen
 
 
 def _target_layout(target_root: Path | None, module: str, fp: str) -> dict[str, Any] | None:
@@ -123,6 +137,7 @@ def facts(
                 "requirement": st["requirement"],
                 "scenarios": [sc["name"] for sc in st["scenarios"]],
                 "gaps": st.get("gaps", []),
+                "prior_gaps": _prior_gaps(entry, st),
                 "quality": (entry.get("quality") or {}).get("label"),
                 "verdict": (entry.get("judge") or {}).get("verdict"),
                 "review": (entry.get("review") or {}).get("status"),
@@ -222,12 +237,13 @@ def verify_plan(plan: dict[str, Any], live: list[dict[str, Any]]) -> list[Findin
             error("E_PLAN_UNKNOWN_ID", f"{sid} is referenced but is not a live statement", element=sid)
         )
     for st in live:
-        if st.get("gaps") and st["id"] not in referenced:
+        open_questions = len(st.get("gaps", [])) + len(st.get("prior_gaps", []))
+        if open_questions and st["id"] not in referenced:
             found.append(
                 error(
                     "E_PLAN_GAPS",
-                    f"{len(st['gaps'])} open question(s) not addressed by a decision, deferred question or "
-                    "out-of-scope item",
+                    f"{open_questions} open question(s) (incl. ones from earlier versions) not addressed by a "
+                    "decision, deferred question or out-of-scope item",
                     element=st["id"],
                 )
             )

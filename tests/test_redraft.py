@@ -211,3 +211,31 @@ def test_judge_dry_run_statement_never_calls_the_model(fixture_ws, fixture_sourc
     assert res.exit_code == 0, res.output
     out = json.loads(res.stdout)
     assert [c["id"] for c in out["candidates"]] == ["ORD-001"] and out["quality_pending"] == ["ORD-001"]
+
+
+def test_revision_keeps_the_prior_version_and_its_gaps(fixture_ws, fixture_source_copy):
+    from derive_spec.context import render_text
+    from derive_spec.proposal import live_statements
+
+    bundle = build_bundle(fixture_ws, fixture_source_copy)
+    with_gap = {**GOOD, "gaps": ["Is the limit the same for wholesale customers?"]}
+    submit_sub(fixture_ws, fixture_source_copy, bundle["bundle_id"], [with_gap])
+    rebuilt = build_bundle(fixture_ws, fixture_source_copy)
+    assert "    gap: Is the limit the same for wholesale customers?" in render_text(rebuilt)
+    submit_sub(fixture_ws, fixture_source_copy, rebuilt["bundle_id"], [REWORDED])  # gap not carried
+    entry = Ledger.load(fixture_ws).entries["ORD-001"]
+    assert entry["versions"][-1]["gaps"] == ["Is the limit the same for wholesale customers?"]
+    assert entry["versions"][-1]["requirement"] == GOOD["requirement"]
+    [live] = live_statements(fixture_ws, "order", "place-order")
+    assert live["prior_gaps"] == ["Is the limit the same for wholesale customers?"]
+
+
+def test_lint_flags_parameter_names_and_message_keys():
+    assert _verify_impl_detail(
+        _statement(requirement="The system SHALL ignore the branchChiefUsername value.")
+    )
+    assert _verify_impl_detail(_statement(requirement='The system SHALL show the "update.success" text.'))
+    assert _verify_impl_detail(_statement(requirement="The system SHALL log ASSIGNMENT_COMPLETED events."))
+    assert (
+        _verify_impl_detail(_statement(requirement="The system SHALL let the branch chief be copied.")) == []
+    )

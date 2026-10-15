@@ -43,6 +43,8 @@ _IMPL_DETAIL = {
     "Class#method": re.compile(r"\b[A-Z]\w+#\w+"),
     "enum or constant reference": re.compile(r"\b[A-Z][a-z]\w*\.[A-Z][A-Z0-9_]{2,}\b"),
     "code constant": re.compile(r"\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b"),
+    "camelCase identifier": re.compile(r"\b[a-z]{2,}(?:[A-Z][a-z0-9]+)+\b"),
+    "message key": re.compile(r"\b[a-z]{3,}(?:\.[a-z]{3,})+\b"),
     "transaction mechanics": re.compile(r"REQUIRES_NEW|\bpropagation\b|transaction ?manager", re.I),
     "wrapper class": re.compile(
         r"\b(MessageBean|BeanUtils|ResponseEntity|ModelAndView|HttpServletRequest|JPAQuery|EntityManager|"

@@ -349,6 +349,7 @@ def build(
                             "id": st["id"],
                             "title": st["title"],
                             "requirement": st["requirement"],
+                            "gaps": st.get("gaps", []),
                             "module": ent["module"],
                             "feature_package": ent["feature_package"],
                             "evidence": [
@@ -490,6 +491,8 @@ def render_text(
         out.append(f'- {st["id"]} "{st["title"]}" [{st["module"]}/{st["feature_package"]}] {evs}')
         if st.get("requirement"):  # bundles issued before the text was carried have titles only
             out.append(f"    {st['requirement']}")
+        for gap in st.get("gaps", []):  # a revision must carry these (or resolve them) — never drop silently
+            out.append(f"    gap: {gap}")
 
     linked = bundle.get("linked", {})
     out.append("")
