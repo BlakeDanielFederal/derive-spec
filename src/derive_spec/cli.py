@@ -1087,6 +1087,95 @@ def metrics(as_json: JsonOpt = False, root: RootOpt = None) -> None:
         typer.echo(render_text(out))
 
 
+# --------------------------------------------------------------------------- hand-off (Phase 9)
+
+handoff_app = typer.Typer(
+    name="handoff", help="Label derived requirements against the target repo.", no_args_is_help=True
+)
+app.add_typer(handoff_app, name="handoff")
+
+
+def _module_fp(module: str) -> tuple[str, str | None]:
+    if "/" in module:
+        mod, fp = module.split("/", 1)
+        return mod, fp
+    return module, None
+
+
+@handoff_app.command("plan")
+def handoff_plan(
+    module: Annotated[str | None, typer.Option("--module", help="module or module/feature-package")] = None,
+    as_json: JsonOpt = True,
+    root: RootOpt = None,
+) -> None:
+    """Agent-facing packet of verified/judged statements with their legacy evidence."""
+    from derive_spec.handoff import plan
+
+    mod, fp = _module_fp(module) if module else (None, None)
+    emit_json(plan(workspace(root), mod, fp))
+
+
+@handoff_app.command("record")
+def handoff_record(
+    use_stdin: Annotated[bool, typer.Option("--stdin", help="Read {'labels': [...]} from stdin")] = False,
+    as_json: JsonOpt = False,
+    target_root: Annotated[Path | None, typer.Option("--target-root")] = None,
+    root: RootOpt = None,
+) -> None:
+    """Record added/modified/satisfied labels; target evidence is required for modified/satisfied."""
+    import json as _json
+    import sys as _sys
+
+    from derive_spec.handoff import record
+
+    if not use_stdin:
+        raise fail("handoff record reads from stdin (--stdin)", as_json)
+    ws = workspace(root)
+    try:
+        payload = _json.loads(_sys.stdin.read())
+    except _json.JSONDecodeError as exc:
+        raise fail(f"labels payload is not JSON: {exc}", as_json) from exc
+    labels = payload.get("labels") if isinstance(payload, dict) else None
+    if not isinstance(labels, list):
+        raise fail("payload needs a 'labels' list", as_json)
+    result = record(ws, labels, target_dir(ws, target_root))
+    if as_json:
+        emit_json(result)
+    else:
+        for r in result["recorded"]:
+            typer.echo(f"recorded {r['id']}: {r['verdict']}")
+        for f in result["findings"]:
+            typer.echo(f"{f['level']} {f['code']}: {f['message']}", err=True)
+    if result["findings"]:
+        raise typer.Exit(EXIT_FINDINGS)
+
+
+@handoff_app.command("tasks")
+def handoff_tasks(
+    module: Annotated[str, typer.Option("--module")],
+    fp: Annotated[str, typer.Option("--fp")],
+    target_root: Annotated[Path | None, typer.Option("--target-root")] = None,
+    as_json: JsonOpt = True,
+    root: RootOpt = None,
+) -> None:
+    """tasks.md content for the change: one task per scenario of added/modified statements."""
+    from derive_spec.handoff import tasks
+
+    ws = workspace(root)
+    emit_json(tasks(ws, module, fp, target_dir(ws, target_root)))
+
+
+@handoff_app.command("report")
+def handoff_report(
+    module: Annotated[str | None, typer.Option("--module")] = None,
+    as_json: JsonOpt = True,
+    root: RootOpt = None,
+) -> None:
+    """Hand-off coverage per package: verdict counts and unlabeled statement ids."""
+    from derive_spec.handoff import report
+
+    emit_json(report(workspace(root), module))
+
 
 if __name__ == "__main__":
     app()
