@@ -341,7 +341,9 @@ def _titles(ids: list[str], by_id: dict[str, dict[str, Any]]) -> str:
 
 
 def _test_kind(st: dict[str, Any]) -> str:
-    if st["kind"] in ("authorization", "validation"):
+    # Only sign-in/permission gates are web-layer (@PreAuthorize slices); business rules — validation
+    # included — persist or refuse state and need service+db, so they take the H2 integration test.
+    if st["kind"] == "authorization":
         return "@WebMvcTest (with TestSecurityConfig)"
     return "H2 @SpringBootTest"
 
