@@ -244,7 +244,11 @@ by the shown code are linked (with values) and citable, the draft skill document
 deduped per statement pair with ranges (same-bundle siblings skipped). Open findings:
 6. Shared behavior (permission check, response shape) is re-specified per entry point — addressed in the
    draft skill (one statement at the shared method), still unenforced.
-7. Assignment scores rank correctly but never clear the auto floor; thresholds need calibration on real data.
+7. ~~Assignment scores never clear the auto floor~~ — calibrated on the pilot repo's distribution (top scores
+   median 0.14/p90 0.28): AUTO_FLOOR 0.30, AUTO_MARGIN 0.10, and `auto` additionally requires the
+   feature-package name to hit the entry's own tokens; `Index.add` dedupes the repeated DDL rows legacy repos
+   ship across per-environment .sql files (6,685 duplicate symbol rows in the pilot index). The repo now
+   yields 8 `auto` assignments, all plausible casemanagement placements.
 
 ### Bundle structure (bundle v2)
 
