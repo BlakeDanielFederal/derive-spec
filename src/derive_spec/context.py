@@ -318,6 +318,9 @@ def build(
         "ajax_in": [e for e in idx.edges if e.kind in {"ajax_calls", "posts_to"} and e.dst == entry.symbol],
         "secures": [e for e in idx.edges if e.kind == "secures" and e.dst == entry.symbol],
         "batch": [e.src for e in idx.edges if e.kind == "runs_step" and e.dst == entry.symbol],
+        "tables": [
+            e for e in idx.edges if e.kind == "touches_table" and e.src in {m["id"] for m in out_methods}
+        ],
     }
 
     constants, messages, grounding_windows = _grounding(idx, src, out_methods)
@@ -484,7 +487,7 @@ def render_text(
     linked = bundle.get("linked", {})
     out.append("")
     out.append("## linked")
-    for key in ("views", "procedures", "properties", "ajax_in", "secures", "batch"):
+    for key in ("views", "procedures", "properties", "ajax_in", "secures", "batch", "tables"):
         items = linked.get(key) or []
         if not items:
             continue
@@ -492,8 +495,10 @@ def render_text(
         for it in items:
             if isinstance(it, str):
                 parts.append(it)
-            elif it.get("kind"):  # edge
-                parts.append(f"{it['kind']} {it.get('file') or it['dst']}:{it.get('line') or ''}".rstrip(":"))
+            elif it.get("kind"):  # edge: kind + destination (+ why), file/line only when dst nameless
+                where = it["dst"] if not it["dst"].startswith("url:") else (it.get("file") or it["dst"])
+                reason = f" — {it['reason']}" if it.get("reason") else ""
+                parts.append(f"{where}{reason}".rstrip())
             else:
                 parts.append(f"{it['id']} ({it['file']}:{it['start']}-{it['end']})")
         out.append(f"{key}: " + "; ".join(parts))

@@ -111,6 +111,7 @@ def normalize(raw: dict[str, Any], source_root: Path, cpg_id: str | None = None)
             "inherits": [i for i in t.get("inherits", []) if i != "java.lang.Object"],
             "annotations": anns,
             "stereotypes": sorted(names & STEREOTYPES),
+            "modifiers": sorted(t.get("modifiers", [])),
         }
         for a in anns:
             if a["name"] == "RequestMapping":

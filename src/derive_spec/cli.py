@@ -337,7 +337,7 @@ def graph(
         merged.add(run_all(src))
     from derive_spec.index.link import link
 
-    merged = link(merged)
+    merged = link(merged, src)
     merged.cpg_id = runner.compute_cpg_id(src, {"joern": version, "flows": str(flows), "layers": layers})
     stats.cpg_id = merged.cpg_id
     merged.meta.setdefault(

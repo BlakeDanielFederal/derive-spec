@@ -78,5 +78,21 @@
             <version>3.1.0</version>
             <scope>provided</scope>
         </dependency>
+        <!-- Phase 7 fixture cases: QueryDSL (ncr-dev's mysema version) and Activiti delegates. -->
+        <dependency>
+            <groupId>com.mysema.querydsl</groupId>
+            <artifactId>querydsl-core</artifactId>
+            <version>3.6.0</version>
+        </dependency>
+        <dependency>
+            <groupId>com.mysema.querydsl</groupId>
+            <artifactId>querydsl-jpa</artifactId>
+            <version>3.6.0</version>
+        </dependency>
+        <dependency>
+            <groupId>org.activiti</groupId>
+            <artifactId>activiti-engine</artifactId>
+            <version>6.0.0</version>
+        </dependency>
     </dependencies>
 </project>

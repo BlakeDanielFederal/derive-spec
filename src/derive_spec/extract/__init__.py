@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from derive_spec.extract import jasper, kettle, plsql, properties, spring_xml, thymeleaf
+from derive_spec.extract import bpmn, jasper, kettle, plsql, properties, spring_xml, thymeleaf
 from derive_spec.index import Index
 
 SKIP_DIRS = {".git", ".hg", "node_modules", "target", "build", "dist", ".derive-spec", "e2e", "__pycache__"}
@@ -22,6 +22,7 @@ def extract_file(path: Path, rel: str) -> Index | None:
         jasper.extract,
         plsql.extract,
         thymeleaf.extract,
+        bpmn.extract,
     ):
         try:
             idx = extractor(path, rel)
@@ -41,7 +42,16 @@ def run_all(
         dirs[:] = [d for d in dirs if d not in skip]
         for name in files:
             path = Path(dirpath) / name
-            if path.suffix.lower() not in {".xml", ".properties", ".ktr", ".kjb", ".jrxml", ".sql", ".html"}:
+            if path.suffix.lower() not in {
+                ".xml",
+                ".properties",
+                ".ktr",
+                ".kjb",
+                ".jrxml",
+                ".sql",
+                ".html",
+                ".bpmn",
+            }:
                 continue
             rel = path.relative_to(source_root).as_posix()
             if include and not any(rel.startswith(prefix) for prefix in include):

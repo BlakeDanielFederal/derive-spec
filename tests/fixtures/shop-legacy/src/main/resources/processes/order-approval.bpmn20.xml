@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Phase 7 case: an Activiti process whose service tasks reach a JavaDelegate by class and by bean name. -->
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:activiti="http://activiti.org/bpmn"
+             targetNamespace="http://acme/shop">
+  <process id="orderApproval" name="Order approval" isExecutable="true">
+    <startEvent id="start"/>
+    <sequenceFlow id="flow1" sourceRef="start" targetRef="scoreOrder"/>
+    <serviceTask id="scoreOrder" name="Score order"
+                 activiti:class="com.acme.shop.workflow.OrderApprovalDelegate"/>
+    <sequenceFlow id="flow2" sourceRef="scoreOrder" targetRef="notifyFinance"/>
+    <serviceTask id="notifyFinance" name="Notify finance"
+                 activiti:delegateExpression="${orderApprovalDelegate}"/>
+    <endEvent id="end"/>
+    <sequenceFlow id="flow3" sourceRef="notifyFinance" targetRef="end"/>
+  </process>
+</definitions>

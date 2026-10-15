@@ -33,7 +33,7 @@ merged.add(joern_java.normalize(json.load(open(out / "java.raw.json")), root))
 merged.add(joern_js.normalize(json.load(open(out / "js.raw.json")), root))
 merged.add(run_all(root))
 from derive_spec.index.link import link
-merged = link(merged)
+merged = link(merged, root)
 merged.save(out / "index.json")
 print(f"index.json: {len(merged.symbols)} symbols, {len(merged.entrypoints)} entry points, {len(merged.edges)} edges")
 PYEOF

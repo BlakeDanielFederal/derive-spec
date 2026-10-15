@@ -13,6 +13,9 @@ Checks (Phase 1 core; Phase 4 adds E_OUT_OF_CONTEXT, W_EVIDENCE_OVERLAP, E_BUNDL
    code, in a resolved constant's value, or in a property the code reads
    E_PLACEMENT — module/feature package is not in the architecture map (or is an unapproved proposal)
    E_DUP_ID / E_DUP_TITLE / E_NO_SHALL / E_PURPOSE_LEN, W_SCENARIO_SHAPE
+   W_FLOW_UNPROVEN — a reads/writes claim names an entity the cited code has no known path to (only
+   fires when the index positively knows what the cited code touches: SQL unit reads/writes,
+   invokes_procedure targets, touches_table edges)
 """
 
 from __future__ import annotations
@@ -90,6 +93,7 @@ def verify_document(
         findings.extend(_verify_scenarios(st))
         findings.extend(_verify_evidence(st, index, source_root))
         findings.extend(_verify_literals(st, index, source_root))
+        findings.extend(_verify_flows(st, index))
         if archmap is not None:
             findings.extend(_verify_placement(st, archmap))
     return findings
@@ -279,6 +283,54 @@ def _verify_literals(st: dict[str, Any], index: Index, source_root: Path) -> lis
                 error(
                     "E_LITERAL_UNGROUNDED",
                     f"number {num!r} does not appear in the cited code (constants must be cited directly)",
+                    element=st["id"],
+                )
+            )
+    return out
+
+
+def _known_sinks(st: dict[str, Any], index: Index) -> set[str]:
+    """Tables/entities the cited code is *known* to touch: SQL units' declared reads/writes, procedures the
+    cited methods invoke, and tables reached through Spring Data/QueryDSL edges. Positive knowledge only."""
+    sinks: set[str] = set()
+    for ev in st["evidence"]:
+        for sym in index.resolve(ev["file"], ev["symbol"]):
+            if sym.id.startswith("sql:"):
+                for t in list(sym.attrs.get("reads", [])) + list(sym.attrs.get("writes", [])):
+                    sinks.add(str(t).lower())
+                continue
+            for e in index.edges:
+                if e.src != sym.id:
+                    continue
+                if e.kind == "touches_table":
+                    sinks.add(e.dst.rsplit(":", 1)[-1].rsplit(".", 1)[-1].lower())
+                elif e.kind == "invokes_procedure":
+                    proc = index.symbol(e.dst)
+                    if proc is not None:
+                        for t in list(proc.attrs.get("reads", [])) + list(proc.attrs.get("writes", [])):
+                            sinks.add(str(t).lower())
+    return sinks
+
+
+def _verify_flows(st: dict[str, Any], index: Index) -> list[Finding]:
+    claims = []
+    for claim in list(st.get("reads") or []) + list(st.get("writes") or []):
+        head = re.split(r"[.\s:(]", str(claim).strip(), maxsplit=1)[0]
+        if len(head) >= 4:
+            claims.append((str(claim), head.lower()))
+    if not claims:
+        return []
+    sinks = _known_sinks(st, index)
+    if not sinks:
+        return []  # the index has no opinion (e.g. built --no-flows without SQL/repository links): no warning
+    out: list[Finding] = []
+    for claim, head in claims:
+        if not any(head in sink or (len(sink) >= 4 and sink in head) for sink in sinks):
+            out.append(
+                warn(
+                    "W_FLOW_UNPROVEN",
+                    f"reads/writes claim {claim!r} has no known path from the cited code "
+                    f"(cited code touches: {', '.join(sorted(sinks)[:8])})",
                     element=st["id"],
                 )
             )

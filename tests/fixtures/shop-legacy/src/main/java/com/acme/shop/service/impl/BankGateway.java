@@ -2,8 +2,10 @@ package com.acme.shop.service.impl;
 
 import com.acme.shop.service.PaymentGateway;
 import java.math.BigDecimal;
+import org.springframework.context.annotation.Profile;
 
 /** Wired in root-context.xml as bean "bankGateway"; not used by order intake. */
+@Profile("bank")
 public class BankGateway implements PaymentGateway {
 
     @Override

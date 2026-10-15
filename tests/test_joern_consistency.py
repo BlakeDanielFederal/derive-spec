@@ -71,7 +71,7 @@ def regenerated(tmp_path_factory, joern_home):
     idx.add(joern_java.normalize(json.loads((out / "java.raw.json").read_text()), FIXTURE))
     idx.add(joern_js.normalize(json.loads((out / "js.raw.json").read_text()), FIXTURE))
     idx.add(run_all(FIXTURE))
-    return link(idx)
+    return link(idx, FIXTURE)
 
 
 def test_symbols_match_checked_in_index(regenerated, fixture_index):
