@@ -215,6 +215,7 @@ def _product_texts(plan: dict[str, Any]) -> list[tuple[str, str]]:
     out += [(f"delivery[{i}]", step) for i, step in enumerate(plan.get("delivery", []))]
     if plan.get("fixes_reviewed_by"):
         out.append(("fixes_reviewed_by", plan["fixes_reviewed_by"]))
+    out += [(f"fix_area_reviewers[{a}]", who) for a, who in (plan.get("fix_area_reviewers") or {}).items()]
     for key in ("users", "data", "integrations", "report_domains"):
         out += [(f"impact.{key}", text) for text in plan["impact"][key]]
     out += [(f"glossary[{i}]", f"{g['term']} {g['meaning']}") for i, g in enumerate(plan.get("glossary", []))]
@@ -381,7 +382,7 @@ def proposal_md(plan: dict[str, Any], live: list[dict[str, Any]], fct: dict[str,
         ]
     for theme, _members in _ordered(plan, live):
         where = " (built in the new screens)" if _is_frontend(theme) else ""
-        lines.append(f"- **{theme['name']}**{where} — {theme['summary']}")
+        lines.append(f"- **{theme['name']}**{where} — {theme['summary']}{_decision_pointer(plan, theme)}")
     if plan.get("delivery"):
         lines += ["", "## When Users Get It", ""]
         lines += [f"{n}. {step}" for n, step in enumerate(plan["delivery"], start=1)]
@@ -433,6 +434,9 @@ def proposal_md(plan: dict[str, Any], live: list[dict[str, Any]], fct: dict[str,
             lines.append("")
             if area:
                 lines += [f"### {area}", ""]
+                who = (plan.get("fix_area_reviewers") or {}).get(area)
+                if who:
+                    lines += [f"Who may object: {who}", ""]
             lines += [f"- **F{n}. {f['fix']}** Today: {f['today']}" for n, f in items]
     return "\n".join(lines).rstrip() + "\n"
 
@@ -537,11 +541,18 @@ def tasks_md(plan: dict[str, Any], live: list[dict[str, Any]], fct: dict[str, An
         if fixes:
             parts.append(f"the {len(fixes)} planned fixes (Fixes We Will Make Unless You Object)")
         lines += [f"## {group}. Ratify the open product decisions", ""]
+        deciders = _deciders(plan)
+        who = f" with {'; '.join(deciders)}" if deciders else " with the product owner"
+        dates = (
+            " set the date of each delivery step and each decision's deadline,"
+            if plan.get("delivery")
+            else ""
+        )
         lines.append(
-            f"- [ ] {group}.1 Walk the product owner through {' and '.join(parts)}, record each answer or "
-            "objection beside it in design.md, and verify every requirement a decision or fix gates still "
-            "matches the recorded answer — any requirement it overturns is updated in the spec delta "
-            "before its theme is built"
+            f"- [ ] {group}.1 Hold the ratification meeting{who}: walk through {' and '.join(parts)},{dates} "
+            "record each answer or objection beside it in design.md, and verify every requirement a decision or "
+            "fix gates still matches the recorded answer — any requirement it overturns is updated in the spec "
+            "delta before its theme is built"
         )
         lines.append("")
     setup = plan.get("setup_tasks") or []
@@ -618,6 +629,30 @@ def _decision_lines(d: dict[str, Any], indent: str) -> list[str]:
     if d.get("if_unanswered"):
         lines.append(f"{indent}- If not answered in time: {d['if_unanswered']}")
     return lines
+
+
+def _decision_pointer(plan: dict[str, Any], theme: dict[str, Any]) -> str:
+    """' *Decisions 2 and 4 may change this.*' for a What Changes bullet whose requirements a decision gates,
+    so a reader of What Changes alone never takes a pending choice as settled."""
+    ids = set(theme["statement_ids"])
+    hits = [n for n, d in enumerate(plan["decisions"], start=1) if ids & set(d["statement_ids"])]
+    if not hits:
+        return ""
+    if len(hits) == 1:
+        return f" *Decision {hits[0]} may change this.*"
+    listed = ", ".join(str(n) for n in hits[:-1]) + f" and {hits[-1]}"
+    return f" *Decisions {listed} may change this.*"
+
+
+def _deciders(plan: dict[str, Any]) -> list[str]:
+    """Everyone the ratification meeting needs: each decision's decider and each fix area's objector."""
+    seen: list[str] = []
+    for who in [d.get("decided_by") for d in plan["decisions"]] + list(
+        (plan.get("fix_area_reviewers") or {}).values()
+    ):
+        if who and who not in seen:
+            seen.append(who)
+    return seen
 
 
 def _fixes_by_area(fixes: list[dict[str, Any]]) -> list[tuple[str, list[tuple[int, dict[str, Any]]]]]:

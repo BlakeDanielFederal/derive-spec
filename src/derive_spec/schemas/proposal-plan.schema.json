@@ -413,6 +413,13 @@
         "$ref": "#/$defs/line"
       },
       "description": "Order of delivery a product manager needs: this change, sibling changes it depends on or unblocks, the screens, data cutover — one line each; rendered as proposal.md 'When Users Get It'"
+    },
+    "fix_area_reviewers": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/line"
+      },
+      "description": "Who may object to the planned fixes of each area (area name → role), shown under the area heading"
     }
   }
 }

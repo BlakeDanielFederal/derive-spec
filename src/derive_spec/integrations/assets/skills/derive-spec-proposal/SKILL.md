@@ -56,7 +56,9 @@ a **product manager** reading proposal.md, and a **developer** implementing from
    - `planned_fixes`: probable legacy defects the rewrite corrects unless the product owner objects —
      `{fix, today, statement_ids}`, one per defect, never bundled. Wrong counts, broken paging, misleading
      messages, success reported on failure go here, not in `decisions`. Give each an `area` (the list is
-     grouped by it) and set `fixes_reviewed_by` (who may object, and when). Quality label `legacy_quirk`
+     grouped by it) and set `fix_area_reviewers` (area → who may object; `fixes_reviewed_by` for the rest).
+     Do not write "(see decision N)" into theme summaries — What Changes adds those pointers itself, and the
+     ratification task names every decider. Quality label `legacy_quirk`
      statements belong in a planned fix, a decision or out of scope — never silent.
    - `deferred_questions`: technical unknowns that will not change the requirements or the task list.
      **Every statement that has gaps — including `prior_gaps` from earlier versions — must be referenced by a

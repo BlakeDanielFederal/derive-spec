@@ -489,3 +489,29 @@ def test_delivery_grouped_fixes_and_decision_fallback(package):
     assert "**F2. Large orders are logged.**" in fixes.split("### Audit", 1)[1]
     found = check(ws, ws.root, "order", "place-order", "derive-order-place-order")
     assert [f for f in found if f.level == "ERROR"] == [], [f.render() for f in found]
+
+
+def test_what_changes_points_at_decisions_and_ratification_names_deciders(package):
+    ws, src = package
+    plan = deepcopy(PLAN)
+    plan["decisions"][0]["decided_by"] = "The ordering product owner"
+    plan["delivery"] = ["This change ships first."]
+    plan["planned_fixes"] = [
+        {
+            "fix": "Large orders are logged.",
+            "today": "Nothing is logged.",
+            "statement_ids": ["ORD-001"],
+            "area": "Audit",
+        }
+    ]
+    plan["fix_area_reviewers"] = {"Audit": "The audit lead"}
+    assert submit_plan(ws, plan)["stored"]
+    render(ws, src)
+    base = ws.root / "openspec/changes/derive-order-place-order"
+    proposal = (base / "proposal.md").read_text()
+    bullet = next(line for line in proposal.splitlines() if line.startswith("- **Quantity limits**"))
+    assert bullet.endswith("*Decision 1 may change this.*")
+    assert "### Audit\n\nWho may object: The audit lead" in proposal
+    tasks = (base / "tasks.md").read_text()
+    assert "Hold the ratification meeting with The ordering product owner; The audit lead:" in tasks
+    assert "set the date of each delivery step and each decision's deadline" in tasks
