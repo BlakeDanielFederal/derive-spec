@@ -275,11 +275,13 @@ flowchart LR
   chk -- "0 errors" --> readers(["PM + developer reviewers"])
 ```
 
-- `proposal.md`: Why (business problem), optional Terms (glossary), What Changes by theme, Capabilities,
-  Impact (users, data, integrations, report domains, code location — grouped sub-bullets), Out of Scope
-  (the only place that may cite retired/rejected statements), Decisions Needed (numbered question +
-  options + recommendation; OpenSpec wants proposals concise, so the why and the affected requirements
-  live in design.md).
+- `proposal.md`: Why (business problem), optional Terms (glossary), What Changes by theme (screen themes
+  marked as built in the new screens; behavior carries over except where a fix or decision says otherwise),
+  Capabilities, Impact (users, data, integrations, report domains — grouped sub-bullets), Out of Scope
+  (the only place that may cite retired/rejected statements), Fixes We Will Make Unless You Object
+  (`planned_fixes`: probable legacy defects, one per line with what happens today), and Decisions Needed
+  (only real product choices: today's behavior, options one per line, recommendation with user impact,
+  who decides and by when; affected requirements live in design.md).
 - `design.md`: Context (legacy endpoints covered, target package and its classes), Goals/Non-Goals,
   Decisions with alternatives, Product Decisions and the Requirements They Affect (each pending decision's
   question, why it matters, options, recommendation and the requirement titles it gates), Risks →
@@ -288,7 +290,8 @@ flowchart LR
 - `tasks.md`: a decisions group first (ONE ratification task: walk the product owner through the
   decisions, record answers in design.md, re-verify gated requirements — not one checkbox per decision),
   then the plan's Setup and conventions group (`setup_tasks`), then one numbered group per theme with one
-  verifiable task per requirement (a pure sign-in gate gets a @WebMvcTest slice; anything whose scenarios
+  verifiable task per requirement (each carries 'as settled by decision N / planned fix Fn' when one gates
+  it; a pure sign-in gate gets a @WebMvcTest slice; anything whose scenarios
   assert a save/delete/email gets an H2 @SpringBootTest) and `mvn clean test` closing each group. A theme
   marked `layer: frontend` (pure screen behavior) renders as hand-overs to the front-end team instead —
   no src task, no suite run — and spec.md notes the front-end ownership on each of its requirements.
