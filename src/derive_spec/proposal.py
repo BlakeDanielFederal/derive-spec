@@ -585,7 +585,12 @@ def _is_frontend(theme: dict[str, Any]) -> bool:
 
 
 def _gate_suffix(gates: dict[str, list[str]], sid: str) -> str:
-    return f" — as settled by {' and '.join(gates[sid])}" if gates.get(sid) else ""
+    if not gates.get(sid):
+        return ""
+    return (
+        f" — as settled by {' and '.join(gates[sid])} (where the settled behavior differs from these "
+        "scenarios, test the settled behavior)"
+    )
 
 
 def _gates(plan: dict[str, Any]) -> dict[str, list[str]]:
