@@ -193,3 +193,40 @@ def test_dry_run_writes_nothing(fixture_ws, fixture_source_copy):
     assert real["accepted"][0]["id"] == "ORD-001"
     lines = (fixture_ws.state / "log" / "submissions.jsonl").read_text().splitlines()
     assert json.loads(lines[0])["dry_run"] is True and "dry_run" not in json.loads(lines[1])
+
+
+def test_expand_refuses_ambiguous_overloads_without_spending_budget(fixture_ws, fixture_source_copy):
+    """`Class#<init>` used to resolve to the first constructor and burn an expansion on the wrong body."""
+    import dataclasses
+
+    import pytest
+
+    from derive_spec.config import ProjectConfig
+    from derive_spec.store import Ledger
+
+    bundle = build_bundle(fixture_ws, fixture_source_copy)
+    index = Index.load(fixture_ws.index_dir / "index.json")
+    original = next(s for s in index.symbols if "OrderServiceImpl#placeOrder" in s.names)
+    overload = dataclasses.replace(
+        original, id=original.id + "(overload)", start=original.start + 1, end=original.end
+    )
+    index.symbols.append(overload)
+    with pytest.raises(ValueError, match="matches 2 symbols"):
+        expand(
+            index,
+            fixture_ws,
+            fixture_source_copy,
+            bundle["bundle_id"],
+            symbol="OrderServiceImpl#placeOrder",
+            config=ProjectConfig(),
+        )
+    assert Ledger.load(fixture_ws).entries.get(bundle["bundle_id"], {}).get("expands", 0) == 0
+    picked = expand(
+        index,
+        fixture_ws,
+        fixture_source_copy,
+        bundle["bundle_id"],
+        symbol=overload.id,
+        config=ProjectConfig(),
+    )
+    assert any(e["start"] == overload.start for e in picked["expansions"])

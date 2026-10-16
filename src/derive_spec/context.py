@@ -429,9 +429,19 @@ def expand(
     if expands >= config.expand_budget:
         raise ValueError(f"expand budget exhausted ({config.expand_budget})")
     if symbol:
-        candidates = [s for s in idx.symbols if symbol in s.names or s.id == symbol]
+        exact = [s for s in idx.symbols if s.id == symbol]
+        candidates = exact or [s for s in idx.symbols if symbol in s.names]
         if not candidates:
             raise KeyError(f"no symbol {symbol!r}")
+        spans = {(s.file, s.start, s.end) for s in candidates}
+        if len(spans) > 1:
+            # Overloads (constructors especially) share a name: picking the first silently burned budget on
+            # the wrong body. Refuse before spending budget and list ids the drafter can pass instead.
+            listing = "; ".join(f"{s.id} ({s.file}:{s.start}-{s.end})" for s in candidates[:10])
+            raise ValueError(
+                f"{symbol!r} matches {len(candidates)} symbols — pass one symbol id or --file/--start/--end "
+                f"(no budget spent): {listing}"
+            )
         sym = candidates[0]
         window = {"file": sym.file, "start": sym.start, "end": sym.end}
     elif file and start and end:
