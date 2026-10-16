@@ -392,6 +392,6 @@ def test_frontend_themes_render_as_hand_overs(package):
     assert "built in the new screens" in (base / "proposal.md").read_text()
     spec = (base / "specs/order/place-order/spec.md").read_text()
     block = spec.split("### Requirement: Quantity must be positive", 1)[1]
-    assert "> Screen behavior: the new front end implements this" in block
+    assert "> Screen behavior: the new front end implements this requirement" in block
     found = check(ws, ws.root, "order", "place-order", "derive-order-place-order")
     assert [f for f in found if f.level == "ERROR"] == [], [f.render() for f in found]

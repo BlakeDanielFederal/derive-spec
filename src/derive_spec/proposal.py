@@ -519,7 +519,7 @@ def tasks_md(plan: dict[str, Any], live: list[dict[str, Any]], fct: dict[str, An
                 scenarios = ", ".join(f"“{name}”" for name in st["scenario_names"])
                 lines.append(
                     f"- [ ] {group}.{n} Hand “{st['title']}” to the front-end team and verify with them that "
-                    f"the screen meets the scenarios {scenarios} using the data this change's endpoints return"
+                    f"the screen meets the scenarios {scenarios}"
                 )
             lines.append("")
             continue
@@ -564,8 +564,8 @@ def requirement_notes(plan: dict[str, Any]) -> dict[str, list[str]]:
         if _is_frontend(theme):
             for sid in theme["statement_ids"]:
                 notes[sid].append(
-                    "Screen behavior: the new front end implements this; this change supplies the data it "
-                    "needs."
+                    "Screen behavior: the new front end implements this requirement; design.md says where "
+                    "its data comes from."
                 )
     return dict(notes)
 
