@@ -395,3 +395,55 @@ def test_frontend_themes_render_as_hand_overs(package):
     assert "> Screen behavior: the new front end implements this requirement" in block
     found = check(ws, ws.root, "order", "place-order", "derive-order-place-order")
     assert [f for f in found if f.level == "ERROR"] == [], [f.render() for f in found]
+
+
+def test_planned_fixes_cover_gaps_and_gate_tasks(package):
+    ws, src = package
+    plan = deepcopy(PLAN)
+    plan["decisions"] = []
+    plan["planned_fixes"] = [
+        {
+            "fix": "Tell the customer a negative quantity is not allowed.",
+            "today": "A negative quantity gets the same message as zero.",
+            "statement_ids": ["ORD-002"],
+        }
+    ]
+    result = submit_plan(ws, plan)
+    assert result["stored"], result["findings"]  # the fix addresses ORD-002's gap: no E_PLAN_GAPS
+    ledger = Ledger.load(ws)
+    ledger.entries["ORD-002"]["quality"] = {"label": "legacy_quirk"}
+    ledger.save(ws)
+    assert render(ws, src).exit_code == 0
+    base = ws.root / "openspec/changes/derive-order-place-order"
+    proposal = (base / "proposal.md").read_text()
+    assert "## Fixes We Will Make Unless You Object" in proposal
+    assert "- **F1. Tell the customer a negative quantity is not allowed.** Today: A negative" in proposal
+    tasks = (base / "tasks.md").read_text()
+    assert "the 1 planned fixes" in tasks and "— as settled by planned fix F1" in tasks
+    spec = (base / "specs/order/place-order/spec.md").read_text()
+    assert "> Planned fix F1: “Tell the customer a negative quantity is not allowed.”" in spec
+    found = {f.code for f in check(ws, ws.root, "order", "place-order", "derive-order-place-order")}
+    assert "P_SPEC_QUIRK" not in found  # a planned fix addresses a probable legacy defect
+
+
+def test_decisions_read_on_their_own(package):
+    ws, src = package
+    plan = deepcopy(PLAN)
+    plan["decisions"][0].update(
+        today="Zero and negative quantities get the same message.",
+        decided_by="The ordering product owner",
+        decide_by="before the 'Quantity limits' theme starts",
+    )
+    assert submit_plan(ws, plan)["stored"]
+    render(ws, src)
+    proposal = (ws.root / "openspec/changes/derive-order-place-order/proposal.md").read_text()
+    block = proposal.split("## Decisions Needed", 1)[1]
+    assert "   - Today: Zero and negative quantities get the same message." in block
+    assert "   - Options:\n     - Keep one message\n     - Separate messages" in block
+    assert "   - Decided by: The ordering product owner — before the 'Quantity limits' theme starts" in block
+    tasks = (ws.root / "openspec/changes/derive-order-place-order/tasks.md").read_text()
+    assert "“Quantity must be positive”" in tasks and "— as settled by decision 1" in tasks
+    assert (
+        "(1 requirements)" not in proposal
+        and "requirements)" not in proposal.split("## What Changes")[1].split("##")[0]
+    )

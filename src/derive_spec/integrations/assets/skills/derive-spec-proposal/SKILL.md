@@ -46,13 +46,18 @@ a **product manager** reading proposal.md, and a **developer** implementing from
      sets `"layer": "frontend"`: its tasks become hand-overs to the front-end team, not src changes.
    - `out_of_scope`: what this change deliberately does not carry over or build — probable legacy defects
      that will not be reproduced, retired statements, adjacent features — each with a reason.
-   - `decisions`: consolidate the statements' gaps into the product questions a human must answer before
-     building (group gaps that ask the same thing). Each has why it matters, at least two options, a
-     recommendation, and the statement ids it affects. Probable legacy defects (quality label
-     `legacy_quirk`) are decisions ("preserve or fix?") or out of scope — never silent.
+   - `decisions`: ONLY the real product choices a product owner must make (aim for about 5–8). Each has
+     `today` (what the current system does, one sentence), why it matters, at least two options (one per
+     line when rendered), a recommendation ending with one clause of user impact, `decided_by` (a role or
+     group with the authority) and `decide_by` (e.g. "before the '<theme>' theme starts"), and the statement
+     ids it affects. A decision that defers to another party carries a standing default with that cutoff.
+   - `planned_fixes`: probable legacy defects the rewrite corrects unless the product owner objects —
+     `{fix, today, statement_ids}`, one per defect, never bundled. Wrong counts, broken paging, misleading
+     messages, success reported on failure go here, not in `decisions`. Quality label `legacy_quirk`
+     statements belong in a planned fix, a decision or out of scope — never silent.
    - `deferred_questions`: technical unknowns that will not change the requirements or the task list.
      **Every statement that has gaps — including `prior_gaps` from earlier versions — must be referenced by a
-     decision, a deferred question or an out-of-scope item.** If a deferred question's answer COULD change a
+     decision, a planned fix, a deferred question or an out-of-scope item.** If a deferred question's answer COULD change a
      requirement (an engineering default that resolves to different behavior), set `"spec_affecting": true` —
      spec.md then marks the requirement with an Open question note, so implementers are not ambushed.
    - `impact`: users and roles; data (business names for the tables in facts); integrations (email,

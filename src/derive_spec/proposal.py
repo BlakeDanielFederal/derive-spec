@@ -204,9 +204,14 @@ def _product_texts(plan: dict[str, Any]) -> list[tuple[str, str]]:
         out.append(
             (
                 f"decisions[{i}]",
-                " ".join([d["question"], d["why_it_matters"], *d["options"], d["recommendation"]]),
+                " ".join(
+                    [d["question"], d["why_it_matters"], *d["options"], d["recommendation"]]
+                    + [d[k] for k in ("today", "decided_by", "decide_by") if d.get(k)]
+                ),
             )
         )
+    for i, f in enumerate(plan.get("planned_fixes", [])):
+        out.append((f"planned_fixes[{i}]", f"{f['fix']} {f['today']}"))
     for key in ("users", "data", "integrations", "report_domains"):
         out += [(f"impact.{key}", text) for text in plan["impact"][key]]
     out += [(f"glossary[{i}]", f"{g['term']} {g['meaning']}") for i, g in enumerate(plan.get("glossary", []))]
@@ -244,7 +249,7 @@ def verify_plan(
     dropped = dropped_ids or set()
     referenced = {
         sid
-        for group in ("decisions", "deferred_questions", "out_of_scope")
+        for group in ("decisions", "planned_fixes", "deferred_questions", "out_of_scope")
         for item in plan.get(group, [])
         for sid in item.get("statement_ids", [])
     }
@@ -254,7 +259,7 @@ def verify_plan(
         )
     misplaced = {
         sid
-        for group in ("decisions", "deferred_questions")
+        for group in ("decisions", "planned_fixes", "deferred_questions")
         for item in plan.get(group, [])
         for sid in item.get("statement_ids", [])
     } - live_ids
@@ -273,7 +278,7 @@ def verify_plan(
                 error(
                     "E_PLAN_GAPS",
                     f"{open_questions} open question(s) (incl. ones from earlier versions) not addressed by a "
-                    "decision, deferred question or out-of-scope item",
+                    "decision, planned fix, deferred question or out-of-scope item",
                     element=st["id"],
                 )
             )
@@ -363,9 +368,15 @@ def proposal_md(plan: dict[str, Any], live: list[dict[str, Any]], fct: dict[str,
         lines += [f"- **{g['term']}** — {g['meaning']}" for g in plan["glossary"]]
         lines.append("")
     lines += ["## What Changes", ""]
-    for theme, members in _ordered(plan, live):
-        where = "; built in the new screens" if _is_frontend(theme) else ""
-        lines.append(f"- **{theme['name']}** — {theme['summary']} ({len(members)} requirements{where})")
+    if plan["decisions"] or plan.get("planned_fixes"):
+        lines += [
+            "Behavior carries over from the current system except where a planned fix or a decision below "
+            "says otherwise.",
+            "",
+        ]
+    for theme, _members in _ordered(plan, live):
+        where = " (built in the new screens)" if _is_frontend(theme) else ""
+        lines.append(f"- **{theme['name']}**{where} — {theme['summary']}")
     lines += [
         "",
         "## Capabilities",
@@ -393,19 +404,21 @@ def proposal_md(plan: dict[str, Any], live: list[dict[str, Any]], fct: dict[str,
     lines += ["", "## Out of Scope", ""]
     for item in plan["out_of_scope"]:
         lines.append(f"- **{item['item']}** — {item['reason']}")
+    fixes = plan.get("planned_fixes") or []
+    if fixes:
+        lines += ["", "## Fixes We Will Make Unless You Object", ""]
+        lines.append("Probable defects in the current system that the new one corrects by default.")
+        lines.append("")
+        lines += [f"- **F{n}. {f['fix']}** Today: {f['today']}" for n, f in enumerate(fixes, start=1)]
     lines += ["", "## Decisions Needed", ""]
     if plan["decisions"]:
         lines.append(
-            "Open product questions — full context and the affected requirements are in design.md "
+            "Product choices only you can make — the affected requirements are listed in design.md "
             "(Product Decisions and the Requirements They Affect)."
         )
         lines.append("")
         for n, d in enumerate(plan["decisions"], start=1):
-            lines += [
-                f"{n}. **{d['question']}**",
-                "   - Options: " + " / ".join(d["options"]),
-                f"   - Recommended: {d['recommendation']}",
-            ]
+            lines += [f"{n}. **{d['question']}**", *_decision_lines(d, "   ")]
     else:
         lines.append("- None.")
     return "\n".join(lines).rstrip() + "\n"
@@ -452,17 +465,24 @@ def design_md(plan: dict[str, Any], live: list[dict[str, Any]], fct: dict[str, A
         lines.append("")
     if plan["decisions"]:
         lines += ["## Product Decisions and the Requirements They Affect", ""]
-        for pending in plan["decisions"]:
+        for n, pending in enumerate(plan["decisions"], start=1):
             lines += [
-                f"### {pending['question']}",
+                f"### {n}. {pending['question']}",
                 "",
                 pending["why_it_matters"],
                 "",
-                "- Options: " + " / ".join(pending["options"]),
-                f"- Recommended: {pending['recommendation']}",
+                *_decision_lines(pending, ""),
                 f"- Affects: {_titles(pending['statement_ids'], by_id)}",
                 "",
             ]
+    if plan.get("planned_fixes"):
+        lines += ["## Planned Fixes and the Requirements They Affect", ""]
+        for n, fix in enumerate(plan["planned_fixes"], start=1):
+            lines += [
+                f"- **F{n}. {fix['fix']}** Today: {fix['today']} Affects: "
+                f"{_titles(fix['statement_ids'], by_id)}",
+            ]
+        lines.append("")
     lines += ["## Risks / Trade-offs", ""]
     lines += [f"- [{r['risk']}] → {r['mitigation']}" for r in d["risks"]]
     lines += ["", "## Migration Plan", ""]
@@ -491,13 +511,19 @@ def tasks_md(plan: dict[str, Any], live: list[dict[str, Any]], fct: dict[str, An
     target = (fct.get("target") or {}).get("package_dir") or f"{plan['module']}/{plan['feature_package']}"
     lines = ["# Tasks", ""]
     group = 0
-    if plan["decisions"]:
+    gates = _gates(plan)
+    fixes = plan.get("planned_fixes") or []
+    if plan["decisions"] or fixes:
         group += 1
+        parts = []
+        if plan["decisions"]:
+            parts.append(f"the {len(plan['decisions'])} decisions in proposal.md (Decisions Needed)")
+        if fixes:
+            parts.append(f"the {len(fixes)} planned fixes (Fixes We Will Make Unless You Object)")
         lines += [f"## {group}. Ratify the open product decisions", ""]
         lines.append(
-            f"- [ ] {group}.1 Walk the product owner through the {len(plan['decisions'])} decisions in "
-            "proposal.md (Decisions Needed), record each answer beside it in design.md (Product Decisions "
-            "and the Requirements They Affect), and verify every requirement a decision gates still "
+            f"- [ ] {group}.1 Walk the product owner through {' and '.join(parts)}, record each answer or "
+            "objection beside it in design.md, and verify every requirement a decision or fix gates still "
             "matches the recorded answer — any requirement it overturns is updated in the spec delta "
             "before its theme is built"
         )
@@ -519,7 +545,7 @@ def tasks_md(plan: dict[str, Any], live: list[dict[str, Any]], fct: dict[str, An
                 scenarios = ", ".join(f"“{name}”" for name in st["scenario_names"])
                 lines.append(
                     f"- [ ] {group}.{n} Hand “{st['title']}” to the front-end team and verify with them that "
-                    f"the screen meets the scenarios {scenarios}"
+                    f"the screen meets the scenarios {scenarios}{_gate_suffix(gates, st['id'])}"
                 )
             lines.append("")
             continue
@@ -531,7 +557,7 @@ def tasks_md(plan: dict[str, Any], live: list[dict[str, Any]], fct: dict[str, An
             action = "Confirm existing behavior for" if st.get("handoff") == "satisfied" else "Implement"
             lines.append(
                 f"- [ ] {group}.{n} {action} “{st['title']}” in `{target}` and verify with "
-                f"{_test_kind(st)} tests for the scenarios {scenarios}"
+                f"{_test_kind(st)} tests for the scenarios {scenarios}{_gate_suffix(gates, st['id'])}"
             )
         n += 1
         lines += [f"- [ ] {group}.{n} Run `{VERIFY_CMD}` and verify the full suite passes", ""]
@@ -540,6 +566,35 @@ def tasks_md(plan: dict[str, Any], live: list[dict[str, Any]], fct: dict[str, An
 
 def _is_frontend(theme: dict[str, Any]) -> bool:
     return theme.get("layer") == "frontend"
+
+
+def _gate_suffix(gates: dict[str, list[str]], sid: str) -> str:
+    return f" — as settled by {' and '.join(gates[sid])}" if gates.get(sid) else ""
+
+
+def _gates(plan: dict[str, Any]) -> dict[str, list[str]]:
+    """statement id -> the decisions ("decision 3") and planned fixes ("planned fix F2") that may change
+    what gets built for it; tasks carry these so a task never contradicts a recommendation."""
+    gates: dict[str, list[str]] = defaultdict(list)
+    for n, decision in enumerate(plan["decisions"], start=1):
+        for sid in decision["statement_ids"]:
+            gates[sid].append(f"decision {n}")
+    for n, fix in enumerate(plan.get("planned_fixes", []), start=1):
+        for sid in fix["statement_ids"]:
+            gates[sid].append(f"planned fix F{n}")
+    return gates
+
+
+def _decision_lines(d: dict[str, Any], indent: str) -> list[str]:
+    """A decision readable on its own: today's behavior, options one per line, recommendation, decider."""
+    lines = [f"{indent}- Today: {d['today']}"] if d.get("today") else []
+    lines.append(f"{indent}- Options:")
+    lines += [f"{indent}  - {option}" for option in d["options"]]
+    lines.append(f"{indent}- Recommended: {d['recommendation']}")
+    who = " — ".join(x for x in (d.get("decided_by"), d.get("decide_by")) if x)
+    if who:
+        lines.append(f"{indent}- Decided by: {who}")
+    return lines
 
 
 def requirement_notes(plan: dict[str, Any]) -> dict[str, list[str]]:
@@ -552,6 +607,13 @@ def requirement_notes(plan: dict[str, Any]) -> dict[str, list[str]]:
             notes[sid].append(
                 f"Pending decision {n}: “{decision['question']}” (proposal.md, Decisions Needed). This "
                 "requirement records the verified legacy behavior; the decision may change it."
+            )
+    for n, fix in enumerate(plan.get("planned_fixes", []), start=1):
+        for sid in fix["statement_ids"]:
+            notes[sid].append(
+                f"Planned fix F{n}: “{fix['fix']}” (proposal.md, Fixes We Will Make Unless You Object). This "
+                "requirement records the verified legacy behavior; build the fixed behavior unless the "
+                "product owner objects."
             )
     for question in plan.get("deferred_questions", []):
         if question.get("spec_affecting"):
@@ -738,7 +800,7 @@ def check(ws: Workspace, root: Path, module: str, fp: str, change: str) -> list[
         )
     addressed = {
         sid
-        for item in plan.get("out_of_scope", []) + plan.get("decisions", [])
+        for item in plan.get("out_of_scope", []) + plan.get("decisions", []) + plan.get("planned_fixes", [])
         for sid in item.get("statement_ids", [])
     }
     quirks = [sid for sid, lab in labels.items() if lab == "legacy_quirk" and sid not in addressed]

@@ -149,6 +149,45 @@
           "statement_ids": {
             "$ref": "#/$defs/ids",
             "minItems": 1
+          },
+          "today": {
+            "$ref": "#/$defs/line",
+            "description": "What the current system does, in one sentence, so the decision reads on its own"
+          },
+          "decided_by": {
+            "$ref": "#/$defs/line",
+            "description": "Who has the authority to answer (a role or group, not a person's name)"
+          },
+          "decide_by": {
+            "$ref": "#/$defs/line",
+            "description": "When the answer is needed, e.g. 'before the <theme name> theme starts'"
+          }
+        }
+      }
+    },
+    "planned_fixes": {
+      "type": "array",
+      "description": "Probable legacy defects the rewrite will correct unless the product owner objects — kept out of `decisions` so the decisions list holds only real product choices",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "fix",
+          "today",
+          "statement_ids"
+        ],
+        "properties": {
+          "fix": {
+            "$ref": "#/$defs/line",
+            "description": "What the new system will do, in plain words"
+          },
+          "today": {
+            "$ref": "#/$defs/line",
+            "description": "What the current system does wrong, in one sentence"
+          },
+          "statement_ids": {
+            "$ref": "#/$defs/ids",
+            "minItems": 1
           }
         }
       }
