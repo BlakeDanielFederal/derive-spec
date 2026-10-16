@@ -288,8 +288,8 @@ flowchart LR
 - `tasks.md`: a decisions group first (ONE ratification task: walk the product owner through the
   decisions, record answers in design.md, re-verify gated requirements — not one checkbox per decision),
   then the plan's Setup and conventions group (`setup_tasks`), then one numbered group per theme with one
-  verifiable task per requirement (the test kind follows the requirement kind) and `mvn clean test`
-  closing each group.
+  verifiable task per requirement (a pure sign-in gate gets a @WebMvcTest slice; anything whose scenarios
+  assert a save/delete/email gets an H2 @SpringBootTest) and `mvn clean test` closing each group.
 - The spec delta marks every requirement a pending decision gates with a blockquote ("Pending decision N …
   records the verified legacy behavior"), so the spec (legacy truth) and the proposal (proposed change)
   never read as contradicting; a deferred question whose answer could change a requirement sets
