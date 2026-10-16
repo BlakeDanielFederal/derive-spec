@@ -541,19 +541,18 @@ def tasks_md(plan: dict[str, Any], live: list[dict[str, Any]], fct: dict[str, An
         if fixes:
             parts.append(f"the {len(fixes)} planned fixes (Fixes We Will Make Unless You Object)")
         lines += [f"## {group}. Ratify the open product decisions", ""]
-        deciders = _deciders(plan)
-        who = f" with {'; '.join(deciders)}" if deciders else " with the product owner"
         dates = (
             " set the date of each delivery step and each decision's deadline,"
             if plan.get("delivery")
             else ""
         )
         lines.append(
-            f"- [ ] {group}.1 Hold the ratification meeting{who}: walk through {' and '.join(parts)},{dates} "
-            "record each answer or objection beside it in design.md, and verify every requirement a decision or "
-            "fix gates still matches the recorded answer — any requirement it overturns is updated in the spec "
+            f"- [ ] {group}.1 Hold the ratification meeting: walk through {' and '.join(parts)},{dates} record "
+            "each answer or objection beside it in design.md, and verify every requirement a decision or fix "
+            "gates still matches the recorded answer — any requirement it overturns is updated in the spec "
             "delta before its theme is built"
         )
+        lines += [f"  - {line}" for line in _who_answers(plan)]
         lines.append("")
     setup = plan.get("setup_tasks") or []
     if setup:
@@ -644,15 +643,18 @@ def _decision_pointer(plan: dict[str, Any], theme: dict[str, Any]) -> str:
     return f" *Decisions {listed} may change this.*"
 
 
-def _deciders(plan: dict[str, Any]) -> list[str]:
-    """Everyone the ratification meeting needs: each decision's decider and each fix area's objector."""
-    seen: list[str] = []
-    for who in [d.get("decided_by") for d in plan["decisions"]] + list(
-        (plan.get("fix_area_reviewers") or {}).values()
-    ):
-        if who and who not in seen:
-            seen.append(who)
-    return seen
+def _who_answers(plan: dict[str, Any]) -> list[str]:
+    """Who the ratification meeting needs, one line per decision and per fix area (free-text roles do not
+    dedupe, so each is listed beside what it answers rather than joined into one sentence)."""
+    out = [
+        f"Decision {n} ({d['question']}): {d['decided_by']}"
+        for n, d in enumerate(plan["decisions"], start=1)
+        if d.get("decided_by")
+    ]
+    out += [f"Fixes, {area}: {who}" for area, who in (plan.get("fix_area_reviewers") or {}).items()]
+    if plan.get("planned_fixes") and plan.get("fixes_reviewed_by"):
+        out.append(f"Other fixes: {plan['fixes_reviewed_by']}")
+    return out
 
 
 def _fixes_by_area(fixes: list[dict[str, Any]]) -> list[tuple[str, list[tuple[int, dict[str, Any]]]]]:

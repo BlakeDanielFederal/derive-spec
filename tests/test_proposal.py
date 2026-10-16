@@ -513,5 +513,9 @@ def test_what_changes_points_at_decisions_and_ratification_names_deciders(packag
     assert bullet.endswith("*Decision 1 may change this.*")
     assert "### Audit\n\nWho may object: The audit lead" in proposal
     tasks = (base / "tasks.md").read_text()
-    assert "Hold the ratification meeting with The ordering product owner; The audit lead:" in tasks
+    assert (
+        "  - Decision 1 (Should a negative quantity get its own message?): The ordering product owner"
+        in tasks
+    )
+    assert "  - Fixes, Audit: The audit lead" in tasks
     assert "set the date of each delivery step and each decision's deadline" in tasks
