@@ -289,7 +289,9 @@ flowchart LR
   decisions, record answers in design.md, re-verify gated requirements — not one checkbox per decision),
   then the plan's Setup and conventions group (`setup_tasks`), then one numbered group per theme with one
   verifiable task per requirement (a pure sign-in gate gets a @WebMvcTest slice; anything whose scenarios
-  assert a save/delete/email gets an H2 @SpringBootTest) and `mvn clean test` closing each group.
+  assert a save/delete/email gets an H2 @SpringBootTest) and `mvn clean test` closing each group. A theme
+  marked `layer: frontend` (pure screen behavior) renders as hand-overs to the front-end team instead —
+  no src task, no suite run — and spec.md notes the front-end ownership on each of its requirements.
 - The spec delta marks every requirement a pending decision gates with a blockquote ("Pending decision N …
   records the verified legacy behavior"), so the spec (legacy truth) and the proposal (proposed change)
   never read as contradicting; a deferred question whose answer could change a requirement sets
