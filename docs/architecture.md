@@ -278,10 +278,11 @@ flowchart LR
 - `proposal.md`: Why (business problem), optional Terms (glossary), What Changes by theme (screen themes
   marked as built in the new screens; behavior carries over except where a fix or decision says otherwise),
   Capabilities, Impact (users, data, integrations, report domains — grouped sub-bullets), Out of Scope
-  (the only place that may cite retired/rejected statements), Fixes We Will Make Unless You Object
-  (`planned_fixes`: probable legacy defects, one per line with what happens today), and Decisions Needed
-  (only real product choices: today's behavior, options one per line, recommendation with user impact,
-  who decides and by when; affected requirements live in design.md).
+  (the only place that may cite retired/rejected statements), When Users Get It (`delivery`: order and
+  milestones), Decisions Needed (only real product choices: today's behavior, options one per line,
+  recommendation with user impact, who decides, by when, and what happens if unanswered; affected
+  requirements live in design.md), then Fixes We Will Make Unless You Object (`planned_fixes`: probable
+  legacy defects grouped by `area`, each with what happens today, plus who may object).
 - `design.md`: Context (legacy endpoints covered, target package and its classes), Goals/Non-Goals,
   Decisions with alternatives, Product Decisions and the Requirements They Affect (each pending decision's
   question, why it matters, options, recommendation and the requirement titles it gates), Risks →
