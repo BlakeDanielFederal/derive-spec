@@ -50,7 +50,7 @@
       "type": "string",
       "minLength": 80,
       "maxLength": 600,
-      "description": "The business problem in one to three sentences \u2014 for a product manager; no tool or extraction talk"
+      "description": "The business problem in one to three sentences — for a product manager; no tool or extraction talk"
     },
     "themes": {
       "type": "array",
@@ -161,6 +161,10 @@
           "decide_by": {
             "$ref": "#/$defs/line",
             "description": "When the answer is needed, e.g. 'before the <theme name> theme starts'"
+          },
+          "if_unanswered": {
+            "$ref": "#/$defs/line",
+            "description": "What happens if no answer arrives by decide_by (e.g. 'the recommendation stands')"
           }
         }
       }
@@ -188,6 +192,10 @@
           "statement_ids": {
             "$ref": "#/$defs/ids",
             "minItems": 1
+          },
+          "area": {
+            "$ref": "#/$defs/line",
+            "description": "Grouping heading for the fixes list, e.g. 'Federal Register listings'"
           }
         }
       }
@@ -250,7 +258,7 @@
           "items": {
             "$ref": "#/$defs/line"
           },
-          "description": "Report domains touched (fate, engineering, ecotox, health\u2026) or empty when none"
+          "description": "Report domains touched (fate, engineering, ecotox, health…) or empty when none"
         }
       }
     },
@@ -394,6 +402,17 @@
           }
         }
       }
+    },
+    "fixes_reviewed_by": {
+      "$ref": "#/$defs/line",
+      "description": "Who may object to the planned fixes, and by when (one line, rendered with the fixes list)"
+    },
+    "delivery": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/line"
+      },
+      "description": "Order of delivery a product manager needs: this change, sibling changes it depends on or unblocks, the screens, data cutover — one line each; rendered as proposal.md 'When Users Get It'"
     }
   }
 }

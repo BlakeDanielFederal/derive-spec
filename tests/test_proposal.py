@@ -447,3 +447,45 @@ def test_decisions_read_on_their_own(package):
         "(1 requirements)" not in proposal
         and "requirements)" not in proposal.split("## What Changes")[1].split("##")[0]
     )
+
+
+def test_delivery_grouped_fixes_and_decision_fallback(package):
+    ws, src = package
+    plan = deepcopy(PLAN)
+    plan["decisions"][0].update(if_unanswered="The recommendation stands.")
+    plan["delivery"] = ["This change ships first.", "The order screens follow in a separate change."]
+    plan["fixes_reviewed_by"] = "The ordering product owner, at the ratification meeting."
+    plan["planned_fixes"] = [
+        {
+            "fix": "Zero quantities get their own message.",
+            "today": "They share one.",
+            "statement_ids": ["ORD-002"],
+            "area": "Messages",
+        },
+        {
+            "fix": "Large orders are logged.",
+            "today": "Nothing is logged.",
+            "statement_ids": ["ORD-001"],
+            "area": "Audit",
+        },
+        {
+            "fix": "Negative quantities get their own message.",
+            "today": "They share one.",
+            "statement_ids": ["ORD-002"],
+            "area": "Messages",
+        },
+    ]
+    assert submit_plan(ws, plan)["stored"]
+    render(ws, src)
+    proposal = (ws.root / "openspec/changes/derive-order-place-order/proposal.md").read_text()
+    assert proposal.index("## When Users Get It") < proposal.index("## Capabilities")
+    assert "1. This change ships first." in proposal
+    assert proposal.index("## Decisions Needed") < proposal.index("## Fixes We Will Make Unless You Object")
+    assert "   - If not answered in time: The recommendation stands." in proposal
+    fixes = proposal.split("## Fixes We Will Make Unless You Object", 1)[1]
+    assert "Who may object: The ordering product owner, at the ratification meeting." in fixes
+    messages = fixes.split("### Messages", 1)[1].split("###", 1)[0]
+    assert "**F1. Zero quantities" in messages and "**F3. Negative quantities" in messages  # numbers kept
+    assert "**F2. Large orders are logged.**" in fixes.split("### Audit", 1)[1]
+    found = check(ws, ws.root, "order", "place-order", "derive-order-place-order")
+    assert [f for f in found if f.level == "ERROR"] == [], [f.render() for f in found]

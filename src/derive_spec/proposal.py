@@ -206,12 +206,15 @@ def _product_texts(plan: dict[str, Any]) -> list[tuple[str, str]]:
                 f"decisions[{i}]",
                 " ".join(
                     [d["question"], d["why_it_matters"], *d["options"], d["recommendation"]]
-                    + [d[k] for k in ("today", "decided_by", "decide_by") if d.get(k)]
+                    + [d[k] for k in ("today", "decided_by", "decide_by", "if_unanswered") if d.get(k)]
                 ),
             )
         )
     for i, f in enumerate(plan.get("planned_fixes", [])):
-        out.append((f"planned_fixes[{i}]", f"{f['fix']} {f['today']}"))
+        out.append((f"planned_fixes[{i}]", f"{f['fix']} {f['today']} {f.get('area', '')}".strip()))
+    out += [(f"delivery[{i}]", step) for i, step in enumerate(plan.get("delivery", []))]
+    if plan.get("fixes_reviewed_by"):
+        out.append(("fixes_reviewed_by", plan["fixes_reviewed_by"]))
     for key in ("users", "data", "integrations", "report_domains"):
         out += [(f"impact.{key}", text) for text in plan["impact"][key]]
     out += [(f"glossary[{i}]", f"{g['term']} {g['meaning']}") for i, g in enumerate(plan.get("glossary", []))]
@@ -345,7 +348,9 @@ def _titles(ids: list[str], by_id: dict[str, dict[str, Any]]) -> str:
     return "; ".join(f"“{by_id[i]['title']}”" for i in ids if i in by_id)
 
 
-_PERSISTENCE_VERBS = re.compile(r"\b(deleted|removed|saved|created|recorded|completed|emailed|sent|marked)\b", re.I)
+_PERSISTENCE_VERBS = re.compile(
+    r"\b(deleted|removed|saved|created|recorded|completed|emailed|sent|marked)\b", re.I
+)
 
 
 def _test_kind(st: dict[str, Any]) -> str:
@@ -377,6 +382,9 @@ def proposal_md(plan: dict[str, Any], live: list[dict[str, Any]], fct: dict[str,
     for theme, _members in _ordered(plan, live):
         where = " (built in the new screens)" if _is_frontend(theme) else ""
         lines.append(f"- **{theme['name']}**{where} — {theme['summary']}")
+    if plan.get("delivery"):
+        lines += ["", "## When Users Get It", ""]
+        lines += [f"{n}. {step}" for n, step in enumerate(plan["delivery"], start=1)]
     lines += [
         "",
         "## Capabilities",
@@ -404,12 +412,6 @@ def proposal_md(plan: dict[str, Any], live: list[dict[str, Any]], fct: dict[str,
     lines += ["", "## Out of Scope", ""]
     for item in plan["out_of_scope"]:
         lines.append(f"- **{item['item']}** — {item['reason']}")
-    fixes = plan.get("planned_fixes") or []
-    if fixes:
-        lines += ["", "## Fixes We Will Make Unless You Object", ""]
-        lines.append("Probable defects in the current system that the new one corrects by default.")
-        lines.append("")
-        lines += [f"- **F{n}. {f['fix']}** Today: {f['today']}" for n, f in enumerate(fixes, start=1)]
     lines += ["", "## Decisions Needed", ""]
     if plan["decisions"]:
         lines.append(
@@ -421,6 +423,17 @@ def proposal_md(plan: dict[str, Any], live: list[dict[str, Any]], fct: dict[str,
             lines += [f"{n}. **{d['question']}**", *_decision_lines(d, "   ")]
     else:
         lines.append("- None.")
+    fixes = plan.get("planned_fixes") or []
+    if fixes:
+        lines += ["", "## Fixes We Will Make Unless You Object", ""]
+        lines.append("Probable defects in the current system that the new one corrects by default.")
+        if plan.get("fixes_reviewed_by"):
+            lines.append(f"Who may object: {plan['fixes_reviewed_by']}")
+        for area, items in _fixes_by_area(fixes):
+            lines.append("")
+            if area:
+                lines += [f"### {area}", ""]
+            lines += [f"- **F{n}. {f['fix']}** Today: {f['today']}" for n, f in items]
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -477,12 +490,15 @@ def design_md(plan: dict[str, Any], live: list[dict[str, Any]], fct: dict[str, A
             ]
     if plan.get("planned_fixes"):
         lines += ["## Planned Fixes and the Requirements They Affect", ""]
-        for n, fix in enumerate(plan["planned_fixes"], start=1):
-            lines += [
-                f"- **F{n}. {fix['fix']}** Today: {fix['today']} Affects: "
-                f"{_titles(fix['statement_ids'], by_id)}",
-            ]
-        lines.append("")
+        for area, items in _fixes_by_area(plan["planned_fixes"]):
+            if area:
+                lines += [f"### {area}", ""]
+            for n, fix in items:
+                lines.append(
+                    f"- **F{n}. {fix['fix']}** Today: {fix['today']} Affects: "
+                    f"{_titles(fix['statement_ids'], by_id)}"
+                )
+            lines.append("")
     lines += ["## Risks / Trade-offs", ""]
     lines += [f"- [{r['risk']}] → {r['mitigation']}" for r in d["risks"]]
     lines += ["", "## Migration Plan", ""]
@@ -594,7 +610,18 @@ def _decision_lines(d: dict[str, Any], indent: str) -> list[str]:
     who = " — ".join(x for x in (d.get("decided_by"), d.get("decide_by")) if x)
     if who:
         lines.append(f"{indent}- Decided by: {who}")
+    if d.get("if_unanswered"):
+        lines.append(f"{indent}- If not answered in time: {d['if_unanswered']}")
     return lines
+
+
+def _fixes_by_area(fixes: list[dict[str, Any]]) -> list[tuple[str, list[tuple[int, dict[str, Any]]]]]:
+    """Group planned fixes under their `area` heading in first-appearance order; each keeps its F-number
+    from list order (tasks and spec notes cite it). Fixes without an area come first, ungrouped."""
+    groups: dict[str, list[tuple[int, dict[str, Any]]]] = {}
+    for n, fix in enumerate(fixes, start=1):
+        groups.setdefault(fix.get("area") or "", []).append((n, fix))
+    return sorted(groups.items(), key=lambda kv: kv[0] != "")
 
 
 def requirement_notes(plan: dict[str, Any]) -> dict[str, list[str]]:

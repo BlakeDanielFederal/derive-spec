@@ -50,16 +50,22 @@ a **product manager** reading proposal.md, and a **developer** implementing from
      `today` (what the current system does, one sentence), why it matters, at least two options (one per
      line when rendered), a recommendation ending with one clause of user impact, `decided_by` (a role or
      group with the authority) and `decide_by` (e.g. "before the '<theme>' theme starts"), and the statement
-     ids it affects. A decision that defers to another party carries a standing default with that cutoff.
+     ids it affects. Every decision says `if_unanswered` (what happens if no answer arrives in time — usually
+     "the recommendation stands"). A planned fix that widens access or changes policy is NOT a fix — make it
+     part of a decision.
    - `planned_fixes`: probable legacy defects the rewrite corrects unless the product owner objects —
      `{fix, today, statement_ids}`, one per defect, never bundled. Wrong counts, broken paging, misleading
-     messages, success reported on failure go here, not in `decisions`. Quality label `legacy_quirk`
+     messages, success reported on failure go here, not in `decisions`. Give each an `area` (the list is
+     grouped by it) and set `fixes_reviewed_by` (who may object, and when). Quality label `legacy_quirk`
      statements belong in a planned fix, a decision or out of scope — never silent.
    - `deferred_questions`: technical unknowns that will not change the requirements or the task list.
      **Every statement that has gaps — including `prior_gaps` from earlier versions — must be referenced by a
      decision, a planned fix, a deferred question or an out-of-scope item.** If a deferred question's answer COULD change a
      requirement (an engineering default that resolves to different behavior), set `"spec_affecting": true` —
      spec.md then marks the requirement with an Open question note, so implementers are not ambushed.
+   - `delivery`: the order a product manager needs — this change, the changes it depends on or unblocks
+     (say which change builds a shared piece), the screens, the data cutover. Order and milestones only;
+     never invent calendar dates.
    - `impact`: users and roles; data (business names for the tables in facts); integrations (email,
      history/audit, other modules); report domains touched (or empty).
    - `design`: context (legacy behavior vs the target package and its existing classes from facts),
