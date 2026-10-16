@@ -358,7 +358,7 @@ def test_test_kind_follows_what_the_scenarios_assert():
     from derive_spec.proposal import _test_kind
 
     gate = {"kind": "authorization", "scenarios": [{"when": "signed in", "then": "the page loads"}]}
-    assert _test_kind(gate) == "@WebMvcTest (with TestSecurityConfig)"
+    assert _test_kind(gate) == "@WebMvcTest slice (with method security enabled)"
     persisting_gate = {
         "kind": "authorization",
         "scenarios": [{"when": "permitted", "then": "the assignment is deleted"}],

@@ -356,7 +356,7 @@ def _test_kind(st: dict[str, Any]) -> str:
     if st["kind"] == "authorization" and not any(
         _PERSISTENCE_VERBS.search(f"{sc['when']} {sc['then']}") for sc in st["scenarios"]
     ):
-        return "@WebMvcTest (with TestSecurityConfig)"
+        return "@WebMvcTest slice (with method security enabled)"
     return "H2 @SpringBootTest"
 
 
