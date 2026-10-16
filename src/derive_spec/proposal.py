@@ -345,7 +345,7 @@ def _titles(ids: list[str], by_id: dict[str, dict[str, Any]]) -> str:
     return "; ".join(f"“{by_id[i]['title']}”" for i in ids if i in by_id)
 
 
-_PERSISTENCE_VERBS = re.compile(r"\b(deleted|saved|created|recorded|completed|emailed|sent|marked)\b", re.I)
+_PERSISTENCE_VERBS = re.compile(r"\b(deleted|removed|saved|created|recorded|completed|emailed|sent|marked)\b", re.I)
 
 
 def _test_kind(st: dict[str, Any]) -> str:
