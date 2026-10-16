@@ -41,7 +41,9 @@ a **product manager** reading proposal.md, and a **developer** implementing from
    - `themes`: 4–10 cohesive behavior areas named for what users do or rely on (e.g. "Removing an
      assignment", "Who may manage which assignment types"). **Every live statement goes in exactly one
      theme.** A summary is one sentence a product manager understands. Theme order is the build order —
-     put foundations (permissions, creating things) before what depends on them.
+     put foundations (permissions, creating things) before what depends on them. A theme that is pure
+     screen behavior (a remembered view, export or print buttons, a hidden action, a default page order)
+     sets `"layer": "frontend"`: its tasks become hand-overs to the front-end team, not src changes.
    - `out_of_scope`: what this change deliberately does not carry over or build — probable legacy defects
      that will not be reproduced, retired statements, adjacent features — each with a reason.
    - `decisions`: consolidate the statements' gaps into the product questions a human must answer before

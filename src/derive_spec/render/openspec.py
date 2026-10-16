@@ -23,25 +23,12 @@ PROPOSAL_WHY = (
 )
 
 
-def requirement_block(st: dict[str, Any], pending: list[tuple[int | None, str]] | None = None) -> str:
-    """`pending`: (decision number, question) pairs from the proposal plan that may change this
-    requirement — a numbered decision of the proposal, or (None, question) for a deferred question
-    flagged spec_affecting — rendered as a note so the spec (verified legacy behavior) never reads as
-    contradicting the open question."""
+def requirement_block(st: dict[str, Any], notes: list[str] | None = None) -> str:
+    """`notes`: blockquote lines from the proposal plan (pending decisions, spec-affecting open questions,
+    front-end ownership) so the spec — verified legacy behavior — never reads as contradicting the plan."""
     lines = [f"### Requirement: {st['title']}", "", st["requirement"], ""]
-    for n, question in pending or []:
-        if n is None:
-            lines += [
-                f"> Open question: “{question}” (design.md, Open Questions). This requirement records "
-                "the verified legacy behavior; the answer may adjust it.",
-                "",
-            ]
-        else:
-            lines += [
-                f"> Pending decision {n}: “{question}” (proposal.md, Decisions Needed). This requirement "
-                "records the verified legacy behavior; the decision may change it.",
-                "",
-            ]
+    for note in notes or []:
+        lines += [f"> {note}", ""]
     for sc in st["scenarios"]:
         lines += [
             f"#### Scenario: {sc['name']}",
@@ -60,11 +47,11 @@ def spec_doc(
     header: str,
     req_section: str,
     ordered: bool = False,
-    pending: dict[str, list[tuple[int | None, str]]] | None = None,
+    notes: dict[str, list[str]] | None = None,
 ) -> str:
-    pend = pending or {}
+    by_id = notes or {}
     blocks = (
-        [requirement_block(s, pend.get(s["id"])) + "\n" for s in statements]
+        [requirement_block(s, by_id.get(s["id"])) + "\n" for s in statements]
         if ordered
         else sort_blocks(statements)
     )
@@ -97,14 +84,8 @@ def render_change(
         from derive_spec.proposal import render_package, statements_by_theme
 
         written = render_package(base, plan, statements, facts or {}, change_name(module, fp))
-        pending: dict[str, list[tuple[int | None, str]]] = {}
-        for n, decision in enumerate(plan["decisions"], start=1):
-            for sid in decision["statement_ids"]:
-                pending.setdefault(sid, []).append((n, decision["question"]))
-        for question in plan.get("deferred_questions", []):
-            if question.get("spec_affecting"):
-                for sid in question["statement_ids"]:
-                    pending.setdefault(sid, []).append((None, question["question"]))
+        from derive_spec.proposal import requirement_notes
+
         specs_dir = base / "specs" / module / fp
         atomic_write_text(
             specs_dir / "spec.md",
@@ -114,7 +95,7 @@ def render_change(
                 header=f"# {fp} (delta)",
                 req_section="ADDED Requirements",
                 ordered=True,
-                pending=pending,
+                notes=requirement_notes(plan),
             ),
         )
         return [*written, specs_dir / "spec.md"]

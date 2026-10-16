@@ -364,7 +364,8 @@ def proposal_md(plan: dict[str, Any], live: list[dict[str, Any]], fct: dict[str,
         lines.append("")
     lines += ["## What Changes", ""]
     for theme, members in _ordered(plan, live):
-        lines.append(f"- **{theme['name']}** — {theme['summary']} ({len(members)} requirements)")
+        where = "; built in the new screens" if _is_frontend(theme) else ""
+        lines.append(f"- **{theme['name']}** — {theme['summary']} ({len(members)} requirements{where})")
     lines += [
         "",
         "## Capabilities",
@@ -510,6 +511,18 @@ def tasks_md(plan: dict[str, Any], live: list[dict[str, Any]], fct: dict[str, An
         lines.append("")
     for theme, members in _ordered(plan, live):
         group += 1
+        if _is_frontend(theme):
+            # Screen behavior: nothing changes in this repo, so no src task and no suite run — the task is
+            # the hand-over, verified against the scenarios with the front-end team.
+            lines += [f"## {group}. {theme['name']} (front end)", ""]
+            for n, st in enumerate(members, start=1):
+                scenarios = ", ".join(f"“{name}”" for name in st["scenario_names"])
+                lines.append(
+                    f"- [ ] {group}.{n} Hand “{st['title']}” to the front-end team and verify with them that "
+                    f"the screen meets the scenarios {scenarios} using the data this change's endpoints return"
+                )
+            lines.append("")
+            continue
         lines += [f"## {group}. {theme['name']}", ""]
         n = 0
         for st in members:
@@ -523,6 +536,38 @@ def tasks_md(plan: dict[str, Any], live: list[dict[str, Any]], fct: dict[str, An
         n += 1
         lines += [f"- [ ] {group}.{n} Run `{VERIFY_CMD}` and verify the full suite passes", ""]
     return "\n".join(lines).rstrip() + "\n"
+
+
+def _is_frontend(theme: dict[str, Any]) -> bool:
+    return theme.get("layer") == "frontend"
+
+
+def requirement_notes(plan: dict[str, Any]) -> dict[str, list[str]]:
+    """Per-requirement notes for the spec delta: pending decisions, spec-affecting open questions, and
+    front-end ownership — so a requirement that states verified legacy behavior never reads as
+    contradicting the plan."""
+    notes: dict[str, list[str]] = defaultdict(list)
+    for n, decision in enumerate(plan["decisions"], start=1):
+        for sid in decision["statement_ids"]:
+            notes[sid].append(
+                f"Pending decision {n}: “{decision['question']}” (proposal.md, Decisions Needed). This "
+                "requirement records the verified legacy behavior; the decision may change it."
+            )
+    for question in plan.get("deferred_questions", []):
+        if question.get("spec_affecting"):
+            for sid in question["statement_ids"]:
+                notes[sid].append(
+                    f"Open question: “{question['question']}” (design.md, Open Questions). This requirement "
+                    "records the verified legacy behavior; the answer may adjust it."
+                )
+    for theme in plan["themes"]:
+        if _is_frontend(theme):
+            for sid in theme["statement_ids"]:
+                notes[sid].append(
+                    "Screen behavior: the new front end implements this; this change supplies the data it "
+                    "needs."
+                )
+    return dict(notes)
 
 
 def statements_by_theme(plan: dict[str, Any], statements: list[dict[str, Any]]) -> list[dict[str, Any]]:

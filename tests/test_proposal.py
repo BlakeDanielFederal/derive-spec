@@ -368,3 +368,30 @@ def test_test_kind_follows_what_the_scenarios_assert():
         _test_kind({"kind": "validation", "scenarios": [{"when": "x", "then": "nothing is saved"}]})
         == "H2 @SpringBootTest"
     )
+
+
+def test_frontend_themes_render_as_hand_overs(package):
+    ws, src = package
+    plan = deepcopy(PLAN)
+    plan["themes"] = [
+        {**PLAN["themes"][0], "statement_ids": ["ORD-001"]},
+        {
+            "name": "Order screen behavior",
+            "summary": "The order screen shows the quantity message beside the field the customer typed in.",
+            "statement_ids": ["ORD-002"],
+            "layer": "frontend",
+        },
+    ]
+    assert submit_plan(ws, plan)["stored"]
+    assert render(ws, src).exit_code == 0
+    base = ws.root / "openspec/changes/derive-order-place-order"
+    tasks = (base / "tasks.md").read_text()
+    front = tasks.split("## 3. Order screen behavior (front end)", 1)[1]
+    assert "Hand “Quantity must be positive” to the front-end team and verify" in front
+    assert "mvn clean test" not in front and "Implement" not in front
+    assert "built in the new screens" in (base / "proposal.md").read_text()
+    spec = (base / "specs/order/place-order/spec.md").read_text()
+    block = spec.split("### Requirement: Quantity must be positive", 1)[1]
+    assert "> Screen behavior: the new front end implements this" in block
+    found = check(ws, ws.root, "order", "place-order", "derive-order-place-order")
+    assert [f for f in found if f.level == "ERROR"] == [], [f.render() for f in found]

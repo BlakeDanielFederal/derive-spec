@@ -81,6 +81,13 @@
           "statement_ids": {
             "$ref": "#/$defs/ids",
             "minItems": 1
+          },
+          "layer": {
+            "enum": [
+              "backend",
+              "frontend"
+            ],
+            "description": "Where the theme is built. 'frontend' = screen behavior the new front end implements (view memory, export buttons, hidden actions, default page order); this change only supplies the data. Its tasks become hand-overs, not src changes. Default 'backend'."
           }
         }
       }
