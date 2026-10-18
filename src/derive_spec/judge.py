@@ -21,9 +21,14 @@ lands in ``entry["quality"]``, separate from ``entry["judge"]``, so either pass 
 Transport is an injected callable so tests never touch the network; the default uses only ``urllib`` and
 ``socket``:
 
-- ``OLLAMA_HOST`` (default ``http://localhost:11434``), ``DERIVE_SPEC_JUDGE_MODEL`` (default ``nimble``).
+- ``OLLAMA_HOST`` (default ``http://localhost:11434``), ``DERIVE_SPEC_JUDGE_MODEL`` (default ``clef:cloud``).
+  A ``:cloud`` model is still called through the local server, which forwards it to ollama.com — that needs
+  Ollama 0.40.5+ signed in to ollama.com, and the requirement text and cited code leave the machine. Set
+  ``DERIVE_SPEC_JUDGE_MODEL=nimble`` (or ``tev1``) to keep judging fully local.
 - connect timeout 5 s (a pre-flight socket connect that yields a "start Ollama" message on refusal),
-  read timeout 300 s (local models are slow on multi-range evidence).
+  read timeout 300 s (decision models are slow on multi-range evidence).
+- an HTTP error from the server surfaces the server's own message (e.g. a cloud model on an Ollama too old to
+  forward it), not a misleading "cannot reach".
 
 The caller (``cli.py``) maps :class:`JudgeError` to a usage-class exit (2) via its own ``fail()``.
 """
@@ -47,7 +52,7 @@ from derive_spec.store import Ledger
 from derive_spec.workspace import Workspace
 
 DEFAULT_HOST = "http://localhost:11434"
-DEFAULT_MODEL = "nimble"
+DEFAULT_MODEL = "clef:cloud"
 CONNECT_TIMEOUT_S = 5
 READ_TIMEOUT_S = 300
 STATE_CHAR_CAP = 6_000  # keep the cited-evidence window bounded; anchors are preserved on overflow
@@ -249,6 +254,8 @@ def default_transport(url: str, payload: dict[str, Any]) -> dict[str, Any]:
     try:
         with urllib.request.urlopen(request, timeout=READ_TIMEOUT_S) as resp:
             return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:  # the server answered: report what it said, not "cannot reach"
+        raise JudgeError(_refused(url, exc, payload.get("model", _env_model()))) from exc
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
         msg = _failed(url, exc) if isinstance(exc, json.JSONDecodeError) else _unreachable(url, exc).args[0]
         raise JudgeError(msg) from exc
@@ -259,6 +266,21 @@ def _unreachable(url: str, exc: Exception) -> JudgeError:
         f"cannot reach the Ollama judge at {url} ({exc}). Start Ollama and pull the model "
         f"(`ollama serve`, `ollama pull {_env_model()}`), then retry."
     )
+
+
+def _refused(url: str, exc: urllib.error.HTTPError, model: str) -> str:
+    try:
+        said = json.loads(exc.read().decode("utf-8")).get("error") or str(exc)
+    except (ValueError, OSError, AttributeError):
+        said = str(exc)
+    hint = (
+        " Cloud decision models are forwarded by the local server only from Ollama 0.40.5 on, signed in to "
+        "ollama.com: update the Ollama app and run `ollama signin`, or set DERIVE_SPEC_JUDGE_MODEL to a local "
+        "model such as nimble."
+        if str(model).endswith("cloud")
+        else f" Check that `ollama pull {model}` succeeded."
+    )
+    return f"the judge at {url} refused the request for {model}: {said}.{hint}"
 
 
 def _failed(url: str, exc: Exception) -> str:

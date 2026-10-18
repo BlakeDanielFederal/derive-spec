@@ -58,7 +58,7 @@ flowchart TD
   C --> D["agent drafts statements"]
   D --> E{"submit: schema + verifier"}
   E -- "findings" --> D
-  E -- "verified" --> F["judge (local Ollama System One: nimble/tev1) → review (human marks)"]
+  E -- "verified" --> F["judge (Ollama System One: clef:cloud by default, nimble/tev1 local) → review (human marks)"]
   F --> G["render OpenSpec + traceability · metrics"]
   G --> H{"openspec validate --strict"}
   H -- "issues" --> D
@@ -122,7 +122,7 @@ sequenceDiagram
   participant A as Host agent (Claude · Copilot · Codex)
   participant C as derive-spec CLI
   participant Jn as Joern
-  participant Jd as Ollama judge (nimble)
+  participant Jd as Ollama judge (clef:cloud)
   participant O as openspec validate
 
   H->>C: doctor, then configure (source root + target root)
@@ -312,12 +312,14 @@ every replaced version is kept in the ledger and the plan must address `prior_ga
 
 ## Judge, review, metrics (Phase 8)
 
-Grounding is mechanical; entailment is not. `judge.py` asks a **local** Ollama System One decision model
-(Ollama 0.35+; `nimble`, `tev1`) whether the cited code supports each verified statement: one
-`POST /v1/systemone` per statement with two typed questions — a `choice` verdict
-(supported/partially-supported/unsupported/contradicted) and a `noul` support probability — over the
-requirement, scenarios and the cited lines (anchor-centered windows capped at 6k chars). No remote API, no
-host agent: the judge is a local decision model and stays advisory — a verdict of `supported` flips the
+Grounding is mechanical; entailment is not. `judge.py` asks an Ollama System One decision model whether the
+cited code supports each verified statement: one `POST /v1/systemone` to the local server per statement with
+two typed questions — a `choice` verdict (supported/partially-supported/unsupported/contradicted) and a `noul`
+support probability — over the requirement, scenarios and the cited lines (anchor-centered windows capped at
+6k chars). The default model is `clef:cloud` (Cloudflare's 27B decision model, forwarded by the local server
+to ollama.com — needs Ollama 0.40.5+ signed in; the requirement and cited code leave the machine);
+`DERIVE_SPEC_JUDGE_MODEL=nimble` (or `tev1`) keeps judging fully local. No host agent: the judge is a decision
+model and stays advisory — a verdict of `supported` flips the
 ledger to `judged`, anything else keeps `verified` and enters the review queue at high priority.
 `review.py` records human marks (`accepted`/`needs-edits`/`rejected`; rejected flips the ledger status).
 `metrics.py` aggregates the submission log, ledger and store (accept rates, finding histograms, retry
@@ -346,7 +348,7 @@ flowchart LR
   defaults["judge_examples.json<br/>(packaged, made-up shop domain)"] --> ex["examples per label<br/>(max 3, never the statement itself)"]
   promoted["review set --quality L --example<br/>(reviewer-promoted statements, newest first)"] --> ex
   ex --> crit["quality criteria"]
-  req["requirement text only"] --> q{"nimble: quality choice"}
+  req["requirement text only"] --> q{"decision model: quality choice"}
   crit --> q
   q --> label["ledger entry.quality<br/>(status untouched)"]
   label --> queue["review queue rank<br/>quirk 0 · partial 1 · detail 2"]

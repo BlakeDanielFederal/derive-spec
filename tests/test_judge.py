@@ -114,11 +114,11 @@ def test_judge_packet_shape(fixture_ws, fixture_source_copy):
     assert set(judge.VERDICT_CRITERIA) == {"supported", "partially_supported", "unsupported", "contradicted"}
 
 
-def test_env_defaults_are_local(monkeypatch):
+def test_env_defaults_go_through_the_local_server(monkeypatch):
     monkeypatch.delenv("OLLAMA_HOST", raising=False)
     monkeypatch.delenv("DERIVE_SPEC_JUDGE_MODEL", raising=False)
-    assert judge._env_host() == "http://localhost:11434"
-    assert judge._env_model() == "nimble"
+    assert judge._env_host() == "http://localhost:11434"  # cloud models are forwarded by the local server
+    assert judge._env_model() == "clef:cloud"
     monkeypatch.setenv("OLLAMA_HOST", "http://gpu-box:11434/")
     monkeypatch.setenv("DERIVE_SPEC_JUDGE_MODEL", "nimble:32b")
     assert judge._env_host() == "http://gpu-box:11434"
@@ -132,7 +132,7 @@ def test_judge_statement_records_supported_verdict(fixture_ws, fixture_source_co
     transport = fake_transport()
     out = judge_statement(fixture_ws, fixture_source_copy, "ORD-001", transport=transport)
     assert out == {
-        "model": "nimble",
+        "model": judge._env_model(),
         "verdict": "supported",
         "support": 0.93,
         "confidence": 0.85,
@@ -200,7 +200,7 @@ def test_judge_connection_error_maps_to_clear_message(fixture_ws, fixture_source
     with pytest.raises(JudgeError) as excinfo:
         judge_statement(fixture_ws, fixture_source_copy, "ORD-001", transport=refused)
     message = str(excinfo.value)
-    assert "ollama" in message.lower() and "ollama pull nimble" in message
+    assert "ollama" in message.lower() and f"ollama pull {judge._env_model()}" in message
     entry = Ledger.load(fixture_ws).entries["ORD-001"]
     assert "judge" not in entry and entry["status"] == "verified"  # nothing recorded on failure
 
@@ -399,3 +399,26 @@ def test_default_transport_posts_to_systemone_endpoint(monkeypatch):
     judge.default_transport("http://localhost:11434/v1/systemone", {"model": "nimble"})
     assert seen["url"] == "http://localhost:11434/v1/systemone"
     assert seen["addr"] == ("localhost", 11434)
+
+
+def test_server_refusal_reports_what_the_server_said(monkeypatch):
+    """A cloud decision model on an Ollama too old to forward it answers with an HTTP error carrying a JSON
+    `error`; the judge must report that text, not claim the server is unreachable."""
+    import io
+    import urllib.error
+
+    class _Sock:
+        def close(self):
+            pass
+
+    def refuse(request, timeout):
+        body = io.BytesIO(b'{"error": "System One requires a local decision model"}')
+        raise urllib.error.HTTPError(request.full_url, 400, "Bad Request", {}, body)
+
+    monkeypatch.setattr(judge.socket, "create_connection", lambda addr, timeout: _Sock())
+    monkeypatch.setattr(judge.urllib.request, "urlopen", refuse)
+    with pytest.raises(JudgeError) as excinfo:
+        judge.default_transport("http://localhost:11434/v1/systemone", {"model": "clef:cloud"})
+    message = str(excinfo.value)
+    assert "System One requires a local decision model" in message and "cannot reach" not in message
+    assert "0.40.5" in message and "ollama signin" in message
