@@ -314,7 +314,10 @@ def parse_response(response: dict[str, Any], model: str) -> dict[str, Any]:
 
 
 def record_verdict(ws: Workspace, statement_id: str, judge: dict[str, Any]) -> dict[str, Any]:
-    """Write ``entry["judge"]`` (and ``status``) to the ledger under the workspace lock; returns the entry."""
+    """Write ``entry["judge"]`` (and ``status``) to the ledger under the workspace lock; returns the entry.
+
+    A statement rejected (``review set --status rejected``) while the judge was asking is left as it
+    lies: a tombstone wins over an in-flight verdict."""
     from derive_spec.store import _now
 
     with ws.lock():
@@ -322,6 +325,8 @@ def record_verdict(ws: Workspace, statement_id: str, judge: dict[str, Any]) -> d
         entry = ledger.entries.get(statement_id)
         if not entry or "id" not in entry:
             raise KeyError(f"unknown statement id {statement_id!r} in the ledger")
+        if entry.get("status") == "rejected":
+            return entry
         entry["judge"] = dict(judge)
         if judge.get("verdict") == "supported":
             entry["status"] = "judged"  # anything else stays `verified` (and keeps its review-queue place)
@@ -404,7 +409,9 @@ def parse_quality(response: dict[str, Any], model: str) -> dict[str, Any]:
 
 
 def record_quality(ws: Workspace, statement_id: str, quality: dict[str, Any]) -> dict[str, Any]:
-    """Write ``entry["quality"]`` under the workspace lock; the status is never changed by a label."""
+    """Write ``entry["quality"]`` under the workspace lock; the status is never changed by a label.
+
+    A rejected statement is left untouched — the tombstone wins over an in-flight label."""
     from derive_spec.store import _now
 
     with ws.lock():
@@ -412,6 +419,8 @@ def record_quality(ws: Workspace, statement_id: str, quality: dict[str, Any]) ->
         entry = ledger.entries.get(statement_id)
         if not entry or "id" not in entry:
             raise KeyError(f"unknown statement id {statement_id!r} in the ledger")
+        if entry.get("status") == "rejected":
+            return entry
         entry["quality"] = dict(quality)
         entry["updated"] = _now()
         entry["history"].append(

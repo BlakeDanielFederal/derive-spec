@@ -240,6 +240,17 @@ def test_set_review_rejected_flips_status(fixture_ws, fixture_source_copy):
     assert review_queue(fixture_ws) == []
 
 
+def test_judge_never_resurrects_a_rejected_statement(fixture_ws, fixture_source_copy):
+    # a review rejection landing while the judge is asking wins: the tombstone keeps its status
+    seeded(fixture_ws, fixture_source_copy)
+    set_review(fixture_ws, Ledger.load(fixture_ws), "ORD-001", "rejected", by="blake", note="dup")
+    out = judge_statement(fixture_ws, fixture_source_copy, "ORD-001", transport=fake_transport())
+    assert out["verdict"] == "supported"  # the answer came back; nothing was written
+    entry = Ledger.load(fixture_ws).entries["ORD-001"]
+    assert entry["status"] == "rejected" and "judge" not in entry and "quality" not in entry
+    assert entry["history"][-1]["by"] == "review:blake"
+
+
 def test_set_review_needs_edits_stays_in_queue(fixture_ws, fixture_source_copy):
     seeded(fixture_ws, fixture_source_copy)
     set_review(fixture_ws, Ledger.load(fixture_ws), "ORD-001", "needs-edits", by="blake")

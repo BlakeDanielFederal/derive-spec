@@ -322,7 +322,9 @@ such as `clef:cloud` is still available via `DERIVE_SPEC_JUDGE_MODEL` — forwar
 ollama.com, needs Ollama 0.40.5+ signed in, and the requirement and cited code leave the machine. No host agent: the judge is a decision
 model and stays advisory — a verdict of `supported` flips the
 ledger to `judged`, anything else keeps `verified` and enters the review queue at high priority.
-`review.py` records human marks (`accepted`/`needs-edits`/`rejected`; rejected flips the ledger status).
+`review.py` records human marks (`accepted`/`needs-edits`/`rejected`; rejected flips the ledger status). A
+statement rejected while the judge is asking is never resurrected: the judge's record path skips rejected
+entries under the workspace lock, so a mid-run review mark wins over an in-flight verdict or label.
 `metrics.py` aggregates the submission log, ledger and store (accept rates, finding histograms, retry
 distribution, judge verdicts, queue depth) — the pilot's instrumentation. New CLI: `judge` (--dry-run lists
 candidates without calling the model), `review list/set`, `metrics`; new skill `derive-spec-review`.
