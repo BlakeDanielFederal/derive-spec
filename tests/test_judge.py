@@ -118,7 +118,7 @@ def test_env_defaults_go_through_the_local_server(monkeypatch):
     monkeypatch.delenv("OLLAMA_HOST", raising=False)
     monkeypatch.delenv("DERIVE_SPEC_JUDGE_MODEL", raising=False)
     assert judge._env_host() == "http://localhost:11434"  # cloud models are forwarded by the local server
-    assert judge._env_model() == "clef:cloud"
+    assert judge._env_model() == "nimble"
     monkeypatch.setenv("OLLAMA_HOST", "http://gpu-box:11434/")
     monkeypatch.setenv("DERIVE_SPEC_JUDGE_MODEL", "nimble:32b")
     assert judge._env_host() == "http://gpu-box:11434"

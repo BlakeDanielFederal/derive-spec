@@ -2,7 +2,7 @@
 name: derive-spec-review
 description: Run the Ollama decision-model judge over verified statements, present verdicts and the review queue to the human, and record their accept / needs-edits / rejected decisions. Use when the user asks to judge, review, or check whether the extracted specs match the code.
 license: Apache-2.0
-compatibility: Requires the derive-spec CLI on PATH, a source root configured, and a local Ollama server — 0.40.5+ signed in to ollama.com for the default cloud decision model `clef:cloud`, or 0.35+ with `nimble` pulled for fully local judging (DERIVE_SPEC_JUDGE_MODEL=nimble).
+compatibility: Requires the derive-spec CLI on PATH, a source root configured, and a local Ollama server — 0.35+ with `nimble` pulled (the default decision model, fully local). Cloud models like `clef:cloud` need 0.40.5+ signed in to ollama.com (set DERIVE_SPEC_JUDGE_MODEL=clef:cloud).
 allowed-tools: Bash(derive-spec:*)
 metadata:
   author: derive-spec
@@ -13,8 +13,8 @@ metadata:
 
 The verifier proves the citations are real; the judge decides whether the cited code actually supports the
 claim. You drive the loop: judge, present, and record the human's decisions. The judge is an Ollama decision
-model (default `clef:cloud`, called through the local server; with a cloud model the requirement and cited code
-are sent to ollama.com) — never draft verdicts yourself.
+model (default `nimble`, fully local; a `:cloud` model like `clef:cloud` is called through the local server,
+which forwards the requirement and cited code to ollama.com) — never draft verdicts yourself.
 
 ## Workflow
 
@@ -26,8 +26,8 @@ are sent to ollama.com) — never draft verdicts yourself.
    classes, transactions, UI parameters) or legacy_quirk (a probable defect written as if required).
    `--quality-only` labels statements judged before the quality question existed. If the CLI
    errors with "cannot reach the Ollama judge", stop and tell the user to start Ollama and pull the model
-   (`ollama serve`, `ollama pull clef:cloud`); if it reports the server refused a cloud model, tell them to
-   update Ollama to 0.40.5+ and run `ollama signin` (or set DERIVE_SPEC_JUDGE_MODEL=nimble for local judging)
+   (`ollama serve`, `ollama pull nimble`); if it reports the server refused a cloud model (only when
+   DERIVE_SPEC_JUDGE_MODEL is set to one), tell them to update Ollama to 0.40.5+ and run `ollama signin`
    — do not substitute your own judgment.
 3. `derive-spec review list --json` — the review queue, ordered by `rank`: 0 = contradicted/unsupported
    or legacy_quirk, 1 = partially_supported, 2 = implementation_detail, 3 = nothing flagged. Walk it in

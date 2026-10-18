@@ -21,10 +21,10 @@ lands in ``entry["quality"]``, separate from ``entry["judge"]``, so either pass 
 Transport is an injected callable so tests never touch the network; the default uses only ``urllib`` and
 ``socket``:
 
-- ``OLLAMA_HOST`` (default ``http://localhost:11434``), ``DERIVE_SPEC_JUDGE_MODEL`` (default ``clef:cloud``).
-  A ``:cloud`` model is still called through the local server, which forwards it to ollama.com — that needs
-  Ollama 0.40.5+ signed in to ollama.com, and the requirement text and cited code leave the machine. Set
-  ``DERIVE_SPEC_JUDGE_MODEL=nimble`` (or ``tev1``) to keep judging fully local.
+- ``OLLAMA_HOST`` (default ``http://localhost:11434``), ``DERIVE_SPEC_JUDGE_MODEL`` (default ``nimble``).
+  Fully local: the decision model runs on this machine's Ollama. A ``:cloud`` model (e.g. ``clef:cloud``)
+  is still called through the local server, which forwards it to ollama.com — that needs Ollama 0.40.5+
+  signed in to ollama.com, and the requirement text and cited code leave the machine.
 - connect timeout 5 s (a pre-flight socket connect that yields a "start Ollama" message on refusal),
   read timeout 300 s (decision models are slow on multi-range evidence).
 - an HTTP error from the server surfaces the server's own message (e.g. a cloud model on an Ollama too old to
@@ -52,7 +52,7 @@ from derive_spec.store import Ledger
 from derive_spec.workspace import Workspace
 
 DEFAULT_HOST = "http://localhost:11434"
-DEFAULT_MODEL = "clef:cloud"
+DEFAULT_MODEL = "nimble"
 CONNECT_TIMEOUT_S = 5
 READ_TIMEOUT_S = 300
 STATE_CHAR_CAP = 6_000  # keep the cited-evidence window bounded; anchors are preserved on overflow
