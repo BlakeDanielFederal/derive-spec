@@ -324,7 +324,10 @@ model and stays advisory — a verdict of `supported` flips the
 ledger to `judged`, anything else keeps `verified` and enters the review queue at high priority.
 `review.py` records human marks (`accepted`/`needs-edits`/`rejected`; rejected flips the ledger status). A
 statement rejected while the judge is asking is never resurrected: the judge's record path skips rejected
-entries under the workspace lock, so a mid-run review mark wins over an in-flight verdict or label.
+entries under the workspace lock, so a mid-run review mark wins over an in-flight verdict or label. The
+verdict question always carries the cited code; the quality question is requirement-text-only by default
+(scenarios in state drop its accuracy) — `judge --quality-evidence` adds the cited lines to the quality
+state for decision models that read code.
 `metrics.py` aggregates the submission log, ledger and store (accept rates, finding histograms, retry
 distribution, judge verdicts, queue depth) — the pilot's instrumentation. New CLI: `judge` (--dry-run lists
 candidates without calling the model), `review list/set`, `metrics`; new skill `derive-spec-review`.

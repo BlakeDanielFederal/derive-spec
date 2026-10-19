@@ -379,12 +379,21 @@ def quality_criteria(examples: dict[str, list[str]] | None) -> dict[str, str]:
 
 
 def quality_packet(
-    requirement: str, examples: dict[str, list[str]] | None, model: str | None = None
+    requirement: str,
+    examples: dict[str, list[str]] | None,
+    model: str | None = None,
+    evidence: str | None = None,
 ) -> dict[str, Any]:
-    """The quality request: state is the requirement text only (scenarios drown the signal)."""
+    """The quality request: state is the requirement text only (scenarios drown the signal).
+    ``evidence`` (the cited lines behind the requirement) is added only when the caller asks
+    for it — ``judge --quality-evidence`` — so a decision model can read the code that
+    justifies the requirement, not just its text."""
+    state: dict[str, Any] = {"requirement": requirement}
+    if evidence:
+        state["evidence"] = evidence
     return {
         "model": model or _env_model(),
-        "state": {"requirement": requirement},
+        "state": state,
         "questions": {
             "quality": {
                 "type": "choice",
@@ -495,9 +504,10 @@ def _ask_quality(
     host: str | None,
     dry_run: bool,
     use_examples: bool = True,
+    evidence: str | None = None,
 ) -> dict[str, Any]:
     examples = load_examples(ws, exclude=statement_id) if use_examples else None
-    packet = quality_packet(requirement, examples, model=model)
+    packet = quality_packet(requirement, examples, model=model, evidence=evidence)
     quality = parse_quality(_ask(packet, transport=transport, host=host), packet["model"])
     quality["at"] = _now_iso()
     if not dry_run:
@@ -517,13 +527,14 @@ def judge_statement(
     model: str | None = None,
     host: str | None = None,
     dry_run: bool = False,
+    quality_evidence: bool = False,
 ) -> dict[str, Any]:
     """Ask the judge about one statement (verdict + support, then quality): returns
     ``{model, verdict, support, confidence, at, quality}``.
 
     Unless ``dry_run``, both answers are recorded on the ledger (``supported`` flips the status to
-    ``judged``). ``transport`` is injectable so tests never touch the network.
-    """
+    ``judged``). ``transport`` is injectable so tests never touch the network. ``quality_evidence``
+    adds the cited lines to the quality question's state (the verdict question always gets them)."""
     entry = Ledger.load(ws).entries.get(statement_id)
     if not entry or "id" not in entry:
         raise KeyError(f"unknown statement id {statement_id!r} in the ledger")
@@ -539,7 +550,8 @@ def judge_statement(
     )
     opts = {"transport": transport, "model": model, "host": host, "dry_run": dry_run}
     judge = _ask_verdict(ws, candidate, **opts)
-    return {**judge, "quality": _ask_quality(ws, statement_id, statement["requirement"], **opts)}
+    quality_opts = {**opts, "evidence": candidate.evidence_text if quality_evidence else None}
+    return {**judge, "quality": _ask_quality(ws, statement_id, statement["requirement"], **quality_opts)}
 
 
 def judge_pending(
@@ -552,10 +564,12 @@ def judge_pending(
     limit: int | None = None,
     dry_run: bool = False,
     quality_only: bool = False,
+    quality_evidence: bool = False,
 ) -> list[dict[str, Any]]:
     """Verdicts for every unjudged candidate, then quality labels for every live statement without one,
     in id order; stops on the first judge error so the caller can surface it. ``quality_only`` skips the
-    verdict pass (labels the statements judged before the quality question existed)."""
+    verdict pass (labels the statements judged before the quality question existed). ``quality_evidence``
+    adds the cited lines to every quality question's state."""
     opts = {"transport": transport, "model": model, "host": host, "dry_run": dry_run}
     results: dict[str, dict[str, Any]] = {}
     if not quality_only:
@@ -571,7 +585,9 @@ def judge_pending(
         statement = _statement_for(ws, ledger.entries[sid])
         if statement is None:
             continue
-        quality = _ask_quality(ws, sid, statement["requirement"], **opts)
+        evidence = evidence_text(statement, source_root) if quality_evidence else None
+        quality_opts = {**opts, "evidence": evidence}
+        quality = _ask_quality(ws, sid, statement["requirement"], **quality_opts)
         results.setdefault(sid, {"id": sid})["quality"] = quality
     return [results[sid] for sid in sorted(results)]
 

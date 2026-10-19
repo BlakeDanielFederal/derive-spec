@@ -240,6 +240,25 @@ def test_set_review_rejected_flips_status(fixture_ws, fixture_source_copy):
     assert review_queue(fixture_ws) == []
 
 
+def test_quality_evidence_adds_the_cited_code_to_the_quality_state(fixture_ws, fixture_source_copy):
+    seeded(fixture_ws, fixture_source_copy)
+    transport = fake_transport()
+    judge_statement(fixture_ws, fixture_source_copy, "ORD-001", transport=transport, quality_evidence=True)
+    _, verdict_packet = transport.calls[0]
+    _, quality_packet = transport.calls[1]
+    assert "evidence" in verdict_packet["state"]  # the verdict question always gets the code
+    assert "evidence" in quality_packet["state"]  # --quality-evidence adds it to the quality question too
+    assert quality_packet["state"]["evidence"]  # the numbered cited lines, not empty
+
+
+def test_quality_state_stays_requirement_only_by_default(fixture_ws, fixture_source_copy):
+    seeded(fixture_ws, fixture_source_copy)
+    transport = fake_transport()
+    judge_statement(fixture_ws, fixture_source_copy, "ORD-001", transport=transport)
+    _, quality_packet = transport.calls[1]
+    assert "evidence" not in quality_packet["state"]  # default unchanged: requirement text only
+
+
 def test_judge_never_resurrects_a_rejected_statement(fixture_ws, fixture_source_copy):
     # a review rejection landing while the judge is asking wins: the tombstone keeps its status
     seeded(fixture_ws, fixture_source_copy)

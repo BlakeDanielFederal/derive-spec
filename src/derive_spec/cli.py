@@ -1007,6 +1007,13 @@ def judge(
     quality_only: Annotated[
         bool, typer.Option("--quality-only", help="Only label quality (skip the verdict pass)")
     ] = False,
+    quality_evidence: Annotated[
+        bool,
+        typer.Option(
+            "--quality-evidence",
+            help="Also show the cited code to the quality question (the verdict question always gets it)",
+        ),
+    ] = False,
     evaluate: Annotated[
         bool, typer.Option("--eval", help="Score the quality question against human labels; writes nothing")
     ] = False,
@@ -1076,11 +1083,18 @@ def judge(
         return
     try:
         if statement:
-            result = judge_statement(ws, src, statement, dry_run=dry_run)
+            result = judge_statement(ws, src, statement, dry_run=dry_run, quality_evidence=quality_evidence)
             quality = result.pop("quality")
             out = {"ok": True, "results": [{"id": statement, "judge": result, "quality": quality}]}
         else:
-            results = judge_pending(ws, src, limit=limit, dry_run=dry_run, quality_only=quality_only)
+            results = judge_pending(
+                ws,
+                src,
+                limit=limit,
+                dry_run=dry_run,
+                quality_only=quality_only,
+                quality_evidence=quality_evidence,
+            )
             out = {"ok": True, "results": results}
     except (JudgeError, KeyError) as exc:
         raise fail(str(exc), as_json) from exc
