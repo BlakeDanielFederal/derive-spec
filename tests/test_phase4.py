@@ -105,6 +105,22 @@ def test_submit_dedupes_draft_key(fixture_ws, fixture_source_copy):
     assert second["accepted"][0].get("note") == "already accepted"
 
 
+def test_submit_redrafts_when_mapping_outlives_statement(fixture_ws, fixture_source_copy):
+    # a restore that drops a statement but leaves its draft-key mapping must not silently
+    # "accept" — the same draft re-drafts at the same id
+    bundle = build_bundle(fixture_ws, fixture_source_copy)
+    first = submit_sub(fixture_ws, fixture_source_copy, bundle["bundle_id"], [GOOD])
+    sid = first["accepted"][0]["id"]
+    doc = load_doc(fixture_ws, "order", "place-order")
+    doc["statements"] = []  # the restore: statement gone, mapping stays
+    write_doc = fixture_ws.statements_file("order", "place-order")
+    write_doc.write_text(json.dumps(doc), encoding="utf-8")
+    again = submit_sub(fixture_ws, fixture_source_copy, bundle["bundle_id"], [GOOD])
+    assert again["accepted"][0]["id"] == sid  # same id, really written this time
+    doc = load_doc(fixture_ws, "order", "place-order")
+    assert [s["id"] for s in doc["statements"]] == [sid]
+
+
 def test_submit_stale_bundle(fixture_ws, fixture_source_copy):
     idx = Index.load(fixture_ws.index_dir / "index.json")
     if not idx.cpg_id:

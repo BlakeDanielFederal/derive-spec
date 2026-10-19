@@ -229,9 +229,21 @@ def _submit(
         key = st["draft_key"]
         findings: list[Finding] = []
         revise_id = key.removeprefix("revise:") if key.startswith("revise:") else None
+        reuse_id: str | None = None
         if not revise_id and ledger.known(key):
-            result["accepted"].append({"draft_key": key, "id": ledger.known(key), "note": "already accepted"})
-            continue
+            known_id = ledger.known(key)
+            entry = ledger.entries.get(known_id)
+            live = False
+            if entry and "id" in entry:
+                known_doc = load_doc(ws, entry["module"], entry["feature_package"])
+                live = any(s.get("id") == known_id for s in known_doc["statements"])
+            if live:
+                result["accepted"].append({"draft_key": key, "id": known_id, "note": "already accepted"})
+                continue
+            # The mapping outlived its statement (a restore dropped the statement but not the
+            # draft-key id): fall through and re-draft at the same id instead of silently
+            # "accepting" a statement that is not in the doc.
+            reuse_id = known_id
         for ev in st["evidence"]:
             if not coverage_contains(bundle, ev["file"], ev["start_line"], ev["end_line"]):
                 findings.append(
@@ -282,7 +294,8 @@ def _submit(
                 result["rejected"].append({"draft_key": key, "findings": [f.to_dict() for f in findings]})
                 continue
         # Otherwise allocate the id up front — ids are append-only and never reused, even for rejects.
-        new_id = revise_id or _allocate(module_prefix(ws, placement[0]))
+        # A draft key whose mapping outlived its statement re-drafts at its old id (reuse_id).
+        new_id = revise_id or reuse_id or _allocate(module_prefix(ws, placement[0]))
         st_full = {
             **{k: v for k, v in st.items() if k != "draft_key"},
             "id": new_id,
