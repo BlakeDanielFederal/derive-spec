@@ -67,34 +67,211 @@ derive-spec configure --source-root /path/to/legacy-repo [--target-root .]
 files (`graph`, `context build/expand`, `submit`, `refresh`, `render`, `verify`) resolves the root the same
 way — flag, then `derive-spec.yaml`, then workspace root — so agent skills never pass `--source-root`.
 
-## Quickstart
+## The pipeline, start to finish
 
-All commands run in the target repo's workspace; `--json` is available everywhere.
+Run every step in order. A small model can follow this verbatim: each step names the command, the
+flags and exactly **when** to include them, what success looks like, and what to do on failure.
+`--json` is available on every command — always add it if you parse the output programmatically.
+If you are not inside the workspace repo, add `--root <workspace-repo>` to every command.
+
+### Stage 0 — toolchain and workspace (once per repo)
 
 ```sh
-derive-spec doctor                                   # 1. toolchain check
-derive-spec configure --source-root ../legacy-app    # 2. point at the legacy code
-derive-spec archmap import [--modulith .]            # 3. seed the map from @ApplicationModule modules
-derive-spec graph --no-flows                         # 4. build .derive-spec/index/index.json
-derive-spec entrypoints list [--module m[/fp]]       # 5. browse what the index found
-derive-spec assign suggest [--apply]                 # 6. scored placements; or `assign set` manually
-derive-spec init --tools claude [--force]            # 7. install the skills for your agent
+derive-spec doctor                                # 1. toolchain check
+derive-spec configure --source-root /path/to/legacy-repo   # 2. record where the legacy code lives
 ```
 
-Then the agent-driven draft loop, per the `derive-spec-draft` skill (one entry point at a time):
+- `doctor`: success lists JDK, Joern, openspec, Python deps — all present. If it names anything
+  missing, install that first; `doctor --json` is machine-readable.
+- `configure --source-root`: the legacy repo path must exist. Add `--target-root .` only if the
+  workspace is not the current directory. Run once; every later command resolves this path itself.
+
+### Stage 1 — the index and the architecture map (once per source snapshot)
 
 ```sh
-derive-spec context build <entry>            # issue a bounded bundle (prints its id)
-derive-spec context show <bundle-id> --text  # read the bundle without dumping the JSON
-derive-spec submit --stdin --json <<'JSON'   # draft JSON goes in; findings or acceptance come back
-{ ... }
+derive-spec archmap import --modulith .           # 3. seed architecture-map.yaml from @ApplicationModule
+derive-spec graph --no-flows                      # 4. build .derive-spec/index/index.json
+derive-spec entrypoints list --module <m>/<fp>    # 5. browse what the index found
+```
+
+- `archmap import --modulith .` — parse the target's modules. Use `--no-write` first to preview;
+  then run again without it to write `architecture-map.yaml`. Warnings go to stderr: fix the causes
+  (a module with only technical sub-packages) or accept them. **Then a human curates the
+  `purpose:` line of each feature package you will extract** — rewrite it in the legacy app's
+  vocabulary; the scoring in stage 2 matches against it.
+- `graph --no-flows` — Joern parse of the legacy repo (minutes; large repos: use `--no-flows`).
+  Add `--flows` only if you need data-flow facts and can afford the slower second pass.
+  Success: `.derive-spec/index/index.json` exists. If the paths are wrong, the error tells you to
+  run `derive-spec configure --source-root` again.
+- `entrypoints list` — browse. Useful flags: `--module casemanagement/assignment` (one package),
+  `--grep <regex>` (name filter), `--unassigned` (not yet placed), `--kind http` (one kind),
+  `--limit N`. Use it to pick scope; it changes nothing.
+
+### Stage 2 — assignment (which entry points belong to the package)
+
+```sh
+derive-spec assign suggest --json                # 6. scored placements for every unassigned entry point
+derive-spec assign set <entry-id> <module>/<fp> --by <your-name>   # 7. place the ones you choose
+```
+
+- `suggest` lists scores. Add `--apply` only if you accept every 'auto' suggestion — normally you
+  review the JSON and then `assign set` the ones you want, one command per entry point.
+- `<entry-id>` is the id from `entrypoints list` (e.g. `http:XController#getThing`); placement is
+  `<module>/<feature-package>`. Only assigned entry points get drafted.
+
+### Stage 3 — drafting (the agent loop; one entry point at a time)
+
+```sh
+derive-spec init --tools claude                  # 8. install the skills (claude | copilot | codex)
+derive-spec context build <entry-id>             # 9. issue a bounded bundle; the JSON prints its bundle id
+derive-spec context show <bundle-id> --text      # 10. read the bundle as numbered code
+```
+
+- `init --tools claude [--force]` — once per repo; `--force` overwrites edited skill files.
+- `context build <entry-id>` — success prints the bundle id and size. Nothing is drafted until you
+  build a bundle; the bundle defines what may be cited.
+- `context show <bundle-id> --text` — the drafter reads this, never raw files. For big bundles page
+  by depth: `--text --depth 2` first, then `--depth 4`, `--depth 6`; `--stub-depth N` lists more
+  one-line stubs. If code you need is not shown, run `context expand <bundle-id> --symbol <Class#method>`
+  (budget-capped, and the expansion becomes citable). If a `--symbol` name is ambiguous the error
+  lists the ids to pass instead.
+
+Then draft one SpecStatements JSON payload per bundle and submit it (quoted heredoc — never `echo`):
+
+```sh
+derive-spec submit --stdin --dry-run --json <<'JSON'    # 11. verify the draft; stores nothing
+{ "bundle_id": "<bundle-id>", "statements": [ ... ], "decisions": [ ... ] }
 JSON
-derive-spec refresh                          # re-anchor evidence after the index is rebuilt
-derive-spec render --mode change --gate --json
+derive-spec submit --stdin --json <<'JSON'              # 12. same payload, minus --dry-run
 ```
 
-`submit` takes a quoted heredoc (never `echo '…'`); `submit --dry-run` verifies without storing. Rejected
-drafts come back as findings the drafter fixes and re-submits under the same `draft_key`.
+- Always dry-run first. Fix every ERROR and every WARN, resubmit the dry-run, then submit for real.
+- Draft rules that the verifier enforces: one testable behavior per statement; `requirement` is one
+  line with SHALL/MUST, ≤ 500 characters; quoted literals must appear in the cited lines; scenarios
+  are WHEN/THEN; every `existing_statements` id in the bundle needs a decision
+  (`{"id": ..., "action": "keep"|"retire", "reason": ...}`); requirements must not contain legacy
+  URLs, class/method names, enum constants or transaction talk (that belongs in evidence/anchors).
+  Probable defects go in `gaps` phrased as decisions, never as SHALLs.
+- **Submission findings and their remedies:**
+  - `E_OUT_OF_CONTEXT` — you cited lines the bundle never showed. Run `context expand` for that
+    symbol, or re-cite inside what `context show` displays.
+  - `E_ANCHOR_NOT_FOUND` — an anchor is not verbatim in the cited range. Copy the characters
+    exactly from the shown lines (whitespace does not matter, characters do).
+  - `E_SCHEMA` — wrong shape (too-long requirement, stray key). Fix the JSON shape.
+  - `E_PLACEMENT` — the cited method does not belong to the package; re-check the assignment.
+  - `W_IMPL_DETAIL` — requirement text contains legacy mechanics. Rewrite in domain language.
+  - `W_DECISION_MISSING` — add keep/retire decisions for every listed id.
+  - `W_PURPOSE_OVERRIDDEN` — drop the `package_purpose` you supplied; the map wins.
+  - `E_RETRY_EXHAUSTED` — the bundle's retry budget (3) is spent. STOP. Report to a human.
+  - `E_BUNDLE_STALE` — the index changed since the bundle was built. `context build` again.
+  - `E_REVISE_TARGET` — you revised a statement that is retired/rejected, or would move packages.
+    Retire it and draft a fresh one.
+- Revise an existing statement by submitting it with `"draft_key": "revise:<ID>"` — it keeps the id,
+  replaces the text in place, and clears its judge verdict for re-judging.
+- Sanity-check the package doc any time: `derive-spec verify .derive-spec/statements/<module>/<fp>.json`
+  (`--strict` for warnings too; exit 0 = clean).
+- After rebuilding the index (stage 1 again), run `derive-spec refresh` — it re-anchors evidence
+  that moved and marks stale statements for re-drafting.
+
+### Stage 4 — judge and review
+
+```sh
+derive-spec judge --dry-run --json                # 13. list what would be judged; asks nothing
+derive-spec judge --json                          # 14. ask the local Ollama decision model
+derive-spec review list --json                    # 15. the review queue, ranked
+derive-spec review set <ID> --status accepted|needs-edits|rejected --by <name> [--note "why"]
+```
+
+- `judge --dry-run` first: it lists the candidates (no model call). Then the real run: one verdict
+  (supported / partially_supported / unsupported / contradicted) and one quality label
+  (business_rule / implementation_detail / legacy_quirk) per statement. `supported` flips the ledger
+  to `judged`; anything else stays `verified` and enters the review queue — **the judge is
+  advisory; a human decides.**
+- Flags, and when to use them: `--statement <ID>` to judge one statement; `--limit N` for a batch;
+  `--quality-only` to label statements judged before the quality question existed;
+  `--quality-evidence` to also show the cited code to the quality decision (the verdict question
+  always gets it); `--eval --labels <file.json> --json` to score the quality labels against human
+  labels (leave-one-out, writes nothing; add `--no-examples` for the baseline).
+- Model and server: `DERIVE_SPEC_JUDGE_MODEL=<model>` (default `nimble`, fully local; a `:cloud`
+  model needs Ollama 0.40.5+ signed in) and `OLLAMA_HOST=<url>` if the server is remote. If the CLI
+  says it cannot reach the judge: start Ollama and pull the model. If the server refuses a cloud
+  model: update Ollama, `ollama signin`, or set `DERIVE_SPEC_JUDGE_MODEL=nimble`.
+- `review set` records the human decision. `rejected` retires the id forever (draft a fresh
+  statement instead); `--quality <label>` also records what kind of requirement it is, and
+  `--example` promotes its text to a judge example.
+
+### Stage 5 — corrections (source review, then revise)
+
+Nothing is corrected on the judge's word alone. Have a reviewer **read the actual legacy code** for
+every flagged statement, grade each flag (misread / overstates / understates), and only then revise:
+
+```sh
+derive-spec submit --stdin --dry-run --json <<'JSON'   # revise with draft_key "revise:<ID>"
+{ "bundle_id": "...", "statements": [ {"draft_key": "revise:RPT-027", ...} ], "decisions": [...] }
+JSON
+```
+
+Re-submit the revision like any draft (dry-run, fix, real). Re-judge the revised statements with
+`judge --statement <ID>`. Keep corrections as re-runnable scripts (a file that calls `submit` with
+the same payloads) so the run is reproducible.
+
+### Stage 6 — the proposal plan
+
+```sh
+derive-spec proposal facts --module <m> --fp <fp> --json   # 16. computed facts the plan must rest on
+derive-spec proposal submit --dry-run --json < plan.json   # 17. validate the plan; stores nothing
+derive-spec proposal submit --json < plan.json             # 18. store it
+```
+
+- `facts` returns the live statements, every gap, the tables touched, the entry points and the
+  target package layout. The plan MUST address every gap (a decision, a planned fix, a deferred
+  question, or an out-of-scope item) and cover every statement with a theme — `proposal submit`
+  checks both and rejects otherwise.
+- Plan shape (the schema enforces limits — keep each string one line): `why` ≤ 600 chars for a PM;
+  `themes` (name ≤ 60, summary ≤ 300, `statement_ids`, `layer` backend|frontend);
+  `decisions` (question, today, why_it_matters, options, recommendation, decided_by, decide_by,
+  if_unanswered, statement_ids); `planned_fixes` (area, fix, today, statement_ids);
+  `deferred_questions` (question, statement_ids, optional spec_affecting); `out_of_scope`
+  (item, reason); `glossary` (term, meaning); `impact` (users, data, integrations, report_domains);
+  `design` (context ≤ 1500, goals, non_goals, decisions [{decision, rationale, alternatives[]}],
+  risks [{risk, mitigation}], migration, payload_shapes, schema_changes — a single line);
+  `setup_tasks` [{task, verify}]; `delivery`; `fixes_reviewed_by`; `fix_area_reviewers`.
+- PM-facing language everywhere except `design`: no code identifiers, no URLs, no class names.
+
+### Stage 7 — render, gate, check
+
+```sh
+derive-spec render --mode change --gate --json    # 19. render openspec/changes/derive-<module>-<fp>/ + gate
+derive-spec proposal check --module <m> --fp <fp> --json   # 20. definition of done (exit 1 on any error)
+openspec validate derive-<module>-<fp> --strict  # 21. OpenSpec's own contract
+```
+
+- `render --mode change` renders proposal.md, design.md, tasks.md and the spec deltas from the
+  plan + statements. `--gate` runs `openspec validate --strict` per rendered change and **fails on
+  zero validated items** — always include it. `--mode baseline` is for already-landed specs.
+- `proposal check` is the package's definition of done: artifact contract, coverage, gaps addressed,
+  PM and dev both served. **Do not proceed until it reports 0 errors / 0 warnings.**
+
+### Stage 8 — hand-off and the review site
+
+```sh
+python3 .derive-spec/viewer/build.py              # 22. rebuild the LAN review site
+python3 -m http.server 8641 --bind 0.0.0.0        # 23. serve the workspace root; browse /.derive-spec/viewer/
+derive-spec handoff plan|record --stdin|tasks|report   # 24. implementation hand-off (runs in the target repo)
+```
+
+- Run `build.py` after every render so the site shows the current packages.
+- `handoff plan` produces the implementation plan from the rendered change; `handoff record` adds
+  added/modified/satisfied labels with target evidence; `handoff tasks` writes tasks.md; use them
+  when the change moves to implementation.
+
+### Two failure rules that override everything
+
+1. `E_RETRY_EXHAUSTED` and unknown-statement errors are STOP conditions: report to a human; never
+   loop or delete state to get past them.
+2. Never edit `.derive-spec/statements/*.json`, `ledger.json` or `openspec/changes/**` by hand —
+   every write goes through `submit`, `review set`, `proposal submit`, or `render`. Manual edits
+   break idempotency and the traceability sidecars.
 
 ## Exit codes
 
