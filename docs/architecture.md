@@ -169,6 +169,7 @@ sequenceDiagram
 | 9 | Hand-off skill + plan/record/tasks/report against the target repo | done |
 | 10 | Plugin marketplace manifest, README, doctor dependency check | done |
 | 11 | Pilot 2 on a full ncr-dev area with the fixed tooling + metrics targets | done |
+| 12 | Bundle v3 unknowns + path confidence, computed statement basis, absence claims (`W_ABSENCE_*`) | implemented; pilot measured 2026-10-22 |
 
 ### Pilot 2 (2026-10-14): AssignmentController core, fixed toolchain + local judge
 
@@ -180,6 +181,19 @@ flagged for human review), 0 contradicted. Render gate green. Detailed report (q
 local: pilot workspace `reports/pilot-2026-10-14-pilot2.md`. Metric targets for the next pilot: accept rate
 ≥90% with 0 grounding rejections, ≤12k tokens/statement, dry-run before every real submit, 0 contradicted,
 gate green.
+
+**Pilot measurement (2026-10-22, change `add-statement-basis-and-bundle-unknowns`, tasks 5.2/5.3).** The nine
+pilot entry points rebuilt as v3 bundles (4–1,881 methods): CLI build 1.5–2.0 s each, ~1.2 s of it index load;
+the best-path search took ≤0.34 s, so the shallowest-path fallback is not needed. Unknowns per bundle: 0 on four
+entries, 1–3 depth-limit on two, 51 stubs + 2 depth-limit on one, and 1,725 / 1,963 on the two big fan-outs
+(64 omitted edges = 4 call sites × 16 unwired candidates, 1,601 / 1,856 stubs, 60 / 43 depth-limit).
+A fix during the run stopped counting depth-limit methods whose callees the bundle already shows (22 of 131,
+17%). The `## unknowns` text adds 95 B–5.7 kB per bundle, ≈38 tokens/statement on average and ≈157 on the
+worst entry, so ~10.7k against the 12k target. Basis of the 94 live CASE statements re-evaluated on the new
+bundles: 94 direct, 0 inferred (no false alarms to grade; of the 2 uncertain call sites in the bundles, both on
+uncited accessors, 1 is a false alarm). Review queue: CASE-013 still listed (94 of 219, rank 3), order
+unchanged because every stored basis is `unmeasured`. Decision 8 stays "basis not rendered". Local report:
+pilot workspace `reports/pilot-basis-2026-10-22.md`.
 
 ## Multi-layer index (added in Phase 1)
 
@@ -409,12 +423,33 @@ keep or retire. The bundle records `coverage` (allowed citation windows) and a `
 `.derive-spec/bundles/<id>.json`. `context expand` enlarges coverage *and* shows the added source
 (`expansions`, count-capped); drafters read the bundle with `context show --text [--depth N] [--stub-depth N]`.
 
+Bundles are version 3. Each method carries `path_confidence`: over all call paths from the entry within
+`MAX_DEPTH`, the highest value of the lowest edge confidence on the path (a call Spring wiring selected,
+`WIRED_CONFIDENCE` 0.95, counts as 1.0), plus `inferred_via`, the uncertain edges on that best path. The
+`unknowns` list names what the bundle does not show: `omitted_edge` (call edges below 0.5 at a call site where
+no candidate was kept, such as unwired dispatch to three or more beans), `stubbed_method` (reason `budget` or
+`trimmed`) and `depth_limit` (a method at `MAX_DEPTH` that calls methods the bundle does not show). `context show --text` prints
+them under `## unknowns`, counts complete and the first 10 per group listed (omitted edges one line per call
+site, so one wide dispatch cannot hide the others). Version 2 bundles have no list
+and read as "not measured", never as complete. `context expand` drops a stub from the list once the whole
+method is shown.
+
 `derive-spec submit --stdin` takes a `DraftSubmission` (own schema — draft_key and bundle_id cannot ride
 inside the immutable SpecStatements schema): schema → E_BUNDLE_UNKNOWN/E_BUNDLE_STALE (cpg match) → retry cap
 (E_RETRY_EXHAUSTED) → E_OUT_OF_CONTEXT per citation → placement filled from the assignment of the cited method,
 its class, or the entry point → id allocated up front (append-only, burns on reject) → core verifier → store
 (per-package SpecStatements doc + ledger; accepted/retired/rejected JSON). Retire decisions tombstone ids via
 the store. A `draft_key` re-submission returns the same id (idempotent), and `revise:<id>` rewrites in place.
+Two advisory findings cover absence claims: `W_ABSENCE_UNDECLARED` (SHALL NOT / MUST NOT without the draft-only
+`absence: true`) and `W_ABSENCE_UNPROVEN` (an absence claim with a bundle unknown at a cited method or below it
+in the bundle's call tree; callers and sibling branches do not count). `absence` never reaches the
+SpecStatements document.
+Each accepted statement gets a computed `basis` on its ledger entry: `direct` (every cited method has path
+confidence 1.0), `inferred` (some cited method rests on an uncertain edge, listed with caller, callee, line and
+candidate count, or was cited from an expansion outside the call tree) or `unmeasured` (a version 2 bundle, or
+an entry written before basis existed). A revision recomputes it; `refresh` does not. The basis reaches the
+traceability sidecar, `proposal facts`, `review list` (inferred first within a rank; unmeasured and direct in id order)
+and `metrics` (`by_basis`), but not the rendered `spec.md`.
 `derive-spec refresh` re-anchors evidence whose anchors moved inside the same unit; statements whose anchors
 disappeared are marked `stale`.
 
@@ -511,13 +546,14 @@ deduped per statement pair with ranges (same-bundle siblings skipped). Open find
    ship across per-environment .sql files (6,685 duplicate symbol rows in the pilot index). The repo now
    yields 8 `auto` assignments, all plausible casemanagement placements.
 
-### Bundle structure (bundle v2)
+### Bundle structure (bundle v3)
 
 ```mermaid
 flowchart TD
   subgraph bundle["context bundle (per entry point)"]
     hdr["entry · assignment · package_purpose · budget"]
-    meth["methods: numbered source (full → control-lines ±2 → stub),<br/>budget order = depth + accessor penalty"]
+    meth["methods: numbered source (full → control-lines ±2 → stub),<br/>budget order = depth + accessor penalty,<br/>path_confidence + inferred_via"]
+    unk["unknowns: omitted edges · stubbed/trimmed methods · depth limit"]
     gr["grounding: constant/enum + message-property declarations<br/>referenced by shown code (citable)"]
     lk["linked: views · procedures · properties · ajax · secures · batch"]
     ex["existing_statements digest (keep/retire/revise)"]
@@ -526,6 +562,7 @@ flowchart TD
   end
   hdr --> meth --> gr
   meth --> lk
+  meth --> unk
   agent2(["drafter reads `context show --text`"]) --> bundle
   bundle --> sub["submit --stdin [--dry-run]"]
 ```

@@ -1,6 +1,13 @@
 # Claude / agent tooling (local only)
 CLAUDE.md
-.claude/
+.claude/*
+# OpenSpec workflow skills and commands are shared; everything else under .claude stays local
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/openspec-*/
+!.claude/commands/
+.claude/commands/*
+!.claude/commands/opsx/
 .serena/
 /.mcp.json
 

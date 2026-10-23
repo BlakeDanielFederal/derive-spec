@@ -2,7 +2,8 @@
 
 Kept outside ``openspec/`` (OpenSpec's format has no place for evidence). One file per feature package,
 ``traceability/<module>/<fp>.json``, recording the source repo/commit, per-statement evidence with the
-hash of the cited range text, and the Joern locators from ``analysis_ref``.
+hash of the cited range text, the Joern locators from ``analysis_ref``, and the statement's computed basis
+from the ledger (``unmeasured`` when the ledger has none).
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from derive_spec import textio
+from derive_spec.store import Ledger, basis_of
 from derive_spec.workspace import Workspace, atomic_write_json
 
 
@@ -41,7 +43,9 @@ def build(
     doc: dict[str, Any],
     source_root: Path,
     source_commit: str | None = None,
+    ledger: Ledger | None = None,
 ) -> dict[str, Any]:
+    entries = ledger.entries if ledger else {}
     return {
         "module": module,
         "feature_package": fp,
@@ -54,6 +58,7 @@ def build(
                 "kind": st["kind"],
                 "evidence": [_evidence_record(ev, source_root) for ev in st["evidence"]],
                 "gaps": st.get("gaps", []),
+                "basis": basis_of(entries.get(st["id"], {})),
             }
             for st in sorted(doc["statements"], key=lambda s: s["id"])
         ],

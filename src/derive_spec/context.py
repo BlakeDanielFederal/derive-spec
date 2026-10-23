@@ -19,13 +19,15 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from derive_spec import textio
 from derive_spec.config import ProjectConfig
-from derive_spec.index import Index, Symbol
+from derive_spec.index import Edge, Index, Symbol
+from derive_spec.index.link import WIRED_CONFIDENCE
 from derive_spec.store import Ledger, load_doc
 from derive_spec.workspace import Workspace, atomic_write_json, read_json
 
@@ -34,7 +36,7 @@ MAX_DEPTH = 6
 ACCESSOR_PENALTY = 2
 EXPAND_PAD = 25
 TRIM_PAD = 2
-BUNDLE_VERSION = 2
+BUNDLE_VERSION = 3
 STUB_DEPTH_DEFAULT = 2
 
 _CONST_REF = re.compile(r"\b([A-Z]\w*)\.([A-Z][\w]*)\b")
@@ -43,31 +45,78 @@ _ACCESSOR_BODY = re.compile(r"(?:return\s+\w[\w.()]*|this\.\w+\s*=\s*\w+|return)
 _GETTER_NAME = re.compile(r"^(get|is|set|with)[A-Z_]\w*$")
 
 
-def _callee_ids(idx: Index, symbol_id: str) -> list[str]:
-    seen: set[str] = set()
-    out: list[str] = []
+def _call_edges(idx: Index) -> dict[str, list[Edge]]:
+    """src -> its kept ``calls`` edges (confidence >= CALL_CONFIDENCE_MIN), one per callee, the most confident
+    when several call sites reach the same callee."""
+    best: dict[str, dict[str, Edge]] = {}
     for edge in idx.edges:
-        if edge.src != symbol_id or edge.kind != "calls" or edge.confidence < CALL_CONFIDENCE_MIN:
+        if edge.kind != "calls" or edge.confidence < CALL_CONFIDENCE_MIN:
             continue
-        if edge.dst not in seen:
-            seen.add(edge.dst)
-            out.append(edge.dst)
-    return out
+        callees = best.setdefault(edge.src, {})
+        if edge.dst not in callees or callees[edge.dst].confidence < edge.confidence:
+            callees[edge.dst] = edge
+    return {src: list(callees.values()) for src, callees in best.items()}
 
 
-def reachable_methods(idx: Index, entry_symbol: str, max_depth: int = MAX_DEPTH) -> dict[str, int]:
-    """symbol id -> shallowest call depth from the entry."""
+def _certainty(edge: Edge) -> float:
+    """An edge's confidence for path purposes: a call Spring wiring selected counts as certain (1.0)."""
+    return 1.0 if edge.kind == "calls" and edge.confidence >= WIRED_CONFIDENCE else edge.confidence
+
+
+@dataclass
+class Reach:
+    """How a method is reached from the entry: its shallowest ``depth``, its best-path ``confidence`` (over all
+    paths within the depth limit, the highest minimum edge certainty) and the uncertain edges on that best path.
+    Wired dispatch counts as certain (see ``_certainty``)."""
+
+    depth: int
+    confidence: float = 1.0
+    inferred_via: list[Edge] = field(default_factory=list)
+
+
+def reachable_methods(idx: Index, entry_symbol: str, max_depth: int = MAX_DEPTH) -> dict[str, Reach]:
+    """symbol id -> Reach from the entry. Depth is breadth-first; confidence is a bottleneck-path search done
+    layer by layer (a label survives only when it beats every shallower label of the same method)."""
+    calls = _call_edges(idx)
     depth: dict[str, int] = {entry_symbol: 0}
-    frontier = [(entry_symbol, 0)]
-    while frontier:
-        current, d = frontier.pop(0)
-        if d >= max_depth:
-            continue
-        for nxt in _callee_ids(idx, current):
-            if nxt not in depth or depth[nxt] > d + 1:
-                depth[nxt] = d + 1
-                frontier.append((nxt, d + 1))
-    return depth
+    frontier = [entry_symbol]
+    for d in range(max_depth):
+        nxt_frontier = []
+        for current in frontier:
+            for edge in calls.get(current, []):
+                if edge.dst not in depth:
+                    depth[edge.dst] = d + 1
+                    nxt_frontier.append(edge.dst)
+        frontier = nxt_frontier
+
+    # best[v] = (confidence, layer); layers[k][v] = (confidence, edge into v, predecessor's layer)
+    best: dict[str, tuple[float, int]] = {entry_symbol: (1.0, 0)}
+    layers: list[dict[str, tuple[float, Edge | None, int]]] = [{entry_symbol: (1.0, None, -1)}]
+    for k in range(1, max_depth + 1):
+        layer: dict[str, tuple[float, Edge | None, int]] = {}
+        for u, (conf_u, _, _) in layers[k - 1].items():
+            for edge in calls.get(u, []):
+                conf = min(conf_u, _certainty(edge))
+                if conf <= best.get(edge.dst, (-1.0, 0))[0] or conf <= layer.get(edge.dst, (-1.0,))[0]:
+                    continue
+                layer[edge.dst] = (conf, edge, k - 1)
+        if not layer:
+            break
+        for v, (conf, _, _) in layer.items():
+            best[v] = (conf, k)
+        layers.append(layer)
+
+    out: dict[str, Reach] = {}
+    for v, (conf, k) in best.items():
+        via: list[Edge] = []
+        node, layer_k = v, k
+        while layer_k > 0:
+            _, edge, prev = layers[layer_k][node]
+            if _certainty(edge) < 1.0:
+                via.append(edge)
+            node, layer_k = edge.src, prev
+        out[v] = Reach(depth=depth[v], confidence=conf, inferred_via=via[::-1])
+    return out
 
 
 def _windows(lines: list[tuple[int, int]], max_line: int) -> list[tuple[int, int]]:
@@ -217,6 +266,97 @@ def _package_purpose(ws: Workspace, module: str | None, fp: str | None) -> str |
     return None
 
 
+def _edge_ref(edge: Edge, candidates: int) -> dict[str, Any]:
+    return {
+        "src": edge.src,
+        "dst": edge.dst,
+        "file": edge.file,
+        "line": edge.line,
+        "confidence": edge.confidence,
+        "candidates": candidates,
+        "reason": edge.reason,
+    }
+
+
+_UNKNOWN_ORDER = {"omitted_edge": 0, "stubbed_method": 1, "depth_limit": 2}
+
+
+def _unknowns(idx: Index, methods: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """What the bundle does not show, as ``{kind, at, ...}`` records (``at`` is the bundle method concerned):
+
+    - ``omitted_edge``: a call edge below CALL_CONFIDENCE_MIN at a call site where no candidate was kept
+      (unwired dispatch to three or more candidates, or only conditional candidates). Sites where wiring kept
+      one candidate are resolved, so their demoted candidates are not unknowns.
+    - ``stubbed_method``: a method shown as a signature stub (reason ``budget``) or as trimmed control lines
+      (reason ``trimmed``).
+    - ``depth_limit``: a method at MAX_DEPTH whose kept call edges reach methods the bundle does not show
+      (callees already shown through a shallower route hide nothing).
+    """
+    shown = {m["id"]: m for m in methods}
+
+    def _label(sym_id: str) -> str:
+        sym = shown.get(sym_id) or idx.symbol(sym_id)
+        if sym is None:
+            return sym_id
+        names = sym["names"] if isinstance(sym, dict) else sym.names
+        return names[-1] if names else (sym["name"] if isinstance(sym, dict) else sym.name)
+
+    sites: dict[tuple[str, int | None], list[Edge]] = {}
+    for edge in idx.edges:
+        if edge.kind == "calls" and edge.src in shown:
+            sites.setdefault((edge.src, edge.line), []).append(edge)
+
+    out: list[dict[str, Any]] = []
+    kept_callees: dict[str, set[str]] = {}
+    for (src_id, line), edges in sites.items():
+        kept = {e.dst for e in edges if e.confidence >= CALL_CONFIDENCE_MIN}
+        if kept:
+            kept_callees.setdefault(src_id, set()).update(kept)
+            continue
+        for e in edges:
+            out.append(
+                {
+                    "kind": "omitted_edge",
+                    "at": src_id,
+                    "name": _label(src_id),
+                    "depth": shown[src_id]["depth"],
+                    "file": e.file or shown[src_id]["file"],
+                    "line": line,
+                    "target": e.dst,
+                    "target_name": _label(e.dst),
+                    "candidates": len(edges),
+                    "confidence": e.confidence,
+                    "reason": e.reason,
+                }
+            )
+    for m in methods:
+        where = {
+            "at": m["id"],
+            "name": _label(m["id"]),
+            "depth": m["depth"],
+            "file": m["file"],
+            "start": m["start"],
+            "end": m["end"],
+        }
+        if not m.get("lines"):
+            out.append({"kind": "stubbed_method", **where, "reason": "budget"})
+        elif m.get("trimmed"):
+            out.append({"kind": "stubbed_method", **where, "reason": "trimmed"})
+        hidden = kept_callees.get(m["id"], set()) - shown.keys()
+        if m["depth"] >= MAX_DEPTH and hidden:
+            out.append({"kind": "depth_limit", **where, "reason": "depth limit", "callees": len(hidden)})
+    out.sort(
+        key=lambda u: (
+            _UNKNOWN_ORDER[u["kind"]],
+            u["depth"],
+            u["at"],
+            u.get("line") or 0,
+            u.get("target", ""),
+        )
+    )
+    return out
+
+
 def build(
     idx: Index,
     ws: Workspace,
@@ -234,9 +374,12 @@ def build(
     entry_sym = idx.symbol(entry.symbol)
     owner = assignment.get(entry_id) or (assignment.get(entry_sym.parent) if entry_sym else None) or {}
 
-    methods = reachable_methods(idx, entry.symbol)
-    methods.pop(entry.symbol, None)
-    methods[entry.symbol] = 0
+    reach = reachable_methods(idx, entry.symbol)
+    site_size: dict[tuple[str, int | None], int] = {}
+    for e in idx.edges:
+        if e.kind == "calls":
+            site_size[(e.src, e.line)] = site_size.get((e.src, e.line), 0) + 1
+    methods = {sid: r.depth for sid, r in reach.items()}
 
     src = _SourceCache(source_root)
     java_methods = {sid: d for sid, d in methods.items() if (s := idx.symbol(sid)) and s.lang == "java"}
@@ -272,7 +415,12 @@ def build(
             "start": sym.start,
             "end": sym.end,
             "names": sym.names,
+            "path_confidence": reach[sym_id].confidence,
         }
+        if reach[sym_id].inferred_via:
+            rec["inferred_via"] = [
+                _edge_ref(e, site_size[(e.src, e.line)]) for e in reach[sym_id].inferred_via
+            ]
         if sym.attrs.get("signature"):
             rec["signature"] = sym.attrs["signature"]
         if shown:  # only methods with source carry the bulky fields
@@ -365,6 +513,8 @@ def build(
                     )
                     break
 
+    unknowns = _unknowns(idx, out_methods)
+
     bundle = {
         "version": BUNDLE_VERSION,
         "cpg_id": idx.cpg_id,
@@ -378,6 +528,7 @@ def build(
         "grounding": {"constants": constants, "messages": messages},
         "existing_statements": existing,
         "expansions": [],
+        "unknowns": unknowns,
         "coverage": coverage,
         "chars": used,
         "budget": budget,
@@ -450,6 +601,17 @@ def expand(
         raise ValueError("expand needs --symbol or --file/--start/--end")
     if window not in bundle["coverage"]:
         bundle["coverage"].append(window)
+    if "unknowns" in bundle:  # an expanded stub is shown in full now; it is no longer an unknown
+        bundle["unknowns"] = [
+            u
+            for u in bundle["unknowns"]
+            if not (
+                u["kind"] == "stubbed_method"
+                and u["file"] == window["file"]
+                and window["start"] <= u["start"]
+                and u["end"] <= window["end"]
+            )
+        ]
     lines = textio.read_lines(source_root / window["file"])
     hi = min(window["end"], len(lines))
     shown = [[n, lines[n - 1]] for n in range(window["start"], hi + 1)]
@@ -470,6 +632,75 @@ def coverage_contains(bundle: dict[str, Any], file: str, start: int, end: int) -
     return any(
         w["file"] == file and w["start"] <= start and end <= w["end"] for w in bundle.get("coverage", [])
     )
+
+
+UNKNOWNS_LISTED = 10  # per group; omitted edges count call sites
+OMITTED_NAMES_LISTED = 5  # candidate names per omitted call site
+
+_UNKNOWN_GROUPS = (
+    (
+        "omitted_edge",
+        None,
+        f"omitted call edges (dispatch candidates below confidence {CALL_CONFIDENCE_MIN:g})",
+    ),
+    ("stubbed_method", "budget", "stubbed (budget ran out — signature only)"),
+    ("stubbed_method", "trimmed", "trimmed (control lines only)"),
+    ("depth_limit", None, f"depth limit (calls past d{MAX_DEPTH} not followed)"),
+)
+
+
+def _render_unknowns(bundle: dict[str, Any]) -> list[str]:
+    """The ``## unknowns`` section: what the bundle does not show, grouped with complete counts and the first
+    UNKNOWNS_LISTED items per group (for omitted edges, the first UNKNOWNS_LISTED call sites, one line each). A bundle without the key predates unknown tracking: not measured."""
+    if "unknowns" not in bundle:
+        return [
+            "## unknowns — not measured",
+            "this bundle predates unknown tracking, so it may leave out calls and code without saying so; "
+            f"rebuild it with `derive-spec context build {bundle['entry']['id']}`",
+        ]
+    unknowns = bundle["unknowns"]
+    out = [f"## unknowns ({len(unknowns)}) — what this bundle does not show; do not claim absence past these"]
+    if not unknowns:
+        out.append("none found")
+        return out
+    for kind, reason, title in _UNKNOWN_GROUPS:
+        items = [u for u in unknowns if u["kind"] == kind and (reason is None or u.get("reason") == reason)]
+        if not items:
+            continue
+        if kind == "omitted_edge":  # one line per call site: a 16-way dispatch must not crowd out the others
+            sites: dict[tuple, list[dict[str, Any]]] = {}
+            for u in items:
+                sites.setdefault((u["at"], u["file"], u["line"]), []).append(u)
+            out.append(f"### {title}: {len(items)} at {len(sites)} call sites")
+            for group in list(sites.values())[:UNKNOWNS_LISTED]:
+                u = group[0]
+                names = [g.get("target_name", g["target"]) for g in group]
+                shown = ", ".join(names[:OMITTED_NAMES_LISTED])
+                if len(names) > OMITTED_NAMES_LISTED:
+                    shown += f", … {len(names) - OMITTED_NAMES_LISTED} more"
+                confs = sorted({g["confidence"] for g in group})
+                conf = f"{confs[0]:g}" if len(confs) == 1 else f"{confs[0]:g}–{confs[-1]:g}"
+                out.append(
+                    f"- d{u['depth']} {u.get('name', u['at'])} — {u['file']}:{u['line']} → "
+                    f"{len(group)} candidates: {shown} (confidence {conf})"
+                )
+            if len(sites) > UNKNOWNS_LISTED:
+                out.append(
+                    f"  … {len(sites) - UNKNOWNS_LISTED} more call sites (see `unknowns` in the bundle JSON)"
+                )
+            continue
+        out.append(f"### {title}: {len(items)}")
+        for u in items[:UNKNOWNS_LISTED]:
+            at = u.get("name", u["at"])
+            if kind == "depth_limit":
+                out.append(
+                    f"- d{u['depth']} {at} — {u['file']}:{u['start']}-{u['end']} ({u['callees']} callees)"
+                )
+            else:
+                out.append(f"- d{u['depth']} {at} — {u['file']}:{u['start']}-{u['end']}")
+        if len(items) > UNKNOWNS_LISTED:
+            out.append(f"  … {len(items) - UNKNOWNS_LISTED} more (see `unknowns` in the bundle JSON)")
+    return out
 
 
 def render_text(
@@ -571,6 +802,9 @@ def render_text(
             out.append(
                 f"  … {deep_count} methods deeper than d{stub_depth} omitted (use --stub-depth {MAX_DEPTH} to list)"
             )
+
+    out.append("")
+    out.extend(_render_unknowns(bundle))
 
     expansions = bundle.get("expansions", [])
     if expansions:

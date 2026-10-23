@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from derive_spec.judge import QUALITY_LABELS
-from derive_spec.store import Ledger, load_doc
+from derive_spec.store import Ledger, basis_of, load_doc
 from derive_spec.workspace import Workspace
 
 REVIEW_STATUSES = ("accepted", "needs-edits", "rejected")
@@ -73,8 +73,9 @@ def review_queue(ws: Workspace, ledger: Ledger | None = None) -> list[dict[str, 
 
     Each item is ``{id, module, feature_package, title, priority, rank, reason}``. ``rank`` orders the queue:
     0 = contradicted/unsupported or a legacy quirk, 1 = partially supported, 2 = implementation detail,
-    3 = nothing flagged (``priority`` is ``high`` for ranks 0-2). Statements that carry a review mark are
-    done and never listed.
+    3 = nothing flagged (``priority`` is ``high`` for ranks 0-2). Within a rank, ``inferred`` statements come
+    first; ``unmeasured`` and ``direct`` stay in id order, so a re-drafted statement does not sink below older
+    unmeasured ones. Statements that carry a review mark are done and never listed.
     """
     ledger = ledger or Ledger.load(ws)
     items: list[dict[str, Any]] = []
@@ -109,8 +110,9 @@ def review_queue(ws: Workspace, ledger: Ledger | None = None) -> list[dict[str, 
                 "title": entry.get("summary", ""),
                 "priority": priority,
                 "rank": rank,
+                "basis": basis_of(entry)["value"],
                 "reason": reason,
             }
         )
-    items.sort(key=lambda i: (i["rank"], i["id"]))
+    items.sort(key=lambda i: (i["rank"], i["basis"] != "inferred", i["id"]))
     return items

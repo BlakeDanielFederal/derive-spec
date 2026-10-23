@@ -6,7 +6,7 @@ compatibility: Requires the derive-spec CLI on PATH and a built index (.derive-s
 allowed-tools: Bash(derive-spec:*)
 metadata:
   author: derive-spec
-  version: "1.3"
+  version: "1.4"
 ---
 
 # derive-spec-draft
@@ -25,6 +25,20 @@ Draft statements for one entry point (or each entry point of a module), each bou
   declaration; the bundle's `## grounding` section lists referenced declarations, cite the declaration line
   too when you use its value.
 - Questions the code cannot answer go in `gaps`, not the requirement.
+- **Read `## unknowns` before claiming completeness.** It lists what the bundle does not show: call edges left
+  out because dispatch is ambiguous, methods shown only as stubs or trimmed lines, and calls past the depth
+  limit. A bundle marked "unknowns — not measured" predates this list; rebuild it before drafting. Missing
+  code is unknown, never proof that something does not happen.
+- **Absence claims.** A statement that says some behavior never happens ("SHALL NOT send", "MUST NOT
+  change", "no email is sent") sets `"absence": true`. Submit then checks it against the unknowns at the cited
+  method and below it: `W_ABSENCE_UNPROVEN` names the unknowns that could hide the behavior, and
+  `W_ABSENCE_UNDECLARED` flags SHALL NOT / MUST NOT wording without the flag. When the absence is unproven,
+  first try `context expand` on the named method and cite what it shows; if it stays unproven, drop the
+  requirement and restate it as a gap phrased as a decision that names the unknown. Example — instead of
+  "The system SHALL NOT notify the customer when an order is cancelled" over an omitted
+  `NotificationSender` candidate, write the gap "Cancellation calls a notification sender the analysis could
+  not resolve (three candidates); confirm whether customers are notified on cancellation — keep or drop?".
+- Never send `basis`: submit computes it (`direct` or `inferred`) from the bundle and records it.
 - Every `existing_statements` entry must get a decision: `{"id": ..., "action": "keep"|"retire", "reason"}`.
   To change one, re-draft it with draft_key `revise:<id>`.
 - One testable behavior per statement. Kind: validation|calculation|state_transition|authorization|side_effect|integration|rule.
@@ -93,5 +107,6 @@ Draft statements for one entry point (or each entry point of a module), each bou
 5. For each rejected draft, read the findings, fix, resubmit once. Still failing → stop and surface the
    findings; the bundle's retry budget (`E_RETRY_EXHAUSTED`) is then a human decision. Treat a
    `W_IMPL_DETAIL` warning from the dry run as something to fix before the real submit, and the same for
-   `W_DECISION_MISSING` (a listed existing statement got no keep/retire decision) and `W_DECISION_UNKNOWN`.
+   `W_DECISION_MISSING` (a listed existing statement got no keep/retire decision), `W_DECISION_UNKNOWN`,
+   `W_ABSENCE_UNDECLARED` (set `absence` or reword) and `W_ABSENCE_UNPROVEN` (expand, or restate as a gap).
 6. Finish with the accepted ids and any gaps.

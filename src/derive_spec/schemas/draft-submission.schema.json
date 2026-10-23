@@ -82,7 +82,11 @@
         "writes": { "type": "array", "items": { "type": "string" } },
         "emits": { "type": "array", "items": { "type": "string" } },
         "evidence": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/evidence" } },
-        "gaps": { "type": "array", "items": { "type": "string" } }
+        "gaps": { "type": "array", "items": { "type": "string" } },
+        "absence": {
+          "type": "boolean",
+          "description": "True when the requirement claims some behavior never happens (SHALL NOT / MUST NOT). Draft-only: submit checks it against the bundle's unknowns and does not store it in the statement."
+        }
       }
     }
   }

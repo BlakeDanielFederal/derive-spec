@@ -20,6 +20,14 @@ from derive_spec import schemas
 from derive_spec.workspace import Workspace, atomic_write_json, read_json
 
 ID_RE = re.compile(r"^([A-Z]{2,6})-(\d{3,})$")
+BASIS_VALUES = ("inferred", "unmeasured", "direct")
+
+
+def basis_of(entry: dict[str, Any]) -> dict[str, Any]:
+    """A ledger entry's computed basis; entries written before basis existed read as ``unmeasured``."""
+    return entry.get("basis") or {"value": "unmeasured", "reasons": []}
+
+
 STATUSES = {"verified", "judged", "accepted", "rejected", "retired", "stale"}
 
 
@@ -108,11 +116,13 @@ def upsert_statement(
     verifier: dict[str, Any] | None = None,
     purpose: str | None = None,
     bundle_id: str | None = None,
+    basis: dict[str, Any] | None = None,
 ) -> str:
     """Insert or revise a verified statement. Returns its id (append-only across the workspace).
 
     ``bundle_id`` records which context bundle produced the statement, so submit can skip
-    same-bundle evidence-overlap warnings (shared helpers inside one bundle are expected).
+    same-bundle evidence-overlap warnings (shared helpers inside one bundle are expected). ``basis`` is the
+    statement's computed basis (see ``submit.compute_basis``); a revision always drops the old one.
     """
     module, fp = statement["module"], statement["feature_package"]
     prefix = module_prefix(ws, module)
@@ -155,6 +165,9 @@ def upsert_statement(
         cleared = [
             k for k in ("judge", "quality", "review") if existing_id and entry.pop(k, None) is not None
         ]
+        entry.pop("basis", None)  # computed from the new evidence and bundle, never carried over
+        if basis is not None:
+            entry["basis"] = basis
         if replaced is not None:  # nothing a revision drops is lost: earlier versions stay in the ledger
             entry.setdefault("versions", []).append(
                 {

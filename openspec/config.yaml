@@ -1,0 +1,44 @@
+schema: spec-driven
+
+context: |
+  This repo is the derive-spec tool itself (Python 3.12, uv, typer CLI), not a derive-spec workspace.
+  Its job: turn legacy Spring code into traceable OpenSpec specs. Changes here alter the tool, so specs
+  describe the tool's behavior (CLI commands, verifier findings, schemas, rendered artifacts).
+  Constraints that are not obvious from the code:
+  - Grounding is mechanical and must stay so: the verifier rejects any statement whose citation is not
+    inside the issued context bundle. Never weaken a check to make a pilot pass; add a finding code instead.
+  - The agent drafts, the CLI verifies. Anything an agent writes goes through `submit`, `review set`,
+    `proposal submit` or `render`; code must never encourage hand-editing `.derive-spec/statements/*.json`,
+    `ledger.json` or `openspec/changes/**`.
+  - Packaged JSON schemas (src/derive_spec/schemas) are contracts with installed skills in other repos.
+    Schema changes need a migration or compatibility note and a skill update in
+    src/derive_spec/integrations/assets.
+  - Skills ship to Claude Code, Copilot CLI and Codex via `derive-spec init`; changes to a skill must
+    work for all three, and the sha256 manifest must keep re-init safe.
+  - Pilot reports quote legacy behavior and stay local to the workspace. Never commit legacy source,
+    pilot reports or workspace state (.derive-spec/) to this repo; fixtures are synthetic.
+  - Every command supports `--json`; exit codes are 0 ok, 1 findings, 2 usage/config error.
+  - Pilot metric targets: accept rate >= 90% with 0 grounding rejections, <= 12k tokens per statement,
+    0 contradicted judge verdicts, render gate green.
+
+rules:
+  proposal:
+    - State what is out of scope and which pipeline stage (graph, assign, context, submit, judge, review, proposal, render, handoff) the change touches
+    - Name any schema, finding code or CLI flag that changes, and whether installed skills in target repos are affected
+  specs:
+    - Write requirements with SHALL or MUST and WHEN/THEN scenarios
+    - Describe observable CLI behavior, finding codes and artifacts, not internal function names
+  design:
+    - Cover compatibility with existing workspaces (index, ledger, bundles) and how stale state is detected
+  tasks:
+    - Add or update tests in tests/ and use the matching pytest marker only when a real Joern, openspec CLI or agent is required
+    - Finish each group with `uv run pytest -q` and `uv run ruff check && uv run ruff format --check`
+
+operations:
+  apply:
+    guidance:
+      - Keep the default pytest run free of joern, joern_real, openspec and agent markers
+      - If a skill or schema changed, run `derive-spec init --tools claude --force` in a scratch workspace to confirm it installs
+  archive:
+    guidance:
+      - Update docs/architecture.md when a pipeline stage, finding code or phase status changes
