@@ -30,3 +30,6 @@ build/
 
 # OS
 .DS_Store
+
+# Joern CPGs written by scripts/regen_fixture_index.sh (intermediate; tests regenerate their own)
+tests/fixtures/shop-legacy-index/.cpg/

@@ -21,7 +21,8 @@ as correct, so domain review is still required.
 - `uv` with Python 3.12+ — the tool itself
 - **JDK 21** and a **Joern** CLI (v4.x) plus, ideally, Maven — only for `graph` (the index build);
   `derive-spec doctor` reports what is missing and where
-- the **openspec** CLI (`npm install -g @fission-ai/openspec`) — only for the render gate
+- the **openspec** CLI (`npm install -g @fission-ai/openspec`) — only for the render gate (it sends anonymous usage stats;
+  `OPENSPEC_TELEMETRY=0` opts out)
 
 ## Install
 
