@@ -2,6 +2,16 @@
 
 Branch: `openspec-setup` (pushed to `blakedanielfederal/derive-spec`). No PR is open. No tool code has been written yet; everything so far is planning.
 
+## Status (implementation session)
+
+Task groups 1–4 and 5.1 are implemented, tested and pushed (22/24). Remaining: 5.2 and 5.3, which need the real
+pilot workspace (not available in the cloud session): run the pilot entry points, record bundle size change,
+bundle build time on the 1,647-method fan-out entry point, unknown counts per entry point and the share of
+`inferred` statements, then check the review queue ordering on the pilot ledger. A synthetic graph of 6,000
+methods and 30k edges ran the best-path search in about 20 ms, so the fallback is unlikely to be needed.
+5.1 note: Joern is not installed in the cloud container, so only the Python merge and link step of
+`scripts/regen_fixture_index.sh` was re-run (the resulting index was identical to the checked-in one).
+
 ## Start here
 
 1. Check out `openspec-setup`. The OpenSpec skills and `/opsx:*` commands are tracked on this branch, so they load at session start.
