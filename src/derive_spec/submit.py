@@ -3,7 +3,8 @@
 Order: schema → bundle match (E_BUNDLE_STALE) → retry budget (E_RETRY_EXHAUSTED) → per statement:
 E_OUT_OF_CONTEXT (evidence within the bundle's coverage) → placement fill + id allocation →
 W_EVIDENCE_OVERLAP (deduped per statement pair, with ranges; same-bundle siblings are skipped) →
-the core verifier → store. Returns ``{accepted: [{draft_key, id}], rejected: [...]}``.
+the core verifier → absence checks (W_ABSENCE_UNPROVEN, W_ABSENCE_UNDECLARED) → basis → store.
+Returns ``{accepted: [{draft_key, id, warnings, basis}], rejected: [...]}``.
 
 Purpose precedence: the architecture map's curated purpose wins; a drafter-supplied ``package_purpose`` is
 used only when the map has none (and then W_PURPOSE_OVERRIDDEN reports it was ignored). Ids are allocated
@@ -13,13 +14,14 @@ up front and never reused. ``dry_run=True`` runs every check but writes nothing 
 from __future__ import annotations
 
 import json
+import re
 from datetime import UTC, datetime
 from typing import Any
 
 from derive_spec import schemas
 from derive_spec.archmap import ArchMap
 from derive_spec.config import ProjectConfig
-from derive_spec.context import coverage_contains
+from derive_spec.context import CALL_CONFIDENCE_MIN, coverage_contains
 from derive_spec.findings import Finding, error, warn
 from derive_spec.index import Index
 from derive_spec.store import Ledger, load_doc, retire_statement, upsert_statement, validate_doc
@@ -53,6 +55,102 @@ def placement_for(bundle: dict[str, Any], index: Index, st: dict[str, Any]) -> t
 
 
 _METHOD_KINDS = {"method", "constructor", "lambda"}
+_PROHIBITION = re.compile(r"\b(?:SHALL|MUST) NOT\b")
+
+
+def _cited_methods(
+    bundle: dict[str, Any], index: Index, evidence: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """(bundle methods the evidence cites, Java methods cited from expansions outside the call tree).
+
+    Each evidence range maps to the innermost bundle method containing it, else to the nearest enclosing
+    bundle method of the innermost indexed method; evidence outside Java methods maps to nothing.
+    """
+    by_file: dict[str, list[dict[str, Any]]] = {}
+    for m in bundle.get("methods", []):
+        by_file.setdefault(m["file"], []).append(m)
+    shown = {m["id"]: m for m in bundle.get("methods", [])}
+    cited: dict[str, dict[str, Any]] = {}
+    off_tree: list[str] = []
+    for ev in evidence:
+        containing = [
+            m
+            for m in by_file.get(ev["file"], [])
+            if m["start"] <= ev["start_line"] and ev["end_line"] <= m["end"]
+        ]
+        hit = min(containing, key=lambda m: (m["end"] - m["start"], m["start"]), default=None)
+        if hit is None:
+            sym = index.innermost(ev["file"], ev["start_line"], ev["end_line"], kinds=_METHOD_KINDS)
+            if sym is None or sym.lang != "java":
+                continue
+            outer = sym
+            while outer is not None and outer.id not in shown:
+                outer = index.symbol(outer.parent) if outer.parent else None
+            if outer is None:
+                if sym.id not in off_tree:
+                    off_tree.append(sym.id)
+                continue
+            hit = shown[outer.id]
+        cited.setdefault(hit["id"], hit)
+    return list(cited.values()), off_tree
+
+
+def absence_findings(bundle: dict[str, Any], index: Index, st: dict[str, Any], element: str) -> list[Finding]:
+    """W_ABSENCE_UNDECLARED for "SHALL NOT"/"MUST NOT" wording without ``absence: true``; for an absence
+    claim, W_ABSENCE_UNPROVEN naming each bundle unknown at a cited method or below it in the bundle's call
+    tree (callers and sibling branches cannot hide what the cited method does)."""
+    findings: list[Finding] = []
+    absence = st.get("absence") is True
+    if not absence and _PROHIBITION.search(st["requirement"]):
+        findings.append(
+            warn(
+                "W_ABSENCE_UNDECLARED",
+                "the requirement says SHALL NOT / MUST NOT but does not set `absence: true`; set it so the claim "
+                "is checked against the bundle's unknowns, or reword it as a positive rule",
+                element=element,
+            )
+        )
+    if not absence or "unknowns" not in bundle:
+        return findings
+    cited, _ = _cited_methods(bundle, index, st["evidence"])
+    shown = {m["id"] for m in bundle.get("methods", [])}
+    callees: dict[str, set[str]] = {}
+    for edge in index.edges:
+        if (
+            edge.kind == "calls"
+            and edge.confidence >= CALL_CONFIDENCE_MIN
+            and edge.src in shown
+            and edge.dst in shown
+        ):
+            callees.setdefault(edge.src, set()).add(edge.dst)
+    below = {m["id"] for m in cited}
+    frontier = list(below)
+    while frontier:
+        for nxt in callees.get(frontier.pop(), ()):
+            if nxt not in below:
+                below.add(nxt)
+                frontier.append(nxt)
+    open_unknowns = [u for u in bundle["unknowns"] if u["at"] in below]
+    if open_unknowns:
+        named = []
+        for u in open_unknowns:
+            at = u.get("name", u["at"])
+            if u["kind"] == "omitted_edge":
+                named.append(
+                    f"{at} line {u['line']} may call {u.get('target_name', u['target'])} (omitted candidate)"
+                )
+            else:
+                named.append(f"{at} ({u['reason']})")
+        findings.append(
+            warn(
+                "W_ABSENCE_UNPROVEN",
+                "the bundle cannot prove this never happens; unknowns below the cited code: "
+                + "; ".join(named)
+                + ". Restate it as a gap that asks for the decision, or expand and cite what was hidden",
+                element=element,
+            )
+        )
+    return findings
 
 
 def compute_basis(bundle: dict[str, Any], index: Index, evidence: list[dict[str, Any]]) -> dict[str, Any]:
@@ -65,43 +163,21 @@ def compute_basis(bundle: dict[str, Any], index: Index, evidence: list[dict[str,
     """
     if "unknowns" not in bundle:
         return {"value": "unmeasured", "reasons": []}
-    by_file: dict[str, list[dict[str, Any]]] = {}
-    for m in bundle.get("methods", []):
-        by_file.setdefault(m["file"], []).append(m)
-    shown = {m["id"]: m for m in bundle.get("methods", [])}
-    reasons: list[dict[str, Any]] = []
+    cited, off_tree = _cited_methods(bundle, index, evidence)
+    reasons: list[dict[str, Any]] = [{"kind": "expansion", "method": sym_id} for sym_id in off_tree]
     seen: set[tuple] = set()
-    for ev in evidence:
-        containing = [
-            m
-            for m in by_file.get(ev["file"], [])
-            if m["start"] <= ev["start_line"] and ev["end_line"] <= m["end"]
-        ]
-        cited = min(containing, key=lambda m: (m["end"] - m["start"], m["start"]), default=None)
-        if cited is None:
-            sym = index.innermost(ev["file"], ev["start_line"], ev["end_line"], kinds=_METHOD_KINDS)
-            if sym is None or sym.lang != "java":
-                continue
-            outer = sym
-            while outer is not None and outer.id not in shown:
-                outer = index.symbol(outer.parent) if outer.parent else None
-            if outer is None:
-                if ("expansion", sym.id) not in seen:
-                    seen.add(("expansion", sym.id))
-                    reasons.append({"kind": "expansion", "method": sym.id})
-                continue
-            cited = shown[outer.id]
-        if cited.get("path_confidence", 1.0) >= 1.0:
+    for method in cited:
+        if method.get("path_confidence", 1.0) >= 1.0:
             continue
-        for edge in cited.get("inferred_via", []):
-            key = ("edge", edge["src"], edge["dst"], edge.get("line"))
+        for edge in method.get("inferred_via", []):
+            key = (edge["src"], edge["dst"], edge.get("line"))
             if key in seen:
                 continue
             seen.add(key)
             reasons.append(
                 {
                     "kind": "edge",
-                    "method": cited["id"],
+                    "method": method["id"],
                     "caller": edge["src"],
                     "callee": edge["dst"],
                     "line": edge.get("line"),
@@ -356,8 +432,8 @@ def _submit(
         # Otherwise allocate the id up front — ids are append-only and never reused, even for rejects.
         # A draft key whose mapping outlived its statement re-drafts at its old id (reuse_id).
         new_id = revise_id or reuse_id or _allocate(module_prefix(ws, placement[0]))
-        st_full = {
-            **{k: v for k, v in st.items() if k != "draft_key"},
+        st_full = {  # draft-only fields (draft_key, absence) never reach the SpecStatements document
+            **{k: v for k, v in st.items() if k not in ("draft_key", "absence")},
             "id": new_id,
             "module": placement[0],
             "feature_package": placement[1],
@@ -376,6 +452,7 @@ def _submit(
         # Errors reject the draft; verifier warnings (W_IMPL_DETAIL, W_FLOW_UNPROVEN, W_SCENARIO_SHAPE) are
         # reported with the acceptance so a dry run shows them to the drafter.
         findings.extend(verify_document(doc, index=index, source_root=source_root, archmap=archmap))
+        findings.extend(absence_findings(bundle, index, st, new_id))
         if dry_run and not any(f.level == "ERROR" for f in findings):
             # what upsert_statement would enforce: the merged package doc must stay schema-valid
             merged = load_doc(ws, *placement)

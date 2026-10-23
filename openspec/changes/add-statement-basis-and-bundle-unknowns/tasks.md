@@ -20,11 +20,11 @@
 
 ## 3. Absence claims
 
-- [ ] 3.1 Add optional boolean `absence` to the statement definition in `draft-submission.schema.json`; verify with `tests/test_schemas.py` for accepted true, accepted omitted and rejected non-boolean
-- [ ] 3.2 Emit `W_ABSENCE_UNPROVEN` when `absence` is true and an unknown is reachable from a cited method (at the cited method itself or at a descendant of it in the bundle's call tree); verify with tests for an unknown at a descendant, an unknown only at an ancestor or a sibling branch (no warning) and a fully shown path
-- [ ] 3.3 Emit `W_ABSENCE_UNDECLARED` for "SHALL NOT" or "MUST NOT" without `absence: true`; verify with tests for flag unset, flag true, and an ordinary SHALL requirement
-- [ ] 3.4 Check both warnings appear in `--dry-run --json` output, do not reject the draft, and are stored in the ledger's verifier warnings on a real submit; verify with a CLI-level test using `CliRunner`
-- [ ] 3.5 Run `uv run pytest -q` and `uv run ruff check && uv run ruff format --check`
+- [x] 3.1 Add optional boolean `absence` to the statement definition in `draft-submission.schema.json`; verify with `tests/test_schemas.py` for accepted true, accepted omitted and rejected non-boolean
+- [x] 3.2 Emit `W_ABSENCE_UNPROVEN` when `absence` is true and an unknown is reachable from a cited method (at the cited method itself or at a descendant of it in the bundle's call tree); verify with tests for an unknown at a descendant, an unknown only at an ancestor or a sibling branch (no warning) and a fully shown path
+- [x] 3.3 Emit `W_ABSENCE_UNDECLARED` for "SHALL NOT" or "MUST NOT" without `absence: true`; verify with tests for flag unset, flag true, and an ordinary SHALL requirement
+- [x] 3.4 Check both warnings appear in `--dry-run --json` output, do not reject the draft, and are stored in the ledger's verifier warnings on a real submit; verify with a CLI-level test using `CliRunner`
+- [x] 3.5 Run `uv run pytest -q` and `uv run ruff check && uv run ruff format --check`
 
 ## 4. Skills and documentation
 

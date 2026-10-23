@@ -70,3 +70,27 @@ def test_architecture_map_accepts_slugs_and_objects():
         }
     }
     assert schemas.errors(schemas.ARCHITECTURE_MAP, amap) == []
+
+
+DRAFT = {
+    "draft_key": "k-qty",
+    "kind": "validation",
+    "title": "Quantity limit",
+    "requirement": 'The system SHALL reject an order with quantity above 100, with the message "too many".',
+    "scenarios": [{"name": "Over limit", "when": "qty exceeds 100", "then": 'rejected with "too many"'}],
+    "evidence": [ORD_001["statements"][0]["evidence"][0]],
+}
+
+
+def _draft(**extra) -> dict:
+    return {"bundle_id": "0123abcd", "statements": [{**copy.deepcopy(DRAFT), **extra}]}
+
+
+def test_schema_accepts_absence_true_and_omitted():
+    assert schemas.errors(schemas.DRAFT_SUBMISSION, _draft(absence=True)) == []
+    assert schemas.errors(schemas.DRAFT_SUBMISSION, _draft()) == []
+
+
+def test_schema_rejects_non_boolean_absence():
+    paths = [p for p, _ in schemas.errors(schemas.DRAFT_SUBMISSION, _draft(absence="yes"))]
+    assert paths == ["$.statements[0].absence"]
