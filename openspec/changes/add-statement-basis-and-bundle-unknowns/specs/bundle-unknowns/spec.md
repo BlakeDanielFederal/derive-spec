@@ -25,8 +25,12 @@ The bundle SHALL list, as unknowns, each reachable method that is shown only as 
 - **THEN** that method appears in the unknowns with reason "budget" and its depth
 
 #### Scenario: Depth limit reached
-- **WHEN** a method at the maximum depth still has outgoing call edges
+- **WHEN** a method at the maximum depth still has outgoing call edges to methods the bundle does not show
 - **THEN** the bundle lists it with reason "depth limit"
+
+#### Scenario: Depth-limit callee already shown
+- **WHEN** every callee of a method at the maximum depth is already in the bundle through a shallower route
+- **THEN** the method is not listed as a depth-limit unknown
 
 ### Requirement: Bundle records path confidence per method
 Each method in a bundle SHALL carry its path confidence, the highest value over all paths from the entry point of the lowest edge confidence on the path, and the edges below 1.0 on that best path. A call edge that Spring wiring selected (confidence 0.95 from the linker) SHALL count as confidence 1.0.

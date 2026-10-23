@@ -170,6 +170,15 @@ def test_method_at_max_depth_with_callees_is_listed(tmp_path):
     assert _mid(f"m{MAX_DEPTH + 1}") not in {m["id"] for m in bundle["methods"]}
 
 
+def test_max_depth_callee_already_shown_is_not_listed(tmp_path):
+    # the depth-6 method calls back into a method the bundle already shows: nothing is hidden
+    names = ["e"] + [f"m{i}" for i in range(1, MAX_DEPTH + 1)]
+    calls = [(a, b, 1.0, i) for i, (a, b) in enumerate(pairwise(names))]
+    calls.append((f"m{MAX_DEPTH}", "m2", 1.0, 99))
+    bundle = _build(tmp_path, _index(tmp_path, names, calls))
+    assert not [u for u in bundle["unknowns"] if u["kind"] == "depth_limit"]
+
+
 def test_leaf_at_max_depth_is_not_listed(tmp_path):
     names = ["e"] + [f"m{i}" for i in range(1, MAX_DEPTH + 1)]
     calls = [(a, b, 1.0, i) for i, (a, b) in enumerate(pairwise(names))]

@@ -289,7 +289,8 @@ def _unknowns(idx: Index, methods: list[dict[str, Any]]) -> list[dict[str, Any]]
       one candidate are resolved, so their demoted candidates are not unknowns.
     - ``stubbed_method``: a method shown as a signature stub (reason ``budget``) or as trimmed control lines
       (reason ``trimmed``).
-    - ``depth_limit``: a method at MAX_DEPTH that still has kept call edges the walk did not follow.
+    - ``depth_limit``: a method at MAX_DEPTH whose kept call edges reach methods the bundle does not show
+      (callees already shown through a shallower route hide nothing).
     """
     shown = {m["id"]: m for m in methods}
 
@@ -341,15 +342,9 @@ def _unknowns(idx: Index, methods: list[dict[str, Any]]) -> list[dict[str, Any]]
             out.append({"kind": "stubbed_method", **where, "reason": "budget"})
         elif m.get("trimmed"):
             out.append({"kind": "stubbed_method", **where, "reason": "trimmed"})
-        if m["depth"] >= MAX_DEPTH and kept_callees.get(m["id"]):
-            out.append(
-                {
-                    "kind": "depth_limit",
-                    **where,
-                    "reason": "depth limit",
-                    "callees": len(kept_callees[m["id"]]),
-                }
-            )
+        hidden = kept_callees.get(m["id"], set()) - shown.keys()
+        if m["depth"] >= MAX_DEPTH and hidden:
+            out.append({"kind": "depth_limit", **where, "reason": "depth limit", "callees": len(hidden)})
     out.sort(
         key=lambda u: (
             _UNKNOWN_ORDER[u["kind"]],
