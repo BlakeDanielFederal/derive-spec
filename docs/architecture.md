@@ -169,7 +169,7 @@ sequenceDiagram
 | 9 | Hand-off skill + plan/record/tasks/report against the target repo | done |
 | 10 | Plugin marketplace manifest, README, doctor dependency check | done |
 | 11 | Pilot 2 on a full ncr-dev area with the fixed tooling + metrics targets | done |
-| 12 | Bundle v3 unknowns + path confidence, computed statement basis, absence claims (`W_ABSENCE_*`) | implemented; pilot measured 2026-10-22 |
+| 12 | Bundle v3 unknowns + path confidence, computed statement basis, absence claims (`W_ABSENCE_*`) | done; archived 2026-10-22 (main specs in `openspec/specs/`) |
 
 ### Pilot 2 (2026-10-14): AssignmentController core, fixed toolchain + local judge
 
