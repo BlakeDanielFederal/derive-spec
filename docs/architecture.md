@@ -195,6 +195,20 @@ uncited accessors, 1 is a false alarm). Review queue: CASE-013 still listed (94 
 unchanged because every stored basis is `unmeasured`. Decision 8 stays "basis not rendered". Local report:
 pilot workspace `reports/pilot-basis-2026-10-22.md`.
 
+### Next: REA-derived ideas (not yet proposed)
+
+From a comparison of derive-spec with REA (`morluto/rea`, a TypeScript reverse-engineering MCP). REA's own
+skill says to skip it when full source is available, so what transfers is mostly design discipline plus
+runtime observation. Its first idea, separating observed from inferred evidence and treating missing
+coverage as unknown, became phase 12.
+
+In suggested order:
+1. Gap registry: stable IDs from question, domain and scope; revisions; `depends-on` and `contradicts` links; resolution needs qualifying evidence. It would dedupe gaps across entry points and replace the `prior_gaps` workaround. It also addresses pilot finding #6 (shared behavior re-specified per entry point).
+2. Obligation-based hand-off closure: each scenario becomes an obligation that closes only when a tagged tsca-api test passes. Replaces agent-judged `satisfied` labels.
+3. Runtime observation as an evidence kind: use REA's browser scenario capture and HAR `api-surface` view against a running legacy test environment. Compare entry points hit versus indexed, and diff old versus new behavior after porting. Needs a running legacy app with test data.
+4. Cheaper wins: `init --dry-run --json` with backups, a `doctor` check for stale installed skills, a `metadata.version` on skills, splitting skills into `references/`, a token-measurement harness in the style of REA's `experiments/analysis-efficiency` (bytes saved did not mean tokens saved there), and possibly an MCP surface later.
+5. Not worth taking: REA's binary providers, process-supervision lifecycle code and the large domain layer. REA is MIT-licensed; its README names `morluto/rea` as the official source, so check provenance before copying code.
+
 ## Multi-layer index (added in Phase 1)
 
 ncr-dev's behavior lives in more than Java, so extraction covers the whole WAR stack. Joern frontends
