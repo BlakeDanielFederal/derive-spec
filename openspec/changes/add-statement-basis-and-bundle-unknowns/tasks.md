@@ -2,11 +2,11 @@
 
 ## 1. Bundle unknowns and path confidence
 
-- [ ] 1.1 Extend `reachable_methods` in `context.py` to compute per-method path confidence (best over all paths within `MAX_DEPTH` of the minimum edge confidence) and the sub-1.0 edges on the best path, leaving depth unchanged; verify with unit tests on the fixture index covering a certain path, an only-ambiguous 0.5 path, a shallow ambiguous route plus a longer certain route (confidence 1.0, depth unchanged) and a cycle
-- [ ] 1.2 Add an `unknowns` pass to `context.build` emitting `omitted_edge`, `stubbed_method` and `depth_limit` records, and bump `BUNDLE_VERSION` to 3; verify with tests for a three-candidate unwired dispatch, a wired dispatch (no unknown), budget exhaustion and a method at `MAX_DEPTH`
-- [ ] 1.3 Render an `## unknowns` section in `render_text` (grouped, counted, first 10 per group) and a "predates unknown tracking" notice for bundles without the key; verify with text-snapshot tests for a bundle with unknowns, one without ("none found") and a version 2 bundle
-- [ ] 1.4 Confirm `context expand` keeps unknowns consistent (an expanded stub leaves the unknowns list); verify with a test that expands a stubbed method and re-reads the bundle
-- [ ] 1.5 Run `uv run pytest -q` and `uv run ruff check && uv run ruff format --check`
+- [x] 1.1 Extend `reachable_methods` in `context.py` to compute per-method path confidence (best over all paths within `MAX_DEPTH` of the minimum edge confidence) and the sub-1.0 edges on the best path, leaving depth unchanged; verify with unit tests on the fixture index covering a certain path, an only-ambiguous 0.5 path, a shallow ambiguous route plus a longer certain route (confidence 1.0, depth unchanged) and a cycle
+- [x] 1.2 Add an `unknowns` pass to `context.build` emitting `omitted_edge`, `stubbed_method` and `depth_limit` records, and bump `BUNDLE_VERSION` to 3; verify with tests for a three-candidate unwired dispatch, a wired dispatch (no unknown), budget exhaustion and a method at `MAX_DEPTH`
+- [x] 1.3 Render an `## unknowns` section in `render_text` (grouped, counted, first 10 per group) and a "predates unknown tracking" notice for bundles without the key; verify with text-snapshot tests for a bundle with unknowns, one without ("none found") and a version 2 bundle
+- [x] 1.4 Confirm `context expand` keeps unknowns consistent (an expanded stub leaves the unknowns list); verify with a test that expands a stubbed method and re-reads the bundle
+- [x] 1.5 Run `uv run pytest -q` and `uv run ruff check && uv run ruff format --check`
 
 ## 2. Statement basis
 
