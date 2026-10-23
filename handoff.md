@@ -33,6 +33,7 @@ Three new capabilities, all in one change:
 
 ## Decisions already made (do not reopen without cause)
 
+- Wired dispatch is certain: a call edge Spring wiring selected (0.95, `WIRED_CONFIDENCE` in `index/link.py`) counts as 1.0 for path confidence and basis, and its demoted 0.05 candidates are not unknowns. Unknowns list omitted edges only at call sites where no candidate was kept.
 - Absence reach: unknowns at the cited method or any descendant in the bundle call tree. Ancestors are excluded.
 - Absence findings are warnings only, returned in `--dry-run --json` too. `submit` has no `--strict` flag (only `verify` does), and no new flags are added.
 - Wording check matches only "SHALL NOT" and "MUST NOT".

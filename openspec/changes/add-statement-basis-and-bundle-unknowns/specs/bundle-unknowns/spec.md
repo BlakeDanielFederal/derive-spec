@@ -7,14 +7,14 @@ A context bundle states what it does not show, so a drafter never mistakes a par
 ## ADDED Requirements
 
 ### Requirement: Bundle lists omitted call edges
-`derive-spec context build` SHALL record in the bundle every call edge from a shown method that was left out because its confidence is below the bundle threshold, with the calling method, the call site line, the candidate count and the omitted target.
+`derive-spec context build` SHALL record in the bundle every call edge from a shown method that was left out because its confidence is below the bundle threshold, at a call site where no candidate was kept, with the calling method, the call site line, the candidate count and the omitted target. Candidates demoted because wiring selected another candidate at the same call site are resolved, not unknown.
 
 #### Scenario: Dispatch with three candidates
 - **WHEN** a shown method calls an interface implemented by three beans and no wiring selects one
 - **THEN** the bundle's unknowns list that call site with three candidates, each marked omitted
 
 #### Scenario: Wired dispatch
-- **WHEN** wiring leaves exactly one candidate at full confidence
+- **WHEN** wiring selects one candidate and demotes the others below the threshold
 - **THEN** the bundle lists no unknown for that call site
 
 ### Requirement: Bundle lists methods it does not show in full
@@ -29,7 +29,7 @@ The bundle SHALL list, as unknowns, each reachable method that is shown only as 
 - **THEN** the bundle lists it with reason "depth limit"
 
 ### Requirement: Bundle records path confidence per method
-Each method in a bundle SHALL carry its path confidence, the highest value over all paths from the entry point of the lowest edge confidence on the path, and the edges below 1.0 on that best path.
+Each method in a bundle SHALL carry its path confidence, the highest value over all paths from the entry point of the lowest edge confidence on the path, and the edges below 1.0 on that best path. A call edge that Spring wiring selected (confidence 0.95 from the linker) SHALL count as confidence 1.0.
 
 #### Scenario: Method reached only through an ambiguous edge
 - **WHEN** a method is reachable only through an edge of confidence 0.5
@@ -37,6 +37,10 @@ Each method in a bundle SHALL carry its path confidence, the highest value over 
 
 #### Scenario: Method reached through certain edges
 - **WHEN** every edge on some path to it has confidence 1.0
+- **THEN** its record shows path confidence 1.0 and lists no edges
+
+#### Scenario: Method reached through wired dispatch
+- **WHEN** a method is reached only through a dispatch call that wiring resolved to it
 - **THEN** its record shows path confidence 1.0 and lists no edges
 
 #### Scenario: Shorter ambiguous route and longer certain route

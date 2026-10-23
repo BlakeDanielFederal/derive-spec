@@ -56,6 +56,7 @@ def _first_arg(annotations: list[dict], name: str) -> str | None:
     return None
 
 
+WIRED_CONFIDENCE = 0.95  # a dispatch candidate selected by Spring wiring; the other candidates drop to 0.05
 _SPRING_DATA = ("JpaRepository", "CrudRepository", "PagingAndSortingRepository", "JpaSpecificationExecutor")
 _WRITE_CALLS = {"save", "saveAll", "saveAndFlush", "delete", "deleteAll", "deleteById", "persist", "merge"}
 _QCLASS = re.compile(r"\bQ([A-Z]\w*)\.[a-z_]\w*")
@@ -200,7 +201,7 @@ def link(idx: Index, source_root=None) -> Index:
             if concrete is None:
                 continue
             if wired and concrete is wired:
-                edge.confidence = 0.95
+                edge.confidence = WIRED_CONFIDENCE
                 edge.reason = wired_reason
             elif wired and concrete is not wired:
                 edge.confidence = 0.05

@@ -27,6 +27,7 @@ from typing import Any
 from derive_spec import textio
 from derive_spec.config import ProjectConfig
 from derive_spec.index import Edge, Index, Symbol
+from derive_spec.index.link import WIRED_CONFIDENCE
 from derive_spec.store import Ledger, load_doc
 from derive_spec.workspace import Workspace, atomic_write_json, read_json
 
@@ -57,10 +58,16 @@ def _call_edges(idx: Index) -> dict[str, list[Edge]]:
     return {src: list(callees.values()) for src, callees in best.items()}
 
 
+def _certainty(edge: Edge) -> float:
+    """An edge's confidence for path purposes: a call Spring wiring selected counts as certain (1.0)."""
+    return 1.0 if edge.kind == "calls" and edge.confidence >= WIRED_CONFIDENCE else edge.confidence
+
+
 @dataclass
 class Reach:
     """How a method is reached from the entry: its shallowest ``depth``, its best-path ``confidence`` (over all
-    paths within the depth limit, the highest minimum edge confidence) and the sub-1.0 edges on that best path."""
+    paths within the depth limit, the highest minimum edge certainty) and the uncertain edges on that best path.
+    Wired dispatch counts as certain (see ``_certainty``)."""
 
     depth: int
     confidence: float = 1.0
@@ -89,7 +96,7 @@ def reachable_methods(idx: Index, entry_symbol: str, max_depth: int = MAX_DEPTH)
         layer: dict[str, tuple[float, Edge | None, int]] = {}
         for u, (conf_u, _, _) in layers[k - 1].items():
             for edge in calls.get(u, []):
-                conf = min(conf_u, edge.confidence)
+                conf = min(conf_u, _certainty(edge))
                 if conf <= best.get(edge.dst, (-1.0, 0))[0] or conf <= layer.get(edge.dst, (-1.0,))[0]:
                     continue
                 layer[edge.dst] = (conf, edge, k - 1)
@@ -105,7 +112,7 @@ def reachable_methods(idx: Index, entry_symbol: str, max_depth: int = MAX_DEPTH)
         node, layer_k = v, k
         while layer_k > 0:
             _, edge, prev = layers[layer_k][node]
-            if edge.confidence < 1.0:
+            if _certainty(edge) < 1.0:
                 via.append(edge)
             node, layer_k = edge.src, prev
         out[v] = Reach(depth=depth[v], confidence=conf, inferred_via=via[::-1])

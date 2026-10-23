@@ -106,16 +106,24 @@ def test_cycle_terminates_and_keeps_best_confidence(tmp_path):
     assert [e.dst for e in reach[_mid("c")].inferred_via] == [_mid("b")]
 
 
-def test_fixture_wired_dispatch_is_recorded_on_the_method(fixture_ws, fixture_source_copy):
+def test_wired_dispatch_counts_as_certain(tmp_path):
+    calls = [("e", "x", 0.95, 5), ("e", "y", 0.05, 5), ("x", "z", 0.9, 6)]
+    reach = reachable_methods(_index(tmp_path, ["e", "x", "y", "z"], calls), _mid("e"))
+    assert reach[_mid("x")].confidence == 1.0 and reach[_mid("x")].inferred_via == []
+    assert reach[_mid("z")].confidence == 0.9
+    assert [e.dst for e in reach[_mid("z")].inferred_via] == [_mid("z")]
+
+
+def test_fixture_wired_dispatch_is_certain(fixture_ws, fixture_source_copy):
     from .conftest import build_bundle
 
     bundle = build_bundle(fixture_ws, fixture_source_copy)
     by_name = {m["names"][-1].split(".")[-1]: m for m in bundle["methods"]}
     assert by_name["OrderServiceImpl#placeOrder"]["path_confidence"] == 1.0
     assert "inferred_via" not in by_name["OrderServiceImpl#placeOrder"]
-    charge = by_name["CardGateway#charge"]
-    assert charge["path_confidence"] == 0.95
-    assert [e["line"] for e in charge["inferred_via"]] == [77]
+    charge = by_name["CardGateway#charge"]  # reached through the wired paymentGateway bean (0.95)
+    assert charge["path_confidence"] == 1.0
+    assert "inferred_via" not in charge
 
 
 # -- 1.2 unknowns -------------------------------------------------------------------------------------

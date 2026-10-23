@@ -31,6 +31,7 @@ See proposal.md for motivation. Current behavior this change builds on:
 
 **2. Path confidence is recorded per method and computed from the best path.**
 `reachable_methods` returns shallowest depth only. It is extended to also compute, per method, the path confidence: the maximum over all paths from the entry (within `MAX_DEPTH`) of the minimum edge confidence on the path, so a method reachable through one certain route is `1.0` even if a shorter route is ambiguous. This is a bottleneck-path search, done as a label-correcting pass over the same bounded graph. Depth stays the shallowest depth, unchanged. Each method also records `inferred_via`: the edges below 1.0 on its best path (empty when the confidence is 1.0). That is what basis lists as reasons, and it keeps the bundle small compared with storing whole paths.
+A call edge Spring wiring selected (the linker's `WIRED_CONFIDENCE`, 0.95) counts as 1.0 here: wiring settled the dispatch, so a statement resting on it is `direct`, not `inferred`. Likewise, unknowns list omitted edges only at call sites where no candidate was kept, so the 0.05 candidates demoted by wiring are not unknowns. Decided after group 1 showed every wired call would otherwise mark its statements `inferred`.
 Alternatives: minimum along the shallowest path only (simpler, but reports `inferred` for methods that also have a certain route); recording both values. Chosen after weighing false `inferred` labels against a slightly heavier search.
 
 **3. Basis lives on the ledger entry, not in the statements document.**
