@@ -36,8 +36,8 @@
 ## 5. Integration checks
 
 - [x] 5.1 Rebuild the fixture index and bundles, then run the full submit, review and render path end to end; verify basis appears in the sidecar and `render --gate` still passes `openspec validate --strict` (`uv run pytest -m openspec`)
-- [ ] 5.2 Run the pilot entry points from `docs/architecture.md` once on a real workspace (not committed) and record bundle size change, bundle build time on the 1,647-method fan-out entry point (best-path search cost), unknown counts per entry point and the share of statements marked `inferred`; verify the 12k tokens per statement target still holds
-- [ ] 5.3 Open the review queue on the pilot ledger and confirm the CASE-013 style statement (the one with no gap) is not hidden by the new ordering; verify by reading `review list` output
+- [x] 5.2 Run the pilot entry points from `docs/architecture.md` once on a real workspace (not committed) and record bundle size change, bundle build time on the 1,647-method fan-out entry point (best-path search cost), unknown counts per entry point and the share of statements marked `inferred`; verify the 12k tokens per statement target still holds
+- [x] 5.3 Open the review queue on the pilot ledger and confirm the CASE-013 style statement (the one with no gap) is not hidden by the new ordering; verify by reading `review list` output
 
 ## Workflow follow-up
 

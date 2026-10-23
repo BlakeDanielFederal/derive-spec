@@ -1,14 +1,13 @@
 # Handoff: OpenSpec setup and the statement-basis change
 
-Branch: `openspec-setup` (pushed to `blakedanielfederal/derive-spec`). No PR is open. No tool code has been written yet; everything so far is planning.
+Branch: `openspec-setup` (pushed to `blakedanielfederal/derive-spec`), PR #1.
 
 ## Status (implementation session)
 
-Task groups 1–4 and 5.1 are implemented, tested and pushed (22/24). Remaining: 5.2 and 5.3, which need the real
-pilot workspace (not available in the cloud session): run the pilot entry points, record bundle size change,
-bundle build time on the 1,647-method fan-out entry point, unknown counts per entry point and the share of
-`inferred` statements, then check the review queue ordering on the pilot ledger. A synthetic graph of 6,000
-methods and 30k edges ran the best-path search in about 20 ms, so the fallback is unlikely to be needed.
+All 24 tasks are done. Task groups 1–4 and 5.1 were implemented in the cloud session. 5.2 and 5.3 ran on
+the local pilot workspace on 2026-10-22; the aggregate numbers are in `docs/architecture.md` (Pilot 2,
+"Pilot measurement") and on PR #1. That run also fixed depth-limit unknowns that named callees the bundle
+already shows. Next: the user reviews the numbers, then decides on archive and merge.
 5.1 note: Joern is not installed in the cloud container, so only the Python merge and link step of
 `scripts/regen_fixture_index.sh` was re-run (the resulting index was identical to the checked-in one).
 
@@ -24,9 +23,9 @@ methods and 30k edges ran the best-path search in about 20 ms, so the fallback i
 
 | Commit | Content |
 |---|---|
-| `ec757d0` | `openspec/config.yaml`: project context, artifact rules, apply/archive guidance |
-| `dba7d7d` | OpenSpec skills and `opsx` commands tracked; `.gitignore` narrowed so other `.claude/` files and derive-spec's own installed skills stay ignored |
-| `46c5791` | The change `add-statement-basis-and-bundle-unknowns` (proposal, three specs, design, tasks) |
+| `4d54d78` | `openspec/config.yaml`: project context, artifact rules, apply/archive guidance |
+| `a25a657` | OpenSpec skills and `opsx` commands tracked; `.gitignore` narrowed so other `.claude/` files and derive-spec's own installed skills stay ignored |
+| `7ba4b3a` | The change `add-statement-basis-and-bundle-unknowns` (proposal, three specs, design, tasks) |
 
 ## Why this change exists
 

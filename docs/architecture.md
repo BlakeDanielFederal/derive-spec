@@ -169,7 +169,7 @@ sequenceDiagram
 | 9 | Hand-off skill + plan/record/tasks/report against the target repo | done |
 | 10 | Plugin marketplace manifest, README, doctor dependency check | done |
 | 11 | Pilot 2 on a full ncr-dev area with the fixed tooling + metrics targets | done |
-| 12 | Bundle v3 unknowns + path confidence, computed statement basis, absence claims (`W_ABSENCE_*`) | implemented; pilot measurement pending |
+| 12 | Bundle v3 unknowns + path confidence, computed statement basis, absence claims (`W_ABSENCE_*`) | implemented; pilot measured 2026-10-22 |
 
 ### Pilot 2 (2026-10-14): AssignmentController core, fixed toolchain + local judge
 
@@ -181,6 +181,19 @@ flagged for human review), 0 contradicted. Render gate green. Detailed report (q
 local: pilot workspace `reports/pilot-2026-10-14-pilot2.md`. Metric targets for the next pilot: accept rate
 ≥90% with 0 grounding rejections, ≤12k tokens/statement, dry-run before every real submit, 0 contradicted,
 gate green.
+
+**Pilot measurement (2026-10-22, change `add-statement-basis-and-bundle-unknowns`, tasks 5.2/5.3).** The nine
+pilot entry points rebuilt as v3 bundles (4–1,881 methods): CLI build 1.5–2.0 s each, ~1.2 s of it index load;
+the best-path search took ≤0.34 s, so the shallowest-path fallback is not needed. Unknowns per bundle: 0 on four
+entries, 1–3 depth-limit on two, 51 stubs + 2 depth-limit on one, and 1,725 / 1,963 on the two big fan-outs
+(64 omitted edges = 4 call sites × 16 unwired candidates, 1,601 / 1,856 stubs, 60 / 43 depth-limit).
+A fix during the run stopped counting depth-limit methods whose callees the bundle already shows (22 of 131,
+17%). The `## unknowns` text adds 95 B–5.7 kB per bundle, ≈38 tokens/statement on average and ≈157 on the
+worst entry, so ~10.7k against the 12k target. Basis of the 94 live CASE statements re-evaluated on the new
+bundles: 94 direct, 0 inferred (no false alarms to grade; of the 2 uncertain call sites in the bundles, both on
+uncited accessors, 1 is a false alarm). Review queue: CASE-013 still listed (94 of 219, rank 3), order
+unchanged because every stored basis is `unmeasured`. Decision 8 stays "basis not rendered". Local report:
+pilot workspace `reports/pilot-basis-2026-10-22.md`.
 
 ## Multi-layer index (added in Phase 1)
 
@@ -415,7 +428,7 @@ Bundles are version 3. Each method carries `path_confidence`: over all call path
 `WIRED_CONFIDENCE` 0.95, counts as 1.0), plus `inferred_via`, the uncertain edges on that best path. The
 `unknowns` list names what the bundle does not show: `omitted_edge` (call edges below 0.5 at a call site where
 no candidate was kept, such as unwired dispatch to three or more beans), `stubbed_method` (reason `budget` or
-`trimmed`) and `depth_limit` (a method at `MAX_DEPTH` that still calls further). `context show --text` prints
+`trimmed`) and `depth_limit` (a method at `MAX_DEPTH` that calls methods the bundle does not show). `context show --text` prints
 them under `## unknowns`, counts complete and the first 10 per group listed. Version 2 bundles have no list
 and read as "not measured", never as complete. `context expand` drops a stub from the list once the whole
 method is shown.
