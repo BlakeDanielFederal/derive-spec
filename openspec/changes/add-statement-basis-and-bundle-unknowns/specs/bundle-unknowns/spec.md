@@ -52,11 +52,15 @@ Each method in a bundle SHALL carry its path confidence, the highest value over 
 - **THEN** its path confidence is 1.0 and its depth is 1
 
 ### Requirement: Text view prints unknowns
-`derive-spec context show --text` SHALL print an `## unknowns` section after the methods, grouped by reason with counts, and SHALL print the heading with "none found" when the bundle has no unknowns.
+`derive-spec context show --text` SHALL print an `## unknowns` section after the methods, grouped by reason with counts, listing omitted edges one line per call site, and SHALL print the heading with "none found" when the bundle has no unknowns.
 
 #### Scenario: Bundle with unknowns
 - **WHEN** a bundle has two omitted dispatch candidates and one stubbed method
 - **THEN** the text view shows both groups with their counts and locations
+
+#### Scenario: Several wide dispatch sites
+- **WHEN** a bundle has four call sites that each omit 16 dispatch candidates
+- **THEN** the text view lists each call site on one line with its candidate count, so all four sites are shown
 
 #### Scenario: Bundle with no unknowns
 - **WHEN** the bundle has none

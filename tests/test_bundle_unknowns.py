@@ -206,14 +206,14 @@ def _section(text: str) -> str:
     return text[text.index("## unknowns") :]
 
 
-def _omitted(target: str) -> dict:
+def _omitted(target: str, line: int = 5) -> dict:
     return {
         "kind": "omitted_edge",
         "at": _mid("e"),
         "name": "Flow#e",
         "depth": 0,
         "file": JAVA,
-        "line": 5,
+        "line": line,
         "target": _mid(target),
         "target_name": f"Flow#{target}",
         "candidates": 3,
@@ -237,21 +237,45 @@ def test_text_view_groups_and_counts_unknowns():
     assert _section(text) == "\n".join(
         [
             "## unknowns (3) — what this bundle does not show; do not claim absence past these",
-            "### omitted call edges (dispatch candidates below confidence 0.5): 2",
-            f"- d0 Flow#e — {JAVA}:5 → Flow#x (1 of 3, confidence 0.333)",
-            f"- d0 Flow#e — {JAVA}:5 → Flow#y (1 of 3, confidence 0.333)",
+            "### omitted call edges (dispatch candidates below confidence 0.5): 2 at 1 call sites",
+            f"- d0 Flow#e — {JAVA}:5 → 2 candidates: Flow#x, Flow#y (confidence 0.333)",
             "### stubbed (budget ran out — signature only): 1",
             f"- d2 Flow#b — {JAVA}:8-10",
         ]
     )
 
 
+def _stub(i: int) -> dict:
+    return {"kind": "stubbed_method", "at": _mid(f"s{i}"), "name": f"Flow#s{i}", "depth": 2, "file": JAVA,
+            "start": i, "end": i + 2, "reason": "budget"}  # fmt: skip
+
+
 def test_text_view_lists_first_ten_per_group_with_full_count():
-    text = render_text(_bundle(unknowns=[_omitted(f"t{i}") for i in range(UNKNOWNS_LISTED + 3)]))
+    text = render_text(_bundle(unknowns=[_stub(i) for i in range(UNKNOWNS_LISTED + 3)]))
     section = _section(text)
-    assert f"omitted call edges (dispatch candidates below confidence 0.5): {UNKNOWNS_LISTED + 3}" in section
-    assert section.count("\n- d0") == UNKNOWNS_LISTED
+    assert f"stubbed (budget ran out — signature only): {UNKNOWNS_LISTED + 3}" in section
+    assert section.count("\n- d2") == UNKNOWNS_LISTED
     assert "… 3 more (see `unknowns` in the bundle JSON)" in section
+
+
+def test_text_view_lists_omitted_edges_per_call_site():
+    # pilot shape: four call sites, each an unwired dispatch to 16 candidates
+    unknowns = [_omitted(f"c{site}_{i}", line=10 + site) for site in range(4) for i in range(16)]
+    section = _section(render_text(_bundle(unknowns=unknowns)))
+    assert "omitted call edges (dispatch candidates below confidence 0.5): 64 at 4 call sites" in section
+    assert [ln for ln in section.splitlines() if ln.startswith("- d0")] == [
+        f"- d0 Flow#e — {JAVA}:{10 + site} → 16 candidates: "
+        + ", ".join(f"Flow#c{site}_{i}" for i in range(5))
+        + ", … 11 more (confidence 0.333)"
+        for site in range(4)
+    ]
+
+
+def test_text_view_caps_omitted_call_sites():
+    unknowns = [_omitted(f"c{site}", line=site) for site in range(UNKNOWNS_LISTED + 2)]
+    section = _section(render_text(_bundle(unknowns=unknowns)))
+    assert section.count("\n- d0") == UNKNOWNS_LISTED
+    assert "… 2 more call sites (see `unknowns` in the bundle JSON)" in section
 
 
 def test_text_view_without_unknowns_says_none_found():

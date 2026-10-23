@@ -20,7 +20,7 @@ from derive_spec import schemas
 from derive_spec.workspace import Workspace, atomic_write_json, read_json
 
 ID_RE = re.compile(r"^([A-Z]{2,6})-(\d{3,})$")
-BASIS_VALUES = ("inferred", "unmeasured", "direct")  # also the review-queue tiebreak order
+BASIS_VALUES = ("inferred", "unmeasured", "direct")
 
 
 def basis_of(entry: dict[str, Any]) -> dict[str, Any]:

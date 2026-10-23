@@ -7,7 +7,8 @@ Branch: `openspec-setup` (pushed to `blakedanielfederal/derive-spec`), PR #1.
 All 24 tasks are done. Task groups 1–4 and 5.1 were implemented in the cloud session. 5.2 and 5.3 ran on
 the local pilot workspace on 2026-10-22; the aggregate numbers are in `docs/architecture.md` (Pilot 2,
 "Pilot measurement") and on PR #1. That run also fixed depth-limit unknowns that named callees the bundle
-already shows. Next: the user reviews the numbers, then decides on archive and merge.
+already shows. The pilot's two recommendations (omitted edges per call site in the text view; only `inferred`
+moves up in the review queue) were applied afterwards. Next: archive the change and merge PR #1.
 5.1 note: Joern is not installed in the cloud container, so only the Python merge and link step of
 `scripts/regen_fixture_index.sh` was re-run (the resulting index was identical to the checked-in one).
 
@@ -49,7 +50,8 @@ Three new capabilities, all in one change:
 - Path confidence is the best path: the maximum over all paths within `MAX_DEPTH` of the minimum edge confidence on the path. Depth stays the shallowest depth. This needs a bottleneck-path search; task 5.2 times it on the 1,647-method fan-out entry point, with the shallowest-path rule as the fallback.
 - Basis is not rendered into `spec.md` (design decision 8). Revisit after the pilot run.
 - `refresh` does not recompute basis; `E_BUNDLE_STALE` already guards index changes.
-- Text view lists the first 10 items per unknown group; counts are always complete. Tune after the pilot.
+- Text view lists the first 10 items per unknown group, omitted edges one line per call site (first 5 candidate names); counts are always complete. Changed after the pilot, where one 16-way dispatch filled the cap.
+- Review queue tiebreak: `inferred` first within a rank; `unmeasured` and `direct` stay in id order (changed after the pilot, so re-drafted statements do not sink).
 - One change, not three.
 - Deferred: reporting call sites with no internal callee as an unknown kind, and a `proposal check` warning for inferred-heavy themes.
 

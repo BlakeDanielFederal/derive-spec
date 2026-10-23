@@ -49,6 +49,10 @@ The basis and its reasons SHALL appear in the traceability sidecar for each requ
 - **WHEN** two statements have the same judge verdict and quality label
 - **THEN** the `inferred` one ranks ahead of the `direct` one in `review list`
 
+#### Scenario: Unmeasured and direct keep their order
+- **WHEN** an `unmeasured` statement and a `direct` statement have the same judge verdict and quality label
+- **THEN** `review list` orders them by id, so re-drafting a statement does not move it behind older unmeasured ones
+
 #### Scenario: Metrics
 - **WHEN** `derive-spec metrics` runs
 - **THEN** it reports the number of statements per basis value

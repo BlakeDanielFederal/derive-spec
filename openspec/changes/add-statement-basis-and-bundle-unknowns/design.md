@@ -49,7 +49,7 @@ Values are `direct`, `inferred` and `unmeasured`. `unmeasured` covers version 2 
 An absence claim ("never sends the email") depends on what the cited method goes on to call, so omitted edges below it are the ones that can hide the behavior. Ancestors are not considered: they decide whether the cited method is reached, not what it does. Listing every unknown in the bundle would make the warning fire on nearly every statement. Alternatives: warn on any unknown (rejected for that reason), or include ancestors (rejected as noise for the same reason, with no bearing on the claim).
 
 **7. Review ordering uses basis as a tiebreak, not a new rank.**
-`rank` keeps its meaning; the sort key becomes `(rank, basis_order, id)` with inferred ahead of unmeasured ahead of direct. This avoids renumbering ranks that tests and reviewers rely on.
+`rank` keeps its meaning; the sort key becomes `(rank, not inferred, id)`: inferred statements come first within a rank, and unmeasured and direct statements stay in id order. This avoids renumbering ranks that tests and reviewers rely on. The pilot measurement showed why `unmeasured` must not rank above `direct`: in a ledger of mostly unmeasured entries, re-drafting a statement made it `direct` and sent it from position 94 to the bottom of a 219-item queue, although its open problem (a missing gap) is one basis cannot see.
 
 **8. Basis is not rendered into `spec.md`.**
 Reviewers of the OpenSpec change would see which requirements rest on inferred dispatch, but the signal is unproven: if `inferred` is often a false alarm (see Risks), notes in front of PMs would erode trust in the specs. The sidecar, `review list`, `proposal facts` and `metrics` carry it for now. Revisit after the pilot run (task 5.2): if the false-`inferred` rate is low, add a plain-language blockquote like the existing pending-decision notes, outside the 500-character requirement text, or per-theme counts in `proposal.md`. Alternative: render the note now. Rejected until the rate is measured.
@@ -63,7 +63,7 @@ Reviewers of the OpenSpec change would see which requirements rest on inferred d
 ## Risks / Trade-offs
 
 - [Warning fatigue if unknowns are listed for every call into utility code] → Only edges between indexed methods are reported, and basis reasons use cited methods only. Measure on the pilot workspace before release (see tasks).
-- [Bundle size grows, against the 12k tokens per statement target] → Text view groups and counts, listing individual items only for the first 10 per group, with a pointer to the JSON. Compare bundle size on the pilot entry points before and after.
+- [Bundle size grows, against the 12k tokens per statement target] → Text view groups and counts, listing individual items only for the first 10 per group, with a pointer to the JSON. Omitted edges are listed one line per call site (first 5 candidate names), so one wide dispatch cannot hide the other sites. Measured on the pilot: about 38 tokens per statement on average, 157 on the worst entry.
 - [Wording check misses negation phrased as "SHALL ensure that no ..."] → Accepted; the flag is advisory and the skill tells drafters to set it for any claim that something never happens.
 - [Basis `inferred` may be read as "wrong"] → Docs and review output describe it as "rests on an inferred call edge", not a quality verdict.
 - [Unwired ties at exactly 0.5 still enter the walk as today] → Out of scope; they carry path confidence 0.5 and so surface as `inferred` unless another path is certain.

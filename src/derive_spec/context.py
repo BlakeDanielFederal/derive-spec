@@ -634,7 +634,8 @@ def coverage_contains(bundle: dict[str, Any], file: str, start: int, end: int) -
     )
 
 
-UNKNOWNS_LISTED = 10
+UNKNOWNS_LISTED = 10  # per group; omitted edges count call sites
+OMITTED_NAMES_LISTED = 5  # candidate names per omitted call site
 
 _UNKNOWN_GROUPS = (
     (
@@ -650,7 +651,7 @@ _UNKNOWN_GROUPS = (
 
 def _render_unknowns(bundle: dict[str, Any]) -> list[str]:
     """The ``## unknowns`` section: what the bundle does not show, grouped with complete counts and the first
-    UNKNOWNS_LISTED items per group. A bundle without the key predates unknown tracking: not measured."""
+    UNKNOWNS_LISTED items per group (for omitted edges, the first UNKNOWNS_LISTED call sites, one line each). A bundle without the key predates unknown tracking: not measured."""
     if "unknowns" not in bundle:
         return [
             "## unknowns — not measured",
@@ -666,16 +667,32 @@ def _render_unknowns(bundle: dict[str, Any]) -> list[str]:
         items = [u for u in unknowns if u["kind"] == kind and (reason is None or u.get("reason") == reason)]
         if not items:
             continue
+        if kind == "omitted_edge":  # one line per call site: a 16-way dispatch must not crowd out the others
+            sites: dict[tuple, list[dict[str, Any]]] = {}
+            for u in items:
+                sites.setdefault((u["at"], u["file"], u["line"]), []).append(u)
+            out.append(f"### {title}: {len(items)} at {len(sites)} call sites")
+            for group in list(sites.values())[:UNKNOWNS_LISTED]:
+                u = group[0]
+                names = [g.get("target_name", g["target"]) for g in group]
+                shown = ", ".join(names[:OMITTED_NAMES_LISTED])
+                if len(names) > OMITTED_NAMES_LISTED:
+                    shown += f", … {len(names) - OMITTED_NAMES_LISTED} more"
+                confs = sorted({g["confidence"] for g in group})
+                conf = f"{confs[0]:g}" if len(confs) == 1 else f"{confs[0]:g}–{confs[-1]:g}"
+                out.append(
+                    f"- d{u['depth']} {u.get('name', u['at'])} — {u['file']}:{u['line']} → "
+                    f"{len(group)} candidates: {shown} (confidence {conf})"
+                )
+            if len(sites) > UNKNOWNS_LISTED:
+                out.append(
+                    f"  … {len(sites) - UNKNOWNS_LISTED} more call sites (see `unknowns` in the bundle JSON)"
+                )
+            continue
         out.append(f"### {title}: {len(items)}")
         for u in items[:UNKNOWNS_LISTED]:
             at = u.get("name", u["at"])
-            if kind == "omitted_edge":
-                target = u.get("target_name", u["target"])
-                out.append(
-                    f"- d{u['depth']} {at} — {u['file']}:{u['line']} → {target} "
-                    f"(1 of {u['candidates']}, confidence {u['confidence']:g})"
-                )
-            elif kind == "depth_limit":
+            if kind == "depth_limit":
                 out.append(
                     f"- d{u['depth']} {at} — {u['file']}:{u['start']}-{u['end']} ({u['callees']} callees)"
                 )

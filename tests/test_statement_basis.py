@@ -250,6 +250,23 @@ def test_review_queue_ranks_inferred_ahead_within_a_rank(fixture_ws, fixture_sou
     assert "[direct]" in lines[1]
 
 
+def test_review_queue_keeps_unmeasured_and_direct_in_id_order(fixture_ws, fixture_source_copy):
+    bundle = build_bundle(fixture_ws, fixture_source_copy)
+    _make_charge_ambiguous(fixture_ws, bundle["bundle_id"])
+    third = {**GOOD, "draft_key": "k-third", "title": "Quantity limit again"}
+    submit_sub(fixture_ws, fixture_source_copy, bundle["bundle_id"], [GOOD, CHARGE, third])
+    ledger = Ledger.load(fixture_ws)
+    ledger.entries["ORD-001"].pop("basis")  # written before basis existed: unmeasured
+    ledger.save(fixture_ws)
+    queue = [(i["id"], i["basis"]) for i in review_queue(fixture_ws)]
+    # a re-drafted (direct) ORD-003 does not sink below the older unmeasured ORD-001
+    assert queue == [("ORD-002", "inferred"), ("ORD-001", "unmeasured"), ("ORD-003", "direct")]
+    ledger.entries["ORD-003"].pop("basis")
+    ledger.entries["ORD-001"]["basis"] = {"value": "direct", "reasons": []}
+    ledger.save(fixture_ws)
+    assert [i["id"] for i in review_queue(fixture_ws)] == ["ORD-002", "ORD-001", "ORD-003"]
+
+
 # -- 2.6 metrics ----------------------------------------------------------------------------------------
 
 

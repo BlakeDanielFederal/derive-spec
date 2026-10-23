@@ -429,7 +429,8 @@ Bundles are version 3. Each method carries `path_confidence`: over all call path
 `unknowns` list names what the bundle does not show: `omitted_edge` (call edges below 0.5 at a call site where
 no candidate was kept, such as unwired dispatch to three or more beans), `stubbed_method` (reason `budget` or
 `trimmed`) and `depth_limit` (a method at `MAX_DEPTH` that calls methods the bundle does not show). `context show --text` prints
-them under `## unknowns`, counts complete and the first 10 per group listed. Version 2 bundles have no list
+them under `## unknowns`, counts complete and the first 10 per group listed (omitted edges one line per call
+site, so one wide dispatch cannot hide the others). Version 2 bundles have no list
 and read as "not measured", never as complete. `context expand` drops a stub from the list once the whole
 method is shown.
 
@@ -447,7 +448,7 @@ Each accepted statement gets a computed `basis` on its ledger entry: `direct` (e
 confidence 1.0), `inferred` (some cited method rests on an uncertain edge, listed with caller, callee, line and
 candidate count, or was cited from an expansion outside the call tree) or `unmeasured` (a version 2 bundle, or
 an entry written before basis existed). A revision recomputes it; `refresh` does not. The basis reaches the
-traceability sidecar, `proposal facts`, `review list` (inferred, then unmeasured, then direct within a rank)
+traceability sidecar, `proposal facts`, `review list` (inferred first within a rank; unmeasured and direct in id order)
 and `metrics` (`by_basis`), but not the rendered `spec.md`.
 `derive-spec refresh` re-anchors evidence whose anchors moved inside the same unit; statements whose anchors
 disappeared are marked `stale`.
