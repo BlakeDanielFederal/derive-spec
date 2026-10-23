@@ -235,7 +235,11 @@ def render(
                 written.append(str(path))
         else:
             written.append(str(render_baseline(ws, m, f, purpose, document["statements"])))
-        written.append(str(write_trace(ws, m, f, build_trace(ws, m, f, document, src, source_commit=None))))
+        written.append(
+            str(
+                write_trace(ws, m, f, build_trace(ws, m, f, document, src, source_commit=None, ledger=ledger))
+            )
+        )
     gate_result: dict = {}
     if gate:
         from derive_spec.render.gate import run as run_gate
@@ -1129,7 +1133,8 @@ def review_list(as_json: JsonOpt = False, root: RootOpt = None) -> None:
     else:
         for item in queue:
             typer.echo(
-                f"{item['id']}  [{item['priority']}]  {item['module']}/{item['feature_package']}  {item['title']}  ({item['reason']})"
+                f"{item['id']}  [{item['priority']}]  [{item['basis']}]  {item['module']}/{item['feature_package']}  "
+                f"{item['title']}  ({item['reason']})"
             )
         typer.echo(f"{len(queue)} awaiting review", err=True)
 

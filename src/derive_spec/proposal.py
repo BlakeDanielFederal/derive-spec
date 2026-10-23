@@ -25,7 +25,7 @@ from typing import Any
 from derive_spec import schemas
 from derive_spec.findings import Finding, error, warn
 from derive_spec.index import Index
-from derive_spec.store import Ledger, load_doc
+from derive_spec.store import Ledger, basis_of, load_doc
 from derive_spec.workspace import Workspace, atomic_write_json, read_json
 
 LIVE = ("verified", "judged", "accepted")
@@ -152,6 +152,7 @@ def facts(
                 "verdict": (entry.get("judge") or {}).get("verdict"),
                 "review": (entry.get("review") or {}).get("status"),
                 "handoff": (entry.get("handoff") or {}).get("verdict"),
+                "basis": basis_of(entry),
                 "tables": _tables(index, st, by_src),
             }
         )

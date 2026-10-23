@@ -5,8 +5,8 @@ the append-only ledger (one entry per statement, plus per-bundle retry records):
 
 - ``submissions``: totals, dry-run share, drafted/accepted/rejected, accept rate, finding-code histogram
   (warnings and per-rejected-draft codes included), and the retry distribution (attempts per bundle).
-- ``store``: statements by status (per module/fp overall and grand total), judge verdict distribution,
-  review marks, and the review queue depth.
+- ``store``: statements by status (per module/fp overall and grand total), live statements by computed
+  basis, judge verdict distribution, review marks, and the review queue depth.
 
 Every value comes from derived-spec's own artifacts; ``render_text`` shapes them for a terminal.
 """
@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from derive_spec.review import review_queue
-from derive_spec.store import Ledger
+from derive_spec.store import BASIS_VALUES, Ledger, basis_of
 from derive_spec.workspace import Workspace
 
 VERDICTS = ("supported", "partially_supported", "unsupported", "contradicted")
@@ -73,6 +73,7 @@ def _store(ws: Workspace, ledger: Ledger) -> dict[str, Any]:
     reviewed: Counter[str] = Counter()
     quality: Counter[str] = Counter()
     human_quality: Counter[str] = Counter()
+    basis: Counter[str] = Counter({value: 0 for value in BASIS_VALUES})
     examples = 0
     for _sid, entry in ledger.entries.items():
         if "id" not in entry:
@@ -80,6 +81,8 @@ def _store(ws: Workspace, ledger: Ledger) -> dict[str, Any]:
         status = entry.get("status", "verified")
         place = f"{entry.get('module', '?')}/{entry.get('feature_package', '?')}"
         totals[status] += 1
+        if status in ("verified", "judged", "accepted"):
+            basis[basis_of(entry)["value"]] += 1
         by_places.setdefault(place, {}).setdefault(status, 0)
         by_places[place][status] += 1
         verdict = (entry.get("judge") or {}).get("verdict")
@@ -103,6 +106,7 @@ def _store(ws: Workspace, ledger: Ledger) -> dict[str, Any]:
             "total": sum(totals.values()),
             "by_status": dict(sorted(totals.items())),
             "by_module": {place: dict(sorted(s.items())) for place, s in sorted(by_places.items())},
+            "by_basis": dict(sorted(basis.items())),
         },
         "judge": {
             "verdicts": dict(sorted(verdicts.items())),
@@ -139,6 +143,7 @@ def render_text(metrics: dict[str, Any]) -> str:
     lines += ["== store ==", f"statements: {st['total']} | by status {_pairs(st['by_status'])}"]
     for place, statuses in st["by_module"].items():
         lines.append(f"  {place}: {_pairs(statuses)}")
+    lines.append(f"basis (live statements): {_pairs(st['by_basis'])}")
     j = store["judge"]
     lines.append(f"judge verdicts: {_pairs(j['verdicts'])}")
     lines.append(f"quality labels (judge): {_pairs(j['quality'])}")

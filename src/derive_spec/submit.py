@@ -52,6 +52,66 @@ def placement_for(bundle: dict[str, Any], index: Index, st: dict[str, Any]) -> t
     return None
 
 
+_METHOD_KINDS = {"method", "constructor", "lambda"}
+
+
+def compute_basis(bundle: dict[str, Any], index: Index, evidence: list[dict[str, Any]]) -> dict[str, Any]:
+    """The statement's basis, computed from the bundle it was drafted against (never drafter-supplied).
+
+    ``direct``: every cited bundle method has path confidence 1.0. ``inferred``: some cited method rests on an
+    uncertain call edge (each edge on its best path is a reason) or was cited from an expansion outside the
+    bundle's call tree. ``unmeasured``: the bundle predates unknown tracking (version 2).
+    Evidence outside Java methods (constants, XML, properties, views) does not affect the basis.
+    """
+    if "unknowns" not in bundle:
+        return {"value": "unmeasured", "reasons": []}
+    by_file: dict[str, list[dict[str, Any]]] = {}
+    for m in bundle.get("methods", []):
+        by_file.setdefault(m["file"], []).append(m)
+    shown = {m["id"]: m for m in bundle.get("methods", [])}
+    reasons: list[dict[str, Any]] = []
+    seen: set[tuple] = set()
+    for ev in evidence:
+        containing = [
+            m
+            for m in by_file.get(ev["file"], [])
+            if m["start"] <= ev["start_line"] and ev["end_line"] <= m["end"]
+        ]
+        cited = min(containing, key=lambda m: (m["end"] - m["start"], m["start"]), default=None)
+        if cited is None:
+            sym = index.innermost(ev["file"], ev["start_line"], ev["end_line"], kinds=_METHOD_KINDS)
+            if sym is None or sym.lang != "java":
+                continue
+            outer = sym
+            while outer is not None and outer.id not in shown:
+                outer = index.symbol(outer.parent) if outer.parent else None
+            if outer is None:
+                if ("expansion", sym.id) not in seen:
+                    seen.add(("expansion", sym.id))
+                    reasons.append({"kind": "expansion", "method": sym.id})
+                continue
+            cited = shown[outer.id]
+        if cited.get("path_confidence", 1.0) >= 1.0:
+            continue
+        for edge in cited.get("inferred_via", []):
+            key = ("edge", edge["src"], edge["dst"], edge.get("line"))
+            if key in seen:
+                continue
+            seen.add(key)
+            reasons.append(
+                {
+                    "kind": "edge",
+                    "method": cited["id"],
+                    "caller": edge["src"],
+                    "callee": edge["dst"],
+                    "line": edge.get("line"),
+                    "candidates": edge.get("candidates"),
+                    "confidence": edge["confidence"],
+                }
+            )
+    return {"value": "inferred" if reasons else "direct", "reasons": reasons}
+
+
 def _assignment_index(bundle: dict[str, Any]) -> dict[str, dict[str, str]]:
     assign = bundle.get("assignments") or {}
     if bundle.get("module") and bundle.get("feature_package"):
@@ -333,8 +393,17 @@ def _submit(
             result["rejected"].append({"draft_key": key, "findings": [f.to_dict() for f in findings]})
             continue
         warnings = [f.to_dict() for f in findings if f.level == "WARN"]
+        basis = compute_basis(bundle, index, st_full["evidence"])
         if dry_run:
-            result["accepted"].append({"draft_key": key, "id": new_id, "dry_run": True, "warnings": warnings})
+            result["accepted"].append(
+                {
+                    "draft_key": key,
+                    "id": new_id,
+                    "dry_run": True,
+                    "warnings": warnings,
+                    "basis": basis["value"],
+                }
+            )
             continue
         sid = upsert_statement(
             ws,
@@ -344,13 +413,10 @@ def _submit(
             purpose=purpose,
             verifier={"warnings": warnings},
             bundle_id=bundle.get("bundle_id"),
+            basis=basis,
         )
         result["accepted"].append(
-            {
-                "draft_key": key,
-                "id": sid,
-                "warnings": warnings,
-            }
+            {"draft_key": key, "id": sid, "warnings": warnings, "basis": basis["value"]}
         )
 
     # Every statement the bundle listed needs a decision (keep / retire) or a revise:<id> draft, and a

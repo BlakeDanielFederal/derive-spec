@@ -266,13 +266,14 @@ def _package_purpose(ws: Workspace, module: str | None, fp: str | None) -> str |
     return None
 
 
-def _edge_ref(edge: Edge) -> dict[str, Any]:
+def _edge_ref(edge: Edge, candidates: int) -> dict[str, Any]:
     return {
         "src": edge.src,
         "dst": edge.dst,
         "file": edge.file,
         "line": edge.line,
         "confidence": edge.confidence,
+        "candidates": candidates,
         "reason": edge.reason,
     }
 
@@ -379,6 +380,10 @@ def build(
     owner = assignment.get(entry_id) or (assignment.get(entry_sym.parent) if entry_sym else None) or {}
 
     reach = reachable_methods(idx, entry.symbol)
+    site_size: dict[tuple[str, int | None], int] = {}
+    for e in idx.edges:
+        if e.kind == "calls":
+            site_size[(e.src, e.line)] = site_size.get((e.src, e.line), 0) + 1
     methods = {sid: r.depth for sid, r in reach.items()}
 
     src = _SourceCache(source_root)
@@ -418,7 +423,9 @@ def build(
             "path_confidence": reach[sym_id].confidence,
         }
         if reach[sym_id].inferred_via:
-            rec["inferred_via"] = [_edge_ref(e) for e in reach[sym_id].inferred_via]
+            rec["inferred_via"] = [
+                _edge_ref(e, site_size[(e.src, e.line)]) for e in reach[sym_id].inferred_via
+            ]
         if sym.attrs.get("signature"):
             rec["signature"] = sym.attrs["signature"]
         if shown:  # only methods with source carry the bulky fields

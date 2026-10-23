@@ -10,13 +10,13 @@
 
 ## 2. Statement basis
 
-- [ ] 2.1 Compute basis (`direct`, `inferred` with reasons, `unmeasured`) in `submit.py` from cited evidence symbols and the bundle's path confidences; verify with tests for each value and for a statement citing both a 1.0 and a 0.333 method
-- [ ] 2.2 Store basis on the ledger entry in `store.upsert_statement` and clear it on `revise:` before recomputing; verify with a revise test that moves from `inferred` to `direct`
-- [ ] 2.3 Confirm a supplied `basis` field in a draft is rejected with `E_SCHEMA`; verify with a submit test against `draft-submission.schema.json`
-- [ ] 2.4 Carry basis into the traceability sidecar (`render/traceability.build` takes the ledger entry) and into `proposal.facts`; verify with render and proposal tests that check the sidecar JSON and facts output, and that a ledger without basis yields `unmeasured`
-- [ ] 2.5 Order `review_queue` by `(rank, basis_order, id)` and show basis in `review list`; verify with a test where two statements share rank and only basis differs
-- [ ] 2.6 Add per-basis counts to `metrics`; verify with a metrics test on a mixed ledger
-- [ ] 2.7 Run `uv run pytest -q` and `uv run ruff check && uv run ruff format --check`
+- [x] 2.1 Compute basis (`direct`, `inferred` with reasons, `unmeasured`) in `submit.py` from cited evidence symbols and the bundle's path confidences; verify with tests for each value and for a statement citing both a 1.0 and a 0.333 method
+- [x] 2.2 Store basis on the ledger entry in `store.upsert_statement` and clear it on `revise:` before recomputing; verify with a revise test that moves from `inferred` to `direct`
+- [x] 2.3 Confirm a supplied `basis` field in a draft is rejected with `E_SCHEMA`; verify with a submit test against `draft-submission.schema.json`
+- [x] 2.4 Carry basis into the traceability sidecar (`render/traceability.build` takes the ledger entry) and into `proposal.facts`; verify with render and proposal tests that check the sidecar JSON and facts output, and that a ledger without basis yields `unmeasured`
+- [x] 2.5 Order `review_queue` by `(rank, basis_order, id)` and show basis in `review list`; verify with a test where two statements share rank and only basis differs
+- [x] 2.6 Add per-basis counts to `metrics`; verify with a metrics test on a mixed ledger
+- [x] 2.7 Run `uv run pytest -q` and `uv run ruff check && uv run ruff format --check`
 
 ## 3. Absence claims
 
