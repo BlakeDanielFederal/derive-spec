@@ -135,6 +135,9 @@ derive-spec context show <bundle-id> --text      # 10. read the bundle as number
   one-line stubs. If code you need is not shown, run `context expand <bundle-id> --symbol <Class#method>`
   (budget-capped, and the expansion becomes citable). If a `--symbol` name is ambiguous the error
   lists the ids to pass instead.
+- The text ends with `## unknowns`: call edges left out because dispatch is ambiguous, methods shown
+  only as stubs or trimmed lines, and calls past the depth limit. Code it does not show is unknown, not
+  absent. "unknowns — not measured" means the bundle predates the list; `context build` it again.
 
 Then draft one SpecStatements JSON payload per bundle and submit it (quoted heredoc — never `echo`):
 
@@ -151,7 +154,8 @@ derive-spec submit --stdin --json <<'JSON'              # 12. same payload, minu
   are WHEN/THEN; every `existing_statements` id in the bundle needs a decision
   (`{"id": ..., "action": "keep"|"retire", "reason": ...}`); requirements must not contain legacy
   URLs, class/method names, enum constants or transaction talk (that belongs in evidence/anchors).
-  Probable defects go in `gaps` phrased as decisions, never as SHALLs.
+  Probable defects go in `gaps` phrased as decisions, never as SHALLs. A requirement that says something
+  never happens (SHALL NOT / MUST NOT) sets `"absence": true`. Never send `basis`: submit computes it.
 - **Submission findings and their remedies:**
   - `E_OUT_OF_CONTEXT` — you cited lines the bundle never showed. Run `context expand` for that
     symbol, or re-cite inside what `context show` displays.
@@ -162,6 +166,11 @@ derive-spec submit --stdin --json <<'JSON'              # 12. same payload, minu
   - `W_IMPL_DETAIL` — requirement text contains legacy mechanics. Rewrite in domain language.
   - `W_DECISION_MISSING` — add keep/retire decisions for every listed id.
   - `W_PURPOSE_OVERRIDDEN` — drop the `package_purpose` you supplied; the map wins.
+  - `W_ABSENCE_UNDECLARED` — SHALL NOT / MUST NOT without `"absence": true`. Set the flag or reword
+    the requirement as a positive rule.
+  - `W_ABSENCE_UNPROVEN` — an absence claim sits over code the bundle does not show (the finding names
+    it). `context expand` that method and cite it, or drop the requirement and record a gap phrased as
+    a decision that names the unknown.
   - `E_RETRY_EXHAUSTED` — the bundle's retry budget (3) is spent. STOP. Report to a human.
   - `E_BUNDLE_STALE` — the index changed since the bundle was built. `context build` again.
   - `E_REVISE_TARGET` — you revised a statement that is retired/rejected, or would move packages.

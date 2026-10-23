@@ -28,10 +28,10 @@
 
 ## 4. Skills and documentation
 
-- [ ] 4.1 Update `derive-spec-draft` (version 1.4) and the drafter subagents (Claude, Copilot, Codex) to read `## unknowns`, set `absence`, and restate unproven absence as a decision-phrased gap with an example; verify with the existing skill-install tests plus a check that all three tool outputs contain the new rule
-- [ ] 4.2 Confirm `derive-spec init --tools claude,copilot,codex` in a scratch workspace installs the new skill and that re-init without `--force` keeps an unedited file and blocks on an edited one; verify by running it
-- [ ] 4.3 Update `docs/architecture.md` (bundle v3, new finding codes, basis, phase status row) and the README findings list; verify the documented commands run as written against the fixture workspace
-- [ ] 4.4 Run `uv run pytest -q` and `uv run ruff check && uv run ruff format --check`
+- [x] 4.1 Update `derive-spec-draft` (version 1.4) and the drafter subagents (Claude, Copilot, Codex) to read `## unknowns`, set `absence`, and restate unproven absence as a decision-phrased gap with an example; verify with the existing skill-install tests plus a check that all three tool outputs contain the new rule
+- [x] 4.2 Confirm `derive-spec init --tools claude,copilot,codex` in a scratch workspace installs the new skill and that re-init without `--force` keeps an unedited file and blocks on an edited one; verify by running it
+- [x] 4.3 Update `docs/architecture.md` (bundle v3, new finding codes, basis, phase status row) and the README findings list; verify the documented commands run as written against the fixture workspace
+- [x] 4.4 Run `uv run pytest -q` and `uv run ruff check && uv run ruff format --check`
 
 ## 5. Integration checks
 
