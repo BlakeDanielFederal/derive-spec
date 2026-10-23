@@ -8,7 +8,7 @@ All 24 tasks are done. Task groups 1–4 and 5.1 were implemented in the cloud s
 the local pilot workspace on 2026-10-22; the aggregate numbers are in `docs/architecture.md` (Pilot 2,
 "Pilot measurement") and on PR #1. That run also fixed depth-limit unknowns that named callees the bundle
 already shows. The pilot's two recommendations (omitted edges per call site in the text view; only `inferred`
-moves up in the review queue) were applied afterwards. Next: archive the change and merge PR #1.
+moves up in the review queue) were applied afterwards. Merged in PR #1 and archived 2026-10-22; the main specs are in `openspec/specs/`.
 5.1 note: Joern is not installed in the cloud container, so only the Python merge and link step of
 `scripts/regen_fixture_index.sh` was re-run (the resulting index was identical to the checked-in one).
 
@@ -16,8 +16,8 @@ moves up in the review queue) were applied afterwards. Next: archive the change 
 
 1. Check out `openspec-setup`. The OpenSpec skills and `/opsx:*` commands are tracked on this branch, so they load at session start.
 2. Install the CLI if missing: `npm install -g @fission-ai/openspec` (1.14.3 was used).
-3. Read `openspec/changes/add-statement-basis-and-bundle-unknowns/design.md`, then `tasks.md`.
-4. Run `openspec validate add-statement-basis-and-bundle-unknowns --strict` (passes as of the last commit).
+3. Read `openspec/changes/archive/2026-10-22-add-statement-basis-and-bundle-unknowns/design.md`, then `tasks.md` (archived; the specs are now in `openspec/specs/`).
+4. Run `openspec validate --specs --strict` (passes as of the archive commit).
 5. Start implementing with `/opsx:apply`. Work task group 1 first. Each group lands its own tests, so run `uv run pytest -q` and `uv run ruff check && uv run ruff format --check` at the end of each group (these are in the tasks).
 
 ## What is on the branch
