@@ -10,11 +10,11 @@ The basis and its reasons SHALL appear in the traceability sidecar for each requ
 - **THEN** each requirement entry includes its basis and reasons
 
 #### Scenario: Review queue order
-- **WHEN** two statements have the same judge verdict, quality label and criticality
+- **WHEN** two statements have the same judge verdict, quality label and priority
 - **THEN** the `inferred` one ranks ahead of the `direct` one in `review list`
 
 #### Scenario: Unmeasured and direct keep their order
-- **WHEN** an `unmeasured` statement and a `direct` statement have the same judge verdict, quality label and criticality
+- **WHEN** an `unmeasured` statement and a `direct` statement have the same judge verdict, quality label and priority
 - **THEN** `review list` orders them by id, so re-drafting a statement does not move it behind older unmeasured ones
 
 #### Scenario: Metrics

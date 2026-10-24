@@ -54,10 +54,10 @@ A statement's current `suspected_defect`, and any suspected defect an earlier ve
 
 #### Scenario: Review queue
 - **WHEN** a statement judged supported has a suspected defect
-- **THEN** `review list` places it at rank 0 with priority high and reason "suspected defect"
+- **THEN** `review list` places it at rank 0 with urgency high and reason "suspected defect"
 
 ### Requirement: Cards reach drafters, plan writers and developers
-The card and the statement's criticality SHALL appear in four places:
+The card and the statement's priority SHALL appear in four places:
 - the bundle's `existing_statements` digest, so a reviser can carry them over;
 - `proposal facts`;
 - the traceability sidecar;
@@ -71,7 +71,7 @@ In `## Rule Details`, each statement with a card gets an entry under its require
 
 #### Scenario: Reviser sees the card
 - **WHEN** a bundle is built for an entry point whose existing statements include one with a card
-- **THEN** that statement's digest entry carries its criticality and card
+- **THEN** that statement's digest entry carries its priority and card
 
 ### Requirement: The draft skill teaches one statement per business decision
 The `derive-spec-draft` skill installed by `derive-spec init` SHALL instruct drafters as follows:
@@ -79,10 +79,10 @@ The `derive-spec-draft` skill installed by `derive-spec init` SHALL instruct dra
 - split only when another feature owns an effect or the effect is decided independently;
 - put branch variants in `edge_cases` and value tables in `parameters`;
 - record a probable defect in `suspected_defect`;
-- give each statement a criticality, rating as `P0` only the few rules whose failure would defeat the system's purpose or be costly or irreversible.
+- give each statement a priority, rating as `P0` only the few rules whose failure would defeat the system's purpose or be costly or irreversible.
 
 The drafter agents for Claude Code, Copilot CLI and Codex SHALL carry the same rules.
 
 #### Scenario: Installed skill
 - **WHEN** `derive-spec init --tools claude,copilot,codex` installs into a scratch workspace
-- **THEN** each installed draft skill and drafter agent states the granularity rule, the card fields and the criticality scale, and the draft skill's version is 1.5
+- **THEN** each installed draft skill and drafter agent states the granularity rule, the card fields and the priority scale, and the draft skill's version is 1.5

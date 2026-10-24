@@ -39,15 +39,25 @@ When a package has P0 statements, the rendered `proposal.md` SHALL contain a `##
 - **WHEN** a statement is set to P0 after the package was rendered
 - **THEN** `proposal check` reports `P_CONTRACT_SECTION` until `derive-spec render` runs again
 
-### Requirement: Criticality coverage is checked
+### Requirement: Priority coverage is checked
 `derive-spec proposal check` SHALL warn:
-- `P_CRITICALITY_UNRATED`, with the count, when live statements of the package have no criticality;
-- `P_P0_SHARE` when more than one in four of the package's live statements are P0.
+- `P_PRIORITY_UNRATED`, with the count, when live statements of the package have no priority;
+- `P_P0_SHARE` when the share of the package's live statements that are P0 exceeds `p0_share_max` from `derive-spec.yaml` (default 0.25, one in four).
+
+A `p0_share_max` that is not a number greater than 0 and at most 1 SHALL make `proposal check` exit 2, naming the key.
 
 #### Scenario: Unrated pilot package
-- **WHEN** `proposal check` runs on a package whose statements were drafted before criticality existed
-- **THEN** it warns `P_CRITICALITY_UNRATED` with the number of unrated statements, and fails on nothing new
+- **WHEN** `proposal check` runs on a package whose statements were drafted before priority existed
+- **THEN** it warns `P_PRIORITY_UNRATED` with the number of unrated statements, and fails on nothing new
 
 #### Scenario: Too many critical
-- **WHEN** 30 of a package's 100 live statements are P0
+- **WHEN** 30 of a package's 100 live statements are P0 and `derive-spec.yaml` sets no `p0_share_max`
 - **THEN** `proposal check` warns `P_P0_SHARE`
+
+#### Scenario: A package that is mostly critical
+- **WHEN** `derive-spec.yaml` sets `p0_share_max: 0.5` and 30 of 100 live statements are P0
+- **THEN** `proposal check` reports no `P_P0_SHARE`
+
+#### Scenario: Bad setting
+- **WHEN** `derive-spec.yaml` sets `p0_share_max: 2`
+- **THEN** `proposal check` exits 2 naming `p0_share_max`
