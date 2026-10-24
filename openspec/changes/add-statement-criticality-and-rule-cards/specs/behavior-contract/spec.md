@@ -1,0 +1,53 @@
+# Spec Delta
+
+## Purpose
+
+Show the approver, in the proposal package, which requirements must keep working exactly as specified (the package's P0 statements), and keep that list on statements a person has reviewed.
+
+## ADDED Requirements
+
+### Requirement: The proposal lists the Behavior Contract
+When a package has P0 statements, the rendered `proposal.md` SHALL contain a `## Behavior Contract` section listing each P0 requirement by its title. Where a decision or a planned fix may change a listed requirement, its line SHALL carry a pointer to that decision or fix. The section SHALL come after What Changes and When Users Get It and before Capabilities, and SHALL NOT count toward the proposal's core-narrative length. A package with no P0 statement SHALL render no such section.
+
+#### Scenario: Contract rendered
+- **WHEN** `derive-spec render` writes a package with three P0 statements, one of them affected by decision 2
+- **THEN** `proposal.md` has a `## Behavior Contract` section with three lines, and the affected line points to decision 2
+
+#### Scenario: No critical statement
+- **WHEN** a package has no P0 statement
+- **THEN** `proposal.md` has no `## Behavior Contract` section and `proposal check` reports no contract finding
+
+### Requirement: The contract rests on reviewed statements
+`derive-spec proposal check` SHALL report:
+- `P_CONTRACT_NEEDS_EDITS` as an error for each P0 statement whose review mark is `needs-edits`;
+- `P_CONTRACT_UNREVIEWED` as a warning listing the P0 statements that have no review mark.
+
+#### Scenario: Needs edits
+- **WHEN** a P0 statement's review mark is `needs-edits`
+- **THEN** `proposal check` exits 1 with `P_CONTRACT_NEEDS_EDITS` naming it
+
+#### Scenario: Unreviewed
+- **WHEN** two P0 statements have no review mark
+- **THEN** `proposal check` warns `P_CONTRACT_UNREVIEWED` naming both, and the warning alone does not fail the check
+
+### Requirement: The contract section matches the ledger
+`derive-spec proposal check` SHALL report `P_CONTRACT_SECTION` as an error in either case:
+- the package has P0 statements but `proposal.md` lacks the `## Behavior Contract` section;
+- the section omits a P0 statement.
+
+#### Scenario: Stale render
+- **WHEN** a statement is set to P0 after the package was rendered
+- **THEN** `proposal check` reports `P_CONTRACT_SECTION` until `derive-spec render` runs again
+
+### Requirement: Criticality coverage is checked
+`derive-spec proposal check` SHALL warn:
+- `P_CRITICALITY_UNRATED`, with the count, when live statements of the package have no criticality;
+- `P_P0_SHARE` when more than one in four of the package's live statements are P0.
+
+#### Scenario: Unrated pilot package
+- **WHEN** `proposal check` runs on a package whose statements were drafted before criticality existed
+- **THEN** it warns `P_CRITICALITY_UNRATED` with the number of unrated statements, and fails on nothing new
+
+#### Scenario: Too many critical
+- **WHEN** 30 of a package's 100 live statements are P0
+- **THEN** `proposal check` warns `P_P0_SHARE`
