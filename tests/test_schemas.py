@@ -94,3 +94,51 @@ def test_schema_accepts_absence_true_and_omitted():
 def test_schema_rejects_non_boolean_absence():
     paths = [p for p, _ in schemas.errors(schemas.DRAFT_SUBMISSION, _draft(absence="yes"))]
     assert paths == ["$.statements[0].absence"]
+
+
+CARD = {
+    "example": {
+        "given": "an order for 150 units",
+        "when": "it is placed",
+        "then": 'rejected with "too many"',
+    },
+    "parameters": [{"name": "Quantity limit", "value": "100"}],
+    "edge_cases": ["exactly 100 is accepted"],
+    "suspected_defect": "Zero passes the check; a positive quantity is probably intended.",
+}
+
+
+def test_schema_accepts_priority_and_rule_card_fields():
+    for extra in (
+        {"priority": "P1"},
+        {"priority": "P2", "priority_reason": "display only"},
+        {"priority": "P0", "priority_reason": "an oversized order is costly to reverse"},
+        *({key: value} for key, value in CARD.items()),
+        {"priority": "P1", **CARD},
+    ):
+        assert schemas.errors(schemas.DRAFT_SUBMISSION, _draft(**extra)) == [], extra
+
+
+def test_schema_rejects_unknown_priority():
+    paths = [p for p, _ in schemas.errors(schemas.DRAFT_SUBMISSION, _draft(priority="P3"))]
+    assert paths == ["$.statements[0].priority"]
+
+
+def test_schema_requires_a_reason_for_p0():
+    errs = schemas.errors(schemas.DRAFT_SUBMISSION, _draft(priority="P0"))
+    assert [p for p, _ in errs] == ["$.statements[0]"]
+    assert "priority_reason" in errs[0][1]
+    blank = schemas.errors(schemas.DRAFT_SUBMISSION, _draft(priority="P0", priority_reason=""))
+    assert {p for p, _ in blank} == {"$.statements[0].priority_reason"}
+
+
+def test_schema_rejects_malformed_card_fields():
+    bad = [
+        {"example": {"given": "x", "when": "y"}},
+        {"parameters": [{"name": "limit"}]},
+        {"parameters": [{"name": "limit", "value": "100", "unit": "pcs"}]},
+        {"edge_cases": "exactly 100"},
+        {"suspected_defect": ""},
+    ]
+    for extra in bad:
+        assert schemas.errors(schemas.DRAFT_SUBMISSION, _draft(**extra)), extra

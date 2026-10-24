@@ -93,7 +93,7 @@ def test_verifier_warnings_reach_the_drafter(fixture_ws, fixture_source_copy):
     )
     assert not result["rejected"]  # a warning never blocks
     codes = [w["code"] for w in result["accepted"][0]["warnings"]]
-    assert codes == ["W_IMPL_DETAIL"]
+    assert codes == ["W_IMPL_DETAIL", "W_PRIORITY_MISSING"]
     message = result["accepted"][0]["warnings"][0]["message"]
     assert "/placeOrder.do" in message and "OrderServiceImpl#placeOrder" in message
 

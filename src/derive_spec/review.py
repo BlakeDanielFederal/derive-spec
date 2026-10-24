@@ -7,7 +7,8 @@ the store status (verified/judged) — they record that a human looked at it, fo
 quality question labelled an implementation detail or a legacy quirk, come first.
 
 A mark can also carry the reviewer's own quality label (``--quality``), which ``judge --eval`` scores the
-judge against, and ``--example`` promotes the statement's requirement text into the judge's examples.
+judge against, ``--example`` promotes the statement's requirement text into the judge's examples, and
+``--priority`` records the person's P0/P1/P2, which wins over the drafted one (the note is its reason).
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from derive_spec.judge import QUALITY_LABELS
-from derive_spec.store import Ledger, basis_of, load_doc
+from derive_spec.store import PRIORITY_VALUES, Ledger, basis_of, load_doc, priority_of, rule_card_of
 from derive_spec.workspace import Workspace
 
 REVIEW_STATUSES = ("accepted", "needs-edits", "rejected")
@@ -32,23 +33,30 @@ def set_review(
     note: str = "",
     quality: str | None = None,
     example: bool = False,
+    priority: str | None = None,
 ) -> dict[str, Any]:
     """Record the human's review decision on the ledger entry; returns the updated entry.
 
     Unknown ids raise ``KeyError``; unknown review statuses or quality labels, and ``example`` without a
     quality label, raise ``ValueError`` (all usage errors). A ``rejected`` verdict also flips the ledger
-    status to ``rejected``. A later decision without ``quality`` keeps the earlier label and example flag.
+    status to ``rejected``. A later decision without ``quality`` keeps the earlier label and example flag, and
+    one without ``priority`` keeps the earlier priority.
     """
     if status not in REVIEW_STATUSES:
         raise ValueError(f"unknown review status {status!r}; use: {', '.join(REVIEW_STATUSES)}")
     if quality is not None and quality not in QUALITY_LABELS:
         raise ValueError(f"unknown quality label {quality!r}; use: {', '.join(QUALITY_LABELS)}")
+    allowed = PRIORITY_VALUES[:-1]  # unrated is what no priority reads as, never a value to set
+    if priority is not None and priority not in allowed:
+        raise ValueError(f"unknown priority {priority!r}; use: {', '.join(allowed)}")
     with ws.lock():
         entry = ledger.entries.get(statement_id)
         if not entry or "id" not in entry:
             raise KeyError(f"unknown statement id {statement_id!r} in the ledger")
         previous = entry.get("review") or {}
         quality = quality or previous.get("quality")
+        priority_reason = note if priority else previous.get("priority_reason", previous.get("note", ""))
+        priority = priority or previous.get("priority")
         example = example or (previous.get("example", False) and quality == previous.get("quality"))
         if example and not quality:
             raise ValueError("--example needs a quality label (--quality) to file the example under")
@@ -58,6 +66,9 @@ def set_review(
             entry["review"]["quality"] = quality
         if example:
             entry["review"]["example"] = True
+        if priority:
+            entry["review"]["priority"] = priority
+            entry["review"]["priority_reason"] = priority_reason  # the note given with --priority
         if status == "rejected":
             entry["status"] = "rejected"
         entry["updated"] = at
@@ -71,10 +82,11 @@ def set_review(
 def review_queue(ws: Workspace, ledger: Ledger | None = None) -> list[dict[str, Any]]:
     """Statements awaiting a human decision, most worrying first.
 
-    Each item is ``{id, module, feature_package, title, priority, rank, reason}``. ``rank`` orders the queue:
-    0 = contradicted/unsupported or a legacy quirk, 1 = partially supported, 2 = implementation detail,
-    3 = nothing flagged (``priority`` is ``high`` for ranks 0-2). Within a rank, ``inferred`` statements come
-    first; ``unmeasured`` and ``direct`` stay in id order, so a re-drafted statement does not sink below older
+    Each item is ``{id, module, feature_package, title, urgency, priority, rank, basis, reason}``. ``rank``
+    orders the queue: 0 = contradicted/unsupported, a legacy quirk or a suspected defect, 1 = partially
+    supported, 2 = implementation detail, 3 = nothing flagged (``urgency`` is ``high`` for ranks 0-2). Within a
+    rank, ``priority`` orders P0, P1, P2, then unrated; then ``inferred`` statements come first, while
+    ``unmeasured`` and ``direct`` stay in id order, so a re-drafted statement does not sink below older
     unmeasured ones. Statements that carry a review mark are done and never listed.
     """
     ledger = ledger or Ledger.load(ws)
@@ -95,24 +107,30 @@ def review_queue(ws: Workspace, ledger: Ledger | None = None) -> list[dict[str, 
         if label == "legacy_quirk":
             reasons.append(f"quality: {label}")
             rank = 0
+        if rule_card_of(entry).get("suspected_defect"):
+            reasons.append("suspected defect")
+            rank = 0
         if verdict == "partially_supported":
             reasons.append(f"judge verdict: {verdict}")
             rank = min(rank, 1)
         if label == "implementation_detail":
             reasons.append(f"quality: {label}")
             rank = min(rank, 2)
-        priority, reason = ("high", "; ".join(reasons)) if reasons else ("normal", "no review mark yet")
+        urgency, reason = ("high", "; ".join(reasons)) if reasons else ("normal", "no review mark yet")
         items.append(
             {
                 "id": sid,
                 "module": entry["module"],
                 "feature_package": entry["feature_package"],
                 "title": entry.get("summary", ""),
-                "priority": priority,
+                "urgency": urgency,
+                "priority": priority_of(entry)["value"],
                 "rank": rank,
                 "basis": basis_of(entry)["value"],
                 "reason": reason,
             }
         )
-    items.sort(key=lambda i: (i["rank"], i["basis"] != "inferred", i["id"]))
+    items.sort(
+        key=lambda i: (i["rank"], PRIORITY_VALUES.index(i["priority"]), i["basis"] != "inferred", i["id"])
+    )
     return items

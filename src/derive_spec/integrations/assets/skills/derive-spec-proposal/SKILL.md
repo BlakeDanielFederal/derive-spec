@@ -6,7 +6,7 @@ compatibility: Requires the derive-spec CLI on PATH, verified statements for the
 allowed-tools: Bash(derive-spec:*)
 metadata:
   author: derive-spec
-  version: "1.1"
+  version: "1.2"
 ---
 
 # derive-spec-proposal
@@ -61,8 +61,9 @@ a **product manager** reading proposal.md, and a **developer** implementing from
      ratification task names every decider. Quality label `legacy_quirk`
      statements belong in a planned fix, a decision or out of scope — never silent.
    - `deferred_questions`: technical unknowns that will not change the requirements or the task list.
-     **Every statement that has gaps — including `prior_gaps` from earlier versions — must be referenced by a
-     decision, a planned fix, a deferred question or an out-of-scope item.** If a deferred question's answer COULD change a
+     **Every statement that has gaps — including `prior_gaps` from earlier versions — or a suspected defect
+     (`suspected_defects` in the facts, current and earlier) must be referenced by a decision, a planned fix,
+     a deferred question or an out-of-scope item.** A suspected defect usually becomes a planned fix. If a deferred question's answer COULD change a
      requirement (an engineering default that resolves to different behavior), set `"spec_affecting": true` —
      spec.md then marks the requirement with an Open question note, so implementers are not ambushed.
    - `delivery`: the order a product manager needs — this change, the changes it depends on or unblocks
@@ -85,6 +86,10 @@ a **product manager** reading proposal.md, and a **developer** implementing from
 4. `derive-spec render --mode change --gate --json` — writes proposal.md, design.md, tasks.md and the spec
    delta (ordered by theme) and runs `openspec validate --strict`.
 5. `derive-spec proposal check --module <m> --fp <fp>` — the definition of done. Fix the plan (resubmit) or
-   the statements (revise) until it reports 0 errors, then re-render.
+   the statements (revise) until it reports 0 errors, then re-render. proposal.md's Behavior Contract lists
+   the P0 requirements: a P0 statement reviewed as needs-edits fails the check (`P_CONTRACT_NEEDS_EDITS`),
+   so revise it; `P_CONTRACT_UNREVIEWED` and `P_PRIORITY_UNRATED` warnings ask for a person's review and for
+   priorities (`derive-spec review set --priority`); `P_P0_SHARE` asks to re-rate. design.md's Rule Details
+   shows each statement's worked example, parameters and edge cases.
 6. Read proposal.md once as the product manager and tasks.md once as the developer. If either reader would
    have to ask you something, the plan is not finished.

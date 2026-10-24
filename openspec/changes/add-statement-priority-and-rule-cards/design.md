@@ -75,7 +75,7 @@ A current suspected defect sets rank 0 with the reason "suspected defect". The s
 - `P_PRIORITY_UNRATED`: live statements with no priority;
 - `P_P0_SHARE`: the P0 share of live statements exceeds `p0_share_max`. The setting is read through `config.load` as a new `ProjectConfig` field, default 0.25. A value that is not a number greater than 0 and at most 1 is a usage error (exit 2) naming the key.
 
-The default follows the plugin's "more than one in four, re-rate" rule. Its own published runs range from 2% to 27% P0, and your Agenda run was 10%. It is a setting because a package of payment or regulatory rules really can be mostly P0, and because derive-spec's finer cut (one decision split across several statements) can raise the share until the new granularity rule takes hold.
+The default follows the plugin's "more than one in four, re-rate" rule. Its own published runs range from 2% to 27% P0, and the NCR Agenda run was 10%. It is a setting because a package of payment or regulatory rules really can be mostly P0, and because derive-spec's finer cut (one decision split across several statements) can raise the share until the new granularity rule takes hold.
 
 Titles are already product language: `W_IMPL_DETAIL` checks them at submit and `P_SPEC_IMPL_DETAIL` at check.
 

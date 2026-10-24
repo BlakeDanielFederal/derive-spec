@@ -80,7 +80,7 @@ def test_judge_records_quality_separately_and_queues_quirks(fixture_ws, fixture_
     assert entry["quality"]["label"] == "legacy_quirk"
     assert entry["status"] == "judged"  # a quality label never changes the status
     queue = review_queue(fixture_ws)
-    assert queue[0]["id"] == "ORD-001" and queue[0]["priority"] == "high"
+    assert queue[0]["id"] == "ORD-001" and queue[0]["urgency"] == "high"
     assert queue[0]["reason"] == "quality: legacy_quirk"
 
 

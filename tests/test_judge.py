@@ -158,7 +158,7 @@ def test_judge_unsupported_keeps_verified_and_queues_review(fixture_ws, fixture_
     entry = Ledger.load(fixture_ws).entries["ORD-001"]
     assert entry["status"] == "verified"  # a human decides first; nothing is auto-flipped
     queue = review_queue(fixture_ws)
-    assert [(i["id"], i["priority"], i["reason"]) for i in queue] == [
+    assert [(i["id"], i["urgency"], i["reason"]) for i in queue] == [
         ("ORD-001", "high", "judge verdict: contradicted")
     ]
 
@@ -302,7 +302,7 @@ def test_review_queue_prioritizes_unsupported_then_id(fixture_ws, fixture_source
     )
     queue = review_queue(fixture_ws)
     assert [i["id"] for i in queue] == ["ORD-001", "ORD-002"]  # the unsupported one first
-    assert queue[0]["priority"] == "high" and queue[1]["priority"] == "normal"
+    assert queue[0]["urgency"] == "high" and queue[1]["urgency"] == "normal"
 
 
 # ---------------------------------------------------------------- metrics
@@ -340,6 +340,7 @@ def test_metrics_from_submission_log_and_ledger(fixture_ws, fixture_source_copy)
         "E_LITERAL_UNGROUNDED": 1,
         "E_OUT_OF_CONTEXT": 1,
         "E_SYMBOL_MISMATCH": 1,
+        "W_PRIORITY_MISSING": 1,  # the rejected draft also set no priority
     }
     assert sub["retry_distribution"] == {"2": 1} and sub["bundles_attempted"] == 1
     store = m["store"]

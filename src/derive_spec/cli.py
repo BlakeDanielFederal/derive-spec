@@ -1133,7 +1133,8 @@ def review_list(as_json: JsonOpt = False, root: RootOpt = None) -> None:
     else:
         for item in queue:
             typer.echo(
-                f"{item['id']}  [{item['priority']}]  [{item['basis']}]  {item['module']}/{item['feature_package']}  "
+                f"{item['id']}  [{item['urgency']}]  [{item['priority']}]  [{item['basis']}]  "
+                f"{item['module']}/{item['feature_package']}  "
                 f"{item['title']}  ({item['reason']})"
             )
         typer.echo(f"{len(queue)} awaiting review", err=True)
@@ -1152,18 +1153,32 @@ def review_set(
     example: Annotated[
         bool, typer.Option("--example", help="Also use this requirement as a judge example for its label")
     ] = False,
+    priority: Annotated[
+        str | None,
+        typer.Option(
+            "--priority", help="Your P0 | P1 | P2 (wins over the drafted one; --note is the reason)"
+        ),
+    ] = None,
     as_json: JsonOpt = False,
     root: RootOpt = None,
 ) -> None:
     """Record a human review decision. 'rejected' also flips the ledger status; --quality/--example feed the
-    judge's quality question (its evaluation set and its examples)."""
+    judge's quality question (its evaluation set and its examples); --priority sets the statement's priority."""
     from derive_spec.review import set_review
     from derive_spec.store import Ledger
 
     ws = workspace(root)
     try:
         entry = set_review(
-            ws, Ledger.load(ws), statement_id, status, by, note, quality=quality, example=example
+            ws,
+            Ledger.load(ws),
+            statement_id,
+            status,
+            by,
+            note,
+            quality=quality,
+            example=example,
+            priority=priority,
         )
     except (KeyError, ValueError) as exc:
         raise fail(str(exc), as_json) from exc
@@ -1260,7 +1275,10 @@ def proposal_check(
     from derive_spec.render.openspec import change_name
 
     ws = workspace(root)
-    found = check(ws, ws.root, module, fp, change_name(module, fp))
+    try:
+        found = check(ws, ws.root, module, fp, change_name(module, fp))
+    except ValueError as exc:  # a bad derive-spec.yaml setting (p0_share_max)
+        raise fail(str(exc), as_json) from exc
     counts = summary(found)
     if as_json:
         emit_json({"ok": counts["errors"] == 0, "summary": counts, "findings": [f.to_dict() for f in found]})
