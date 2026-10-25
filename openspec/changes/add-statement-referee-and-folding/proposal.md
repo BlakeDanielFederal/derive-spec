@@ -15,9 +15,13 @@ This change borrows the code-modernization plugin's per-rule referee, its two-ju
 ## What Changes
 
 - **Citation referee.**
-  - `derive-spec referee briefs` writes one brief per live statement that has no current verdict. A brief holds the requirement, its scenarios and only the cited code with a few lines of context. Each brief carries a check hash of the statement's text and evidence.
-  - The agent runs each brief in a fresh-context subagent, using a new `derive-spec-referee` agent that reads only its brief.
-  - `derive-spec referee record --stdin` validates and stores the verdict: `confirmed`, `refuted` or `wrong-citation`, with a corrected location for the last, plus `injection_suspected` and a reason.
+  - `derive-spec referee briefs` writes one brief per live statement that has no current verdict. A brief holds the requirement, its scenarios and its cited code in context:
+    - the whole method when it is at most 60 lines;
+    - otherwise the cited lines ±5, plus the method's signature and annotations and every enclosing block's opening line.
+
+    Each brief carries a check hash of the statement's text and evidence.
+  - The agent runs each brief in a fresh-context subagent, using a new read-only `derive-spec-referee` agent. The agent may search the legacy source to find the code that does implement a statement.
+  - `derive-spec referee record --stdin` validates and stores the verdict: `confirmed`, `refuted` or `wrong-citation`, plus `injection_suspected` and a reason. A wrong citation carries a corrected location with verbatim anchors, which the CLI checks against the source (`E_REFEREE_LOCATION`), the same way submit checks drafts.
   - A verdict for a statement revised since its brief is rejected with `E_REFEREE_STALE`.
 - **P0 panel.** For each P0 statement, `referee briefs` also writes two panel briefs, slots 1 and 2. Each asks whether the P0 rating is justified and whether the requirement is faithful to the cited code. The two are answered by independent subagents and recorded through the same command.
 - **Verdicts are advisory.**
@@ -52,7 +56,8 @@ This change borrows the code-modernization plugin's per-rule referee, its two-ju
 - making the judge priority count by default;
 - automatic folding without an agent's decision;
 - re-refereeing on index changes, which `E_BUNDLE_STALE` and `refresh` already guard;
-- running the referee from the CLI itself, which never calls a hosted model.
+- running the referee from the CLI itself, which never calls a hosted model;
+- a fourth `insufficient` verdict: the referee searches instead.
 
 ## Capabilities
 
@@ -70,7 +75,7 @@ This change borrows the code-modernization plugin's per-rule referee, its two-ju
 
 - **Schemas:** a new packaged `referee-verdict.schema.json` and `fold-submission.schema.json`. `draft-submission.schema.json` and `spec-statements.schema.json` are unchanged.
 - **Finding codes:**
-  - new: `E_REFEREE_STALE`, `E_FOLD_UNKNOWN`, `E_FOLD_CONFLICT` and `E_FOLD_NO_OVERLAP` (plus `E_SCHEMA` for malformed input), `P_REFEREE_MISSING`, `P_P0_PANEL_MISSING` and `P_CONTRACT_DISPUTED`;
+  - new: `E_REFEREE_STALE`, `E_REFEREE_LOCATION`, `E_FOLD_UNKNOWN`, `E_FOLD_CONFLICT` and `E_FOLD_NO_OVERLAP` (plus `E_SCHEMA` for malformed input), `P_REFEREE_MISSING`, `P_P0_PANEL_MISSING` and `P_CONTRACT_DISPUTED`;
   - changed: `E_PLAN_GAPS` also counts folded statements' gaps and suspected defects.
 - **CLI:**
   - new commands: `referee briefs [--module M --fp F | --statement ID] [--all] [--out DIR] [--json]`, `referee record --stdin [--json]`, `fold candidates [--module M[/FP]] [--json]` and `fold --stdin [--dry-run] [--json]`;
