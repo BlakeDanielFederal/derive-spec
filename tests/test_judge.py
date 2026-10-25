@@ -32,12 +32,16 @@ APPROVED = {
 }
 
 
-def fake_transport(approved=APPROVED, support=0.93, quality="business_rule"):
-    """Answers the verdict/support request and the separate quality request (real Ollama shape: `answers`)."""
+def fake_transport(approved=APPROVED, support=0.93, quality="business_rule", priority="P1"):
+    """Answers the verdict/support request and the separate quality and priority requests (real Ollama shape:
+    `answers`)."""
     calls: list[tuple[str, dict]] = []
 
     def transport(url: str, payload: dict) -> dict:
         calls.append((url, payload))
+        if "priority" in payload["questions"]:
+            label = priority(payload) if callable(priority) else priority
+            return {"answers": {"priority": {"type": "choice", "choice": label, "confidence": 0.7}}}
         if "quality" in payload["questions"]:
             label = quality(payload) if callable(quality) else quality
             return {"answers": {"quality": {"type": "choice", "choice": label, "confidence": 0.8}}}
@@ -138,15 +142,16 @@ def test_judge_statement_records_supported_verdict(fixture_ws, fixture_source_co
         "confidence": 0.85,
         "at": out["at"],
         "quality": out["quality"],
+        "priority": out["priority"],
     }
-    assert out["quality"]["label"] == "business_rule"
+    assert out["quality"]["label"] == "business_rule" and out["priority"]["label"] == "P1"
     url, packet = transport.calls[0]
     assert url.endswith("/v1/systemone") and "requirement" in packet["state"]
-    assert len(transport.calls) == 2  # verdict + support first, then the separate quality request
+    assert len(transport.calls) == 3  # verdict + support first, then the quality and the priority requests
     entry = Ledger.load(fixture_ws).entries["ORD-001"]
     assert entry["status"] == "judged"  # supported flips the status
     assert entry["judge"]["verdict"] == "supported" and entry["judge"]["support"] == 0.93
-    assert [h["by"] for h in entry["history"][-2:]] == ["judge", "judge:quality"]
+    assert [h["by"] for h in entry["history"][-3:]] == ["judge", "judge:quality", "judge:priority"]
     assert entry["quality"]["label"] == "business_rule" and "quality" not in entry["judge"]
 
 
@@ -187,7 +192,7 @@ def test_judge_pending_judges_all_candidates_in_id_order(fixture_ws, fixture_sou
     transport = fake_transport()
     out = judge_pending(fixture_ws, fixture_source_copy, transport=transport)
     assert [r["id"] for r in out] == ids
-    assert len(transport.calls) == 4  # per statement: one verdict request, one quality request
+    assert len(transport.calls) == 6  # per statement: one verdict, one quality and one priority request
     assert all("quality" in r for r in out)
 
 

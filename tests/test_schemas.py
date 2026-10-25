@@ -142,3 +142,61 @@ def test_schema_rejects_malformed_card_fields():
     ]
     for extra in bad:
         assert schemas.errors(schemas.DRAFT_SUBMISSION, _draft(**extra)), extra
+
+
+CHECK = "a" * 64
+REFEREE = {
+    "kind": "referee",
+    "statement_id": "ORD-001",
+    "check": CHECK,
+    "verdict": "confirmed",
+    "reason": "the cited lines refuse quantities above the limit",
+    "injection_suspected": False,
+    "by": "referee-1",
+}
+PANEL = {
+    "kind": "p0-panel",
+    "statement_id": "ORD-001",
+    "check": CHECK,
+    "slot": 1,
+    "p0_justified": True,
+    "faithful": True,
+    "reason": "an oversized order is costly to reverse",
+    "injection_suspected": False,
+    "by": "panel-1",
+}
+
+
+def _answers(*items) -> dict:
+    return {"answers": [copy.deepcopy(i) for i in items]}
+
+
+def test_referee_verdict_schema_accepts_each_shape():
+    schemas.validator(schemas.REFEREE_VERDICT)
+    wrong = {
+        **REFEREE,
+        "verdict": "wrong-citation",
+        "corrected_location": "src/A.java:120-131",
+        "corrected_anchors": ["if (qty > Limits.MAX_QTY)"],
+    }
+    for answer in (REFEREE, {**REFEREE, "verdict": "refuted"}, wrong, PANEL, {**PANEL, "slot": 2}):
+        assert schemas.errors(schemas.REFEREE_VERDICT, _answers(answer)) == [], answer
+
+
+def test_wrong_citation_needs_a_location_and_anchors():
+    no_location = {**REFEREE, "verdict": "wrong-citation", "corrected_anchors": ["x"]}
+    no_anchors = {**REFEREE, "verdict": "wrong-citation", "corrected_location": "src/A.java:1-2"}
+    empty_anchors = {**no_anchors, "corrected_anchors": []}
+    for answer in (no_location, no_anchors, empty_anchors):
+        assert schemas.errors(schemas.REFEREE_VERDICT, _answers(answer)), answer
+
+
+def test_referee_verdict_schema_rejects_bad_values():
+    for answer in (
+        {**REFEREE, "verdict": "maybe"},
+        {**REFEREE, "check": "short"},
+        {**PANEL, "slot": 3},
+        {k: v for k, v in PANEL.items() if k != "faithful"},
+        {**REFEREE, "corrected_location": "no-line-range"},
+    ):
+        assert schemas.errors(schemas.REFEREE_VERDICT, _answers(answer)), answer

@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RefereeVerdicts",
+  "description": "What `derive-spec referee record --stdin` accepts: answers to referee and P0-panel briefs, each carrying the brief's `check` so an answer for a since-revised statement is refused.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["answers"],
+  "properties": {
+    "answers": { "type": "array", "items": { "oneOf": [{ "$ref": "#/$defs/referee" }, { "$ref": "#/$defs/panel" }] } }
+  },
+  "$defs": {
+    "oneline": { "type": "string", "minLength": 1, "pattern": "^[^\\n\\r]+$" },
+    "common": {
+      "statement_id": { "type": "string", "pattern": "^[A-Z]{2,6}-[0-9]{3,}$" },
+      "check": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+      "reason": { "type": "string", "minLength": 1 },
+      "injection_suspected": { "type": "boolean" },
+      "by": { "type": "string", "minLength": 1, "description": "Which agent or model answered (one label per subagent)" }
+    },
+    "referee": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "statement_id", "check", "verdict", "reason", "injection_suspected", "by"],
+      "properties": {
+        "kind": { "const": "referee" },
+        "statement_id": { "$ref": "#/$defs/common/statement_id" },
+        "check": { "$ref": "#/$defs/common/check" },
+        "verdict": {
+          "enum": ["confirmed", "refuted", "wrong-citation"],
+          "description": "confirmed = the cited code implements the statement as written; refuted = it does not (including when only a comment or string says so); wrong-citation = the behavior exists, but elsewhere"
+        },
+        "reason": { "$ref": "#/$defs/common/reason" },
+        "injection_suspected": { "$ref": "#/$defs/common/injection_suspected" },
+        "by": { "$ref": "#/$defs/common/by" },
+        "corrected_location": {
+          "type": "string",
+          "pattern": "^[^:\\n]+:[0-9]+-[0-9]+$",
+          "description": "file:start-end relative to the source root, where the behavior really is"
+        },
+        "corrected_anchors": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/oneline" },
+          "description": "Snippets copied verbatim from the corrected lines; the CLI checks they are there"
+        }
+      },
+      "if": { "properties": { "verdict": { "const": "wrong-citation" } } },
+      "then": { "required": ["corrected_location", "corrected_anchors"] }
+    },
+    "panel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "statement_id", "check", "slot", "p0_justified", "faithful", "reason", "injection_suspected", "by"],
+      "properties": {
+        "kind": { "const": "p0-panel" },
+        "statement_id": { "$ref": "#/$defs/common/statement_id" },
+        "check": { "$ref": "#/$defs/common/check" },
+        "slot": { "enum": [1, 2] },
+        "p0_justified": {
+          "type": "boolean",
+          "description": "Does the system's purpose depend on it, or is a wrong result costly or irreversible?"
+        },
+        "faithful": { "type": "boolean", "description": "Is the requirement faithful to what the cited code does?" },
+        "reason": { "$ref": "#/$defs/common/reason" },
+        "injection_suspected": { "$ref": "#/$defs/common/injection_suspected" },
+        "by": { "$ref": "#/$defs/common/by" }
+      }
+    }
+  }
+}

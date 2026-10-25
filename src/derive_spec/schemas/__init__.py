@@ -13,6 +13,8 @@ SPEC_STATEMENTS = "spec-statements"
 ARCHITECTURE_MAP = "architecture-map"
 DRAFT_SUBMISSION = "draft-submission"
 PROPOSAL_PLAN = "proposal-plan"
+REFEREE_VERDICT = "referee-verdict"
+FOLD_SUBMISSION = "fold-submission"
 
 
 @cache

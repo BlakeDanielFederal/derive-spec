@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from derive_spec import textio
-from derive_spec.store import Ledger, basis_of, priority_of, rule_card_of
+from derive_spec.store import Ledger, basis_of, panel_of, priority_of, referee_of, rule_card_of
 from derive_spec.workspace import Workspace, atomic_write_json
 
 
@@ -46,7 +46,10 @@ def build(
     source_commit: str | None = None,
     ledger: Ledger | None = None,
 ) -> dict[str, Any]:
+    from derive_spec.config import judge_counts_for
+
     entries = ledger.entries if ledger else {}
+    judge_counts = judge_counts_for(ws.root)
     return {
         "module": module,
         "feature_package": fp,
@@ -60,8 +63,10 @@ def build(
                 "evidence": [_evidence_record(ev, source_root) for ev in st["evidence"]],
                 "gaps": st.get("gaps", []),
                 "basis": basis_of(entries.get(st["id"], {})),
-                "priority": priority_of(entries.get(st["id"], {})),
+                "priority": priority_of(entries.get(st["id"], {}), judge_counts),
                 "rule_card": rule_card_of(entries.get(st["id"], {})),
+                "referee": referee_of(entries.get(st["id"], {}), st),
+                "p0_panel": panel_of(entries.get(st["id"], {}), st),
             }
             for st in sorted(doc["statements"], key=lambda s: s["id"])
         ],

@@ -209,6 +209,11 @@ derive-spec review list --json                    # 15. the review queue, ranked
 derive-spec review set <ID> --status accepted|needs-edits|rejected --by <name> [--note "why"] [--priority P0|P1|P2]
 ```
 
+- **Priority from the judge.** A third text-only question rates P0/P1/P2; `judge --priority-only` back-fills it.
+  It is a suggestion until you measure it (`judge --eval --question priority --json`, against your
+  `review set --priority` ratings) and set `judge_priority_counts: true` in `derive-spec.yaml`; even then it
+  only fills in statements with no drafted or person's priority. A disagreement with the drafter shows in
+  `review list` as "priority disagreement".
 - `judge --dry-run` first: it lists the candidates (no model call). Then the real run: one verdict
   (supported / partially_supported / unsupported / contradicted) and one quality label
   (business_rule / implementation_detail / legacy_quirk) per statement. `supported` flips the ledger
@@ -231,6 +236,42 @@ derive-spec review set <ID> --status accepted|needs-edits|rejected --by <name> [
   a rank P0 comes first, then P1, P2 and unrated, then inferred basis, then id. Each item carries
   `urgency` (`high` for ranks 0–2, else `normal`) and `priority` (`P0`/`P1`/`P2`/`unrated`). **Changed
   2026-10-24:** `priority` used to hold high/normal; that value is now `urgency`.
+
+### Stage 4b — referee and folding
+
+```sh
+derive-spec referee briefs --module <m> --fp <fp> --out <dir> --json   # one brief file per statement (+2 per P0)
+derive-spec referee record --stdin --json <<'JSON'                     # the subagents' answers
+{ "answers": [ ... ] }
+JSON
+derive-spec fold candidates --module <m>/<fp> --json                   # statements sharing most of their cited code
+derive-spec fold --stdin --dry-run --json <<'JSON'                     # then the same without --dry-run
+{ "folds": [{"keep": "ID", "fold": ["ID"], "reason": "..."}], "keep_separate": [{"ids": ["ID", "ID"], "reason": "..."}] }
+JSON
+```
+
+- The **referee** checks that the cited code really does what the requirement says. Run it with the
+  `derive-spec-referee` skill: one fresh `derive-spec-referee` subagent per brief, and two separate ones per P0
+  statement for the panel (is the P0 justified, is the requirement faithful?).
+- Briefs show the whole method when it is at most 60 lines, otherwise the cited lines ±5 plus the signature,
+  annotations and every enclosing block's opening line.
+- The referee may search the source. A `wrong-citation` answer must quote the real lines verbatim
+  (`corrected_anchors`), and `referee record` checks them against the source.
+- Verdicts are **advisory**: refuted, wrong citation, a failed panel answer or suspected injection put the
+  statement at rank 0 in `review list`; nothing is retired. A revision clears the verdicts.
+- **Folding**: `fold candidates` links statements whose shared cited lines cover at least half of the smaller
+  one, across packages. The agent folds only true duplicates and answers every other pair `keep_separate`. A
+  folded statement is retired with `folded_into`, and its gaps and suspected defects move to the kept
+  statement, where the plan must still answer them (`E_PLAN_GAPS`).
+- **Findings:**
+  - `E_REFEREE_STALE`: the statement changed since its brief; write a new brief.
+  - `E_REFEREE_LOCATION`: a corrected location does not exist or does not hold the quoted lines.
+  - `E_REFEREE_UNKNOWN`: not a live statement.
+  - `E_FOLD_NO_OVERLAP`: the two cite no common code; do not fold them.
+  - `E_FOLD_CONFLICT`: an id is kept and folded, or appears in two folds.
+  - `E_FOLD_UNKNOWN`: not a live statement.
+  - In `proposal check`: `P_REFEREE_MISSING` and `P_P0_PANEL_MISSING` (warnings), and `P_CONTRACT_DISPUTED`
+    (an error: a disputed P0 nobody accepted after the dispute).
 
 ### Stage 5 — corrections (source review, then revise)
 

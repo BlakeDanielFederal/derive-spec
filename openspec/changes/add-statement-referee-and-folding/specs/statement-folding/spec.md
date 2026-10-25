@@ -7,11 +7,15 @@ Fold statements that describe the same behavior into one, so that shared behavio
 ## ADDED Requirements
 
 ### Requirement: Fold candidates come from overlapping evidence
-`derive-spec fold candidates` SHALL list groups of two or more live statements that are linked by cited ranges overlapping in the same file. It SHALL look across feature packages, SHALL ignore properties files, and SHALL skip pairs recorded as kept separate. Each group SHALL list, for every member, its id, package, title, requirement and the overlapping ranges. `--module M` or `--module M/FP` SHALL keep only the groups with a member in that module or package.
+`derive-spec fold candidates` SHALL list groups of two or more live statements. Two statements SHALL be linked when the cited lines they share cover at least half of the cited lines of the smaller of the two. Groups SHALL be formed from these links, transitively. The command SHALL look across feature packages, SHALL ignore properties files, and SHALL skip pairs recorded as kept separate. Each group SHALL list, for every member, its id, package, title, requirement and the overlapping ranges. `--module M` or `--module M/FP` SHALL keep only the groups with a member in that module or package.
 
 #### Scenario: Shared check drafted twice
 - **WHEN** two statements from different bundles both cite lines 61–62 of the same file
 - **THEN** `fold candidates` lists them as one group with that overlap
+
+#### Scenario: Shared helper only
+- **WHEN** two statements of 30 cited lines each share 3 lines of a helper they both call
+- **THEN** `fold candidates` does not link them
 
 #### Scenario: Kept separate earlier
 - **WHEN** that pair was submitted earlier as `keep_separate`

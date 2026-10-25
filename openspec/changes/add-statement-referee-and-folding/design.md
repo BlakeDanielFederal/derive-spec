@@ -72,13 +72,15 @@ In the review queue, a dispute sets rank 0 with a reason:
 - "P0 check failed (slot N: not justified | not faithful)";
 - "instruction-shaped text suspected".
 
-Status never changes. `P_CONTRACT_DISPUTED` compares the timestamp of the latest disputing answer with the review mark's `at`. An `accepted` mark recorded after the dispute clears it, so a person's acceptance is the only way past a dispute short of a revision.
+Status never changes. `P_CONTRACT_DISPUTED` compares the position of the latest disputing answer in the entry's history with the last review event. Each recorded answer stores its history index as `seq`, because timestamps are only second-precise. An `accepted` mark recorded after the dispute clears it, so a person's acceptance is the only way past a dispute short of a revision.
 
 ### 4. Folding: candidates, submission, application
 `fold.candidates(ws)` makes one pass over live statements:
-- it collects evidence ranges by file (skipping `.properties`);
-- it pairs statements whose ranges intersect, dropping pairs recorded in either entry's `keep_separate`;
-- it unions the pairs into groups.
+- it collects each statement's cited lines by file (skipping `.properties`);
+- it links two statements when their shared cited lines cover at least half of the smaller statement's cited lines (`FOLD_MIN_SHARE = 0.5`), dropping pairs recorded in either entry's `keep_separate`;
+- it unions the links into groups.
+
+The share rule came out of implementation. On the pilot, "any overlap" chained shared helpers into groups of 33 and 23 statements: one 10-line message builder linked 15 pairs, giving 140 pairs to decide. Hub pruning (ignoring lines cited by 6 or more statements) barely helped (126 pairs, groups of 23, 16 and 14), because duplicates and incidental overlaps share code alike. The ≥ 50% share gives 68 pairs with a largest group of 7, and ≥ 80% gives 36 pairs. The user chose 50%, so that a duplicate citing extra context still pairs. The `fold` guard (`E_FOLD_NO_OVERLAP`) stays at any direct overlap, so the agent can still fold a pair it found itself.
 
 It runs across packages, because shared behavior lives in other packages, not only in the same one; a few hundred statements make this cheap.
 

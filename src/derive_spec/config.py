@@ -51,6 +51,7 @@ class ProjectConfig:
     expand_budget: int = DEFAULT_EXPAND_BUDGET
     max_retries: int = DEFAULT_MAX_RETRIES
     p0_share_max: float = DEFAULT_P0_SHARE_MAX  # proposal check warns P_P0_SHARE above this share of P0s
+    judge_priority_counts: bool = False  # the judge's P0/P1/P2 fills in unrated statements only when true
     technical_subpackages: list[str] = field(default_factory=lambda: sorted(TECHNICAL_SUBPACKAGES))
 
     def source(self, ws_root: Path) -> Path:
@@ -68,6 +69,19 @@ def p0_share_max(config: ProjectConfig) -> float:
             f"p0_share_max in {CONFIG_NAME} must be a number greater than 0 and at most 1 (got {value!r})"
         )
     return float(value)
+
+
+def judge_counts_for(ws_root: Path) -> bool:
+    """``judge_priority_counts`` for the workspace at ``ws_root`` (``ValueError`` on a non-boolean value)."""
+    return judge_priority_counts(load(ws_root))
+
+
+def judge_priority_counts(config: ProjectConfig) -> bool:
+    """The configured ``judge_priority_counts``; ``ValueError`` (a usage error) unless it is true or false."""
+    value = config.judge_priority_counts
+    if not isinstance(value, bool):
+        raise ValueError(f"judge_priority_counts in {CONFIG_NAME} must be true or false (got {value!r})")
+    return value
 
 
 def anchor(ws_root: Path, value: str | Path | None) -> Path:

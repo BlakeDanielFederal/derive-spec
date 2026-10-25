@@ -27,7 +27,8 @@
         "./src/derive_spec/integrations/assets/skills/derive-spec-publish",
         "./src/derive_spec/integrations/assets/skills/derive-spec-review",
         "./src/derive_spec/integrations/assets/skills/derive-spec-handoff",
-        "./src/derive_spec/integrations/assets/skills/derive-spec-proposal"
+        "./src/derive_spec/integrations/assets/skills/derive-spec-proposal",
+        "./src/derive_spec/integrations/assets/skills/derive-spec-referee"
       ]
     }
   ]

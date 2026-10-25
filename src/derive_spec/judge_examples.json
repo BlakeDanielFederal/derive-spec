@@ -13,5 +13,19 @@
     "The total-count field SHALL equal the unfiltered count even when a filter is applied.",
     "The system SHALL return an empty body when the order id is missing.",
     "Cancelling an already-cancelled order SHALL succeed again and overwrite the cancel date."
-  ]
+  ],
+  "priority": {
+    "P0": [
+      "The system SHALL charge a card payment exactly once per placed order, and SHALL NOT mark the order paid when the charge is declined.",
+      "The system SHALL refuse an order whose quantity exceeds the largest quantity the warehouse can ship."
+    ],
+    "P1": [
+      "The system SHALL send the customer an order confirmation email after the order is placed.",
+      "The system SHALL list a customer's open orders newest first."
+    ],
+    "P2": [
+      "The system SHALL show order totals with two decimal places and the currency symbol.",
+      "The system SHALL remember the last sort column a user picked on the order list."
+    ]
+  }
 }

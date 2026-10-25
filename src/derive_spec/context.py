@@ -477,6 +477,9 @@ def build(
             coverage.append(w)
 
     bundle_methods = {m["id"] for m in out_methods}
+    from derive_spec.config import judge_counts_for
+
+    judge_counts = judge_counts_for(ws.root)
     existing = []
     for ent in ledger.entries.values():
         if ent.get("status") not in (
@@ -510,7 +513,7 @@ def build(
                                 for ev in st["evidence"]
                             ],
                             # so a reviser can carry them over: a revision replaces both with its own
-                            "priority": priority_of(ent)["value"],
+                            "priority": priority_of(ent, judge_counts)["value"],
                             **({"rule_card": rule_card_of(ent)} if rule_card_of(ent) else {}),
                         }
                     )

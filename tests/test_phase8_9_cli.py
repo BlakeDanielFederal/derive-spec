@@ -30,6 +30,8 @@ def test_judge_records_via_cli(ws_with_statement, monkeypatch):
     from derive_spec import judge as judge_mod
 
     def fake_transport(url, payload):
+        if "priority" in payload["questions"]:
+            return {"answers": {"priority": {"choice": "P1", "confidence": 0.7}}}
         if "quality" in payload["questions"]:
             return {"answers": {"quality": {"choice": "business_rule", "confidence": 0.8}}}
         return {

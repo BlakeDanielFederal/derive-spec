@@ -58,8 +58,10 @@ flowchart TD
   C --> D["agent drafts statements"]
   D --> E{"submit: schema + verifier"}
   E -- "findings" --> D
-  E -- "verified" --> F["judge (Ollama System One: nimble by default, tev1 local / clef:cloud cloud) → review (human marks)"]
-  F --> G["render OpenSpec + traceability · metrics"]
+  E -- "verified" --> F["judge (Ollama System One: nimble by default) — verdict, quality, priority"]
+  F --> R["referee (host-agent subagents, one fresh brief each) + P0 panel (2 per P0) → referee record"]
+  R --> K["fold candidates → fold (agent decides) → review (human marks)"]
+  K --> G["render OpenSpec + traceability · metrics"]
   G --> H{"openspec validate --strict"}
   H -- "issues" --> D
   H -- "pass" --> I["handoff: label vs target repo (added/modified/satisfied) → tasks.md"]
@@ -104,7 +106,9 @@ flowchart LR
 | `assign` | `assignment.json` (+ `clusters.md` cross-check) | context builds, placement | Answers "where does this behavior live in the rewrite?" *before* any spec is written — wrong homes are caught while cheap. |
 | `context build` | context bundle (text render, citable coverage) | the drafting agent | The agent sees only the code it may cite; bundle size bounds the blast radius of any drafting mistake. |
 | `submit` | verified statements + append-only ledger + `submissions.jsonl` | judge, review, render, metrics | Legacy behavior becomes structured, testable requirements with mechanical proof of grounding — the corpus the rewrite is built from. |
-| `judge` + `review` | verdicts, review marks and a person's priority on the ledger | render (status), metrics, humans | A cheap local model screens semantics at scale; humans spend their time where the model is unsure (the queue is ranked by flag, then P0 first). |
+| `judge` + `review` | verdicts, quality labels, the judge's priority suggestion, review marks and a person's priority on the ledger | render (status), metrics, humans | A cheap local model screens semantics at scale; humans spend their time where the model is unsure (the queue is ranked by flag, then P0 first). |
+| `referee` | per-statement referee verdicts and two P0-panel answers per P0, each tied to the statement's `check` | review queue, `proposal check` (`P_CONTRACT_DISPUTED`), facts, sidecar | A strong model in a fresh context reads the cited code the way a reviewer would — catching what grounding and the small judge cannot: code that is cited correctly but does something else. |
+| `fold` | folded statements retired with `folded_into`; the kept one absorbs their gaps and defects | proposal plan (`E_PLAN_GAPS`), facts | Shared behavior drafted from several entry points is specified once, without losing a question any copy raised. |
 | `render --gate` | OpenSpec change `derive-<module>-<fp>` + sha256-pinned traceability | openspec validate; implementers | The porting contract in tsca-api's own native format, validated by the target repo's own tool — every requirement traceable to the exact legacy lines. |
 | `handoff` | per-requirement verdicts (added/modified/satisfied) + `tasks.md` | implementers in tsca-api | Each scenario becomes an implementation task with the repo's verify step; existing target behavior is credited, not re-implemented blindly. |
 | `refresh` | re-anchored or stale evidence | store health | When legacy code moves, statements move with it — or go stale instead of silently lying. |
@@ -171,6 +175,7 @@ sequenceDiagram
 | 11 | Pilot 2 on a full ncr-dev area with the fixed tooling + metrics targets | done |
 | 12 | Bundle v3 unknowns + path confidence, computed statement basis, absence claims (`W_ABSENCE_*`) | done; archived 2026-10-22 (main specs in `openspec/specs/`) |
 | 13 | Statement priority (P0/P1/P2), draft-only rule cards, the Behavior Contract, `W_EVIDENCE_COMMENT_ONLY` (from the code-modernization plugin comparison) | done; archived 2026-10-24 (main specs in `openspec/specs/`) |
+| 14 | Host-agent citation referee + P0 panel, duplicate folding, the judge priority question (change `add-statement-referee-and-folding`) | implemented 2026-10-25 |
 
 ### Pilot 2 (2026-10-14): AssignmentController core, fixed toolchain + local judge
 
@@ -201,6 +206,14 @@ pilot workspace `reports/pilot-basis-2026-10-22.md`.
 priority existed). proposal.md and design.md came out byte-identical (no P0 and no cards yet, so no Behavior
 Contract or Rule Details), and each gate passed 1/1.
 
+**Referee and folding on the pilot (2026-10-25, read-only).** `referee briefs` for casemanagement/assignment: 94
+referee briefs and no panel briefs, because nothing is P0 yet. A brief holds a median of 49.5 code lines (max 176).
+Of the evidence ranges, 118 were shown as whole methods, 66 by structure and 25 as plain context. Fold candidates
+across the whole pilot: with "any overlap" the grouping chained a shared 10-line message builder into groups of
+33 and 23 statements (140 pairs). With the ≥ 50% shared-lines rule there are 30 groups and 68 pairs, the largest
+group has 7 members, and 2 groups span packages. All three packages still have 0 errors in `proposal check`, and
+the only new finding is `P_REFEREE_MISSING`.
+
 ### Next: REA-derived ideas (not yet proposed)
 
 From a comparison of derive-spec with REA (`morluto/rea`, a TypeScript reverse-engineering MCP). REA's own
@@ -214,6 +227,19 @@ In suggested order:
 3. Runtime observation as an evidence kind: use REA's browser scenario capture and HAR `api-surface` view against a running legacy test environment. Compare entry points hit versus indexed, and diff old versus new behavior after porting. Needs a running legacy app with test data.
 4. Cheaper wins: `init --dry-run --json` with backups, a `doctor` check for stale installed skills, a `metadata.version` on skills, splitting skills into `references/`, a token-measurement harness in the style of REA's `experiments/analysis-efficiency` (bytes saved did not mean tokens saved there), and possibly an MCP surface later.
 5. Not worth taking: REA's binary providers, process-supervision lifecycle code and the large domain layer. REA is MIT-licensed; its README names `morluto/rea` as the official source, so check provenance before copying code.
+
+### Referee and folding (phase 14)
+
+```mermaid
+flowchart LR
+  briefs["referee briefs<br/>(statement + cited code in context ·<br/>check hash)"] --> sub(["one fresh subagent per brief<br/>(derive-spec-referee, read-only)"])
+  sub --> rec{"referee record --stdin<br/>schema · live · check · corrected<br/>location quotes the source"}
+  rec -- "E_REFEREE_STALE / _LOCATION" --> briefs
+  rec -- "recorded (advisory)" --> queue["review list: disputes at rank 0"]
+  cand["fold candidates<br/>(≥ 50% shared cited lines)"] --> agent(["agent decides:<br/>fold or keep_separate"])
+  agent --> fold{"fold --stdin --dry-run, then real<br/>direct overlap · all or nothing"}
+  fold -- "applied" --> plan["kept statement carries folded<br/>gaps and defects → E_PLAN_GAPS"]
+```
 
 ## Multi-layer index (added in Phase 1)
 

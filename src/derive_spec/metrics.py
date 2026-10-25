@@ -20,7 +20,17 @@ from pathlib import Path
 from typing import Any
 
 from derive_spec.review import review_queue
-from derive_spec.store import BASIS_VALUES, PRIORITY_VALUES, Ledger, basis_of, priority_of, rule_card_of
+from derive_spec.store import (
+    BASIS_VALUES,
+    PRIORITY_VALUES,
+    Ledger,
+    basis_of,
+    load_doc,
+    panel_of,
+    priority_of,
+    referee_of,
+    rule_card_of,
+)
 from derive_spec.workspace import Workspace
 
 VERDICTS = ("supported", "partially_supported", "unsupported", "contradicted")
@@ -78,6 +88,12 @@ def _store(ws: Workspace, ledger: Ledger) -> dict[str, Any]:
     priority: Counter[str] = Counter({value: 0 for value in PRIORITY_VALUES})
     carded = 0
     examples = 0
+    referee: Counter[str] = Counter({v: 0 for v in ("confirmed", "refuted", "wrong-citation", "unrefereed")})
+    panel: Counter[str] = Counter({v: 0 for v in ("passed", "failed", "incomplete")})
+    docs: dict[tuple[str, str], dict[str, Any]] = {}
+    from derive_spec.config import judge_counts_for
+
+    judge_counts = judge_counts_for(ws.root)
     for _sid, entry in ledger.entries.items():
         if "id" not in entry:
             continue  # bundle retry record
@@ -86,8 +102,20 @@ def _store(ws: Workspace, ledger: Ledger) -> dict[str, Any]:
         totals[status] += 1
         if status in ("verified", "judged", "accepted"):
             basis[basis_of(entry)["value"]] += 1
-            priority[priority_of(entry)["value"]] += 1
+            priority[priority_of(entry, judge_counts)["value"]] += 1
             carded += bool(rule_card_of(entry))
+            key = (entry["module"], entry["feature_package"])
+            doc = docs.setdefault(key, load_doc(ws, *key))
+            st = next((s for s in doc["statements"] if s["id"] == entry["id"]), None)
+            if st is not None:
+                current = referee_of(entry, st)
+                referee[current["verdict"] if current else "unrefereed"] += 1
+                if priority_of(entry, judge_counts)["value"] == "P0":
+                    answers = panel_of(entry, st).values()
+                    if any(not (a["p0_justified"] and a["faithful"]) for a in answers):
+                        panel["failed"] += 1
+                    else:
+                        panel["passed" if len(answers) == 2 else "incomplete"] += 1
         by_places.setdefault(place, {}).setdefault(status, 0)
         by_places[place][status] += 1
         verdict = (entry.get("judge") or {}).get("verdict")
@@ -114,6 +142,8 @@ def _store(ws: Workspace, ledger: Ledger) -> dict[str, Any]:
             "by_basis": dict(sorted(basis.items())),
             "by_priority": {value: priority[value] for value in PRIORITY_VALUES},
             "with_rule_card": carded,
+            "by_referee": dict(referee),
+            "p0_panel": dict(panel),
         },
         "judge": {
             "verdicts": dict(sorted(verdicts.items())),
@@ -153,6 +183,9 @@ def render_text(metrics: dict[str, Any]) -> str:
     lines.append(f"basis (live statements): {_pairs(st['by_basis'])}")
     lines.append(
         f"priority (live statements): {_pairs(st['by_priority'])} | with a rule card: {st['with_rule_card']}"
+    )
+    lines.append(
+        f"referee (live statements): {_pairs(st['by_referee'])} | P0 panel: {_pairs(st['p0_panel'])}"
     )
     j = store["judge"]
     lines.append(f"judge verdicts: {_pairs(j['verdicts'])}")

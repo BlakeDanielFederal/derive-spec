@@ -25,7 +25,7 @@ from typing import Any
 from derive_spec import schemas
 from derive_spec.findings import Finding, error, warn
 from derive_spec.index import Index
-from derive_spec.store import Ledger, basis_of, load_doc, priority_of, rule_card_of
+from derive_spec.store import Ledger, basis_of, load_doc, panel_of, priority_of, referee_of, rule_card_of
 from derive_spec.workspace import Workspace, atomic_write_json, read_json
 
 LIVE = ("verified", "judged", "accepted")
@@ -53,6 +53,9 @@ def load_plan(ws: Workspace, module: str, fp: str) -> dict[str, Any] | None:
 def live_statements(ws: Workspace, module: str, fp: str) -> list[dict[str, Any]]:
     """Live statements in id order, each with ``prior_gaps`` and ``suspected_defects`` from its ledger history
     attached, plus its ``priority`` value and ``rule_card`` for the renderers (never written back)."""
+    from derive_spec.config import judge_counts_for
+
+    judge_counts = judge_counts_for(ws.root)
     ledger = Ledger.load(ws)
     out = []
     for st in sorted(load_doc(ws, module, fp)["statements"], key=lambda s: s["id"]):
@@ -63,7 +66,8 @@ def live_statements(ws: Workspace, module: str, fp: str) -> list[dict[str, Any]]
                     **st,
                     "prior_gaps": _prior_gaps(entry, st),
                     "suspected_defects": _suspected_defects(entry),
-                    "priority": priority_of(entry)["value"],
+                    "folded_gaps": _folded_gaps(entry),
+                    "priority": priority_of(entry, judge_counts)["value"],
                     "rule_card": rule_card_of(entry),
                 }
             )
@@ -97,6 +101,17 @@ def _prior_gaps(entry: dict[str, Any], statement: dict[str, Any]) -> list[str]:
             if gap not in current and gap not in seen:
                 seen.append(gap)
     return seen
+
+
+def _folded_gaps(entry: dict[str, Any]) -> list[str]:
+    """Gaps and suspected defects of the statements folded into this one: the plan must still answer them."""
+    out: list[str] = []
+    for item in entry.get("folded", []):
+        out += [g for g in item.get("gaps", []) if g not in out]
+        defect = item.get("suspected_defect")
+        if defect and defect not in out:
+            out.append(defect)
+    return out
 
 
 def _suspected_defects(entry: dict[str, Any]) -> list[str]:
@@ -150,8 +165,10 @@ def facts(
 ) -> dict[str, Any]:
     """Everything a proposal plan must rest on, computed — never written by the agent."""
     from derive_spec.assign import load as load_assign
+    from derive_spec.config import judge_counts_for
     from derive_spec.store import _arch_purpose
 
+    judge_counts = judge_counts_for(ws.root)
     ledger = Ledger.load(ws)
     by_src: dict[str, list] = defaultdict(list)
     for edge in index.edges:
@@ -173,9 +190,13 @@ def facts(
                 "review": (entry.get("review") or {}).get("status"),
                 "handoff": (entry.get("handoff") or {}).get("verdict"),
                 "basis": basis_of(entry),
-                "priority": priority_of(entry),
+                "priority": priority_of(entry, judge_counts),
                 "rule_card": rule_card_of(entry),
                 "suspected_defects": _suspected_defects(entry),
+                "referee": referee_of(entry, st),
+                "p0_panel": panel_of(entry, st),
+                "folded": entry.get("folded", []),
+                "folded_gaps": _folded_gaps(entry),
                 "tables": _tables(index, st, by_src),
             }
         )
@@ -301,9 +322,11 @@ def verify_plan(
         )
     for st in live:
         defects = len(st.get("suspected_defects", []))
-        open_questions = len(st.get("gaps", [])) + len(st.get("prior_gaps", [])) + defects
+        folded = len(st.get("folded_gaps", []))
+        open_questions = len(st.get("gaps", [])) + len(st.get("prior_gaps", [])) + defects + folded
         if open_questions and st["id"] not in referenced:
             also = f", {defects} of them suspected defect(s)" if defects else ""
+            also += f", {folded} from folded statements" if folded else ""
             found.append(
                 error(
                     "E_PLAN_GAPS",
@@ -999,6 +1022,41 @@ def check(ws: Workspace, root: Path, module: str, fp: str, change: str) -> list[
     return found
 
 
+def _referee_findings(ledger: Ledger, live: list[dict[str, Any]], p0: list[dict[str, Any]]) -> list[Finding]:
+    """Referee and P0-panel coverage (warnings), and P0 statements the referee or the panel disputes that no
+    person has accepted since (P_CONTRACT_DISPUTED, an error)."""
+    from derive_spec.review import disputed_unresolved
+
+    found: list[Finding] = []
+    unrefereed = [s["id"] for s in live if referee_of(ledger.entries[s["id"]], s) is None]
+    if unrefereed:
+        found.append(
+            warn(
+                "P_REFEREE_MISSING",
+                f"{len(unrefereed)} requirement(s) have no current referee verdict; run the derive-spec-referee skill",
+            )
+        )
+    incomplete = [s["id"] for s in p0 if len(panel_of(ledger.entries[s["id"]], s)) < 2]
+    if incomplete:
+        found.append(
+            warn(
+                "P_P0_PANEL_MISSING",
+                f"P0 requirement(s) without both panel answers: {', '.join(incomplete)}",
+            )
+        )
+    for s in p0:
+        if disputed_unresolved(ledger.entries[s["id"]], s):
+            found.append(
+                error(
+                    "P_CONTRACT_DISPUTED",
+                    "a Behavior Contract requirement is disputed by the referee or the P0 panel and no person has "
+                    "accepted it since; revise it, or review it with `derive-spec review set --status accepted`",
+                    element=s["id"],
+                )
+            )
+    return found
+
+
 def _contract_findings(
     ws: Workspace, ledger: Ledger, live: list[dict[str, Any]], proposal: str
 ) -> list[Finding]:
@@ -1009,7 +1067,10 @@ def _contract_findings(
 
     share_max = p0_share_max(load_config(ws.root))
     found: list[Finding] = []
-    p0 = [s for s in live if priority_of(ledger.entries[s["id"]])["value"] == "P0"]
+    from derive_spec.config import judge_counts_for
+
+    judge_counts = judge_counts_for(ws.root)
+    p0 = [s for s in live if priority_of(ledger.entries[s["id"]], judge_counts)["value"] == "P0"]
     review = {s["id"]: (ledger.entries[s["id"]].get("review") or {}).get("status") for s in live}
     if p0:
         section = proposal.split("## Behavior Contract", 1)[1].split("\n## ", 1)[0] if proposal else ""
@@ -1054,7 +1115,10 @@ def _contract_findings(
                     "ones whose failure would not defeat the system's purpose",
                 )
             )
-    unrated = [s["id"] for s in live if priority_of(ledger.entries[s["id"]])["value"] == "unrated"]
+    found += _referee_findings(ledger, live, p0)
+    unrated = [
+        s["id"] for s in live if priority_of(ledger.entries[s["id"]], judge_counts)["value"] == "unrated"
+    ]
     if unrated:
         found.append(
             warn(

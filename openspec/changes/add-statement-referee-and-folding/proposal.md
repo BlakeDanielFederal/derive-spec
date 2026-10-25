@@ -75,7 +75,7 @@ This change borrows the code-modernization plugin's per-rule referee, its two-ju
 
 - **Schemas:** a new packaged `referee-verdict.schema.json` and `fold-submission.schema.json`. `draft-submission.schema.json` and `spec-statements.schema.json` are unchanged.
 - **Finding codes:**
-  - new: `E_REFEREE_STALE`, `E_REFEREE_LOCATION`, `E_FOLD_UNKNOWN`, `E_FOLD_CONFLICT` and `E_FOLD_NO_OVERLAP` (plus `E_SCHEMA` for malformed input), `P_REFEREE_MISSING`, `P_P0_PANEL_MISSING` and `P_CONTRACT_DISPUTED`;
+  - new: `E_REFEREE_STALE`, `E_REFEREE_LOCATION`, `E_REFEREE_UNKNOWN`, `E_FOLD_UNKNOWN`, `E_FOLD_CONFLICT` and `E_FOLD_NO_OVERLAP` (plus `E_SCHEMA` for malformed input), `P_REFEREE_MISSING`, `P_P0_PANEL_MISSING` and `P_CONTRACT_DISPUTED`;
   - changed: `E_PLAN_GAPS` also counts folded statements' gaps and suspected defects.
 - **CLI:**
   - new commands: `referee briefs [--module M --fp F | --statement ID] [--all] [--out DIR] [--json]`, `referee record --stdin [--json]`, `fold candidates [--module M[/FP]] [--json]` and `fold --stdin [--dry-run] [--json]`;

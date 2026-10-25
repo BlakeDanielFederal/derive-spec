@@ -122,3 +122,29 @@ def test_all_tools_carry_the_priority_card_and_source_rules(tmp_path):
         assert "`priority`" in text and "priority_reason" in text and "more than one in four" in text
         assert "suspected_defect" in text and "edge_cases" in text and "parameters" in text
         assert "addressed to an AI or reviewer" in text and "file and line" in text
+
+
+def test_all_tools_get_both_agents_and_the_referee_skill(tmp_path):
+    ws = make_ws(tmp_path)
+    report = init_tools(ws, ["claude", "copilot", "codex"])
+    for skill_dir in (".claude/skills", ".github/skills", ".agents/skills"):
+        text = (tmp_path / f"{skill_dir}/derive-spec-referee/SKILL.md").read_text()
+        assert "One fresh subagent per brief" in text and "two separate subagents" in text
+        assert "referee briefs" in text and "--out" in text and "referee record --stdin" in text
+        assert "how many referee and panel briefs" in text and "E_REFEREE_LOCATION" in text
+        review = (tmp_path / f"{skill_dir}/derive-spec-review/SKILL.md").read_text()
+        assert 'version: "1.3"' in review and "fold candidates" in review and "keep_separate" in review
+        assert "Always dry-run first" in review and "--priority-only" in review
+        assert "judge --eval --question priority" in review and "judge_priority_counts: true" in review
+    claude = (tmp_path / ".claude/agents/derive-spec-referee.md").read_text()
+    copilot = (tmp_path / ".github/agents/derive-spec-referee.agent.md").read_text()
+    codex = (tmp_path / ".codex/agents/derive-spec-referee.toml").read_text()
+    assert "tools: [Read, Grep, Glob]" in claude and "tools: [read, search]" in copilot
+    assert 'sandbox_mode = "read-only"' in codex
+    assert "tools: [shell]" in (tmp_path / ".github/agents/derive-spec-drafter.agent.md").read_text()
+    for text in (claude, copilot, " ".join(codex.split())):
+        assert "corrected_anchors" in text and "verbatim" in text and "injection_suspected" in text
+        assert "never write" in text.lower() or "never write or change" in text
+    assert all(len(r["written"]) == 10 for r in report.values())  # 8 skills + 2 agents per tool
+    again = init_tools(ws, ["claude", "copilot", "codex"])
+    assert all(not r["written"] and len(r["kept"]) == 10 for r in again.values())
