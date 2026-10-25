@@ -86,8 +86,55 @@
         "absence": {
           "type": "boolean",
           "description": "True when the requirement claims some behavior never happens (SHALL NOT / MUST NOT). Draft-only: submit checks it against the bundle's unknowns and does not store it in the statement."
+        },
+        "priority": {
+          "enum": ["P0", "P1", "P2"],
+          "description": "P0 = the system's purpose depends on it, or a wrong result is costly or irreversible; P2 = display or convenience; else P1. Draft-only: stored on the ledger, not in the statement."
+        },
+        "priority_reason": {
+          "$ref": "#/$defs/oneline",
+          "description": "Why this priority; required for P0."
+        },
+        "example": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["given", "when", "then"],
+          "description": "One worked example with plainly illustrative values (not grounded). Draft-only rule-card field.",
+          "properties": {
+            "given": { "$ref": "#/$defs/oneline" },
+            "when": { "$ref": "#/$defs/oneline" },
+            "then": { "$ref": "#/$defs/oneline" }
+          }
+        },
+        "parameters": {
+          "type": "array",
+          "description": "Values the rule uses (thresholds, rates, code-to-meaning tables); quoted strings and numbers must appear in the cited lines. Draft-only rule-card field.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "value"],
+            "properties": {
+              "name": { "$ref": "#/$defs/oneline" },
+              "value": { "$ref": "#/$defs/oneline" }
+            }
+          }
+        },
+        "edge_cases": {
+          "type": "array",
+          "description": "Branch variants of the rule; grounded like the requirement. Draft-only rule-card field.",
+          "items": { "$ref": "#/$defs/oneline" }
+        },
+        "suspected_defect": {
+          "$ref": "#/$defs/oneline",
+          "description": "What looks wrong and what is probably intended; the proposal plan must answer it. Draft-only rule-card field."
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["priority"], "properties": { "priority": { "const": "P0" } } },
+          "then": { "required": ["priority_reason"] }
+        }
+      ]
     }
   }
 }

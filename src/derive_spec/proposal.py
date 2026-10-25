@@ -25,7 +25,7 @@ from typing import Any
 from derive_spec import schemas
 from derive_spec.findings import Finding, error, warn
 from derive_spec.index import Index
-from derive_spec.store import Ledger, basis_of, load_doc
+from derive_spec.store import Ledger, basis_of, load_doc, priority_of, rule_card_of
 from derive_spec.workspace import Workspace, atomic_write_json, read_json
 
 LIVE = ("verified", "judged", "accepted")
@@ -51,13 +51,22 @@ def load_plan(ws: Workspace, module: str, fp: str) -> dict[str, Any] | None:
 
 
 def live_statements(ws: Workspace, module: str, fp: str) -> list[dict[str, Any]]:
-    """Live statements in id order, each with ``prior_gaps`` from its ledger history attached."""
+    """Live statements in id order, each with ``prior_gaps`` and ``suspected_defects`` from its ledger history
+    attached, plus its ``priority`` value and ``rule_card`` for the renderers (never written back)."""
     ledger = Ledger.load(ws)
     out = []
     for st in sorted(load_doc(ws, module, fp)["statements"], key=lambda s: s["id"]):
         entry = ledger.entries.get(st["id"]) or {}
         if entry.get("status") in LIVE:
-            out.append({**st, "prior_gaps": _prior_gaps(entry, st)})
+            out.append(
+                {
+                    **st,
+                    "prior_gaps": _prior_gaps(entry, st),
+                    "suspected_defects": _suspected_defects(entry),
+                    "priority": priority_of(entry)["value"],
+                    "rule_card": rule_card_of(entry),
+                }
+            )
     return out
 
 
@@ -88,6 +97,17 @@ def _prior_gaps(entry: dict[str, Any], statement: dict[str, Any]) -> list[str]:
             if gap not in current and gap not in seen:
                 seen.append(gap)
     return seen
+
+
+def _suspected_defects(entry: dict[str, Any]) -> list[str]:
+    """The statement's current suspected defect plus any an earlier version carried that differs from it —
+    a revision may drop a defect, but the plan must still answer it (like ``prior_gaps``)."""
+    found: list[str] = []
+    for card in [rule_card_of(entry)] + [v.get("rule_card") or {} for v in entry.get("versions", [])]:
+        defect = card.get("suspected_defect")
+        if defect and defect not in found:
+            found.append(defect)
+    return found
 
 
 def _target_layout(target_root: Path | None, module: str, fp: str) -> dict[str, Any] | None:
@@ -153,6 +173,9 @@ def facts(
                 "review": (entry.get("review") or {}).get("status"),
                 "handoff": (entry.get("handoff") or {}).get("verdict"),
                 "basis": basis_of(entry),
+                "priority": priority_of(entry),
+                "rule_card": rule_card_of(entry),
+                "suspected_defects": _suspected_defects(entry),
                 "tables": _tables(index, st, by_src),
             }
         )
@@ -277,13 +300,15 @@ def verify_plan(
             )
         )
     for st in live:
-        open_questions = len(st.get("gaps", [])) + len(st.get("prior_gaps", []))
+        defects = len(st.get("suspected_defects", []))
+        open_questions = len(st.get("gaps", [])) + len(st.get("prior_gaps", [])) + defects
         if open_questions and st["id"] not in referenced:
+            also = f", {defects} of them suspected defect(s)" if defects else ""
             found.append(
                 error(
                     "E_PLAN_GAPS",
-                    f"{open_questions} open question(s) (incl. ones from earlier versions) not addressed by a "
-                    "decision, planned fix, deferred question or out-of-scope item",
+                    f"{open_questions} open question(s) (incl. ones from earlier versions{also}) not addressed "
+                    "by a decision, planned fix, deferred question or out-of-scope item",
                     element=st["id"],
                 )
             )
@@ -387,6 +412,17 @@ def proposal_md(plan: dict[str, Any], live: list[dict[str, Any]], fct: dict[str,
     if plan.get("delivery"):
         lines += ["", "## When Users Get It", ""]
         lines += [f"{n}. {step}" for n, step in enumerate(plan["delivery"], start=1)]
+    contract = [s for _theme, members in _ordered(plan, live) for s in members if s.get("priority") == "P0"]
+    if contract:
+        lines += [
+            "",
+            "## Behavior Contract",
+            "",
+            "These requirements must keep working exactly as specified: getting one wrong would defeat what the "
+            "system is for, or be costly or hard to undo.",
+            "",
+        ]
+        lines += [f"- {s['title']}{_statement_pointer(plan, s['id'])}" for s in contract]
     lines += [
         "",
         "## Capabilities",
@@ -504,6 +540,7 @@ def design_md(plan: dict[str, Any], live: list[dict[str, Any]], fct: dict[str, A
                     f"{_titles(fix['statement_ids'], by_id)}"
                 )
             lines.append("")
+    lines += _rule_details(plan, live)
     lines += ["## Risks / Trade-offs", ""]
     lines += [f"- [{r['risk']}] → {r['mitigation']}" for r in d["risks"]]
     lines += ["", "## Migration Plan", ""]
@@ -644,6 +681,77 @@ def _decision_pointer(plan: dict[str, Any], theme: dict[str, Any]) -> str:
     return f" *Decisions {listed} may change this.*"
 
 
+def _statement_pointer(plan: dict[str, Any], sid: str) -> str:
+    """' *Decision 2 may change this. Planned fix F3 changes this.*' for one requirement (the contract line)."""
+    decisions = [n for n, d in enumerate(plan["decisions"], start=1) if sid in d["statement_ids"]]
+    fixes = [n for n, f in enumerate(plan.get("planned_fixes", []), start=1) if sid in f["statement_ids"]]
+    parts = []
+    if decisions:
+        listed = ", ".join(str(n) for n in decisions[:-1]) + (" and " if len(decisions) > 1 else "")
+        word = "Decisions" if len(decisions) > 1 else "Decision"
+        parts.append(f"{word} {listed}{decisions[-1]} may change this.")
+    if fixes:
+        listed = ", ".join(f"F{n}" for n in fixes[:-1]) + (" and " if len(fixes) > 1 else "")
+        word = "Planned fixes" if len(fixes) > 1 else "Planned fix"
+        verb = "change" if len(fixes) > 1 else "changes"
+        parts.append(f"{word} {listed}F{fixes[-1]} {verb} this.")
+    return f" *{' '.join(parts)}*" if parts else ""
+
+
+def _answers(plan: dict[str, Any], sid: str) -> str:
+    """Which plan items answer a statement's suspected defect, e.g. 'planned fix F3 and decision 2'."""
+    found = [f"decision {n}" for n, d in enumerate(plan["decisions"], start=1) if sid in d["statement_ids"]]
+    found += [
+        f"planned fix F{n}"
+        for n, f in enumerate(plan.get("planned_fixes", []), start=1)
+        if sid in f["statement_ids"]
+    ]
+    if any(sid in q["statement_ids"] for q in plan.get("deferred_questions", [])):
+        found.append("a deferred question (Open Questions)")
+    if any(sid in o.get("statement_ids", []) for o in plan.get("out_of_scope", [])):
+        found.append("an out-of-scope item (proposal.md)")
+    return " and ".join(found) if found else "nothing in the plan yet"
+
+
+def _rule_details(plan: dict[str, Any], live: list[dict[str, Any]]) -> list[str]:
+    """``## Rule Details``: worked example, parameters and edge cases per requirement that has a rule card;
+    a suspected defect points at the plan item that answers it, so a developer builds the decided behavior."""
+    carded = [s for _theme, members in _ordered(plan, live) for s in members if s.get("rule_card")]
+    if not carded:
+        return []
+    lines = [
+        "## Rule Details",
+        "",
+        "Worked examples, values and edge cases for the requirements that have them. Example values are "
+        "illustrative; parameters and edge cases are grounded in the legacy code.",
+        "",
+    ]
+    for st in carded:
+        card = st["rule_card"]
+        lines += [f"### {st['title']}", ""]
+        example = card.get("example")
+        if example:
+            lines.append(
+                f"- **Example (illustrative values):** Given {example['given']}; when {example['when']}; "
+                f"then {example['then']}."
+            )
+        if card.get("edge_cases"):
+            lines.append("- **Edge cases:**")
+            lines += [f"  - {case}" for case in card["edge_cases"]]
+        if card.get("suspected_defect"):
+            lines.append(f"- **Suspected defect:** answered by {_answers(plan, st['id'])}.")
+        if card.get("parameters"):
+            if lines[-1] != "":
+                lines.append("")
+            lines += ["| Parameter | Value |", "|---|---|"]
+            lines += [
+                f"| {p['name'].replace('|', chr(92) + '|')} | {p['value'].replace('|', chr(92) + '|')} |"
+                for p in card["parameters"]
+            ]
+        lines.append("")
+    return lines
+
+
 def _who_answers(plan: dict[str, Any]) -> list[str]:
     """Who the ratification meeting needs, one line per decision and per fix area (free-text roles do not
     dedupe, so each is listed beside what it answers rather than joined into one sentence)."""
@@ -714,9 +822,12 @@ def render_package(
     from derive_spec.workspace import atomic_write_text
 
     enriched = [{**s, "scenario_names": [sc["name"] for sc in s["scenarios"]]} for s in live]
-    handoff = {s["id"]: s.get("handoff") for s in fct.get("statements", [])}
-    for s in enriched:
-        s["handoff"] = handoff.get(s["id"])
+    by_fact = {s["id"]: s for s in fct.get("statements", [])}
+    for s in enriched:  # ledger-side data the renderers need, taken from the computed facts
+        fact = by_fact.get(s["id"], {})
+        s["handoff"] = fact.get("handoff")
+        s["priority"] = (fact.get("priority") or {}).get("value", "unrated")
+        s["rule_card"] = fact.get("rule_card") or {}
     files = {
         "proposal.md": proposal_md(plan, enriched, fct, change),
         "design.md": design_md(plan, enriched, fct),
@@ -884,4 +995,72 @@ def check(ws: Workspace, root: Path, module: str, fp: str, change: str) -> list[
     long_reqs = [s["id"] for s in live if len(s["requirement"]) > 500]
     if long_reqs:
         found.append(error("P_SPEC_LENGTH", f"requirement text over 500 characters: {', '.join(long_reqs)}"))
+    found += _contract_findings(ws, ledger, live, proposal)
+    return found
+
+
+def _contract_findings(
+    ws: Workspace, ledger: Ledger, live: list[dict[str, Any]], proposal: str
+) -> list[Finding]:
+    """The Behavior Contract stays complete and on reviewed statements; priority coverage is reported.
+    ``ValueError`` when ``p0_share_max`` is not a number in (0, 1] (a usage error)."""
+    from derive_spec.config import load as load_config
+    from derive_spec.config import p0_share_max
+
+    share_max = p0_share_max(load_config(ws.root))
+    found: list[Finding] = []
+    p0 = [s for s in live if priority_of(ledger.entries[s["id"]])["value"] == "P0"]
+    review = {s["id"]: (ledger.entries[s["id"]].get("review") or {}).get("status") for s in live}
+    if p0:
+        section = proposal.split("## Behavior Contract", 1)[1].split("\n## ", 1)[0] if proposal else ""
+        if proposal and "## Behavior Contract" not in proposal:
+            found.append(
+                error(
+                    "P_CONTRACT_SECTION",
+                    f"{len(p0)} P0 requirement(s) but proposal.md has no '## Behavior Contract'; run `derive-spec render`",
+                )
+            )
+        elif proposal:
+            missing = [s["id"] for s in p0 if f"- {s['title']}" not in section]
+            if missing:
+                found.append(
+                    error(
+                        "P_CONTRACT_SECTION",
+                        f"the Behavior Contract omits P0 requirement(s) {', '.join(missing)}; run `derive-spec render`",
+                    )
+                )
+        for s in p0:
+            if review[s["id"]] == "needs-edits":
+                found.append(
+                    error(
+                        "P_CONTRACT_NEEDS_EDITS",
+                        "a P0 requirement in the Behavior Contract was reviewed as needs-edits; revise it first",
+                        element=s["id"],
+                    )
+                )
+        unreviewed = [s["id"] for s in p0 if review[s["id"]] is None]
+        if unreviewed:
+            found.append(
+                warn(
+                    "P_CONTRACT_UNREVIEWED",
+                    f"P0 requirement(s) with no review mark: {', '.join(unreviewed)}",
+                )
+            )
+        if live and len(p0) / len(live) > share_max:
+            found.append(
+                warn(
+                    "P_P0_SHARE",
+                    f"{len(p0)}/{len(live)} requirements are P0 (over p0_share_max {share_max:g}); re-rate the "
+                    "ones whose failure would not defeat the system's purpose",
+                )
+            )
+    unrated = [s["id"] for s in live if priority_of(ledger.entries[s["id"]])["value"] == "unrated"]
+    if unrated:
+        found.append(
+            warn(
+                "P_PRIORITY_UNRATED",
+                f"{len(unrated)} requirement(s) have no priority; set it in a `revise:` draft or with "
+                "`derive-spec review set --priority`",
+            )
+        )
     return found

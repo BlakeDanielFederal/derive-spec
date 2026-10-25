@@ -28,6 +28,25 @@ def basis_of(entry: dict[str, Any]) -> dict[str, Any]:
     return entry.get("basis") or {"value": "unmeasured", "reasons": []}
 
 
+PRIORITY_VALUES = ("P0", "P1", "P2", "unrated")  # also the review-queue order within a rank
+RULE_CARD_FIELDS = ("example", "parameters", "edge_cases", "suspected_defect")
+
+
+def priority_of(entry: dict[str, Any]) -> dict[str, Any]:
+    """A statement's priority ``{value, reason, source}``: a person's (``review set --priority``) wins over the
+    drafted one; entries with neither, including those written before priority existed, read as unrated."""
+    review = entry.get("review") or {}
+    if review.get("priority"):
+        reason = review.get("priority_reason", review.get("note", ""))
+        return {"value": review["priority"], "reason": reason, "source": "review"}
+    return entry.get("priority") or {"value": "unrated", "reason": "", "source": None}
+
+
+def rule_card_of(entry: dict[str, Any]) -> dict[str, Any]:
+    """A statement's rule card (worked example, parameters, edge cases, suspected defect), or ``{}``."""
+    return entry.get("rule_card") or {}
+
+
 STATUSES = {"verified", "judged", "accepted", "rejected", "retired", "stale"}
 
 
@@ -117,12 +136,17 @@ def upsert_statement(
     purpose: str | None = None,
     bundle_id: str | None = None,
     basis: dict[str, Any] | None = None,
+    priority: dict[str, Any] | None = None,
+    rule_card: dict[str, Any] | None = None,
 ) -> str:
     """Insert or revise a verified statement. Returns its id (append-only across the workspace).
 
     ``bundle_id`` records which context bundle produced the statement, so submit can skip
     same-bundle evidence-overlap warnings (shared helpers inside one bundle are expected). ``basis`` is the
     statement's computed basis (see ``submit.compute_basis``); a revision always drops the old one.
+    ``priority`` (drafted ``{value, reason, source}``) and ``rule_card`` come from the draft's draft-only fields;
+    a revision replaces both with the revising draft's (or removes them) and keeps the replaced ones in
+    ``versions``.
     """
     module, fp = statement["module"], statement["feature_package"]
     prefix = module_prefix(ws, module)
@@ -162,9 +186,13 @@ def upsert_statement(
         }
         # A revision invalidates what was said about the old text: the judge's verdict, its quality label
         # and any human review mark are cleared (and named in the history entry).
-        cleared = [
-            k for k in ("judge", "quality", "review") if existing_id and entry.pop(k, None) is not None
-        ]
+        cleared = []
+        for k in ("judge", "quality", "review") if existing_id else ():
+            old = entry.pop(k, None)
+            if old is not None:
+                cleared.append(k)
+                if k == "review" and old.get("priority"):
+                    cleared.append("review priority")  # a person's priority goes with their mark
         entry.pop("basis", None)  # computed from the new evidence and bundle, never carried over
         if basis is not None:
             entry["basis"] = basis
@@ -176,8 +204,14 @@ def upsert_statement(
                     "requirement": replaced["requirement"],
                     "scenarios": replaced["scenarios"],
                     "gaps": replaced.get("gaps", []),
+                    **({"priority": entry["priority"]} if entry.get("priority") else {}),
+                    **({"rule_card": entry["rule_card"]} if entry.get("rule_card") else {}),
                 }
             )
+        for key, value in (("priority", priority), ("rule_card", rule_card)):
+            entry.pop(key, None)  # drafter-supplied: the new draft's values, never carried over
+            if value:
+                entry[key] = value
         entry.update({"status": status, "summary": statement.get("title", ""), "updated": _now()})
         if verifier is not None:
             entry["verifier"] = verifier

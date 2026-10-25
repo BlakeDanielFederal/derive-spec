@@ -6,7 +6,8 @@ the append-only ledger (one entry per statement, plus per-bundle retry records):
 - ``submissions``: totals, dry-run share, drafted/accepted/rejected, accept rate, finding-code histogram
   (warnings and per-rejected-draft codes included), and the retry distribution (attempts per bundle).
 - ``store``: statements by status (per module/fp overall and grand total), live statements by computed
-  basis, judge verdict distribution, review marks, and the review queue depth.
+  basis and by priority, how many carry a rule card, judge verdict distribution, review marks, and the review
+  queue depth.
 
 Every value comes from derived-spec's own artifacts; ``render_text`` shapes them for a terminal.
 """
@@ -19,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from derive_spec.review import review_queue
-from derive_spec.store import BASIS_VALUES, Ledger, basis_of
+from derive_spec.store import BASIS_VALUES, PRIORITY_VALUES, Ledger, basis_of, priority_of, rule_card_of
 from derive_spec.workspace import Workspace
 
 VERDICTS = ("supported", "partially_supported", "unsupported", "contradicted")
@@ -74,6 +75,8 @@ def _store(ws: Workspace, ledger: Ledger) -> dict[str, Any]:
     quality: Counter[str] = Counter()
     human_quality: Counter[str] = Counter()
     basis: Counter[str] = Counter({value: 0 for value in BASIS_VALUES})
+    priority: Counter[str] = Counter({value: 0 for value in PRIORITY_VALUES})
+    carded = 0
     examples = 0
     for _sid, entry in ledger.entries.items():
         if "id" not in entry:
@@ -83,6 +86,8 @@ def _store(ws: Workspace, ledger: Ledger) -> dict[str, Any]:
         totals[status] += 1
         if status in ("verified", "judged", "accepted"):
             basis[basis_of(entry)["value"]] += 1
+            priority[priority_of(entry)["value"]] += 1
+            carded += bool(rule_card_of(entry))
         by_places.setdefault(place, {}).setdefault(status, 0)
         by_places[place][status] += 1
         verdict = (entry.get("judge") or {}).get("verdict")
@@ -107,6 +112,8 @@ def _store(ws: Workspace, ledger: Ledger) -> dict[str, Any]:
             "by_status": dict(sorted(totals.items())),
             "by_module": {place: dict(sorted(s.items())) for place, s in sorted(by_places.items())},
             "by_basis": dict(sorted(basis.items())),
+            "by_priority": {value: priority[value] for value in PRIORITY_VALUES},
+            "with_rule_card": carded,
         },
         "judge": {
             "verdicts": dict(sorted(verdicts.items())),
@@ -144,6 +151,9 @@ def render_text(metrics: dict[str, Any]) -> str:
     for place, statuses in st["by_module"].items():
         lines.append(f"  {place}: {_pairs(statuses)}")
     lines.append(f"basis (live statements): {_pairs(st['by_basis'])}")
+    lines.append(
+        f"priority (live statements): {_pairs(st['by_priority'])} | with a rule card: {st['with_rule_card']}"
+    )
     j = store["judge"]
     lines.append(f"judge verdicts: {_pairs(j['verdicts'])}")
     lines.append(f"quality labels (judge): {_pairs(j['quality'])}")

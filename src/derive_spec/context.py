@@ -28,7 +28,7 @@ from derive_spec import textio
 from derive_spec.config import ProjectConfig
 from derive_spec.index import Edge, Index, Symbol
 from derive_spec.index.link import WIRED_CONFIDENCE
-from derive_spec.store import Ledger, load_doc
+from derive_spec.store import Ledger, load_doc, priority_of, rule_card_of
 from derive_spec.workspace import Workspace, atomic_write_json, read_json
 
 CALL_CONFIDENCE_MIN = 0.5
@@ -509,6 +509,9 @@ def build(
                                 }
                                 for ev in st["evidence"]
                             ],
+                            # so a reviser can carry them over: a revision replaces both with its own
+                            "priority": priority_of(ent)["value"],
+                            **({"rule_card": rule_card_of(ent)} if rule_card_of(ent) else {}),
                         }
                     )
                     break
@@ -729,11 +732,17 @@ def render_text(
     )
     for st in existing:
         evs = ", ".join(f"{ev['file']}:{ev['start_line']}-{ev['end_line']}" for ev in st["evidence"])
-        out.append(f'- {st["id"]} "{st["title"]}" [{st["module"]}/{st["feature_package"]}] {evs}')
+        tag = f" [{st['priority']}]" if st.get("priority") else ""  # older bundles carry no priority
+        out.append(f'- {st["id"]}{tag} "{st["title"]}" [{st["module"]}/{st["feature_package"]}] {evs}')
         if st.get("requirement"):  # bundles issued before the text was carried have titles only
             out.append(f"    {st['requirement']}")
         for gap in st.get("gaps", []):  # a revision must carry these (or resolve them) — never drop silently
             out.append(f"    gap: {gap}")
+        defect = (st.get("rule_card") or {}).get("suspected_defect")
+        if defect:
+            out.append(f"    suspected defect: {defect}")
+        if st.get("rule_card"):
+            out.append(f"    rule card: {', '.join(k for k in st['rule_card'])} (see the bundle JSON)")
 
     linked = bundle.get("linked", {})
     out.append("")

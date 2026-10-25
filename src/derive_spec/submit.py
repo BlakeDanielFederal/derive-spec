@@ -3,8 +3,9 @@
 Order: schema → bundle match (E_BUNDLE_STALE) → retry budget (E_RETRY_EXHAUSTED) → per statement:
 E_OUT_OF_CONTEXT (evidence within the bundle's coverage) → placement fill + id allocation →
 W_EVIDENCE_OVERLAP (deduped per statement pair, with ranges; same-bundle siblings are skipped) →
-the core verifier → absence checks (W_ABSENCE_UNPROVEN, W_ABSENCE_UNDECLARED) → basis → store.
-Returns ``{accepted: [{draft_key, id, warnings, basis}], rejected: [...]}``.
+the core verifier → absence checks (W_ABSENCE_UNPROVEN, W_ABSENCE_UNDECLARED) → W_PRIORITY_MISSING → basis →
+store (the draft-only priority and rule card go to the ledger entry, never into the statement).
+Returns ``{accepted: [{draft_key, id, warnings, basis, priority}], rejected: [...]}``.
 
 Purpose precedence: the architecture map's curated purpose wins; a drafter-supplied ``package_purpose`` is
 used only when the map has none (and then W_PURPOSE_OVERRIDDEN reports it was ignored). Ids are allocated
@@ -24,8 +25,15 @@ from derive_spec.config import ProjectConfig
 from derive_spec.context import CALL_CONFIDENCE_MIN, coverage_contains
 from derive_spec.findings import Finding, error, warn
 from derive_spec.index import Index
-from derive_spec.store import Ledger, load_doc, retire_statement, upsert_statement, validate_doc
-from derive_spec.verify import verify_document
+from derive_spec.store import (
+    RULE_CARD_FIELDS,
+    Ledger,
+    load_doc,
+    retire_statement,
+    upsert_statement,
+    validate_doc,
+)
+from derive_spec.verify import verify_card_literals, verify_document
 from derive_spec.workspace import Workspace, read_json
 
 
@@ -55,6 +63,8 @@ def placement_for(bundle: dict[str, Any], index: Index, st: dict[str, Any]) -> t
 
 
 _METHOD_KINDS = {"method", "constructor", "lambda"}
+# Draft-only fields: checked and recorded on the ledger by submit, never written into the SpecStatements document.
+DRAFT_ONLY = ("draft_key", "absence", "priority", "priority_reason", *RULE_CARD_FIELDS)
 _PROHIBITION = re.compile(r"\b(?:SHALL|MUST) NOT\b")
 
 
@@ -432,8 +442,8 @@ def _submit(
         # Otherwise allocate the id up front — ids are append-only and never reused, even for rejects.
         # A draft key whose mapping outlived its statement re-drafts at its old id (reuse_id).
         new_id = revise_id or reuse_id or _allocate(module_prefix(ws, placement[0]))
-        st_full = {  # draft-only fields (draft_key, absence) never reach the SpecStatements document
-            **{k: v for k, v in st.items() if k not in ("draft_key", "absence")},
+        st_full = {  # draft-only fields never reach the SpecStatements document
+            **{k: v for k, v in st.items() if k not in DRAFT_ONLY},
             "id": new_id,
             "module": placement[0],
             "feature_package": placement[1],
@@ -452,7 +462,17 @@ def _submit(
         # Errors reject the draft; verifier warnings (W_IMPL_DETAIL, W_FLOW_UNPROVEN, W_SCENARIO_SHAPE) are
         # reported with the acceptance so a dry run shows them to the drafter.
         findings.extend(verify_document(doc, index=index, source_root=source_root, archmap=archmap))
+        findings.extend(verify_card_literals(st_full, st, index, source_root))
         findings.extend(absence_findings(bundle, index, st, new_id))
+        if "priority" not in st:
+            findings.append(
+                warn(
+                    "W_PRIORITY_MISSING",
+                    "no priority: set P0 (the system's purpose depends on it, or a wrong result is costly or "
+                    "irreversible, with a priority_reason), P2 (display or convenience) or P1",
+                    element=new_id,
+                )
+            )
         if dry_run and not any(f.level == "ERROR" for f in findings):
             # what upsert_statement would enforce: the merged package doc must stay schema-valid
             merged = load_doc(ws, *placement)
@@ -471,6 +491,12 @@ def _submit(
             continue
         warnings = [f.to_dict() for f in findings if f.level == "WARN"]
         basis = compute_basis(bundle, index, st_full["evidence"])
+        priority = (
+            {"value": st["priority"], "reason": st.get("priority_reason", ""), "source": "drafted"}
+            if "priority" in st
+            else None
+        )
+        rule_card = {k: st[k] for k in RULE_CARD_FIELDS if st.get(k)}
         if dry_run:
             result["accepted"].append(
                 {
@@ -479,6 +505,7 @@ def _submit(
                     "dry_run": True,
                     "warnings": warnings,
                     "basis": basis["value"],
+                    "priority": priority["value"] if priority else "unrated",
                 }
             )
             continue
@@ -491,9 +518,17 @@ def _submit(
             verifier={"warnings": warnings},
             bundle_id=bundle.get("bundle_id"),
             basis=basis,
+            priority=priority,
+            rule_card=rule_card,
         )
         result["accepted"].append(
-            {"draft_key": key, "id": sid, "warnings": warnings, "basis": basis["value"]}
+            {
+                "draft_key": key,
+                "id": sid,
+                "warnings": warnings,
+                "basis": basis["value"],
+                "priority": priority["value"] if priority else "unrated",
+            }
         )
 
     # Every statement the bundle listed needs a decision (keep / retire) or a revise:<id> draft, and a

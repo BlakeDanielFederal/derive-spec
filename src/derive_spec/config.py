@@ -16,6 +16,7 @@ from derive_spec.workspace import PROJECT_CONFIG, Workspace, atomic_write_text
 
 CONFIG_NAME = PROJECT_CONFIG
 DEFAULT_CHAR_BUDGET = 60_000
+DEFAULT_P0_SHARE_MAX = 0.25  # the code-modernization plugin's "more than one in four P0, re-rate" rule
 DEFAULT_EXPAND_BUDGET = 3
 DEFAULT_MAX_RETRIES = 2
 
@@ -49,6 +50,7 @@ class ProjectConfig:
     char_budget: int = DEFAULT_CHAR_BUDGET
     expand_budget: int = DEFAULT_EXPAND_BUDGET
     max_retries: int = DEFAULT_MAX_RETRIES
+    p0_share_max: float = DEFAULT_P0_SHARE_MAX  # proposal check warns P_P0_SHARE above this share of P0s
     technical_subpackages: list[str] = field(default_factory=lambda: sorted(TECHNICAL_SUBPACKAGES))
 
     def source(self, ws_root: Path) -> Path:
@@ -56,6 +58,16 @@ class ProjectConfig:
 
     def target(self, ws_root: Path) -> Path:
         return anchor(ws_root, self.target_root)
+
+
+def p0_share_max(config: ProjectConfig) -> float:
+    """The configured ``p0_share_max``; ``ValueError`` (a usage error) unless it is a number in (0, 1]."""
+    value = config.p0_share_max
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 < value <= 1:
+        raise ValueError(
+            f"p0_share_max in {CONFIG_NAME} must be a number greater than 0 and at most 1 (got {value!r})"
+        )
+    return float(value)
 
 
 def anchor(ws_root: Path, value: str | Path | None) -> Path:

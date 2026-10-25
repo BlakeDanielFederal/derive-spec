@@ -116,6 +116,7 @@ def verify_document(
         findings.extend(_verify_scenarios(st))
         findings.extend(_verify_evidence(st, index, source_root))
         findings.extend(_verify_literals(st, index, source_root))
+        findings.extend(_verify_comment_only(st, source_root))
         findings.extend(_verify_flows(st, index))
         findings.extend(_verify_impl_detail(st))
         if archmap is not None:
@@ -289,7 +290,39 @@ def normalize_text(text: str) -> str:
 
 def _verify_literals(st: dict[str, Any], index: Index, source_root: Path) -> list[Finding]:
     texts = [st["requirement"]] + [f"{sc['when']} {sc['then']}" for sc in st["scenarios"]]
-    strings, numbers = _literals(" ".join(texts))
+    return _ungrounded(" ".join(texts), st, index, source_root)
+
+
+# Rule-card fields that state facts about the code (``example`` is illustrative and never grounded).
+GROUNDED_CARD_FIELDS = ("parameters", "edge_cases", "suspected_defect")
+
+
+def verify_card_literals(
+    st: dict[str, Any], card: dict[str, Any], index: Index, source_root: Path
+) -> list[Finding]:
+    """E_LITERAL_UNGROUNDED for quoted strings and numbers in a draft's rule card that the statement's own
+    evidence does not hold, naming the card field (``card`` is the draft; ``st`` the statement it becomes)."""
+    out: list[Finding] = []
+    for field in GROUNDED_CARD_FIELDS:
+        value = card.get(field)
+        if not value:
+            continue
+        if field == "parameters":
+            text = " ".join(f"{p['name']} {p['value']}" for p in value)
+        elif isinstance(value, list):
+            text = " ".join(value)
+        else:
+            text = value
+        out.extend(_ungrounded(text, st, index, source_root, where=f"rule card {field}: "))
+    return out
+
+
+def _ungrounded(
+    text: str, st: dict[str, Any], index: Index, source_root: Path, where: str = ""
+) -> list[Finding]:
+    strings, numbers = _literals(text)
+    if not strings and not numbers:
+        return []
     ground = _grounding_text(st, index, source_root)
     out: list[Finding] = []
     for lit in strings:
@@ -297,7 +330,7 @@ def _verify_literals(st: dict[str, Any], index: Index, source_root: Path) -> lis
             out.append(
                 error(
                     "E_LITERAL_UNGROUNDED",
-                    f"quoted string {lit[:60]!r} does not appear in the cited code",
+                    f"{where}quoted string {lit[:60]!r} does not appear in the cited code",
                     element=st["id"],
                 )
             )
@@ -306,11 +339,71 @@ def _verify_literals(st: dict[str, Any], index: Index, source_root: Path) -> lis
             out.append(
                 error(
                     "E_LITERAL_UNGROUNDED",
-                    f"number {num!r} does not appear in the cited code (constants must be cited directly)",
+                    f"{where}number {num!r} does not appear in the cited code (constants must be cited directly)",
                     element=st["id"],
                 )
             )
     return out
+
+
+# Comment syntax per file extension: (line-comment prefixes, (block open, block close) or None).
+_COMMENT_SYNTAX: dict[str, tuple[tuple[str, ...], tuple[str, str] | None]] = {
+    **dict.fromkeys((".java", ".js", ".jsx", ".ts", ".tsx"), (("//",), ("/*", "*/"))),
+    **dict.fromkeys((".html", ".htm", ".xhtml", ".xml"), ((), ("<!--", "-->"))),
+    ".sql": (("--",), ("/*", "*/")),
+    ".properties": (("#", "!"), None),
+}
+
+
+def _comment_or_blank_lines(lines: list[str], suffix: str, upto: int) -> set[int] | None:
+    """1-based numbers (≤ ``upto``) of whole lines that are blank or comment, reading block state from the
+    file start; ``None`` for a file type with no known comment syntax. A line holding code and a comment is
+    code."""
+    syntax = _COMMENT_SYNTAX.get(suffix.lower())
+    if syntax is None:
+        return None
+    prefixes, block = syntax
+    quiet: set[int] = set()
+    in_block = False
+    for n, raw in enumerate(lines[:upto], start=1):
+        text = raw.strip()
+        if in_block:
+            close = text.find(block[1])
+            if close < 0 or not text[close + len(block[1]) :].strip():
+                quiet.add(n)
+            in_block = close < 0
+            continue
+        if not text or (prefixes and text.startswith(prefixes)):
+            quiet.add(n)
+            continue
+        if block and block[0] in text:
+            start = text.index(block[0])
+            end = text.find(block[1], start + len(block[0]))
+            if start == 0 and (end < 0 or not text[end + len(block[1]) :].strip()):
+                quiet.add(n)
+            in_block = end < 0
+    return quiet
+
+
+def _verify_comment_only(st: dict[str, Any], source_root: Path) -> list[Finding]:
+    """W_EVIDENCE_COMMENT_ONLY when every cited line of every evidence range is blank or comment: a comment
+    says what someone meant the code to do, not what it does. Unknown file types and unreadable files never
+    warn (the evidence checks report those)."""
+    for ev in st["evidence"]:
+        path = source_root / ev["file"]
+        if not path.is_file():
+            return []
+        quiet = _comment_or_blank_lines(textio.read_lines(path), path.suffix, ev["end_line"])
+        if quiet is None or any(n not in quiet for n in range(ev["start_line"], ev["end_line"] + 1)):
+            return []
+    return [
+        warn(
+            "W_EVIDENCE_COMMENT_ONLY",
+            "every cited line is a comment or blank; cite the code or markup that implements the rule "
+            "(a comment says what someone intended, not what the code does)",
+            element=st["id"],
+        )
+    ]
 
 
 def _verify_impl_detail(st: dict[str, Any]) -> list[Finding]:

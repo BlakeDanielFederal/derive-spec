@@ -150,13 +150,25 @@ derive-spec submit --stdin --json <<'JSON'              # 12. same payload, minu
 ```
 
 - Always dry-run first. Fix every ERROR and every WARN, resubmit the dry-run, then submit for real.
-- Draft rules that the verifier enforces: one testable behavior per statement; `requirement` is one
-  line with SHALL/MUST, ≤ 500 characters; quoted literals must appear in the cited lines; scenarios
-  are WHEN/THEN; every `existing_statements` id in the bundle needs a decision
+- Draft rules that the verifier enforces: one statement per business decision or calculation (its
+  outcomes and side effects are its scenarios); `requirement` is one line with SHALL/MUST, ≤ 500
+  characters; quoted literals must appear in the cited lines; scenarios are WHEN/THEN; every
+  `existing_statements` id in the bundle needs a decision
   (`{"id": ..., "action": "keep"|"retire", "reason": ...}`); requirements must not contain legacy
   URLs, class/method names, enum constants or transaction talk (that belongs in evidence/anchors).
-  Probable defects go in `gaps` phrased as decisions, never as SHALLs. A requirement that says something
-  never happens (SHALL NOT / MUST NOT) sets `"absence": true`. Never send `basis`: submit computes it.
+  A requirement that says something never happens (SHALL NOT / MUST NOT) sets `"absence": true`.
+  Never send `basis`: submit computes it.
+- **Draft-only fields** (submit records them on the ledger, never in the statement document):
+  - `priority`: `P0` (the system's purpose depends on it, or a wrong result is costly or irreversible;
+    needs a one-line `priority_reason`), `P2` (display or convenience) or `P1`. More than one in four
+    P0s means re-rate.
+  - The rule card: `example` (`{given, when, then}`, one worked example with plainly sample values, not
+    checked), `parameters` (`[{name, value}]`: thresholds, rates, code-to-meaning tables), `edge_cases`
+    (branch variants) and `suspected_defect` (what looks wrong and what is probably intended — probable
+    defects go here, never in a SHALL; the plan must answer each). Quoted strings and numbers in
+    `parameters`, `edge_cases` and `suspected_defect` are grounded like the requirement. A revision
+    replaces the card (the old one stays in the entry's versions), so carry over what the
+    existing-statements digest shows.
 - **Submission findings and their remedies:**
   - `E_OUT_OF_CONTEXT` — you cited lines the bundle never showed. Run `context expand` for that
     symbol, or re-cite inside what `context show` displays.
@@ -172,6 +184,11 @@ derive-spec submit --stdin --json <<'JSON'              # 12. same payload, minu
   - `W_ABSENCE_UNPROVEN` — an absence claim sits over code the bundle does not show (the finding names
     it). `context expand` that method and cite it, or drop the requirement and record a gap phrased as
     a decision that names the unknown.
+  - `W_PRIORITY_MISSING` — the draft set no `priority`. Add one (a P0 also needs `priority_reason`).
+  - `W_EVIDENCE_COMMENT_ONLY` — every cited line is a comment or blank. Cite the code or markup the
+    comment describes; a comment says what someone intended, not what the code does.
+  - `E_LITERAL_UNGROUNDED` with "rule card <field>" — a quoted string or number in `parameters`,
+    `edge_cases` or `suspected_defect` is not in the cited lines. Cite the line that holds it, or drop it.
   - `E_RETRY_EXHAUSTED` — the bundle's retry budget (3) is spent. STOP. Report to a human.
   - `E_BUNDLE_STALE` — the index changed since the bundle was built. `context build` again.
   - `E_REVISE_TARGET` — you revised a statement that is retired/rejected, or would move packages.
@@ -189,7 +206,7 @@ derive-spec submit --stdin --json <<'JSON'              # 12. same payload, minu
 derive-spec judge --dry-run --json                # 13. list what would be judged; asks nothing
 derive-spec judge --json                          # 14. ask the local Ollama decision model
 derive-spec review list --json                    # 15. the review queue, ranked
-derive-spec review set <ID> --status accepted|needs-edits|rejected --by <name> [--note "why"]
+derive-spec review set <ID> --status accepted|needs-edits|rejected --by <name> [--note "why"] [--priority P0|P1|P2]
 ```
 
 - `judge --dry-run` first: it lists the candidates (no model call). Then the real run: one verdict
@@ -207,8 +224,13 @@ derive-spec review set <ID> --status accepted|needs-edits|rejected --by <name> [
   says it cannot reach the judge: start Ollama and pull the model. If the server refuses a cloud
   model: update Ollama, `ollama signin`, or set `DERIVE_SPEC_JUDGE_MODEL=nimble`.
 - `review set` records the human decision. `rejected` retires the id forever (draft a fresh
-  statement instead); `--quality <label>` also records what kind of requirement it is, and
-  `--example` promotes its text to a judge example.
+  statement instead); `--quality <label>` also records what kind of requirement it is,
+  `--example` promotes its text to a judge example, and `--priority` sets the statement's P0/P1/P2
+  (it wins over the drafted one; `--note` is the reason; a later revision clears it with the mark).
+- `review list` ranks the queue: judge verdict, quality label and a suspected defect set the rank; within
+  a rank P0 comes first, then P1, P2 and unrated, then inferred basis, then id. Each item carries
+  `urgency` (`high` for ranks 0–2, else `normal`) and `priority` (`P0`/`P1`/`P2`/`unrated`). **Changed
+  2026-10-24:** `priority` used to hold high/normal; that value is now `urgency`.
 
 ### Stage 5 — corrections (source review, then revise)
 
@@ -261,6 +283,12 @@ openspec validate derive-<module>-<fp> --strict  # 21. OpenSpec's own contract
   zero validated items** — always include it. `--mode baseline` is for already-landed specs.
 - `proposal check` is the package's definition of done: artifact contract, coverage, gaps addressed,
   PM and dev both served. **Do not proceed until it reports 0 errors / 0 warnings.**
+- proposal.md's `## Behavior Contract` lists the package's P0 requirements; design.md's `## Rule
+  Details` shows each statement's worked example, parameters and edge cases. Contract findings:
+  `P_CONTRACT_SECTION` (missing or stale contract: re-render), `P_CONTRACT_NEEDS_EDITS` (a P0 reviewed
+  as needs-edits: revise it), `P_CONTRACT_UNREVIEWED` (P0s with no review mark), `P_PRIORITY_UNRATED`
+  (statements with no priority: `review set --priority` or a `revise:` draft) and `P_P0_SHARE` (more P0s
+  than `p0_share_max` in `derive-spec.yaml` allows, default `0.25`; a value outside (0, 1] exits 2).
 
 ### Stage 8 — hand-off and the review site
 

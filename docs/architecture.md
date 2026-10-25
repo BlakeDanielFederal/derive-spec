@@ -104,7 +104,7 @@ flowchart LR
 | `assign` | `assignment.json` (+ `clusters.md` cross-check) | context builds, placement | Answers "where does this behavior live in the rewrite?" *before* any spec is written — wrong homes are caught while cheap. |
 | `context build` | context bundle (text render, citable coverage) | the drafting agent | The agent sees only the code it may cite; bundle size bounds the blast radius of any drafting mistake. |
 | `submit` | verified statements + append-only ledger + `submissions.jsonl` | judge, review, render, metrics | Legacy behavior becomes structured, testable requirements with mechanical proof of grounding — the corpus the rewrite is built from. |
-| `judge` + `review` | verdicts and review marks on the ledger | render (status), metrics, humans | A cheap local model screens semantics at scale; humans spend their time where the model is unsure (queue is priority-ordered). |
+| `judge` + `review` | verdicts, review marks and a person's priority on the ledger | render (status), metrics, humans | A cheap local model screens semantics at scale; humans spend their time where the model is unsure (the queue is ranked by flag, then P0 first). |
 | `render --gate` | OpenSpec change `derive-<module>-<fp>` + sha256-pinned traceability | openspec validate; implementers | The porting contract in tsca-api's own native format, validated by the target repo's own tool — every requirement traceable to the exact legacy lines. |
 | `handoff` | per-requirement verdicts (added/modified/satisfied) + `tasks.md` | implementers in tsca-api | Each scenario becomes an implementation task with the repo's verify step; existing target behavior is credited, not re-implemented blindly. |
 | `refresh` | re-anchored or stale evidence | store health | When legacy code moves, statements move with it — or go stale instead of silently lying. |
@@ -170,6 +170,7 @@ sequenceDiagram
 | 10 | Plugin marketplace manifest, README, doctor dependency check | done |
 | 11 | Pilot 2 on a full ncr-dev area with the fixed tooling + metrics targets | done |
 | 12 | Bundle v3 unknowns + path confidence, computed statement basis, absence claims (`W_ABSENCE_*`) | done; archived 2026-10-22 (main specs in `openspec/specs/`) |
+| 13 | Statement priority (P0/P1/P2), draft-only rule cards, the Behavior Contract, `W_EVIDENCE_COMMENT_ONLY` (from the code-modernization plugin comparison) | implemented 2026-10-24 (change `add-statement-priority-and-rule-cards`) |
 
 ### Pilot 2 (2026-10-14): AssignmentController core, fixed toolchain + local judge
 
@@ -194,6 +195,11 @@ bundles: 94 direct, 0 inferred (no false alarms to grade; of the 2 uncertain cal
 uncited accessors, 1 is a false alarm). Review queue: CASE-013 still listed (94 of 219, rank 3), order
 unchanged because every stored basis is `unmeasured`. Decision 8 stays "basis not rendered". Local report:
 pilot workspace `reports/pilot-basis-2026-10-22.md`.
+
+**Priority and rule cards on the pilot (2026-10-24).** All three finished packages re-rendered on the new tool:
+0 errors each, and the only new finding is `P_PRIORITY_UNRATED` (94, 62 and 63 statements: the 219 drafted before
+priority existed). proposal.md and design.md came out byte-identical (no P0 and no cards yet, so no Behavior
+Contract or Rule Details), and each gate passed 1/1.
 
 ### Next: REA-derived ideas (not yet proposed)
 
@@ -294,11 +300,11 @@ renders the artifacts.
 
 ```mermaid
 flowchart LR
-  facts["proposal facts<br/>(statements · gaps incl. prior versions · labels ·<br/>tables · legacy entry points · target package<br/>+ module sibling packages incl. gateways/api)"] --> agentp(["agent writes the plan<br/>(derive-spec-proposal skill)"])
-  agentp --> psub{"proposal submit<br/>every statement in one theme ·<br/>every gap addressed · no jargon/tool talk"}
+  facts["proposal facts<br/>(statements · gaps incl. prior versions · labels ·<br/>priority · rule card · suspected defects ·<br/>tables · legacy entry points · target package<br/>+ module sibling packages incl. gateways/api)"] --> agentp(["agent writes the plan<br/>(derive-spec-proposal skill)"])
+  agentp --> psub{"proposal submit<br/>every statement in one theme ·<br/>every gap and suspected defect addressed ·<br/>no jargon/tool talk"}
   psub -- "findings" --> agentp
-  psub -- "stored" --> rend["render --gate<br/>proposal.md · design.md · tasks.md ·<br/>spec delta ordered by theme"]
-  rend --> chk{"proposal check<br/>(rubric) + openspec validate --strict"}
+  psub -- "stored" --> rend["render --gate<br/>proposal.md (+ Behavior Contract) ·<br/>design.md (+ Rule Details) · tasks.md ·<br/>spec delta ordered by theme"]
+  rend --> chk{"proposal check<br/>(rubric incl. P_CONTRACT_* · P_PRIORITY_UNRATED · P_P0_SHARE)<br/>+ openspec validate --strict"}
   chk -- "errors" --> agentp
   chk -- "0 errors" --> readers(["PM + developer reviewers"])
 ```
@@ -310,12 +316,17 @@ flowchart LR
   milestones), Decisions Needed (only real product choices: today's behavior, options one per line,
   recommendation with user impact, who decides, by when, and what happens if unanswered; affected
   requirements live in design.md), then Fixes We Will Make Unless You Object (`planned_fixes`: probable
-  legacy defects grouped by `area`, each with what happens today, plus who may object).
+  legacy defects grouped by `area`, each with what happens today, plus who may object). When the package
+  has P0 statements, a Behavior Contract section (after When Users Get It, outside the core-narrative
+  word count) lists their titles with the decision or planned-fix pointer that may change each.
 - `design.md`: Context (legacy endpoints covered, target package and its classes), Goals/Non-Goals,
   Decisions with alternatives, Product Decisions and the Requirements They Affect (each pending decision's
   question, why it matters, options, recommendation and the requirement titles it gates), Risks →
   mitigations, Migration plan, payload/schema notes (migrations go to `tsca-db`), Open Questions
-  (deferrable only), traceability pointer.
+  (deferrable only), traceability pointer. Rule Details (after the planned fixes, only when a statement has
+  a rule card): per requirement title, the worked example marked illustrative, edge cases, the suspected
+  defect as a pointer to the plan item that answers it, and parameters as a table. spec.md never shows
+  priority or cards.
 - `tasks.md`: a decisions group first (ONE ratification task: walk the product owner through the
   decisions, record answers in design.md, re-verify gated requirements — not one checkbox per decision),
   then the plan's Setup and conventions group (`setup_tasks`), then one numbered group per theme with one
@@ -332,7 +343,10 @@ flowchart LR
   narrative (Why + What Changes + Capabilities + Impact) over ~1100 words (extra sections are
   shape-checked instead), code identifiers in proposal.md, unnumbered or unverifiable tasks, any
   requirement written in legacy mechanics, an implementation-detail share above 10%, or a probable
-  legacy defect with no decision.
+  legacy defect with no decision. The Behavior Contract adds `P_CONTRACT_SECTION` (missing or stale) and
+  `P_CONTRACT_NEEDS_EDITS` (errors), and `P_CONTRACT_UNREVIEWED`, `P_PRIORITY_UNRATED` and `P_P0_SHARE`
+  (warnings; the share limit is `p0_share_max` in `derive-spec.yaml`, default 0.25). A suspected defect,
+  current or from an earlier version, counts as an open question for `E_PLAN_GAPS`.
 
 Re-drafting for this goal exposed and fixed: `revise:<id>` created duplicates instead of revising; the
 bundle digest hid judged statements; verifier warnings never reached submit; revisions dropped gaps (now
@@ -349,7 +363,7 @@ labels — clef:cloud scored 6/13 there, too business_rule-biased to keep as the
 such as `clef:cloud` is still available via `DERIVE_SPEC_JUDGE_MODEL` — forwarded by the local server to
 ollama.com, needs Ollama 0.40.5+ signed in, and the requirement and cited code leave the machine. No host agent: the judge is a decision
 model and stays advisory — a verdict of `supported` flips the
-ledger to `judged`, anything else keeps `verified` and enters the review queue at high priority.
+ledger to `judged`, anything else keeps `verified` and enters the review queue with high urgency.
 `review.py` records human marks (`accepted`/`needs-edits`/`rejected`; rejected flips the ledger status). A
 statement rejected while the judge is asking is never resurrected: the judge's record path skips rejected
 entries under the workspace lock, so a mid-run review mark wins over an in-flight verdict or label. The
@@ -464,6 +478,17 @@ candidate count, or was cited from an expansion outside the call tree) or `unmea
 an entry written before basis existed). A revision recomputes it; `refresh` does not. The basis reaches the
 traceability sidecar, `proposal facts`, `review list` (inferred first within a rank; unmeasured and direct in id order)
 and `metrics` (`by_basis`), but not the rendered `spec.md`.
+Two more draft-only parts land on the ledger entry, never in the SpecStatements document (the schema is the
+user's, verbatim): `priority` (`P0`/`P1`/`P2`, a `priority_reason` required for P0, `W_PRIORITY_MISSING` when
+absent; `review set --priority` overrides it) and the rule card (`example`, `parameters`, `edge_cases`,
+`suspected_defect`). `store.priority_of`/`rule_card_of` are the only readers. Quoted strings and numbers in
+`parameters`, `edge_cases` and `suspected_defect` are grounded like the requirement (`E_LITERAL_UNGROUNDED` names
+the card field); `example` values are illustrative and unchecked. A revision replaces both and keeps the
+replaced ones in `versions`. Both reach the bundle's existing-statements digest, `proposal facts`, the sidecar
+and `metrics` (`by_priority`, `with_rule_card`). The core verifier also warns `W_EVIDENCE_COMMENT_ONLY` when every
+cited line is a comment or blank (per-extension syntax; unknown file types never warn).
+`review list` ranks by flag (a suspected defect is rank 0), then priority (P0 first), then basis, then id; its
+items carry `urgency` (high/normal, the field formerly called `priority`) and `priority` (P0/P1/P2/unrated).
 `derive-spec refresh` re-anchors evidence whose anchors moved inside the same unit; statements whose anchors
 disappeared are marked `stale`.
 
