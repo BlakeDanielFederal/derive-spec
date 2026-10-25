@@ -170,7 +170,7 @@ sequenceDiagram
 | 10 | Plugin marketplace manifest, README, doctor dependency check | done |
 | 11 | Pilot 2 on a full ncr-dev area with the fixed tooling + metrics targets | done |
 | 12 | Bundle v3 unknowns + path confidence, computed statement basis, absence claims (`W_ABSENCE_*`) | done; archived 2026-10-22 (main specs in `openspec/specs/`) |
-| 13 | Statement priority (P0/P1/P2), draft-only rule cards, the Behavior Contract, `W_EVIDENCE_COMMENT_ONLY` (from the code-modernization plugin comparison) | implemented 2026-10-24 (change `add-statement-priority-and-rule-cards`) |
+| 13 | Statement priority (P0/P1/P2), draft-only rule cards, the Behavior Contract, `W_EVIDENCE_COMMENT_ONLY` (from the code-modernization plugin comparison) | done; archived 2026-10-24 (main specs in `openspec/specs/`) |
 
 ### Pilot 2 (2026-10-14): AssignmentController core, fixed toolchain + local judge
 
