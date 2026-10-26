@@ -11,6 +11,8 @@ All mutations hold ``Workspace.lock()`` and write atomically, so parallel drafte
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -32,14 +34,52 @@ PRIORITY_VALUES = ("P0", "P1", "P2", "unrated")  # also the review-queue order w
 RULE_CARD_FIELDS = ("example", "parameters", "edge_cases", "suspected_defect")
 
 
-def priority_of(entry: dict[str, Any]) -> dict[str, Any]:
+def priority_of(entry: dict[str, Any], judge_counts: bool = False) -> dict[str, Any]:
     """A statement's priority ``{value, reason, source}``: a person's (``review set --priority``) wins over the
-    drafted one; entries with neither, including those written before priority existed, read as unrated."""
+    drafted one; with ``judge_counts`` (``judge_priority_counts`` in derive-spec.yaml) the judge's rating fills
+    in for statements with neither; anything else, including entries written before priority existed, reads
+    as unrated."""
     review = entry.get("review") or {}
     if review.get("priority"):
         reason = review.get("priority_reason", review.get("note", ""))
         return {"value": review["priority"], "reason": reason, "source": "review"}
-    return entry.get("priority") or {"value": "unrated", "reason": "", "source": None}
+    if entry.get("priority"):
+        return entry["priority"]
+    judged = entry.get("judge_priority") or {}
+    if judge_counts and judged.get("label"):
+        return {
+            "value": judged["label"],
+            "reason": f"judge {judged.get('model', '')}".strip(),
+            "source": "judge",
+        }
+    return {"value": "unrated", "reason": "", "source": None}
+
+
+def statement_check(statement: dict[str, Any]) -> str:
+    """The fingerprint a referee brief carries: any change to the title, requirement, scenarios or evidence
+    ranges makes earlier briefs and their answers stale."""
+    body = {
+        "title": statement.get("title"),
+        "requirement": statement.get("requirement"),
+        "scenarios": statement.get("scenarios"),
+        "evidence": [
+            {k: ev.get(k) for k in ("file", "start_line", "end_line", "symbol")}
+            for ev in statement.get("evidence", [])
+        ],
+    }
+    return hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
+def referee_of(entry: dict[str, Any], statement: dict[str, Any]) -> dict[str, Any] | None:
+    """The statement's referee verdict while it is current (its ``check`` matches the statement), else None."""
+    verdict = entry.get("referee")
+    return verdict if verdict and verdict.get("check") == statement_check(statement) else None
+
+
+def panel_of(entry: dict[str, Any], statement: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """The statement's current P0-panel answers by slot (``"1"``, ``"2"``); stale ones are left out."""
+    check = statement_check(statement)
+    return {slot: a for slot, a in (entry.get("p0_panel") or {}).items() if a.get("check") == check}
 
 
 def rule_card_of(entry: dict[str, Any]) -> dict[str, Any]:
@@ -184,10 +224,13 @@ def upsert_statement(
             "created": _now(),
             "history": [],
         }
-        # A revision invalidates what was said about the old text: the judge's verdict, its quality label
-        # and any human review mark are cleared (and named in the history entry).
+        # A revision invalidates what was said about the old text: the judge's verdict, its quality label and
+        # priority, the referee's verdict, the P0 panel's answers and any human review mark are cleared (and
+        # named in the history entry).
         cleared = []
-        for k in ("judge", "quality", "review") if existing_id else ():
+        for k in (
+            ("judge", "quality", "review", "referee", "p0_panel", "judge_priority") if existing_id else ()
+        ):
             old = entry.pop(k, None)
             if old is not None:
                 cleared.append(k)

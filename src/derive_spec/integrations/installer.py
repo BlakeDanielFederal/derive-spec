@@ -1,4 +1,4 @@
-"""Install skills and the drafter subagent into agent config dirs, with safe updates.
+"""Install skills and the drafter and referee subagents into agent config dirs, with safe updates.
 
 Per tool: canonical SKILL.md files + an agent file rendered into the tool's own format,
 invocation prefixes rewritten (`{{invoke:name}}` → `/derive-spec-x` or `$derive-spec-x`).
@@ -18,7 +18,7 @@ from derive_spec import __version__
 from derive_spec.integrations.registry import TOOLS
 from derive_spec.workspace import Workspace, atomic_write_json, atomic_write_text, read_json
 
-AGENT_NAME = "derive-spec-drafter"
+AGENTS = ("derive-spec-drafter", "derive-spec-referee")
 SKILLS = [
     "derive-spec-status",
     "derive-spec-analyze",
@@ -27,6 +27,7 @@ SKILLS = [
     "derive-spec-publish",
     "derive-spec-handoff",
     "derive-spec-proposal",
+    "derive-spec-referee",
 ]
 
 
@@ -48,14 +49,21 @@ def _frontmatter_stamp(text: str) -> str:
     )
 
 
-def _render_agent(tool: str) -> tuple[str, str]:
-    """(filename, content) for the drafter subagent in the tool's format."""
+# Claude tool names -> Copilot CLI tool aliases, per agent: the drafter shells out to the CLI; the referee
+# only reads and searches the source.
+_COPILOT_TOOLS = {"tools: [Bash]": "tools: [shell]", "tools: [Read, Grep, Glob]": "tools: [read, search]"}
+
+
+def _render_agent(tool: str, name: str) -> tuple[str, str]:
+    """(filename, content) for one subagent in the tool's format."""
     if tool == "codex":
-        return f"{AGENT_NAME}.toml", _asset_text("agents", f"{AGENT_NAME}.codex.toml")
-    text = _asset_text("agents", f"{AGENT_NAME}.md")
+        return f"{name}.toml", _asset_text("agents", f"{name}.codex.toml")
+    text = _asset_text("agents", f"{name}.md")
     if tool == "copilot":
-        return f"{AGENT_NAME}.agent.md", text.replace("tools: [Bash]", "tools: [shell]")
-    return f"{AGENT_NAME}.md", text
+        for claude, copilot in _COPILOT_TOOLS.items():
+            text = text.replace(claude, copilot)
+        return f"{name}.agent.md", text
+    return f"{name}.md", text
 
 
 def init_tools(ws: Workspace, tool_ids: list[str], force: bool = False) -> dict:
@@ -95,8 +103,9 @@ def init_tools(ws: Workspace, tool_ids: list[str], force: bool = False) -> dict:
             body = _frontmatter_stamp(body)
             put(Path(spec.skills_dir) / skill / "SKILL.md", body)
         if spec.agents_dir:
-            fname, content = _render_agent(tool_id)
-            put(Path(spec.agents_dir) / fname, content)
+            for name in AGENTS:
+                fname, content = _render_agent(tool_id, name)
+                put(Path(spec.agents_dir) / fname, content)
         manifest["version"] = __version__
         atomic_write_json(manifest_path, manifest)
         report[tool_id] = {

@@ -65,6 +65,17 @@ def emit_json(data: Any) -> None:
     sys.stdout.write(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
 
 
+def _judge_counts(ws, as_json: bool) -> bool:
+    """``judge_priority_counts`` from derive-spec.yaml; a non-boolean value is a usage error (exit 2)."""
+    from derive_spec.config import judge_priority_counts
+    from derive_spec.config import load as load_config
+
+    try:
+        return judge_priority_counts(load_config(ws.root))
+    except ValueError as exc:
+        raise fail(str(exc), as_json) from exc
+
+
 def fail(message: str, as_json: bool, code: int = EXIT_USAGE) -> typer.Exit:
     if as_json:
         emit_json({"ok": False, "error": message})
@@ -192,6 +203,7 @@ def render(
     from derive_spec.store import Ledger, load_doc
 
     ws = workspace(root)
+    _judge_counts(ws, as_json)  # a bad judge_priority_counts is a usage error (exit 2)
     ledger = Ledger.load(ws)
     src = source_dir(ws, source_root)
     targets: set[tuple[str, str]] = set()
@@ -543,6 +555,7 @@ def context_build(
     from derive_spec.store import Ledger
 
     ws = workspace(root)
+    _judge_counts(ws, as_json)  # a bad judge_priority_counts is a usage error (exit 2)
     config = load_config(ws.root)
     src = source_dir(ws, source_root)
     index = Index.load(ws.index_dir / "index.json")
@@ -1011,6 +1024,9 @@ def judge(
     quality_only: Annotated[
         bool, typer.Option("--quality-only", help="Only label quality (skip the verdict pass)")
     ] = False,
+    priority_only: Annotated[
+        bool, typer.Option("--priority-only", help="Only ask the priority question (back-fill P0/P1/P2)")
+    ] = False,
     quality_evidence: Annotated[
         bool,
         typer.Option(
@@ -1019,10 +1035,12 @@ def judge(
         ),
     ] = False,
     evaluate: Annotated[
-        bool, typer.Option("--eval", help="Score the quality question against human labels; writes nothing")
+        bool, typer.Option("--eval", help="Score a question against people's labels; writes nothing")
     ] = False,
+    question: Annotated[str, typer.Option("--question", help="With --eval: quality | priority")] = "quality",
     labels: Annotated[
-        Path | None, typer.Option("--labels", help="With --eval: JSON {statement id: quality label}")
+        Path | None,
+        typer.Option("--labels", help="With --eval: JSON {statement id: quality label | P0/P1/P2}"),
     ] = None,
     no_examples: Annotated[
         bool, typer.Option("--no-examples", help="With --eval: ask without examples (the baseline)")
@@ -1034,20 +1052,24 @@ def judge(
     whether each requirement is a business rule, an implementation detail, or a legacy quirk."""
     import json as _json
 
-    from derive_spec.judge import JudgeError, eval_quality, judge_pending, judge_statement
+    from derive_spec.judge import JudgeError, eval_priority, eval_quality, judge_pending, judge_statement
 
     ws = workspace(root)
     if evaluate:
+        if question not in ("quality", "priority"):
+            raise fail(f"unknown --question {question!r}; use: quality, priority", as_json)
+        scorer = eval_priority if question == "priority" else eval_quality
         try:
             given = _json.loads(labels.read_text(encoding="utf-8")) if labels else None
-            out = eval_quality(ws, given, use_examples=not no_examples)
+            out = scorer(ws, given, use_examples=not no_examples)
         except (JudgeError, ValueError, OSError) as exc:
             raise fail(str(exc), as_json) from exc
         if as_json:
             emit_json({"ok": True, **out})
             return
         if not out["n"]:
-            typer.echo("no labelled statements: record labels with `review set --quality` or pass --labels")
+            how = "--priority" if question == "priority" else "--quality"
+            typer.echo(f"no labelled statements: record labels with `review set {how}` or pass --labels")
             return
         for r in out["rows"]:
             mark = "" if r["truth"] == r["predicted"] else "  x"
@@ -1060,20 +1082,21 @@ def judge(
         return
     src = source_dir(ws, source_root)
     if dry_run:  # list the work without waking the model — with or without --statement
-        from derive_spec.judge import candidates, quality_pending
+        from derive_spec.judge import candidates, priority_pending, quality_pending
 
         wanted = (lambda sid: sid == statement) if statement else (lambda sid: True)
         out = {
             "ok": True,
             "dry_run": True,
             "candidates": []
-            if quality_only
+            if quality_only or priority_only
             else [
                 {"id": c.id, "module": c.module, "feature_package": c.feature_package}
                 for c in candidates(ws, src)
                 if wanted(c.id)
             ],
-            "quality_pending": [sid for sid in quality_pending(ws) if wanted(sid)],
+            "quality_pending": [] if priority_only else [sid for sid in quality_pending(ws) if wanted(sid)],
+            "priority_pending": [] if quality_only else [sid for sid in priority_pending(ws) if wanted(sid)],
         }
         if as_json:
             emit_json(out)
@@ -1081,15 +1104,19 @@ def judge(
             for c in out["candidates"]:
                 typer.echo(f"{c['id']}  {c['module']}/{c['feature_package']}")
             typer.echo(
-                f"{len(out['candidates'])} verdict candidates, {len(out['quality_pending'])} quality labels pending",
+                f"{len(out['candidates'])} verdict candidates, {len(out['quality_pending'])} quality labels and "
+                f"{len(out['priority_pending'])} priorities pending",
                 err=True,
             )
         return
     try:
         if statement:
             result = judge_statement(ws, src, statement, dry_run=dry_run, quality_evidence=quality_evidence)
-            quality = result.pop("quality")
-            out = {"ok": True, "results": [{"id": statement, "judge": result, "quality": quality}]}
+            quality, rating = result.pop("quality"), result.pop("priority")
+            out = {
+                "ok": True,
+                "results": [{"id": statement, "judge": result, "quality": quality, "priority": rating}],
+            }
         else:
             results = judge_pending(
                 ws,
@@ -1098,6 +1125,7 @@ def judge(
                 dry_run=dry_run,
                 quality_only=quality_only,
                 quality_evidence=quality_evidence,
+                priority_only=priority_only,
             )
             out = {"ok": True, "results": results}
     except (JudgeError, KeyError) as exc:
@@ -1113,9 +1141,158 @@ def judge(
                 parts.append(f"{j['verdict']} (support {j['support']}, confidence {j.get('confidence')})")
             if "quality" in r:
                 parts.append(f"quality {r['quality']['label']} ({r['quality']['confidence']:.2f})")
+            if "priority" in r:
+                parts.append(f"priority {r['priority']['label']}")
             typer.echo(f"{prefix}{r['id']}: " + "; ".join(parts))
         if not out["results"]:
             typer.echo("nothing to judge (no verified statements awaiting judgement or a quality label)")
+
+
+referee_app = typer.Typer(
+    name="referee",
+    help="Host-agent citation referee and P0 panel: issue briefs, record the answers (advisory).",
+    no_args_is_help=True,
+)
+app.add_typer(referee_app, name="referee")
+
+
+@referee_app.command("briefs")
+def referee_briefs(
+    module: Annotated[str | None, typer.Option("--module")] = None,
+    fp: Annotated[str | None, typer.Option("--fp", help="Feature package")] = None,
+    statement: Annotated[str | None, typer.Option("--statement", help="One statement id")] = None,
+    all_: Annotated[bool, typer.Option("--all", help="Brief every live statement, answered or not")] = False,
+    out: Annotated[
+        Path | None, typer.Option("--out", help="Write one file per brief into this folder")
+    ] = None,
+    source_root: Annotated[Path | None, typer.Option("--source-root")] = None,
+    as_json: JsonOpt = False,
+    root: RootOpt = None,
+) -> None:
+    """Referee briefs (statement + cited code in context) for live statements without a current verdict,
+    and P0-panel briefs for each P0 statement's unanswered slots. Hand each brief to its own fresh subagent."""
+    from derive_spec.index import Index
+    from derive_spec.referee import briefs, write_briefs
+
+    ws = workspace(root)
+    src = source_dir(ws, source_root)
+    items = briefs(
+        ws,
+        Index.load(ws.index_dir / "index.json"),
+        src,
+        module=module,
+        fp=fp,
+        statement_id=statement,
+        all_=all_,
+        judge_counts=_judge_counts(ws, as_json),
+    )
+    files = [str(p) for p in write_briefs(out, items)] if out else []
+    counts = {
+        "referee": sum(b["kind"] == "referee" for b in items),
+        "panel": sum(b["kind"] == "p0-panel" for b in items),
+    }
+    if as_json:
+        emit_json({"ok": True, **counts, "files": files, "briefs": [] if out else items})
+    else:
+        typer.echo(f"{counts['referee']} referee brief(s), {counts['panel']} panel brief(s)")
+        for f in files:
+            typer.echo(f"  {f}")
+
+
+@referee_app.command("record")
+def referee_record(
+    file: Annotated[Path | None, typer.Argument(help="Answers JSON (default: stdin)")] = None,
+    use_stdin: Annotated[bool, typer.Option("--stdin", help="Read the answers from stdin")] = False,
+    source_root: Annotated[Path | None, typer.Option("--source-root")] = None,
+    as_json: JsonOpt = False,
+    root: RootOpt = None,
+) -> None:
+    """Validate and record referee and P0-panel answers ({"answers": [...]}). Exit 1 when any is refused
+    (stale, unknown statement, bad shape, or a corrected location that does not quote the source)."""
+    import json as _json
+    import sys as _sys
+
+    from derive_spec.referee import record
+
+    ws = workspace(root)
+    text = _sys.stdin.read() if use_stdin or file is None else file.read_text(encoding="utf-8")
+    try:
+        payload = _json.loads(text)
+    except _json.JSONDecodeError as exc:
+        raise fail(f"answers are not JSON: {exc}", as_json) from exc
+    result = record(ws, source_dir(ws, source_root), payload)
+    if as_json:
+        emit_json(result)
+    else:
+        typer.echo(f"{len(result['recorded'])} recorded, {len(result['refused'])} refused")
+        for item in result["refused"]:
+            for f in item["findings"]:
+                typer.echo(f"  {item.get('statement_id')}: {f['code']} {f['message']}")
+    raise typer.Exit(EXIT_OK if result["ok"] else EXIT_FINDINGS)
+
+
+fold_app = typer.Typer(
+    name="fold",
+    help="Fold duplicate statements into one: `fold candidates`, then `fold --stdin [--dry-run]`.",
+    invoke_without_command=True,
+)
+app.add_typer(fold_app, name="fold")
+
+
+@fold_app.callback()
+def fold_main(
+    ctx: typer.Context,
+    use_stdin: Annotated[bool, typer.Option("--stdin", help="Read the fold submission from stdin")] = False,
+    file: Annotated[Path | None, typer.Option("--file", help="Read the fold submission from a file")] = None,
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="Check everything, write nothing")] = False,
+    as_json: JsonOpt = False,
+    root: RootOpt = None,
+) -> None:
+    """Apply the agent's folds ({"folds": [{keep, fold, reason}], "keep_separate": [{ids, reason}]}) — all of
+    them or none. Exit 1 on any refusal (unknown id, conflict, or a fold with no shared cited range)."""
+    import json as _json
+    import sys as _sys
+
+    if ctx.invoked_subcommand:
+        return
+    if not use_stdin and file is None:
+        raise fail("pass --stdin or --file with the fold submission (or run `fold candidates`)", as_json)
+    from derive_spec.fold import submit as fold_submit
+
+    ws = workspace(root)
+    text = _sys.stdin.read() if use_stdin else file.read_text(encoding="utf-8")
+    try:
+        submission = _json.loads(text)
+    except _json.JSONDecodeError as exc:
+        raise fail(f"fold submission is not JSON: {exc}", as_json) from exc
+    result = fold_submit(ws, submission, dry_run=dry_run)
+    if as_json:
+        emit_json(result)
+    else:
+        verb = "would fold" if dry_run else "folded"
+        for item in result["applied"]:
+            typer.echo(f"{verb} {', '.join(item['fold'])} into {item['keep']}")
+        for f in result["findings"]:
+            typer.echo(f"  {f.get('element') or ''} {f['code']} {f['message']}")
+    raise typer.Exit(EXIT_OK if result["ok"] else EXIT_FINDINGS)
+
+
+@fold_app.command("candidates")
+def fold_candidates(
+    module: Annotated[str | None, typer.Option("--module", help="M or M/FP: groups touching it")] = None,
+    as_json: JsonOpt = False,
+    root: RootOpt = None,
+) -> None:
+    """Groups of live statements whose cited ranges overlap in the same file (across packages)."""
+    from derive_spec.fold import candidates
+
+    groups = candidates(workspace(root), module)
+    if as_json:
+        emit_json({"ok": True, "groups": groups, "count": len(groups)})
+    else:
+        for g in groups:
+            typer.echo(" + ".join(f"{m['id']} ({m['package']})" for m in g["members"]))
+        typer.echo(f"{len(groups)} candidate group(s)", err=True)
 
 
 review_app = typer.Typer(name="review", help="Human review marks and the review queue.", no_args_is_help=True)
@@ -1127,7 +1304,8 @@ def review_list(as_json: JsonOpt = False, root: RootOpt = None) -> None:
     """Statements awaiting a human decision, judged-unsupported first."""
     from derive_spec.review import review_queue
 
-    queue = review_queue(workspace(root))
+    ws = workspace(root)
+    queue = review_queue(ws, judge_counts=_judge_counts(ws, as_json))
     if as_json:
         emit_json({"queue": queue, "depth": len(queue)})
     else:
@@ -1193,7 +1371,9 @@ def metrics(as_json: JsonOpt = False, root: RootOpt = None) -> None:
     """Submission, store, judge and review metrics from the workspace's own artifacts."""
     from derive_spec.metrics import compute, render_text
 
-    out = compute(workspace(root))
+    ws = workspace(root)
+    _judge_counts(ws, as_json)  # a bad judge_priority_counts is a usage error (exit 2)
+    out = compute(ws)
     if as_json:
         emit_json(out)
     else:
@@ -1222,6 +1402,7 @@ def proposal_facts(
     from derive_spec.proposal import facts
 
     ws = workspace(root)
+    _judge_counts(ws, as_json)  # a bad judge_priority_counts is a usage error (exit 2)
     index = Index.load(ws.index_dir / "index.json")
     emit_json(facts(ws, index, module, fp, target_dir(ws, target_root)))
 

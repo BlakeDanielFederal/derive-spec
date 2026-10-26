@@ -17,7 +17,16 @@ from datetime import UTC, datetime
 from typing import Any
 
 from derive_spec.judge import QUALITY_LABELS
-from derive_spec.store import PRIORITY_VALUES, Ledger, basis_of, load_doc, priority_of, rule_card_of
+from derive_spec.store import (
+    PRIORITY_VALUES,
+    Ledger,
+    basis_of,
+    load_doc,
+    panel_of,
+    priority_of,
+    referee_of,
+    rule_card_of,
+)
 from derive_spec.workspace import Workspace
 
 REVIEW_STATUSES = ("accepted", "needs-edits", "rejected")
@@ -79,11 +88,58 @@ def set_review(
         return entry
 
 
-def review_queue(ws: Workspace, ledger: Ledger | None = None) -> list[dict[str, Any]]:
+def dispute_reasons(entry: dict[str, Any], statement: dict[str, Any]) -> list[str]:
+    """Why the current referee verdict or P0-panel answers dispute a statement (empty when they do not)."""
+    out: list[str] = []
+    verdict = referee_of(entry, statement)
+    panel = panel_of(entry, statement)
+    if verdict and verdict["verdict"] == "refuted":
+        out.append(f"referee: refuted — {verdict['reason']}")
+    if verdict and verdict["verdict"] == "wrong-citation":
+        out.append(f"referee: wrong citation, see {verdict['corrected_location']}")
+    for slot, answer in sorted(panel.items()):
+        failed = [
+            w
+            for w, ok in (("not justified", answer["p0_justified"]), ("not faithful", answer["faithful"]))
+            if not ok
+        ]
+        if failed:
+            out.append(f"P0 check failed (slot {slot}: {', '.join(failed)})")
+    if (verdict and verdict.get("injection_suspected")) or any(
+        a.get("injection_suspected") for a in panel.values()
+    ):
+        out.append("instruction-shaped text suspected")
+    return out
+
+
+def disputed_unresolved(entry: dict[str, Any], statement: dict[str, Any]) -> bool:
+    """True when a current referee verdict or panel answer disputes the statement and no person has marked it
+    accepted since. "Since" is history order (answers record their history index; timestamps are only
+    second-precise), so an acceptance recorded before the dispute never clears it."""
+    seqs = []
+    verdict = referee_of(entry, statement)
+    if verdict and verdict["verdict"] in ("refuted", "wrong-citation"):
+        seqs.append(verdict.get("seq", -1))
+    for answer in panel_of(entry, statement).values():
+        if not (answer["p0_justified"] and answer["faithful"]):
+            seqs.append(answer.get("seq", -1))
+    if not seqs:
+        return False
+    mark = entry.get("review") or {}
+    reviews = [
+        i for i, h in enumerate(entry.get("history", [])) if str(h.get("by", "")).startswith("review:")
+    ]
+    return not (mark.get("status") == "accepted" and reviews and reviews[-1] > max(seqs))
+
+
+def review_queue(
+    ws: Workspace, ledger: Ledger | None = None, judge_counts: bool = False
+) -> list[dict[str, Any]]:
     """Statements awaiting a human decision, most worrying first.
 
     Each item is ``{id, module, feature_package, title, urgency, priority, rank, basis, reason}``. ``rank``
-    orders the queue: 0 = contradicted/unsupported, a legacy quirk or a suspected defect, 1 = partially
+    orders the queue: 0 = contradicted/unsupported, a legacy quirk, a suspected defect, or a dispute by the
+    referee or the P0 panel (refuted, wrong citation, a failed panel answer, suspected injection), 1 = partially
     supported, 2 = implementation detail, 3 = nothing flagged (``urgency`` is ``high`` for ranks 0-2). Within a
     rank, ``priority`` orders P0, P1, P2, then unrated; then ``inferred`` statements come first, while
     ``unmeasured`` and ``direct`` stay in id order, so a re-drafted statement does not sink below older
@@ -110,6 +166,14 @@ def review_queue(ws: Workspace, ledger: Ledger | None = None) -> list[dict[str, 
         if rule_card_of(entry).get("suspected_defect"):
             reasons.append("suspected defect")
             rank = 0
+        for reason in dispute_reasons(entry, statement):  # the referee and P0 panel are advisory: flag only
+            reasons.append(reason)
+            rank = 0
+        judged = (entry.get("judge_priority") or {}).get("label")
+        own = priority_of(entry)  # the drafted or person's priority, never the judge's
+        if judged and own["value"] != "unrated" and own["value"] != judged:
+            reasons.append(f"priority disagreement: {own['source']} {own['value']}, judge {judged}")
+            rank = min(rank, 1)
         if verdict == "partially_supported":
             reasons.append(f"judge verdict: {verdict}")
             rank = min(rank, 1)
@@ -124,7 +188,7 @@ def review_queue(ws: Workspace, ledger: Ledger | None = None) -> list[dict[str, 
                 "feature_package": entry["feature_package"],
                 "title": entry.get("summary", ""),
                 "urgency": urgency,
-                "priority": priority_of(entry)["value"],
+                "priority": priority_of(entry, judge_counts)["value"],
                 "rank": rank,
                 "basis": basis_of(entry)["value"],
                 "reason": reason,

@@ -48,7 +48,7 @@ def test_revise_clears_stale_judgement(fixture_ws, fixture_source_copy):
     submit_sub(fixture_ws, fixture_source_copy, bundle["bundle_id"], [REWORDED])
     entry = Ledger.load(fixture_ws).entries["ORD-001"]
     assert entry["status"] == "verified" and "judge" not in entry and "quality" not in entry
-    assert entry["history"][-1]["cleared"] == ["judge", "quality"]
+    assert entry["history"][-1]["cleared"] == ["judge", "quality", "judge_priority"]
 
 
 def test_revise_can_repeat_and_rejects_unknown_targets(fixture_ws, fixture_source_copy):

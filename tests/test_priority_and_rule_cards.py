@@ -734,4 +734,5 @@ def test_end_to_end_priority_card_contract_and_gate(fixture_ws, fixture_source_c
     contract_codes = {
         f["code"] for f in found["findings"] if f["code"].startswith(("P_CONTRACT", "P_PRIORITY", "P_P0"))
     }
-    assert contract_codes == {"P_P0_SHARE"}  # 1 of 2 is P0; reviewed, rated, rendered
+    # 1 of 2 is P0; reviewed, rated, rendered — and not yet checked by the P0 panel (change B)
+    assert contract_codes == {"P_P0_SHARE", "P_P0_PANEL_MISSING"}

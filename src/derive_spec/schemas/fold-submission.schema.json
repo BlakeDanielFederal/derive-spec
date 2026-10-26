@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FoldSubmission",
+  "description": "What `derive-spec fold --stdin` accepts: the agent's folds of duplicate statements into one kept statement, and its answers that a candidate pair stays separate.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "folds": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["keep", "fold", "reason"],
+        "properties": {
+          "keep": { "$ref": "#/$defs/id" },
+          "fold": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/id" } },
+          "reason": { "type": "string", "minLength": 1, "description": "Why these describe the same behavior" }
+        }
+      }
+    },
+    "keep_separate": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ids", "reason"],
+        "properties": {
+          "ids": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/id" } },
+          "reason": { "type": "string", "minLength": 1, "description": "Why the pair is two behaviors" }
+        }
+      }
+    }
+  },
+  "$defs": { "id": { "type": "string", "pattern": "^[A-Z]{2,6}-[0-9]{3,}$" } }
+}
