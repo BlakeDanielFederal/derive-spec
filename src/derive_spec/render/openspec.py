@@ -132,8 +132,14 @@ def render_change(
 
 
 def render_baseline(
-    ws: Workspace, module: str, fp: str, purpose: str, statements: list[dict[str, Any]]
+    ws: Workspace,
+    module: str,
+    fp: str,
+    purpose: str,
+    statements: list[dict[str, Any]],
+    out_root: Path | None = None,
 ) -> Path:
-    path = ws.specs_dir / module / fp / "spec.md"
+    """``out_root`` = the resolved output dir; default keeps baseline specs at the workspace root."""
+    path = (out_root or ws.root) / "openspec" / "specs" / module / fp / "spec.md"
     atomic_write_text(path, spec_doc(purpose, statements, header=f"# {fp}", req_section="Requirements"))
     return path

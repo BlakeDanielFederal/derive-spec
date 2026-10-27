@@ -228,6 +228,15 @@ In suggested order:
 4. Cheaper wins: `init --dry-run --json` with backups, a `doctor` check for stale installed skills, a `metadata.version` on skills, splitting skills into `references/`, a token-measurement harness in the style of REA's `experiments/analysis-efficiency` (bytes saved did not mean tokens saved there), and possibly an MCP surface later.
 5. Not worth taking: REA's binary providers, process-supervision lifecycle code and the large domain layer. REA is MIT-licensed; its README names `morluto/rea` as the official source, so check provenance before copying code.
 
+Separately, from the 2026-10-26 exploration (port-tracker pattern at `~/programs/ncr-port`): the setup
+change above is change 1 of 3. **Change 2** is an extraction tracker — a shipped template plus a
+deterministic `tracker build` rollup over `.derive-spec/` state (assignments → ledger → judge → review →
+proposals), a hand-edited `tracker.toml` per project, and an inventory-extractor SDK (fixed item schema;
+Spring built in; projects plug in PL/SQL, Kettle, Drools, batch). **Change 3** is disposition packets —
+per-slice (between judge and proposal) plus repo-wide, with keep/change/skip/not-sure per business rule,
+a new dispositions store separate from review marks, skip rendered as auditable out-of-scope, change
+feeding proposal decisions, and not-sure feeding deferred questions.
+
 ### Referee and folding (phase 14)
 
 ```mermaid
@@ -558,13 +567,22 @@ options it prints the resolved config). Every command that reads source files (`
 build/expand`, `submit`, `refresh`, `render`, `verify`) resolves the root the same way, so the agent skills
 never pass `--source-root`. `assign suggest` uses the target only when one is flagged or configured.
 
+`output_dir` (change `add-project-setup-and-output-dir`) is the third configured path: it roots the
+**deliverables** — the rendered `openspec/` tree (the gate validates where the render landed) and the
+report writers — while `.derive-spec/` state (ledger, bundles, index, traceability sidecars, proposal
+stores) never relocates. Unset means the workspace root, so existing workspaces are byte-identical. In
+**single-repo mode** (no rewrite target) the setup flow is the installed `derive-spec-setup` skill:
+doctor, init, `configure --output-dir docs` in the legacy repo itself, then the entry-point scan;
+archmap import runs only when a target exists.
+
 ```mermaid
 flowchart LR
-  flag["explicit flag<br/>--source-root · --target-root · --modulith · graph &lt;src&gt;"]
-  yaml["derive-spec.yaml<br/>source_root · target_root<br/>(relative to the workspace)"]
+  flag["explicit flag<br/>--source-root · --target-root · --output-dir · --modulith · graph &lt;src&gt;"]
+  yaml["derive-spec.yaml<br/>source_root · target_root · output_dir<br/>(relative to the workspace)"]
   ws["workspace root<br/>(find_root: map, .derive-spec/ or derive-spec.yaml)"]
   flag -->|unset| yaml
   yaml -->|unset| ws
+  ws --> out["output root<br/>rendered openspec tree · reports"]
 ```
 
 `archmap import` counts a package as a module only when its `package-info.java` carries an actual

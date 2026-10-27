@@ -193,10 +193,18 @@ def render(
         Path | None,
         typer.Option("--source-root", help="Repo the evidence paths belong to (default: derive-spec.yaml)"),
     ] = None,
+    output_dir: Annotated[
+        Path | None,
+        typer.Option(
+            "--output-dir",
+            help="Root the rendered openspec tree elsewhere (default: output_dir from derive-spec.yaml)",
+        ),
+    ] = None,
     root: RootOpt = None,
     gate: Annotated[bool, typer.Option("--gate", help="Run `openspec validate --strict` afterwards")] = False,
 ) -> None:
     """Render verified statements to OpenSpec (change or baseline) plus traceability sidecars."""
+    from derive_spec.config import resolve_output
     from derive_spec.render.openspec import render_baseline, render_change
     from derive_spec.render.traceability import build as build_trace
     from derive_spec.render.traceability import write as write_trace
@@ -206,6 +214,7 @@ def render(
     _judge_counts(ws, as_json)  # a bad judge_priority_counts is a usage error (exit 2)
     ledger = Ledger.load(ws)
     src = source_dir(ws, source_root)
+    out = resolve_output(ws.root, output_dir)  # deliverables root; .derive-spec/ state never moves
     targets: set[tuple[str, str]] = set()
     for entry in ledger.entries.values():
         if entry.get("status") in {"accepted", "verified", "judged"}:
@@ -243,10 +252,10 @@ def render(
                 if not index_cache:
                     index_cache.append(Index.load(ws.index_dir / "index.json"))
                 fct = package_facts(ws, index_cache[0], m, f, target_dir(ws, None))
-            for path in render_change(ws.root, m, f, purpose, document["statements"], gaps, plan, fct):
+            for path in render_change(out, m, f, purpose, document["statements"], gaps, plan, fct):
                 written.append(str(path))
         else:
-            written.append(str(render_baseline(ws, m, f, purpose, document["statements"])))
+            written.append(str(render_baseline(ws, m, f, purpose, document["statements"], out_root=out)))
         written.append(
             str(
                 write_trace(ws, m, f, build_trace(ws, m, f, document, src, source_commit=None, ledger=ledger))
@@ -259,7 +268,7 @@ def render(
 
         # Validate exactly what was rendered: change names in change mode, nested spec ids otherwise.
         names = [change_name(m, f) if mode == "change" else f"{m}/{f}" for m, f in sorted(targets)]
-        ok, report = run_gate(ws.root, mode, names or None)
+        ok, report = run_gate(out, mode, names or None)  # the gate roots where the render landed
         gate_result = {"ok": ok, "report": report}
     if as_json:
         emit_json(
@@ -800,10 +809,14 @@ def configure(
     target_root: Annotated[
         Path | None, typer.Option("--target-root", help="Target Modulith repo (usually this workspace)")
     ] = None,
+    output_dir: Annotated[
+        Path | None,
+        typer.Option("--output-dir", help="Where deliverables (rendered specs, reports) root"),
+    ] = None,
     as_json: JsonOpt = False,
     root: RootOpt = None,
 ) -> None:
-    """Set source/target roots in derive-spec.yaml; with no options, show the resolved config."""
+    """Set source/target/output paths in derive-spec.yaml; with no options, show the resolved config."""
     from derive_spec.config import CONFIG_NAME, anchor
     from derive_spec.config import configure as write_config
     from derive_spec.config import load as load_config
@@ -817,6 +830,19 @@ def configure(
         if not resolved.is_dir():
             raise fail(f"{key} {value} is not a directory (resolved to {resolved})", as_json)
         updates[key] = str(value)
+    if output_dir is not None:
+        resolved = anchor(ws.root, output_dir)
+        # unlike the roots, the output dir may not exist yet (docs/ is typically created at setup)
+        if resolved.exists() and not resolved.is_dir():
+            raise fail(f"output_dir {output_dir} is not a directory (resolved to {resolved})", as_json)
+        if not resolved.exists():
+            try:
+                resolved.mkdir(parents=True)
+            except OSError as exc:
+                raise fail(
+                    f"output_dir {output_dir} cannot be created (resolved to {resolved}): {exc}", as_json
+                ) from exc
+        updates["output_dir"] = str(output_dir)
     if updates:
         write_config(ws, **updates)
     cfg = load_config(ws.root)
@@ -829,8 +855,10 @@ def configure(
         "written": sorted(updates),
         "source_root": cfg.source_root,
         "target_root": cfg.target_root,
+        "output_dir": cfg.output_dir,
         "source": str(cfg.source(ws.root)),
         "target": str(cfg.target(ws.root)),
+        "output": str(cfg.output(ws.root)),
     }
     if as_json:
         emit_json(out)
@@ -838,7 +866,11 @@ def configure(
         state = "updated" if updates else ("present" if out["config_exists"] else "absent, defaults apply")
         typer.echo(f"workspace: {ws.root}")
         typer.echo(f"config: {path} ({state})")
-        for key, resolved in (("source_root", out["source"]), ("target_root", out["target"])):
+        for key, resolved in (
+            ("source_root", out["source"]),
+            ("target_root", out["target"]),
+            ("output_dir", out["output"]),
+        ):
             raw = out[key] if out[key] is not None else "(unset: workspace root)"
             typer.echo(f"{key}: {raw} -> {resolved}")
 
@@ -1004,7 +1036,9 @@ def assign_clusters(
             lines.append(
                 f"- `{m['symbol']}` → {m['module']} (community: {m['community_prefers']}, votes {m['votes']})"
             )
-        path = ws.reports_dir / "clusters.md"
+        from derive_spec.config import resolve_output
+
+        path = resolve_output(ws.root) / "reports" / "clusters.md"  # a deliverable report; state stays put
         atomic_write_text(path, "\n".join(lines) + "\n")
         if not as_json:
             typer.echo(f"wrote {path}")
