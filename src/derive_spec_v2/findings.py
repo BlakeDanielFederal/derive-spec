@@ -1,0 +1,70 @@
+"""Findings — the pipeline's error and warning vocabulary.
+
+Findings are the pipeline's lingua franca for anything that went wrong or needs
+human attention. They never abort a run by themselves (stage code decides), and
+every finding surfaces in PIPELINE_REPORT.md. Rendered form:
+
+    [where: ]ERROR E_CODE [element]: message
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+from typing import Literal
+
+Level = Literal["error", "warning"]
+
+# Codes and one-line descriptions; the report uses this as its vocabulary.
+CODES: dict[str, str] = {
+    # errors — setup problems that abort, or failures that degrade a unit
+    "E_SOURCE_MISSING": "the source directory does not exist",
+    "E_TOO_BROAD": "the source directory is too broad to be one system (root, home)",
+    "E_NO_SHARDS": "sharding matched no source files; nothing to extract",
+    "E_SHARD_CAP": "the estate exceeds the configured shard cap; raise it or slice with a module pattern",
+    "E_SCHEMA": "a runner reply failed schema validation",
+    "E_RUNNER_FAILED": "a runner invocation exited non-zero or produced no reply",
+    "E_RETRY_EXHAUSTED": "a call exhausted its repair retries",
+    "E_OPENSPEC_MISSING": "the openspec CLI is not available",
+    "E_GATE_FAILED": "openspec validate --strict failed for a change",
+    "E_GROUP_PARTITION": "rule groupings failed the partition check",
+    "E_CONFIG": "the configuration file is invalid",
+    # warnings — recorded, never fatal
+    "W_SOURCE_CHANGED": "the source tree changed since the run started",
+    "W_CONFIG_CHANGED": "the configuration changed since the run started",
+    "W_P0_UNJUDGED": "a P0 rule was not judged by both panel judges",
+    "W_GROUP_FALLBACK": "grouping needed the mechanical fallback",
+    "W_UNVERIFIED_RULES": "candidate rules no referee judged",
+    "W_BUDGET_TRUNCATED": "work was skipped because a budget ran out",
+    "W_INJECTION_FLAGS": "instruction-shaped content was found in the source",
+}
+
+
+@dataclass(frozen=True)
+class Finding:
+    """One observation the report (and the run summary) must carry."""
+
+    level: Level
+    code: str
+    message: str
+    element: str | None = None  # the unit it concerns: rule id, shard, change, ...
+    where: str | None = None  # a path, when it has one
+
+    def render(self) -> str:
+        where = f"{self.where}: " if self.where else ""
+        element = f" [{self.element}]" if self.element else ""
+        return f"{where}{self.level.upper()} {self.code}{element}: {self.message}"
+
+    def to_dict(self) -> dict[str, str | None]:
+        return asdict(self)
+
+
+def error(code: str, message: str, *, element: str | None = None, where: str | None = None) -> Finding:
+    return Finding("error", code, message, element, where)
+
+
+def warning(code: str, message: str, *, element: str | None = None, where: str | None = None) -> Finding:
+    return Finding("warning", code, message, element, where)
+
+
+def render_findings(findings: list[Finding]) -> str:
+    return "\n".join(f.render() for f in findings)

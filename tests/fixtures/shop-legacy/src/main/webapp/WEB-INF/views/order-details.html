@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/thymeleaf-extras-springsecurity3">
+<head>
+    <title>Order details</title>
+    <script th:src="@{/js/orders.js}"></script>
+</head>
+<body>
+<div id="orderPanel">
+    <h3>Order <span th:text="${order.id}">0</span></h3>
+    <p>Status: <span id="orderStatus" th:text="${order.status}">Placed</span></p>
+
+    <form id="cancelForm" th:action="@{/cancelOrder.do}" method="post"
+          th:if="${order.status == 'Placed'}" sec:authorize="hasRole('ROLE_PERMISSION_CANCEL_ORDER')">
+        <input type="hidden" name="orderId" th:value="${order.id}"/>
+        <button type="submit" id="cancelBtn" class="btn btn-danger">Cancel order</button>
+    </form>
+
+    <div id="reorderPanel" sec:authorize="hasRole('ROLE_PERMISSION_PLACE_ORDER')">
+        <input type="number" id="qty" name="qty" min="1" max="100" required="required"/>
+        <button type="button" id="reorderBtn" onclick="placeOrder();">Order again</button>
+    </div>
+</div>
+</body>
+</html>

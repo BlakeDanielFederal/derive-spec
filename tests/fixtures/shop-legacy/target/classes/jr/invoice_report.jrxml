@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports" name="invoice_report" pageWidth="595" pageHeight="842" columnWidth="555" leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="20">
+    <parameter name="orderId" class="java.lang.Long"/>
+    <queryString>
+        <![CDATA[SELECT I.INVOICE_NO, I.NET, I.TAX, I.NET + I.TAX AS GROSS
+FROM INVOICE I
+WHERE I.ORDER_ID = $P{orderId}]]>
+    </queryString>
+    <field name="INVOICE_NO" class="java.lang.String"/>
+    <field name="NET" class="java.math.BigDecimal"/>
+    <field name="TAX" class="java.math.BigDecimal"/>
+    <field name="GROSS" class="java.math.BigDecimal"/>
+</jasperReport>

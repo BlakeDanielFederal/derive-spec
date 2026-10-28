@@ -1,0 +1,549 @@
+"""Stage A — Method-A business-rule extraction, orchestrated.
+
+The port of the plugin's extract-rules workflow: sharded per-module extractors
+(or whole-estate lens rounds on tiny estates), per-rule citation referees,
+conservative consolidation, the two-judge P0 panel, a DTO catalog. Every agent
+turn is a ``run_keyed`` runner call; the plugin's >12-shard human gate is an
+automatic sequential-part slice; every failure degrades to a recorded gap.
+The orchestrator is the only writer — and it only ever writes under the output
+directory.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from derive_spec_v2.budgets import Budgets
+from derive_spec_v2.config import Config
+from derive_spec_v2.extract.catalog import Catalog, renderer_sort_key, rule_ref
+from derive_spec_v2.extract.render import (
+    BUSINESS_RULES_FILENAME,
+    DATA_OBJECTS_FILENAME,
+    write_rendered,
+)
+from derive_spec_v2.extract.shards import (
+    SKIP_DIRS,
+    SOURCE_EXT,
+    Shard,
+    ShardResult,
+    build_shards,
+    count_lines,
+)
+from derive_spec_v2.findings import Finding, error, warning
+from derive_spec_v2.models.rules import (
+    ConsolidateGroups,
+    DataObjectsResult,
+    ExtractorResult,
+    P0Judgement,
+    RefereeBatch,
+    RuleCard,
+    RuleCatalog,
+    UnverifiedRule,
+)
+from derive_spec_v2.models.state import RunStateDoc, SourceSnapshot, StageStatus
+from derive_spec_v2.prompts import render, untrusted_block
+from derive_spec_v2.runner import Runner, RunnerCall, run_keyed
+from derive_spec_v2.state import Journal
+from derive_spec_v2.textio import fence, sha256_text, write_text_atomic
+from derive_spec_v2.util import chunked
+
+ANALYSIS_SUBDIR = "analysis"
+MODULES_FILENAME = "extract-rules.modules.json"
+RULES_RESULT_FILENAME = "rules_result.json"
+TOPOLOGY_FILENAME = "topology.json"
+
+CONSOLIDATE_MIN = 12
+CONSOLIDATE_CHUNK = 150
+
+LENSES: tuple[tuple[str, str], ...] = (
+    (
+        "calculations",
+        "Find every formula, rate, threshold, rounding rule and computed value. "
+        "Find the constants; show the arithmetic; cite the lines that do the math.",
+    ),
+    (
+        "validations",
+        "Find every validation, eligibility check, guard and reject path. "
+        "What is checked, what is rejected, and the exact failure condition.",
+    ),
+    (
+        "lifecycle",
+        "Find every status field, state machine and lifecycle transition, and where "
+        "records are created, updated and retired.",
+    ),
+)
+
+
+# ---------------------------------------------------------------------------
+# source snapshot
+
+
+def snapshot_source(source: Path) -> SourceSnapshot:
+    """Cheap staleness manifest: repo-relative path + size for every source
+    file, hashed; LOC summed. Content hashing is deliberately out — a resume
+    compares shape, not bytes."""
+    entries: list[str] = []
+    files = 0
+    loc = 0
+    for root, dirs, names in os.walk(source):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not d.startswith(".")]
+        for name in sorted(names):
+            if Path(name).suffix.lower() not in SOURCE_EXT:
+                continue
+            path = Path(root) / name
+            try:
+                size = path.stat().st_size
+            except OSError:
+                continue
+            files += 1
+            loc += count_lines(str(path)) or 0
+            entries.append(f"{path.relative_to(source).as_posix()}:{size}")
+    return SourceSnapshot(files=files, loc=loc, manifestSha=sha256_text("\n".join(entries)))
+
+
+# ---------------------------------------------------------------------------
+# prompt/call builders
+
+
+def _rule_block(rule: RuleCard, *, full: bool = False) -> str:
+    lines = [
+        f"ruleRef: {rule_ref(rule)}",
+        f"name: {rule.name}",
+        f"category: {rule.category} / priority: {rule.priority}",
+        f"source: {rule.source}",
+        f"plainEnglish: {rule.plainEnglish}",
+        f"given: {rule.given}",
+        f"when: {rule.when}",
+        f"then: {rule.then}",
+    ]
+    if full:
+        if rule.parameters:
+            lines.append(f"parameters: {rule.parameters}")
+        if rule.edgeCases:
+            lines.append(f"edgeCases: {'; '.join(rule.edgeCases)}")
+        if rule.suspectedDefect:
+            lines.append(f"suspectedDefect: {rule.suspectedDefect}")
+        lines.append(f"confidence: {rule.confidence}")
+        if rule.smeQuestion:
+            lines.append(f"smeQuestion: {rule.smeQuestion}")
+    return fence("RULE", "\n".join(lines))
+
+
+def _call(
+    template: str,
+    prompt: str,
+    inputs: dict[str, Any],
+    source: Path,
+    cfg: Config,
+    schema_model: type | None,
+    label: str,
+) -> RunnerCall:
+    return RunnerCall(
+        template=template,
+        prompt=prompt,
+        inputs=inputs,
+        cwd=source,
+        schema_model=schema_model,
+        read_only=True,
+        label=label,
+        phase="extract",
+        timeout_s=cfg.runner.timeout_s,
+    )
+
+
+def extractor_call(shard: Shard, source: Path, cfg: Config) -> RunnerCall:
+    file_list = "\n".join(f"- `{f}`" for f in shard.files)
+    prompt = render(
+        "extract_module.md",
+        untrusted=untrusted_block(),
+        label=shard.name,
+        domain=shard.domain or "unassigned",
+        source=str(source),
+        file_list=file_list,
+    )
+    return _call(
+        "extract_module",
+        prompt,
+        {"shard": shard.name, "files": shard.files},
+        source,
+        cfg,
+        ExtractorResult,
+        f"extract:{shard.name}",
+    )
+
+
+def lens_call(
+    lens: str, brief: str, round_number: int, files: list[str], already: list[str], source: Path, cfg: Config
+) -> RunnerCall:
+    file_list = "\n".join(f"- `{f}`" for f in files)
+    already_list = "\n".join(f"- {name}" for name in already[-200:]) or "- (nothing yet)"
+    prompt = render(
+        "extract_lens.md",
+        untrusted=untrusted_block(),
+        lens=lens,
+        lens_brief=brief,
+        source=str(source),
+        file_list=file_list,
+        already=already_list,
+    )
+    return _call(
+        "extract_lens",
+        prompt,
+        {"lens": lens, "round": round_number, "files": files},
+        source,
+        cfg,
+        ExtractorResult,
+        f"extract:{lens}:{round_number}",
+    )
+
+
+def referee_call(rules: list[RuleCard], source: Path, cfg: Config) -> RunnerCall:
+    blocks = "\n\n".join(_rule_block(rule) for rule in rules)
+    prompt = render("referee.md", untrusted=untrusted_block(), source=str(source), rules=blocks)
+    return _call(
+        "referee", prompt, {"refs": [rule_ref(r) for r in rules]}, source, cfg, RefereeBatch, "referee"
+    )
+
+
+def consolidate_call(chunk: list[RuleCard], source: Path, cfg: Config) -> RunnerCall:
+    numbered = "\n".join(f"{i}. {rule.name} ({rule.source})" for i, rule in enumerate(chunk, start=1))
+    prompt = render("consolidate.md", untrusted=untrusted_block(), rules=numbered)
+    return _call(
+        "consolidate",
+        prompt,
+        {"chunk": [rule.ruleId or rule.name for rule in chunk]},
+        source,
+        cfg,
+        ConsolidateGroups,
+        "consolidate",
+    )
+
+
+def p0_call(rule: RuleCard, judge: int, source: Path, cfg: Config) -> RunnerCall:
+    name = "p0_compliance" if judge == 1 else "p0_fidelity"
+    prompt = render(
+        f"{name}.md", untrusted=untrusted_block(), rule=_rule_block(rule, full=True), source=str(source)
+    )
+    return _call(
+        name,
+        prompt,
+        {"rule": rule_ref(rule), "judge": judge},
+        source,
+        cfg,
+        P0Judgement,
+        f"p0:{rule.name}:j{judge}",
+    )
+
+
+def dto_call(rule_names: list[str], source: Path, cfg: Config) -> RunnerCall:
+    prompt = render(
+        "data_objects.md",
+        untrusted=untrusted_block(),
+        source=str(source),
+        rule_names="\n".join(f"- {name}" for name in rule_names) or "- (none)",
+    )
+    return _call(
+        "data_objects", prompt, {"rules": rule_names}, source, cfg, DataObjectsResult, "data-objects"
+    )
+
+
+def _one(call: RunnerCall, runner: Runner, journal: Journal, budgets: Budgets, cfg: Config) -> Any:
+    payload, _findings = run_keyed(runner, call, journal=journal, budgets=budgets, retries=cfg.runner.retries)
+    return payload
+
+
+def _run_parallel(
+    calls: list[RunnerCall], runner: Runner, journal: Journal, budgets: Budgets, cfg: Config
+) -> list[Any]:
+    """Ordered parallel barrier: results by submit index, never completion
+    order, so spawn order stays a pure function of the inputs (resume)."""
+    if len(calls) <= 1 or cfg.runner.max_parallel <= 1:
+        return [_one(call, runner, journal, budgets, cfg) for call in calls]
+    with ThreadPoolExecutor(max_workers=cfg.runner.max_parallel) as pool:
+        futures = [pool.submit(_one, call, runner, journal, budgets, cfg) for call in calls]
+        return [future.result() for future in futures]
+
+
+# ---------------------------------------------------------------------------
+# orchestration
+
+
+@dataclass
+class ExtractOutcome:
+    catalog: RuleCatalog | None = None
+    findings: list[Finding] = field(default_factory=list)
+    snapshot: SourceSnapshot | None = None
+    shards: list[Shard] = field(default_factory=list)
+    mode: str = ""
+
+
+def run_extract(
+    *,
+    source: Path,
+    output_dir: Path,
+    cfg: Config,
+    runner: Runner,
+    journal: Journal,
+    budgets: Budgets,
+    state: RunStateDoc,
+) -> ExtractOutcome:
+    """Stage A. Returns the outcome; writes only under output_dir."""
+    out = ExtractOutcome()
+    analysis = output_dir / ANALYSIS_SUBDIR
+    analysis.mkdir(parents=True, exist_ok=True)
+
+    snapshot = snapshot_source(source)
+    out.snapshot = snapshot
+    if state.sourceSnapshot.manifestSha and state.sourceSnapshot.manifestSha != snapshot.manifestSha:
+        out.findings.append(
+            warning(
+                "W_SOURCE_CHANGED",
+                "the source tree changed since this run started; verdicts may be stale "
+                "(re-run extract to refresh)",
+                where=str(source),
+            )
+        )
+    state.sourceSnapshot = snapshot
+
+    topology = _load_topology(analysis)
+    try:
+        shard_result: ShardResult = build_shards(str(source), topology=topology)
+    except ValueError as exc:
+        out.findings.append(error("E_SOURCE_MISSING", str(exc), where=str(source)))
+        return out
+    out.shards = shard_result.shards
+    if not shard_result.shards:
+        out.findings.append(error("E_NO_SHARDS", "sharding matched no source files; nothing to extract"))
+        return out
+    if len(shard_result.shards) > cfg.budgets.shard_cap:
+        out.findings.append(
+            error(
+                "E_SHARD_CAP",
+                f"{len(shard_result.shards)} shards exceed the cap of {cfg.budgets.shard_cap}; "
+                "raise budgets.shard_cap or slice with a module pattern",
+            )
+        )
+        return out
+
+    mode = "lenses" if shard_result.tiny_estate and topology is None else "modules"
+    out.mode = mode
+    catalog = Catalog(system=state.system, mode=mode)
+
+    if mode == "modules":
+        write_text_atomic(
+            analysis / MODULES_FILENAME,
+            json.dumps([s.to_dict() for s in shard_result.shards], indent=1),
+        )
+        _extract_modules(catalog, shard_result, source, cfg, runner, journal, budgets, out)
+    else:
+        _extract_lenses(catalog, shard_result, source, cfg, runner, journal, budgets, out)
+
+    _consolidate(catalog, source, cfg, runner, journal, budgets)
+    _p0_panel(catalog, source, cfg, runner, journal, budgets)
+    _catalog_data_objects(catalog, source, cfg, runner, journal, budgets)
+
+    final = catalog.to_catalog()
+    final.stats.calls = budgets.calls
+    out.catalog = final
+    write_text_atomic(analysis / RULES_RESULT_FILENAME, final.model_dump_json(indent=1, by_alias=True))
+    write_rendered(final, analysis)
+
+    state.extract.status = StageStatus.DONE
+    state.extract.mode = mode  # type: ignore[assignment]
+    state.extract.counts = {
+        "shards": len(shard_result.shards),
+        "confirmed": len(final.confirmed),
+        "p0": final.stats.p0,
+        "rejected": len(final.rejected),
+        "unverified": len(final.unverified),
+        "folded": len(final.folded),
+    }
+    state.extract.artifacts = [
+        *([MODULES_FILENAME] if mode == "modules" else []),
+        RULES_RESULT_FILENAME,
+        BUSINESS_RULES_FILENAME,
+        DATA_OBJECTS_FILENAME,
+    ]
+    journal.append_stage("extract", "done", mode=mode, confirmed=len(final.confirmed))
+    return out
+
+
+def _load_topology(analysis: Path) -> dict[str, Any] | None:
+    path = analysis / TOPOLOGY_FILENAME
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _extract_modules(
+    catalog: Catalog,
+    shard_result: ShardResult,
+    source: Path,
+    cfg: Config,
+    runner: Runner,
+    journal: Journal,
+    budgets: Budgets,
+    out: ExtractOutcome,
+) -> None:
+    shards = shard_result.shards
+    consumed = 0
+    for batch in chunked(shards, cfg.extract.batch_size):
+        consumed += len(batch)
+        if not budgets.can_spawn(len(batch)):
+            catalog.coverage.skippedModules.extend(s.name for s in shards[consumed - len(batch) :])
+            _record_budget_truncation(
+                catalog, out, f"{len(batch)} extractor call(s) no longer fit the budget"
+            )
+            return
+        calls = [extractor_call(shard, source, cfg) for shard in batch]
+        payloads = _run_parallel(calls, runner, journal, budgets, cfg)
+        fresh: list[RuleCard] = []
+        for shard, payload in zip(batch, payloads, strict=True):
+            if not isinstance(payload, ExtractorResult):
+                catalog.coverage.failedModules.append(shard.name)
+                out.findings.append(
+                    error("E_RUNNER_FAILED", "extractor produced no usable reply", element=shard.name)
+                )
+                continue
+            fresh.extend(catalog.absorb(payload.rules, payload.injectionSuspects))
+        _referee_fresh(catalog, fresh, source, cfg, runner, journal, budgets, out)
+
+
+def _extract_lenses(
+    catalog: Catalog,
+    shard_result: ShardResult,
+    source: Path,
+    cfg: Config,
+    runner: Runner,
+    journal: Journal,
+    budgets: Budgets,
+    out: ExtractOutcome,
+) -> None:
+    files = sorted({f for s in shard_result.shards for f in s.files})
+    already: list[str] = []
+    for round_number in range(1, cfg.extract.max_rounds + 1):
+        if not budgets.can_spawn(len(LENSES)):
+            _record_budget_truncation(catalog, out, f"lens round {round_number} no longer fits the budget")
+            return
+        calls = [lens_call(lens, brief, round_number, files, already, source, cfg) for lens, brief in LENSES]
+        payloads = _run_parallel(calls, runner, journal, budgets, cfg)
+        fresh: list[RuleCard] = []
+        for (lens, _brief), payload in zip(LENSES, payloads, strict=True):
+            if not isinstance(payload, ExtractorResult):
+                catalog.coverage.failedModules.append(f"lens:{lens}:{round_number}")
+                out.findings.append(
+                    error("E_RUNNER_FAILED", f"lens extractor produced no usable reply: {lens}", element=lens)
+                )
+                continue
+            fresh.extend(catalog.absorb(payload.rules, payload.injectionSuspects))
+            already.extend(f"{lens}: {rule.name}" for rule in payload.rules)
+        catalog.rounds = round_number
+        _referee_fresh(catalog, fresh, source, cfg, runner, journal, budgets, out)
+        if not fresh or len(fresh) < max(3, int(0.15 * len(catalog.confirmed))):
+            break
+
+
+def _referee_fresh(
+    catalog: Catalog,
+    fresh: list[RuleCard],
+    source: Path,
+    cfg: Config,
+    runner: Runner,
+    journal: Journal,
+    budgets: Budgets,
+    out: ExtractOutcome,
+) -> None:
+    for rule_batch in chunked(fresh, cfg.extract.referee_batch_size):
+        if not budgets.can_spawn(1):
+            _record_budget_truncation(catalog, out, "referee call no longer fits the budget")
+            for rule in rule_batch:
+                catalog.unverified.append(
+                    UnverifiedRule(
+                        rule=rule.model_dump(mode="json", by_alias=True),
+                        unverifiedReason="budget exhausted before verification",
+                    )
+                )
+            continue
+        payload = _one(referee_call(rule_batch, source, cfg), runner, journal, budgets, cfg)
+        verdicts = payload.verdicts if isinstance(payload, RefereeBatch) else None
+        if verdicts is None:
+            out.findings.append(
+                error(
+                    "E_RUNNER_FAILED", "referee produced no usable reply", element=f"{len(rule_batch)} rules"
+                )
+            )
+        catalog.fold_verdicts(rule_batch, verdicts or [])
+
+
+def _record_budget_truncation(catalog: Catalog, out: ExtractOutcome, detail: str) -> None:
+    out.findings.append(warning("W_BUDGET_TRUNCATED", detail))
+    if "budget exhausted" not in catalog.coverage.skippedPhases:
+        catalog.coverage.skippedPhases.append("budget exhausted")
+
+
+def _consolidate(
+    catalog: Catalog,
+    source: Path,
+    cfg: Config,
+    runner: Runner,
+    journal: Journal,
+    budgets: Budgets,
+) -> None:
+    if len(catalog.confirmed) < CONSOLIDATE_MIN:
+        return
+    ordered = sorted(catalog.confirmed, key=renderer_sort_key)
+    for chunk in chunked(ordered, CONSOLIDATE_CHUNK):
+        if not budgets.can_spawn(1):
+            catalog.coverage.skippedPhases.append("consolidation (budget)")
+            return
+        payload = _one(consolidate_call(chunk, source, cfg), runner, journal, budgets, cfg)
+        groups = payload.groups if isinstance(payload, ConsolidateGroups) else []
+        catalog.apply_consolidation(chunk, groups)
+
+
+def _p0_panel(
+    catalog: Catalog,
+    source: Path,
+    cfg: Config,
+    runner: Runner,
+    journal: Journal,
+    budgets: Budgets,
+) -> None:
+    for rule in [r for r in catalog.confirmed if r.priority == "P0"]:
+        if not budgets.can_spawn(2):
+            catalog.apply_p0_panel(rule, None, None)
+            continue
+        compliance = _one(p0_call(rule, 1, source, cfg), runner, journal, budgets, cfg)
+        fidelity = _one(p0_call(rule, 2, source, cfg), runner, journal, budgets, cfg)
+        catalog.apply_p0_panel(
+            rule,
+            compliance if isinstance(compliance, P0Judgement) else None,
+            fidelity if isinstance(fidelity, P0Judgement) else None,
+        )
+
+
+def _catalog_data_objects(
+    catalog: Catalog,
+    source: Path,
+    cfg: Config,
+    runner: Runner,
+    journal: Journal,
+    budgets: Budgets,
+) -> None:
+    if not budgets.can_spawn(1):
+        catalog.coverage.skippedPhases.append("data-objects (budget)")
+        return
+    payload = _one(dto_call([r.name for r in catalog.confirmed], source, cfg), runner, journal, budgets, cfg)
+    if isinstance(payload, DataObjectsResult):
+        catalog.dataObjects = payload.dataObjects
+    else:
+        catalog.coverage.skippedPhases.append("data-objects")

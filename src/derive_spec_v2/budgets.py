@@ -1,0 +1,58 @@
+"""Budgets — the guards that keep an autonomous run bounded.
+
+A budget never changes spawn ORDER (that must stay a pure function of inputs for
+resume); it only decides WHETHER the next unit of work runs. Exhausted budgets
+degrade to recorded coverage gaps (``W_BUDGET_TRUNCATED``), never mid-run aborts.
+Thread-safe: fan-outs tick from worker threads.
+"""
+
+from __future__ import annotations
+
+import threading
+
+from derive_spec_v2.config import BudgetsConfig
+
+
+class Budgets:
+    """Call-count and cost guards over one pipeline run."""
+
+    def __init__(self, config: BudgetsConfig) -> None:
+        self._max_calls = config.max_calls
+        self._max_cost_usd = config.max_cost_usd
+        self._lock = threading.Lock()
+        self.calls = 0
+        self.cost_usd = 0.0
+
+    @property
+    def remaining_calls(self) -> int:
+        with self._lock:
+            return max(0, self._max_calls - self.calls)
+
+    def can_spawn(self, calls: int = 1) -> bool:
+        """True when ``calls`` more calls fit inside every enforced budget."""
+        with self._lock:
+            if self.calls + calls > self._max_calls:
+                return False
+            if self._max_cost_usd is not None and self.cost_usd >= self._max_cost_usd:
+                return False
+            return True
+
+    def tick(self, calls: int = 1, cost_usd: float | None = None) -> None:
+        with self._lock:
+            self.calls += calls
+            if cost_usd is not None:
+                self.cost_usd += cost_usd
+
+    @property
+    def exhausted(self) -> bool:
+        if self.calls >= self._max_calls:
+            return True
+        return self._max_cost_usd is not None and self.cost_usd >= self._max_cost_usd
+
+    def summary(self) -> dict[str, float | int | None]:
+        return {
+            "calls": self.calls,
+            "max_calls": self._max_calls,
+            "cost_usd": round(self.cost_usd, 4),
+            "max_cost_usd": self._max_cost_usd,
+        }
