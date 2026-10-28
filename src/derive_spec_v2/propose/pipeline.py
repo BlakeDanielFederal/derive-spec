@@ -1,0 +1,379 @@
+"""Stage C — per-grouping OpenSpec proposal packages.
+
+The openspec CLI is the deterministic driver (init → new change → status →
+instructions → validate --strict); the runner only drafts artifact CONTENT
+(``{"content": ...}``), which this pipeline writes to the resolved output path.
+The bootstrap group is proposed FIRST and becomes concrete when the operator
+provided a target stack/architecture. Gate failures get up to three repair
+drafts with the issues fed back; a change that still fails is recorded
+gate-failed and the run continues.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from derive_spec_v2.budgets import Budgets
+from derive_spec_v2.config import Config
+from derive_spec_v2.findings import Finding, error, warning
+from derive_spec_v2.group import GROUPINGS_FILENAME, load_catalog
+from derive_spec_v2.models.grouping import Grouping, GroupingsFile
+from derive_spec_v2.models.rules import RuleCard
+from derive_spec_v2.models.state import ChangeStatus, RunStateDoc, StageStatus, TargetInput
+from derive_spec_v2.prompts import render, untrusted_block
+from derive_spec_v2.propose import openspec_cli as osc
+from derive_spec_v2.propose.mapping import ArtifactContent, issue_to_artifact, rule_card_block, trace_record
+from derive_spec_v2.runner import Runner, RunnerCall, run_keyed
+from derive_spec_v2.state import Journal
+from derive_spec_v2.textio import fence, write_text_atomic
+
+ANALYSIS_SUBDIR = "analysis"
+RULES_RESULT_FILENAME = "rules_result.json"
+TRACE_SUBDIR = "trace"
+GATE_REPAIR_ATTEMPTS = 3
+
+ARTIFACT_TEMPLATES = {
+    "proposal": "artifact_proposal.md",
+    "specs": "artifact_specs.md",
+    "design": "artifact_design.md",
+    "tasks": "artifact_tasks.md",
+}
+# which artifacts each artifact's prompt may read as dependencies
+DEPENDENCIES = {"proposal": [], "specs": ["proposal"], "design": ["proposal"], "tasks": ["specs", "design"]}
+
+
+@dataclass
+class ProposeOutcome:
+    changes: list[ChangeStatus] = field(default_factory=list)
+    findings: list[Finding] = field(default_factory=list)
+
+
+def load_groupings(output_dir: Path) -> GroupingsFile:
+    path = output_dir / ANALYSIS_SUBDIR / GROUPINGS_FILENAME
+    return GroupingsFile.model_validate(json.loads(path.read_text(encoding="utf-8")))
+
+
+def change_id_for(group: Grouping) -> str:
+    return f"derive-{group.slug}"
+
+
+def _target_block(group: Grouping, target: TargetInput | None, artifact: str) -> str:
+    if not group.bootstrap:
+        return ""
+    if target is None or not (target.stack or target.architectureMd):
+        return (
+            "No target stack or architecture was provided. Keep everything "
+            "target-agnostic: describe the foundation in terms of what it must "
+            "provide, and add an Open Question in design.md for choosing the "
+            "target stack."
+        )
+    parts = ["TARGET STACK (provided by the operator, binding): " + (target.stack or "unspecified")]
+    if target.architectureMd:
+        parts.append(
+            "TARGET ARCHITECTURE (provided, binding):\n" + fence("ARCHITECTURE", target.architectureMd)
+        )
+    if artifact == "tasks" and target.stack:
+        parts.append(
+            "The tasks include concrete scaffold steps: project init for this "
+            "stack, build tooling, the domain model from the data objects, "
+            "persistence setup, CI, and a smoke test."
+        )
+    return "\n\n".join(parts)
+
+
+def _dependencies_block(change_dir: Path, artifact: str) -> str:
+    """Written dependency artifacts, fenced, re-read from disk."""
+    blocks = []
+    for dep in DEPENDENCIES[artifact]:
+        content = _read_dependency(change_dir, dep)
+        if content:
+            blocks.append(fence(dep.upper(), content))
+    if not blocks:
+        return ""
+    return "Already-written artifacts this draft must stay consistent with:\n\n" + "\n\n".join(blocks)
+
+
+def _read_dependency(change_dir: Path, artifact: str) -> str:
+    if artifact == "specs":
+        # the single capability spec this pipeline writes
+        for spec in sorted((change_dir / "specs").rglob("spec.md")):
+            return spec.read_text(encoding="utf-8")
+        return ""
+    path = change_dir / f"{artifact}.md"
+    return path.read_text(encoding="utf-8") if path.is_file() else ""
+
+
+def artifact_call(
+    artifact: str,
+    change_id: str,
+    group: Grouping,
+    rules: list[RuleCard],
+    *,
+    instruction: dict[str, Any],
+    output_path: Path,
+    change_dir: Path,
+    source: Path,
+    cfg: Config,
+    target: TargetInput | None,
+    feedback: str = "",
+) -> RunnerCall:
+    template = ARTIFACT_TEMPLATES[artifact]
+    feedback_block = (
+        "Your previous draft of this artifact failed the gate. Fix every issue:\n"
+        + "\n".join(f"- {line}" for line in feedback.splitlines() if line.strip())
+        if feedback
+        else ""
+    )
+    prompt = render(
+        template,
+        untrusted=untrusted_block(),
+        change_name=change_id,
+        group_name=group.name,
+        group_rationale=group.rationale or "(no rationale recorded)",
+        capability=group.capability,
+        target_block=_target_block(group, target, artifact),
+        openspec_instruction=instruction.get("instruction", ""),
+        openspec_template=instruction.get("template", ""),
+        output_path=str(output_path.relative_to(change_dir))
+        if output_path.is_relative_to(change_dir)
+        else str(output_path),
+        rules="\n\n".join(rule_card_block(rule) for rule in rules),
+        dependencies=_dependencies_block(change_dir, artifact),
+        bootstrap_design_hint=(
+            " For the setup/scaffolding change, record the target stack decision "
+            "(or that the stack choice is open)."
+            if group.bootstrap
+            else ""
+        ),
+        target_tasks=_target_block(group, target, "tasks") if artifact == "tasks" else "",
+        feedback=feedback_block,
+    )
+    inputs: dict[str, Any] = {
+        "artifact": artifact,
+        "change": change_id,
+        "rules": [r.ruleId for r in rules],
+        "output": str(output_path),
+    }
+    if feedback:
+        inputs["feedback"] = feedback
+    return RunnerCall(
+        template=artifact,
+        prompt=prompt,
+        inputs=inputs,
+        cwd=source,
+        schema_model=ArtifactContent,
+        read_only=True,
+        label=f"{change_id}:{artifact}",
+        phase="propose",
+        timeout_s=cfg.runner.timeout_s,
+    )
+
+
+def _resolve_output_path(artifact: dict[str, Any], group: Grouping, change_dir: Path) -> Path:
+    if artifact["id"] == "specs":
+        return change_dir / "specs" / group.capability / "spec.md"
+    return Path(artifact.get("resolvedOutputPath") or change_dir / str(artifact.get("outputPath", "")))
+
+
+def run_propose(
+    *,
+    source: Path,
+    output_dir: Path,
+    cfg: Config,
+    runner: Runner,
+    journal: Journal,
+    budgets: Budgets,
+    state: RunStateDoc,
+    only: str | None = None,
+) -> ProposeOutcome:
+    """Stage C. Writes openspec/changes/derive-<slug>/… per group, bootstrap first."""
+    out = ProposeOutcome()
+    analysis = output_dir / ANALYSIS_SUBDIR
+    try:
+        osc.init_workspace(output_dir, cfg.openspec.context)
+    except osc.OpenSpecError as exc:
+        out.findings.append(error("E_OPENSPEC_MISSING", str(exc)))
+        return out
+    try:
+        groupings = load_groupings(output_dir)
+        rules_by_id = {r.ruleId: r for r in load_catalog(output_dir).confirmed}
+    except (OSError, ValueError) as exc:
+        out.findings.append(error("E_CONFIG", f"stage prerequisites missing: {exc}", where=str(analysis)))
+        return out
+
+    for group in groupings.groups:  # bootstrap group is stored first
+        if only and group.slug != only:
+            continue
+        try:
+            change = _propose_one(
+                group=group,
+                rules_by_id=rules_by_id,
+                source=source,
+                output_dir=output_dir,
+                cfg=cfg,
+                runner=runner,
+                journal=journal,
+                budgets=budgets,
+                state=state,
+            )
+        except osc.OpenSpecError as exc:
+            change = ChangeStatus(
+                changeId=change_id_for(group),
+                slug=group.slug,
+                capability=group.capability,
+                bootstrap=group.bootstrap,
+                ruleIds=list(group.ruleIds),
+                status="gate-failed",
+                issues=[f"ERROR E_OPENSPEC_MISSING: {exc}"],
+            )
+            _record_change(state, change)
+        out.changes.append(change)
+
+    state.propose.changes = out.changes
+    state.propose.status = StageStatus.DONE
+    journal.append_stage(
+        "propose",
+        "done",
+        changes=len(out.changes),
+        passed=sum(1 for c in out.changes if c.status == "gate-passed"),
+    )
+    return out
+
+
+def _propose_one(
+    *,
+    group: Grouping,
+    rules_by_id: dict[str, RuleCard],
+    source: Path,
+    output_dir: Path,
+    cfg: Config,
+    runner: Runner,
+    journal: Journal,
+    budgets: Budgets,
+    state: RunStateDoc,
+) -> ChangeStatus:
+    change_id = change_id_for(group)
+    rules = [rules_by_id[rid] for rid in group.ruleIds if rid in rules_by_id]
+    existing = next((c for c in state.propose.changes if c.changeId == change_id), None)
+    status = existing or ChangeStatus(
+        changeId=change_id,
+        slug=group.slug,
+        capability=group.capability,
+        bootstrap=group.bootstrap,
+        ruleIds=[r.ruleId for r in rules],
+    )
+    if status.status == "gate-passed":
+        return status
+
+    change_dir = output_dir / "openspec" / "changes" / change_id
+    if not (change_dir / ".openspec.yaml").is_file():
+        osc.new_change(output_dir, change_id)
+    status.status = "partial"
+
+    status_payload = osc.status(output_dir, change_id)
+    done_artifacts = {a["id"] for a in status_payload.get("artifacts", []) if a.get("status") == "done"}
+    for artifact in osc.artifact_dag(status_payload):
+        if artifact["id"] in done_artifacts:
+            if artifact["id"] not in status.artifacts:
+                status.artifacts.append(artifact["id"])
+            continue
+        if not budgets.can_spawn(1):
+            out_of = warning("W_BUDGET_TRUNCATED", f"{change_id}: {artifact['id']} skipped, budget exhausted")
+            status.issues.append(out_of.render())
+            continue
+        instruction = osc.instructions(output_dir, change_id, artifact["id"])
+        output_path = _resolve_output_path(artifact, group, change_dir)
+        payload, _findings = run_keyed(
+            runner,
+            artifact_call(
+                artifact["id"],
+                change_id,
+                group,
+                rules,
+                instruction=instruction,
+                output_path=output_path,
+                change_dir=change_dir,
+                source=source,
+                cfg=cfg,
+                target=state.target,
+            ),
+            journal=journal,
+            budgets=budgets,
+            retries=cfg.runner.retries,
+        )
+        if isinstance(payload, ArtifactContent) and payload.content.strip():
+            write_text_atomic(output_path, payload.content.strip() + "\n")
+            if artifact["id"] not in status.artifacts:
+                status.artifacts.append(artifact["id"])
+        else:
+            finding = error("E_RUNNER_FAILED", f"{change_id}: no usable draft for {artifact['id']}")
+            status.issues.append(finding.render())
+
+    # -- the gate: strict validate + capability coverage
+    ok, issues, _findings = osc.validate_result(osc.validate(output_dir, change_id))
+    missing = osc.capability_coverage(change_dir)
+    if missing:
+        ok = False
+        issues = [*issues, *(f"{cap}: listed without a delta spec" for cap in missing)]
+
+    attempts = 0
+    while not ok and attempts < GATE_REPAIR_ATTEMPTS and budgets.can_spawn(1):
+        attempts += 1
+        status.gateAttempts = attempts
+        re_draft = {issue_to_artifact(issue) for issue in issues}
+        for artifact_id in sorted(re_draft, key=lambda a: list(ARTIFACT_TEMPLATES).index(a)):
+            instruction = osc.instructions(output_dir, change_id, artifact_id)
+            artifact = {
+                "id": artifact_id,
+                "outputPath": "specs/**/*.md" if artifact_id == "specs" else f"{artifact_id}.md",
+            }
+            output_path = _resolve_output_path(artifact, group, change_dir)
+            payload, _findings = run_keyed(
+                runner,
+                artifact_call(
+                    artifact_id,
+                    change_id,
+                    group,
+                    rules,
+                    instruction=instruction,
+                    output_path=output_path,
+                    change_dir=change_dir,
+                    source=source,
+                    cfg=cfg,
+                    target=state.target,
+                    feedback="\n".join(issues),
+                ),
+                journal=journal,
+                budgets=budgets,
+                retries=cfg.runner.retries,
+            )
+            if isinstance(payload, ArtifactContent) and payload.content.strip():
+                write_text_atomic(output_path, payload.content.strip() + "\n")
+        ok, issues, _f = osc.validate_result(osc.validate(output_dir, change_id))
+        missing = osc.capability_coverage(change_dir)
+        if missing:
+            ok = False
+            issues = [*issues, *(f"{cap}: listed without a delta spec" for cap in missing)]
+
+    status.status = "gate-passed" if ok else "gate-failed"
+    status.issues = issues[:20]
+    _write_trace(output_dir, change_id, group, rules)
+    _record_change(state, status)
+    return status
+
+
+def _write_trace(output_dir: Path, change_id: str, group: Grouping, rules: list[RuleCard]) -> None:
+    trace_dir = output_dir / ANALYSIS_SUBDIR / TRACE_SUBDIR
+    records = [trace_record(rule, group.capability, f"specs/{group.capability}/spec.md") for rule in rules]
+    write_text_atomic(trace_dir / f"{change_id}.json", json.dumps(records, indent=1))
+
+
+def _record_change(state: RunStateDoc, status: ChangeStatus) -> None:
+    for index, existing in enumerate(state.propose.changes):
+        if existing.changeId == status.changeId:
+            state.propose.changes[index] = status
+            return
+    state.propose.changes.append(status)

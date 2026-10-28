@@ -1,0 +1,153 @@
+"""PIPELINE_REPORT.md — the human-readable record of one autonomous run."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from derive_spec_v2.findings import Finding, render_findings
+from derive_spec_v2.models.grouping import GroupingsFile
+from derive_spec_v2.models.rules import RuleCatalog
+from derive_spec_v2.models.state import RunStateDoc
+from derive_spec_v2.textio import one_line, write_text_atomic
+
+REPORT_FILENAME = "PIPELINE_REPORT.md"
+
+
+def render_report(
+    *,
+    state: RunStateDoc,
+    catalog: RuleCatalog | None,
+    groupings: GroupingsFile | None,
+    findings: list[Finding],
+    calls: int = 0,
+) -> str:
+    lines: list[str] = [f"# Pipeline Report — {one_line(state.system, 80)}", ""]
+    lines += [
+        f"- run: `{state.runId}` (created {state.created})",
+        f"- source: `{state.source}`",
+        f"- output: `{state.outputDir}`",
+        f"- runner: `{state.runner}`" + (f" (model `{state.model}`)" if state.model else ""),
+        "- target: "
+        + (
+            state.target.stack or "not specified (setup package stays target-agnostic)"
+            if state.target
+            else "not specified (setup package stays target-agnostic)"
+        ),
+        "",
+    ]
+
+    lines += ["## Source", ""]
+    if state.sourceSnapshot:
+        lines += [
+            f"- {state.sourceSnapshot.files} source files, {state.sourceSnapshot.loc} lines "
+            f"(manifest `{state.sourceSnapshot.manifestSha[:12]}…`)",
+        ]
+    if state.extract.counts:
+        counts = state.extract.counts
+        lines += [
+            f"- {counts.get('shards', '?')} shards, mode `{state.extract.mode or '?'}`",
+            "",
+            "## Extraction",
+            "",
+            f"- confirmed: **{counts.get('confirmed', 0)}** "
+            f"({counts.get('p0', 0)} P0), rejected: {counts.get('rejected', 0)}, "
+            f"unverified: {counts.get('unverified', 0)}, folded: {counts.get('folded', 0)}",
+        ]
+    if catalog:
+        if (
+            catalog.coverage.skippedModules
+            or catalog.coverage.failedModules
+            or catalog.coverage.skippedPhases
+        ):
+            lines += [
+                "- coverage gaps: "
+                + "; ".join(
+                    f"{len(items)} {label}"
+                    for label, items in [
+                        ("never attempted", catalog.coverage.skippedModules),
+                        ("extractor returned nothing", catalog.coverage.failedModules),
+                        ("phases cut short", catalog.coverage.skippedPhases),
+                        ("P0 unjudged", catalog.coverage.p0Unjudged),
+                    ]
+                    if items
+                )
+            ]
+        if catalog.injectionFlags:
+            lines += [
+                "",
+                "## ⚠ Instruction-shaped content found in source",
+                "",
+                "A person should look at these:",
+                "",
+                *(f"- {one_line(flag, 300)}" for flag in catalog.injectionFlags),
+            ]
+        sme = [r for r in catalog.confirmed if r.confidence != "High"]
+        defects = [r for r in catalog.confirmed if r.suspectedDefect]
+        if sme or defects:
+            lines += ["", "## Open questions from extraction", ""]
+            for rule in sme:
+                question = one_line(rule.smeQuestion or "confirm with an SME", 300)
+                lines.append(f"- **{rule.ruleId}** ({rule.confidence}): {question}")
+            for rule in defects:
+                lines.append(f"- **{rule.ruleId}** suspected defect: {one_line(rule.suspectedDefect, 300)}")
+
+    if groupings:
+        lines += [
+            "",
+            "## Groups (bootstrap first)",
+            "",
+            "| # | Group | Capability | Rules | Bootstrap |",
+            "|---|---|---|---|---|",
+        ]
+        for index, group in enumerate(groupings.groups, start=1):
+            lines.append(
+                f"| {index} | {one_line(group.name, 60)} | `{group.capability}` | {len(group.ruleIds)} | "
+                f"{'yes' if group.bootstrap else ''} |"
+            )
+
+    if state.propose.changes:
+        lines += [
+            "",
+            "## Changes",
+            "",
+            "| Change | Capability | Rules | Gate | Repairs |",
+            "|---|---|---|---|---|",
+        ]
+        for change in state.propose.changes:
+            lines.append(
+                f"| `{change.changeId}` | `{change.capability}` | {len(change.ruleIds)} | "
+                f"{'✅ passed' if change.status == 'gate-passed' else '❌ ' + change.status} | "
+                f"{change.gateAttempts} |"
+            )
+        failed = [c for c in state.propose.changes if c.status != "gate-passed"]
+        if failed:
+            lines += ["", "### Gate issues", ""]
+            for change in failed:
+                lines.append(f"**{change.changeId}**:")
+                lines += [f"- {one_line(issue, 300)}" for issue in change.issues[:10]]
+
+    lines += ["", "## Budgets", "", f"- runner calls: {calls}", ""]
+
+    if findings:
+        lines += ["## Findings", "", "```", render_findings(findings), "```", ""]
+    else:
+        lines += ["## Findings", "", "None — the run was clean.", ""]
+
+    lines += ["## Resume / next steps", ""]
+    lines += [
+        f"- continue: `ds2 resume --output {state.outputDir}`",
+        f"- inspect: `ds2 status --output {state.outputDir}`",
+        f"- apply a change (planning boundary ends here): work in {state.outputDir}/openspec/ "
+        "with the openspec apply flow",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def write_report(output_dir: Path, text: str) -> Path:
+    path = output_dir / REPORT_FILENAME
+    write_text_atomic(path, text)
+    return path
+
+
+__all__ = ["REPORT_FILENAME", "render_report", "write_report"]

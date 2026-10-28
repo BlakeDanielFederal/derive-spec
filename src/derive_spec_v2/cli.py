@@ -1,10 +1,31 @@
-"""Command line interface for derive-spec v2."""
+"""Command line interface for derive-spec v2.
+
+Every command takes ``--json`` and exits 0 (clean), 1 (findings or failed
+gates — the run still produced everything it could), or 2 (usage or setup
+error). The autonomous ``run`` command composes extract → group → propose →
+report, honoring stage state so a stopped run resumes with
+``ds2 run <source> --output <dir> --resume``.
+"""
 
 from __future__ import annotations
+
+import json
+from datetime import UTC, datetime
+from pathlib import Path
 
 import typer
 
 from derive_spec_v2 import __version__
+from derive_spec_v2.budgets import Budgets
+from derive_spec_v2.config import Config, find_config, load_config
+from derive_spec_v2.doctor import run_doctor
+from derive_spec_v2.findings import Finding, render_findings
+from derive_spec_v2.models.grouping import GroupingsFile
+from derive_spec_v2.models.rules import RuleCatalog
+from derive_spec_v2.models.state import RunStateDoc, SourceSnapshot, StageStatus, TargetInput
+from derive_spec_v2.report import REPORT_FILENAME, render_report, write_report
+from derive_spec_v2.runner import get_runner
+from derive_spec_v2.state import Journal, StateStore, state_dir
 
 app = typer.Typer(
     name="ds2",
@@ -13,16 +34,526 @@ app = typer.Typer(
     no_args_is_help=True,
 )
 
+RunnerOpt = typer.Option(
+    "claude", "--runner", "-r", help="AI coding CLI adapter: claude|copilot|codex|gemini|custom"
+)
+ModelOpt = typer.Option(None, "--model", "-m", help="model override for the runner")
+JsonOpt = typer.Option(False, "--json", help="machine-readable output")
+ConfigOpt = typer.Option(None, "--config", help="path to derive-spec.yaml")
+OutputOpt = typer.Option(
+    None, "--output", "-o", help="output workspace dir (default ./derived-specs/<system>)"
+)
 
-@app.callback()
-def _main() -> None:
-    """derive-spec v2 — legacy code in, OpenSpec proposal packages out."""
+
+# ---------------------------------------------------------------------------
+# shared plumbing
+
+
+def _emit(payload: dict, findings: list[Finding], *, as_json: bool, exit_code: int = 0) -> None:
+    if as_json:
+        typer.echo(json.dumps(payload | {"findings": [f.to_dict() for f in findings]}, indent=1))
+    else:
+        if findings:
+            typer.echo(render_findings(findings))
+            typer.echo("")
+        typer.echo(json.dumps(payload, indent=1, default=str))
+    raise typer.Exit(exit_code)
+
+
+def _load_config(config_path: Path | None) -> Config:
+    if config_path is not None:
+        return load_config(config_path)
+    found = find_config(Path.cwd())
+    return load_config(found) if found else Config()
+
+
+def _default_output(source: Path) -> Path:
+    return Path.cwd() / "derived-specs" / source.name
+
+
+def _prepare(
+    *,
+    source: Path | None,
+    output: Path | None,
+    config_path: Path | None,
+    runner: str | None,
+    model: str | None,
+    target_stack: str | None,
+    target_architecture: Path | None,
+    resume: bool,
+    force: bool,
+) -> tuple[Config, Path, Path, Journal, Budgets, RunStateDoc, list[Finding]]:
+    """Resolve config, runner, state, journal, budgets. Raises typer.Exit(2) on setup errors."""
+    findings: list[Finding] = []
+    try:
+        cfg = _load_config(config_path)
+    except (OSError, ValueError) as exc:
+        typer.echo(f"ERROR E_CONFIG: {exc}", err=True)
+        raise typer.Exit(2) from exc
+    if runner:
+        cfg.runner.type = runner  # type: ignore[assignment]
+    if model:
+        cfg.runner.model = model
+    if target_stack:
+        cfg.target.stack = target_stack
+    if target_architecture is not None:
+        cfg.target.architecture = target_architecture
+
+    if source is None:
+        source = cfg.source
+    if source is None:
+        typer.echo("ERROR E_CONFIG: no source repository given (argument or config)", err=True)
+        raise typer.Exit(2)
+    source = Path(source).expanduser().resolve()
+    if output is None:
+        output = cfg.output_dir or _default_output(source)
+    output = Path(output).expanduser().resolve()
+
+    store = StateStore(output)
+    existing = store.load()
+    if existing is not None and not resume:
+        if force:
+            (state_dir(output) / "state.json").unlink(missing_ok=True)
+            (state_dir(output) / "journal.jsonl").unlink(missing_ok=True)
+            existing = None
+        else:
+            typer.echo(
+                f"ERROR E_CONFIG: {output} already holds a run ({existing.runId}); "
+                "pass --resume to continue it or --force to start over",
+                err=True,
+            )
+            raise typer.Exit(2)
+
+    architecture_md = None
+    if cfg.target.architecture is not None:
+        try:
+            architecture_md = Path(cfg.target.architecture).expanduser().read_text(encoding="utf-8")
+        except OSError as exc:
+            typer.echo(f"ERROR E_CONFIG: cannot read --target-architecture: {exc}", err=True)
+            raise typer.Exit(2) from exc
+
+    if existing is None:
+        state = RunStateDoc(
+            runId=f"run-{datetime.now(UTC).strftime('%Y%m%d-%H%M%S')}",
+            created=datetime.now(UTC).isoformat(timespec="seconds"),
+            system=source.name,
+            source=str(source),
+            outputDir=str(output),
+            configSha256="",
+            runner=cfg.runner.type,
+            model=cfg.runner.model,
+            target=TargetInput(stack=cfg.target.stack, architectureMd=architecture_md),
+            sourceSnapshot=SourceSnapshot(),
+        )
+    else:
+        state = existing
+        if cfg.runner.model and cfg.runner.model != state.model:
+            findings.append(
+                Finding("warning", "W_CONFIG_CHANGED", f"model changed: {state.model} → {cfg.runner.model}")
+            )
+            state.model = cfg.runner.model
+
+    cfg_sha = cfg.model_dump_json(exclude={"source", "output_dir"})
+    if state.configSha256 and state.configSha256 != cfg_sha and not resume:
+        pass  # fresh run anyway
+    state.configSha256 = cfg_sha
+
+    output.mkdir(parents=True, exist_ok=True)
+    journal = Journal(state_dir(output) / "journal.jsonl")
+    budgets = Budgets(cfg.budgets)
+    return cfg, source, output, journal, budgets, state, findings
+
+
+def _runner_for(cfg: Config):
+    try:
+        return get_runner(cfg.runner)
+    except ValueError as exc:
+        typer.echo(f"ERROR E_CONFIG: {exc}", err=True)
+        raise typer.Exit(2) from None
+
+
+def _stage_done(state: RunStateDoc, stage: str, resume: bool) -> bool:
+    if not resume:
+        return False
+    if stage == "extract":
+        return state.extract.status is StageStatus.DONE
+    if stage == "group":
+        return state.group.status is StageStatus.DONE
+    return state.propose.status is StageStatus.DONE
+
+
+def _run_all_stages(
+    cfg: Config,
+    source: Path,
+    output: Path,
+    journal: Journal,
+    budgets: Budgets,
+    state: RunStateDoc,
+    resume: bool,
+    findings: list[Finding],
+) -> None:
+    runner = _runner_for(cfg)
+    from derive_spec_v2.extract.pipeline import run_extract
+    from derive_spec_v2.group import run_group
+    from derive_spec_v2.propose.pipeline import run_propose
+
+    store = StateStore(output)
+    if not _stage_done(state, "extract", resume):
+        outcome = run_extract(
+            source=source,
+            output_dir=output,
+            cfg=cfg,
+            runner=runner,
+            journal=journal,
+            budgets=budgets,
+            state=state,
+        )
+        findings.extend(outcome.findings)
+        store.save(state)
+        if outcome.catalog is None and not state.extract.counts:
+            state.extract.status = StageStatus.FAILED
+            store.save(state)
+            return  # nothing to group
+    if not _stage_done(state, "group", resume):
+        outcome = run_group(
+            source=source,
+            output_dir=output,
+            cfg=cfg,
+            runner=runner,
+            journal=journal,
+            budgets=budgets,
+            state=state,
+        )
+        findings.extend(outcome.findings)
+        store.save(state)
+        if outcome.groupings is None:
+            state.group.status = StageStatus.FAILED
+            store.save(state)
+            return
+    if not _stage_done(state, "propose", resume):
+        outcome = run_propose(
+            source=source,
+            output_dir=output,
+            cfg=cfg,
+            runner=runner,
+            journal=journal,
+            budgets=budgets,
+            state=state,
+        )
+        findings.extend(outcome.findings)
+        store.save(state)
+
+
+def _report_for(output: Path, state: RunStateDoc, findings: list[Finding], calls: int = 0) -> str:
+    from derive_spec_v2.extract.pipeline import ANALYSIS_SUBDIR
+    from derive_spec_v2.group import GROUPINGS_FILENAME, load_catalog
+
+    catalog: RuleCatalog | None = None
+    groupings: GroupingsFile | None = None
+    try:
+        catalog = load_catalog(output)
+    except (OSError, ValueError):
+        pass
+    try:
+        groupings = GroupingsFile.model_validate(
+            json.loads((output / ANALYSIS_SUBDIR / GROUPINGS_FILENAME).read_text(encoding="utf-8"))
+        )
+    except (OSError, ValueError):
+        pass
+    return render_report(state=state, catalog=catalog, groupings=groupings, findings=findings, calls=calls)
+
+
+def _exit_code(state: RunStateDoc, findings: list[Finding]) -> int:
+    setup_errors = {"E_SOURCE_MISSING", "E_NO_SHARDS", "E_SHARD_CAP", "E_OPENSPEC_MISSING", "E_CONFIG"}
+    if any(f.level == "error" and f.code in setup_errors for f in findings):
+        return 2
+    if any(c.status == "gate-failed" for c in state.propose.changes):
+        return 1
+    if any(f.level == "error" for f in findings):
+        return 1
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# commands
 
 
 @app.command()
 def version() -> None:
     """Print the derive-spec v2 version."""
     typer.echo(f"ds2 {__version__}")
+
+
+@app.command()
+def doctor(
+    config: Path | None = ConfigOpt,
+    json_output: bool = JsonOpt,
+) -> None:
+    """Check the environment: python, openspec CLI, runner CLIs, config."""
+    cfg = _load_config(config)
+    findings, report = run_doctor(cfg)
+    _emit(
+        report,
+        findings,
+        as_json=json_output,
+        exit_code=0 if not any(f.level == "error" for f in findings) else 1,
+    )
+
+
+@app.command()
+def run(
+    source: Path | None = typer.Argument(None, help="legacy repository to derive specs from"),
+    output: Path | None = OutputOpt,
+    runner: str | None = RunnerOpt,
+    model: str | None = ModelOpt,
+    target_stack: str | None = typer.Option(
+        None, "--target-stack", help="target stack for the setup/scaffolding package"
+    ),
+    target_architecture: Path | None = typer.Option(
+        None, "--target-architecture", help="markdown file with the target architecture"
+    ),
+    config: Path | None = ConfigOpt,
+    resume: bool = typer.Option(False, "--resume", help="continue an existing run in the output dir"),
+    force: bool = typer.Option(False, "--force", help="discard an existing run and start fresh"),
+    json_output: bool = JsonOpt,
+) -> None:
+    """The full pipeline: extract → group → propose → report (autonomous)."""
+    cfg, src, out, journal, budgets, state, findings = _prepare(
+        source=source,
+        output=output,
+        config_path=config,
+        runner=runner,
+        model=model,
+        target_stack=target_stack,
+        target_architecture=target_architecture,
+        resume=resume,
+        force=force,
+    )
+    _run_all_stages(cfg, src, out, journal, budgets, state, resume, findings)
+    report_text = _report_for(out, state, findings, budgets.calls)
+    write_report(out, report_text)
+    StateStore(out).save(state)
+    payload = {
+        "runId": state.runId,
+        "system": state.system,
+        "output": str(out),
+        "stages": {
+            "extract": state.extract.status.value,
+            "group": state.group.status.value,
+            "propose": state.propose.status.value,
+        },
+        "changes": [{"id": c.changeId, "status": c.status} for c in state.propose.changes],
+        "report": str(out / REPORT_FILENAME),
+    }
+    _emit(payload, findings, as_json=json_output, exit_code=_exit_code(state, findings))
+
+
+@app.command()
+def extract(
+    source: Path | None = typer.Argument(None, help="legacy repository"),
+    output: Path | None = OutputOpt,
+    runner: str | None = RunnerOpt,
+    model: str | None = ModelOpt,
+    config: Path | None = ConfigOpt,
+    resume: bool = typer.Option(False, "--resume"),
+    force: bool = typer.Option(False, "--force"),
+    json_output: bool = JsonOpt,
+) -> None:
+    """Stage A alone: Method-A business-rule extraction."""
+    cfg, src, out, journal, budgets, state, findings = _prepare(
+        source=source,
+        output=output,
+        config_path=config,
+        runner=runner,
+        model=model,
+        target_stack=None,
+        target_architecture=None,
+        resume=resume,
+        force=force,
+    )
+    runner_obj = _runner_for(cfg)
+    from derive_spec_v2.extract.pipeline import run_extract
+
+    outcome = run_extract(
+        source=src,
+        output_dir=out,
+        cfg=cfg,
+        runner=runner_obj,
+        journal=journal,
+        budgets=budgets,
+        state=state,
+    )
+    findings.extend(outcome.findings)
+    StateStore(out).save(state)
+    payload = {"mode": outcome.mode, "shards": len(outcome.shards), "counts": state.extract.counts}
+    _emit(payload, findings, as_json=json_output, exit_code=_exit_code(state, findings))
+
+
+@app.command()
+def group(
+    output: Path = typer.Argument(..., help="output workspace with analysis/rules_result.json"),
+    runner: str | None = RunnerOpt,
+    model: str | None = ModelOpt,
+    config: Path | None = ConfigOpt,
+    resume: bool = typer.Option(False, "--resume"),
+    force: bool = typer.Option(False, "--force"),
+    json_output: bool = JsonOpt,
+) -> None:
+    """Stage B alone: bootstrap-first logical grouping."""
+    cfg, _src, out, journal, budgets, state, findings = _prepare(
+        source=None,
+        output=Path(output),
+        config_path=config,
+        runner=runner,
+        model=model,
+        target_stack=None,
+        target_architecture=None,
+        resume=resume,
+        force=force,
+    )
+    runner_obj = _runner_for(cfg)
+    from derive_spec_v2.group import run_group
+
+    outcome = run_group(
+        source=Path(state.source),
+        output_dir=out,
+        cfg=cfg,
+        runner=runner_obj,
+        journal=journal,
+        budgets=budgets,
+        state=state,
+    )
+    findings.extend(outcome.findings)
+    StateStore(out).save(state)
+    payload = {"groups": state.group.counts}
+    _emit(payload, findings, as_json=json_output, exit_code=_exit_code(state, findings))
+
+
+@app.command()
+def propose(
+    output: Path = typer.Argument(..., help="output workspace with analysis/GROUPINGS.json"),
+    runner: str | None = RunnerOpt,
+    model: str | None = ModelOpt,
+    only: str | None = typer.Option(None, "--only", help="propose only this group slug"),
+    config: Path | None = ConfigOpt,
+    resume: bool = typer.Option(False, "--resume"),
+    force: bool = typer.Option(False, "--force"),
+    json_output: bool = JsonOpt,
+) -> None:
+    """Stage C alone: OpenSpec proposal packages (bootstrap change first)."""
+    cfg, _src, out, journal, budgets, state, findings = _prepare(
+        source=None,
+        output=Path(output),
+        config_path=config,
+        runner=runner,
+        model=model,
+        target_stack=None,
+        target_architecture=None,
+        resume=resume,
+        force=force,
+    )
+    runner_obj = _runner_for(cfg)
+    from derive_spec_v2.propose.pipeline import run_propose
+
+    outcome = run_propose(
+        source=Path(state.source),
+        output_dir=out,
+        cfg=cfg,
+        runner=runner_obj,
+        journal=journal,
+        budgets=budgets,
+        state=state,
+        only=only,
+    )
+    findings.extend(outcome.findings)
+    StateStore(out).save(state)
+    payload = {"changes": [{"id": c.changeId, "status": c.status} for c in outcome.changes]}
+    _emit(payload, findings, as_json=json_output, exit_code=_exit_code(state, findings))
+
+
+@app.command()
+def report(
+    output: Path = typer.Argument(..., help="output workspace"),
+    json_output: bool = JsonOpt,
+) -> None:
+    """Re-render PIPELINE_REPORT.md from the recorded state."""
+    state = StateStore(Path(output)).load()
+    if state is None:
+        typer.echo(f"ERROR E_CONFIG: no run state in {output}", err=True)
+        raise typer.Exit(2)
+    text = _report_for(Path(output), state, [])
+    path = write_report(Path(output), text)
+    _emit({"report": str(path)}, [], as_json=json_output)
+
+
+@app.command()
+def status(
+    output: Path = typer.Argument(..., help="output workspace"),
+    json_output: bool = JsonOpt,
+) -> None:
+    """Stage statuses, change gates, journal stats, and the next command."""
+    out = Path(output)
+    state = StateStore(out).load()
+    if state is None:
+        typer.echo(f"ERROR E_CONFIG: no run state in {out}", err=True)
+        raise typer.Exit(2)
+    journal = Journal(state_dir(out) / "journal.jsonl")
+    payload = {
+        "runId": state.runId,
+        "system": state.system,
+        "source": state.source,
+        "stages": {
+            "extract": state.extract.status.value,
+            "group": state.group.status.value,
+            "propose": state.propose.status.value,
+        },
+        "changes": [
+            {"id": c.changeId, "status": c.status, "bootstrap": c.bootstrap} for c in state.propose.changes
+        ],
+        "journal": journal.stats(),
+        "next": _next_command(state, out),
+    }
+    _emit(payload, [], as_json=json_output)
+
+
+def _next_command(state: RunStateDoc, out: Path) -> str:
+    if state.extract.status is not StageStatus.DONE:
+        return f"ds2 extract {state.source} --output {out}"
+    if state.group.status is not StageStatus.DONE:
+        return f"ds2 group {out}"
+    if state.propose.status is not StageStatus.DONE:
+        return f"ds2 propose {out}"
+    failed = [c.changeId for c in state.propose.changes if c.status == "gate-failed"]
+    if failed:
+        return f"ds2 propose {out} --only {failed[0].removeprefix('derive-')}  # repair a failed gate"
+    return "done — apply changes with the openspec apply flow"
+
+
+@app.command()
+def resume(
+    output: Path = typer.Argument(..., help="output workspace"),
+    runner: str | None = RunnerOpt,
+    model: str | None = ModelOpt,
+    config: Path | None = ConfigOpt,
+    json_output: bool = JsonOpt,
+) -> None:
+    """Continue a stopped run from its recorded source and stage states."""
+    state = StateStore(Path(output)).load()
+    if state is None:
+        typer.echo(f"ERROR E_CONFIG: no run state in {output}", err=True)
+        raise typer.Exit(2)
+    run(
+        source=Path(state.source),
+        output=Path(output),
+        runner=runner,
+        model=model,
+        target_stack=None,
+        target_architecture=None,
+        config=config,
+        resume=True,
+        force=False,
+        json_output=json_output,
+    )
 
 
 def main() -> None:

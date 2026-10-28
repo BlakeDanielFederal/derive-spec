@@ -44,3 +44,7 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+# typer's entire idiom is function calls in argument defaults
+"src/derive_spec_v2/cli.py" = ["B008"]
