@@ -48,6 +48,9 @@ class ExtractConfig(BaseModel):
     batch_size: int = 8  # extractor calls per ordered barrier; plugin cap 16
     referee_batch_size: int = 8  # rules per referee call; 1 reproduces plugin fidelity
     max_rounds: int = 2  # lens mode; plugin cap 8
+    # Slice a big estate: a glob matched against shard names and file paths
+    # (a plain name also matches what lies beneath it). Empty = whole tree.
+    module_pattern: str = ""
 
     @field_validator("batch_size")
     @classmethod

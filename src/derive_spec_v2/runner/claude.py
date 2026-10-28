@@ -33,6 +33,20 @@ class ClaudeRunner(Runner):
         return call.prompt
 
     def _envelope(self, stdout: str) -> dict | None:
+        """The result envelope. claude can print warning/model lines to stdout
+        before the envelope (e.g. 'unrecognized_model' with a custom
+        ANTHROPIC_MODEL), so parse the LAST JSON line shaped like a result;
+        fall back to the whole stdout for single-object output."""
+        for line in reversed(stdout.splitlines()):
+            line = line.strip()
+            if not line.startswith("{"):
+                continue
+            try:
+                loaded = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(loaded, dict) and ("result" in loaded or "is_error" in loaded):
+                return loaded
         try:
             loaded = json.loads(stdout)
         except ValueError:

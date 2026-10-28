@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+
+import pytest
 from pathlib import Path
 
 from conftest import StubRunner, make_call
@@ -39,6 +41,20 @@ def test_claude_reply_envelope_and_cost() -> None:
     assert runner.extract_cost(envelope) == 0.42
     assert runner.reply_text(RunnerResult(0, json.dumps({"is_error": True}), "", 1.0)) == ""
     assert runner.reply_text(RunnerResult(0, "raw text", "", 1.0)) == "raw text"
+
+
+def test_claude_envelope_after_stdout_noise() -> None:
+    """claude can print warnings and model notices to stdout BEFORE the JSON
+    envelope (observed live with a custom ANTHROPIC_MODEL)."""
+    runner = ClaudeRunner()
+    noisy = (
+        "⚠ claude.ai connectors are disabled because ANTHROPIC_API_KEY is set\n"
+        '[claude-code:unrecognized_model] {"model":"kimi-k3:cloud","query_source":"sdk"}\n'
+        + json.dumps({"type": "result", "is_error": False, "result": '{"rules": []}', "total_cost_usd": 0.1})
+    )
+    result = RunnerResult(0, noisy, "", 9.0)
+    assert runner.reply_text(result) == '{"rules": []}'
+    assert runner.extract_cost(noisy) == pytest.approx(0.1)
 
 
 def test_copilot_codex_gemini_argv(tmp_path: Path) -> None:

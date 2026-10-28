@@ -312,7 +312,9 @@ def run_extract(
 
     topology = _load_topology(analysis)
     try:
-        shard_result: ShardResult = build_shards(str(source), topology=topology)
+        shard_result: ShardResult = build_shards(
+            str(source), pattern=cfg.extract.module_pattern, topology=topology
+        )
     except ValueError as exc:
         out.findings.append(error("E_SOURCE_MISSING", str(exc), where=str(source)))
         return out

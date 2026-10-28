@@ -80,6 +80,7 @@ def _prepare(
     model: str | None,
     target_stack: str | None,
     target_architecture: Path | None,
+    pattern: str | None = None,
     resume: bool,
     force: bool,
 ) -> tuple[Config, Path, Path, Journal, Budgets, RunStateDoc, list[Finding]]:
@@ -94,6 +95,8 @@ def _prepare(
         cfg.runner.type = runner  # type: ignore[assignment]
     if model:
         cfg.runner.model = model
+    if pattern:
+        cfg.extract.module_pattern = pattern
     if target_stack:
         cfg.target.stack = target_stack
     if target_architecture is not None:
@@ -312,6 +315,9 @@ def run(
     target_architecture: Path | None = typer.Option(
         None, "--target-architecture", help="markdown file with the target architecture"
     ),
+    pattern: str | None = typer.Option(
+        None, "--pattern", "-p", help="slice the estate: glob matched against shard names and file paths"
+    ),
     config: Path | None = ConfigOpt,
     resume: bool = typer.Option(False, "--resume", help="continue an existing run in the output dir"),
     force: bool = typer.Option(False, "--force", help="discard an existing run and start fresh"),
@@ -326,6 +332,7 @@ def run(
         model=model,
         target_stack=target_stack,
         target_architecture=target_architecture,
+        pattern=pattern,
         resume=resume,
         force=force,
     )
