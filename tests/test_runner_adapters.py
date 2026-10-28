@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 import json
-
-import pytest
 from pathlib import Path
 
+import pytest
 from conftest import StubRunner, make_call
 
 from derive_spec_v2.config import RunnerConfig

@@ -38,6 +38,20 @@ def test_valid_card_round_trip() -> None:
     assert with_and.and_ == "tax rate is per region"
 
 
+def test_model_returning_arrays_coerces_to_text() -> None:
+    """Live-observed with glm-5.2: parameters as a JSON array (and prose fields
+    as lists) must join to text, not fail the card."""
+    coerced = RuleCard.model_validate(card(parameters=["rate 8.25%", "cap 500.00"]))
+    assert coerced.parameters == "rate 8.25%; cap 500.00"
+    coerced2 = RuleCard.model_validate(card(**{"given": ["an order exists", "with line items"]}))
+    assert coerced2.given == "an order exists; with line items"
+    # an object flattens to key: value lines
+    coerced3 = RuleCard.model_validate(card(parameters={"rate": "8.25%"}))
+    assert coerced3.parameters == "rate: 8.25%"
+    # edge cases accept a single string too
+    assert RuleCard.model_validate(card(edgeCases="rounds up")).edgeCases == ["rounds up"]
+
+
 @pytest.mark.parametrize("bad_source", ["two citations in: one", "no-lines.py", "src/a.py:1-2; src/b.py:3"])
 def test_source_must_be_one_citation(bad_source: str) -> None:
     with pytest.raises(ValidationError, match="citation"):

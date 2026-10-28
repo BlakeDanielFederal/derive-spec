@@ -24,6 +24,17 @@ CITATION_RE = re.compile(r"^[^\s`:,;()]+:\d+(-\d+)?$")
 CATEGORIES = ["Calculation", "Validation", "Lifecycle", "Policy"]
 
 
+def _text_or_join(value: object) -> object:
+    """Models sometimes emit a list (or object) where the card format wants a
+    text line — observed live with glm-5.2 returning ``parameters`` as an
+    array. Coerce instead of rejecting: join lists, flatten objects."""
+    if isinstance(value, list):
+        return "; ".join(str(item) for item in value if str(item).strip())
+    if isinstance(value, dict):
+        return "; ".join(f"{key}: {item}" for key, item in value.items())
+    return value
+
+
 class RuleCard(BaseModel):
     """One business rule, in the shape the renderer and openspec mapping expect."""
 
@@ -46,6 +57,29 @@ class RuleCard(BaseModel):
     # Assigned downstream (never by a runner):
     ruleId: str | None = None
     alsoCited: list[str] = Field(default_factory=list)
+
+    @field_validator(
+        "name",
+        "plainEnglish",
+        "given",
+        "when",
+        "then",
+        "and_",
+        "parameters",
+        "suspectedDefect",
+        "smeQuestion",
+        mode="before",
+    )
+    @classmethod
+    def _coerce_text_fields(cls, value: object) -> object:
+        return _text_or_join(value)
+
+    @field_validator("edgeCases", mode="before")
+    @classmethod
+    def _coerce_edge_cases(cls, value: object) -> object:
+        if isinstance(value, str):
+            return [value]
+        return value
 
     @field_validator("source")
     @classmethod
@@ -78,6 +112,11 @@ class RefereeVerdict(BaseModel):
     correctedSource: str | None = None
     injectionSuspected: str | None = None
 
+    @field_validator("reason", "correctedSource", "injectionSuspected", mode="before")
+    @classmethod
+    def _coerce_text(cls, value: object) -> object:
+        return _text_or_join(value)
+
 
 class RefereeBatch(BaseModel):
     verdicts: list[RefereeVerdict] = Field(default_factory=list)
@@ -89,6 +128,11 @@ class P0Judgement(BaseModel):
     p0Justified: bool
     faithful: bool
     reason: str
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def _coerce_text(cls, value: object) -> object:
+        return _text_or_join(value)
 
 
 class DataObjectField(BaseModel):
