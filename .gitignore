@@ -1,0 +1,17 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+dist/
+*.egg-info/
+
+# Pipeline default output workspace
+derived-specs/
+
+# Claude and agent tooling (kept local)
+CLAUDE.md
+.claude/
+.serena/
+.mcp.json

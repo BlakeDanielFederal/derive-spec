@@ -1,0 +1,7 @@
+This product includes software developed as part of Anthropic's code-modernization
+Claude Code plugin (https://github.com/anthropics/claude-plugins-official), licensed
+under the Apache License, Version 2.0.
+
+The module sharding logic in src/derive_spec_v2/extract/shards.py is derived from
+that plugin's scripts/make_shards.py, and the rule-card rendering in
+src/derive_spec_v2/extract/render.py is derived from its scripts/render_rules.py.

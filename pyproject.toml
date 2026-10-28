@@ -1,0 +1,46 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "derive-spec-v2"
+version = "0.1.0"
+description = "Autonomous legacy-to-OpenSpec pipeline: Method-A business-rule extraction, logical grouping, and proposal packages driven through any AI coding CLI"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Blake Van Fleteren" }]
+dependencies = [
+    "typer>=0.15",
+    "pydantic>=2.9",
+    "pyyaml>=6.0",
+    "filelock>=3.16",
+]
+
+[project.scripts]
+ds2 = "derive_spec_v2.cli:app"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "ruff>=0.8",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/derive_spec_v2"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = '-m "not openspec and not agent"'
+markers = [
+    "openspec: integration tests that need the real openspec CLI on PATH",
+    "agent: end-to-end tests that call a real AI coding CLI (slow, costs tokens)",
+]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
