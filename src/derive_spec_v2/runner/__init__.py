@@ -85,10 +85,14 @@ def run_keyed(
     attempts = 0
     payload: BaseModel | dict[str, Any] | None = None
     all_findings: list[Finding] = []
+    cost_usd_total = 0.0
+    duration_total = 0.0
     for _attempt in range(1 + max(0, retries)):
         attempts += 1
         result = runner.run(call.with_prompt(prompt))
         budgets.tick(calls=1, cost_usd=result.cost_usd)
+        cost_usd_total += result.cost_usd or 0.0
+        duration_total += result.duration_s
         if not result.ok:
             detail = f"{runner.name} exit {result.exit_code}"
             if result.timed_out:
@@ -113,7 +117,14 @@ def run_keyed(
         all_findings.append(
             error("E_RETRY_EXHAUSTED", f"no valid reply after {attempts} attempt(s)", element=call.label)
         )
-    journal.append_result(key, _journaled(payload), ok=ok, attempts=attempts)
+    journal.append_result(
+        key,
+        _journaled(payload),
+        ok=ok,
+        attempts=attempts,
+        cost_usd=round(cost_usd_total, 4),
+        duration_s=round(duration_total, 1),
+    )
     return payload, all_findings
 
 
