@@ -74,8 +74,35 @@ resume and the journal replays completed calls without re-spawning.
 - **A** — rule cards (`RULE-NNN`, category, priority, one `path:line` citation,
   Given/When/Then); every citation referee-checked; P0 rules two-judge panel.
 - **B** — bootstrap group first (setup/scaffolding rules), then capability groups;
-  deterministic partition check spans all groups.
+  deterministic partition check spans all groups (each rule exactly once, ≥2 per
+  group, ≤3 repairs, then mechanical fallback with `W_GROUP_FALLBACK`).
 - **C** — the openspec CLI is the deterministic driver (`init`, `new change`,
   `status`, `instructions`, `validate --strict`); runners only draft artifact
-  content (`{content}`), which the orchestrator writes to `resolvedOutputPath`.
+  content (`{content}`), which the orchestrator writes to the resolved output
+  path. The gate is validate --strict **plus** our own capability-coverage check
+  (openspec 1.14 does not check per-capability deltas). Gate failures get ≤3
+  feedback repairs; a change that still fails is recorded gate-failed.
   Optional target stack/architecture makes the bootstrap package concrete.
+
+## Stage C loop (per group, bootstrap first)
+
+```mermaid
+flowchart TD
+    G[Grouping from GROUPINGS.json\nbootstrap group first] --> NC[openspec new change derive-slug]
+    NC --> ST[status --json → artifact DAG]
+    ST --> ART{next artifact\nproposal → specs → design → tasks}
+    ART --> INS[openspec instructions artifact --json]
+    INS --> RC[runner call:\nopenspec instruction + template\n+ fenced rule cards + dependency artifacts]
+    RC --> WC["orchestrator writes {content}\nto resolvedOutputPath"]
+    WC --> ART
+    ART -- all written --> GATE{gate:\nvalidate --strict\n+ capability coverage}
+    GATE -- issues, ≤3 repairs --> RC2[re-draft affected artifact\nwith issues fed back] --> GATE
+    GATE -- ok --> PASS[record gate-passed\n+ trace sidecar]
+    GATE -- exhausted --> FAIL[record gate-failed\nrun continues]
+```
+
+Bootstrap-package specifics: with `--target-stack` / `--target-architecture`,
+proposal/design/tasks get concrete scaffold content (project init, build
+tooling, domain model from DATA_OBJECTS.md, persistence, CI, smoke test) and the
+design records the stack decision; without them the package stays
+target-agnostic and design.md carries a "choose the target stack" open question.

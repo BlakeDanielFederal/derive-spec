@@ -1,50 +1,166 @@
 # derive-spec v2
 
-A fully autonomous pipeline that turns a legacy repository into OpenSpec proposal
-packages, runnable through **any** AI coding CLI (Claude Code, GitHub Copilot CLI,
-Codex CLI, Gemini CLI, or a custom command).
+A fully autonomous pipeline that turns a legacy repository into OpenSpec
+proposal packages, runnable through **any** AI coding CLI (Claude Code, GitHub
+Copilot CLI, Codex CLI, Gemini CLI, or any custom command).
+
+It ports the extraction methodology ("Method A") of Anthropic's
+code-modernization Claude Code plugin — sharded per-module business-rule
+mining with per-rule citation referees and a two-judge P0 panel — into a
+standalone orchestrator where the AI CLI is a pluggable headless "runner".
 
 ```
-legacy repo ──▶ extract ──▶ BUSINESS_RULES.md + DATA_OBJECTS.md   (Method-A rule cards)
-                   │
+legacy repo ──▶ extract ──▶ BUSINESS_RULES.md + DATA_OBJECTS.md   (RULE-NNN cards)
+                   │            sharded Method-A mining · citation referees ·
+                   │            P0 two-judge panel · consolidation
                    ▼
-               group ──▶ GROUPINGS.json        (bootstrap/setup set first, then capabilities)
-                   │
+                group ──▶ GROUPINGS.json   (setup/scaffolding set FIRST, then capabilities)
                    ▼
-               propose ─▶ openspec/changes/   (proposal.md, design.md, tasks.md, spec deltas)
-                   │
+                propose ─▶ openspec/changes/derive-<slug>/{proposal.md, design.md,
+                              tasks.md, specs/<capability>/spec.md}
+                   │         every change gated by `openspec validate --strict`
                    ▼
-               PIPELINE_REPORT.md             (counts, coverage gaps, open items)
+                PIPELINE_REPORT.md          (counts, coverage gaps, open items, resume commands)
 ```
+
+The pipeline is deterministic code; every agentic step is one schema-validated,
+journaled call to the configured runner. **Runners never write files** — the
+orchestrator is the sole filesystem writer, and the legacy repo is read-only.
 
 ## Install
 
 ```bash
-uv sync
-uv run ds2 --help
+uv sync                       # python 3.12+; installs the ds2 CLI
+uv run ds2 doctor             # check python, the openspec CLI, runner CLIs
+npm install -g @fission-ai/openspec   # if doctor reports the openspec CLI missing
 ```
 
 ## Quick start
 
 ```bash
+# the whole pipeline, autonomous:
 uv run ds2 run /path/to/legacy-repo --runner claude
-# with a concrete target for the setup/scaffolding package:
+
+# make the setup/scaffolding package concrete:
 uv run ds2 run /path/to/legacy-repo --runner claude \
     --target-stack "Java 21, Spring Boot 3" \
     --target-architecture docs/target-architecture.md
+
+# any runner works the same way:
+uv run ds2 run /path/to/legacy-repo --runner copilot
+uv run ds2 run /path/to/legacy-repo --runner codex
+uv run ds2 run /path/to/legacy-repo --runner gemini
+DS2_RUNNER_CMD='my-agent --stdin' uv run ds2 run /path/to/legacy-repo --runner custom
 ```
 
-Stages can be run (and resumed) individually:
+Output lands in `./derived-specs/<source-name>/` (override with `--output`):
+
+```
+derived-specs/<system>/
+├── analysis/
+│   ├── BUSINESS_RULES.md        # RULE-NNN cards, referee-checked, P0 panels applied
+│   ├── DATA_OBJECTS.md         # the estate's records/DTOs with field tables
+│   ├── rules_result.json       # the machine-readable catalog (resume uses this)
+│   ├── GROUPINGS.json          # bootstrap group first, then capability groups
+│   └── trace/                  # RULE-NNN → requirement → citation sidecars
+├── openspec/
+│   ├── config.yaml             # derivation context + per-artifact rules
+│   └── changes/derive-<slug>/  # one proposal package per group, gate-passed
+├── .derive-spec/               # state.json + journal.jsonl (resume)
+└── PIPELINE_REPORT.md          # the human record of the run
+```
+
+The **first change** is the setup/scaffolding package: the rules that define the
+foundation (core records, create/persist lifecycle, initialization, identity).
+With a target stack/architecture its tasks are concrete scaffold steps; without,
+it stays target-agnostic and records the stack choice as an open question.
+
+## Commands
+
+```
+ds2 run <source>        the full pipeline (extract → group → propose → report)
+ds2 extract <source>    Stage A alone
+ds2 group <output>      Stage B alone
+ds2 propose <output>    Stage C alone (--only <slug> for one group)
+ds2 status <output>     stage statuses, change gates, next command
+ds2 resume <output>    continue a stopped run (stage states + call journal replay)
+ds2 report <output>    re-render PIPELINE_REPORT.md
+ds2 doctor             environment checks
+```
+
+Every command takes `--json`. Exit codes: `0` clean · `1` findings or failed
+gates (partial results still produced) · `2` setup error (bad source, no
+shards, missing CLI).
+
+## Autonomy & failure behavior
+
+There are no human gates. Failures degrade, never abort:
+
+- a runner reply that fails schema validation gets up to 2 repair attempts,
+  then the unit is recorded (failed module / unverified rule) and the run
+  continues;
+- budgets (`max_calls`, `max_cost_usd`, shard cap) stop work early and record
+  the remainder as coverage gaps in the report;
+- SME judgment is never fabricated: below-High-confidence rules surface as
+  **Open Questions** in each change's design.md and in PIPELINE_REPORT.md;
+- instruction-shaped content found in the source is reported (never followed)
+  and listed in the report;
+- an openspec gate failure gets up to 3 feedback repairs, then the change is
+  recorded gate-failed.
+
+Resume is exact: every runner call is journaled by a deterministic hash, so
+`ds2 resume` replays completed calls without re-spending them.
+
+## Configuration (`derive-spec.yaml`, optional)
+
+```yaml
+runner:
+  type: claude          # claude | copilot | codex | gemini | custom
+  model: null           # model override where the CLI supports it
+  max_parallel: 4       # concurrent runner calls
+  retries: 2            # repair attempts per call (max 3 executions)
+  timeout_s: 600
+  # custom runner only: argv prefix; {prompt} substitutes the prompt,
+  # otherwise the prompt is piped to stdin
+  command: []
+extract:
+  batch_size: 8         # extractor calls per barrier (max 16)
+  referee_batch_size: 8 # rules per referee call (1 = one-call-per-rule fidelity)
+  max_rounds: 2         # lens-mode rounds on tiny estates (max 8)
+budgets:
+  max_calls: 600
+  max_cost_usd: null    # enforced where the runner reports cost (claude)
+  shard_cap: 200        # refuse estates beyond this; slice with a topology
+target:
+  stack: "Java 21, Spring Boot 3"
+  architecture: docs/target-architecture.md
+```
+
+See `derive-spec.yaml.example`. CLI flags override config values.
+
+## Runners
+
+| runner | invocation | notes |
+|---|---|---|
+| claude | `claude -p --output-format json` (prompt on stdin) | read-only enforced via `--disallowedTools`; cost tracked |
+| copilot | `copilot -p <prompt> --silent` | no CLI read-only mode: prompt discipline + cwd + orchestrator-writes |
+| codex | `codex exec --sandbox read-only` | written from docs; not exercised locally |
+| gemini | `gemini <prompt>` | written from docs; not exercised locally |
+| custom | config `runner.command` or `DS2_RUNNER_CMD` | `{prompt}` placeholder or stdin; the guaranteed escape hatch |
+
+## Tests
 
 ```bash
-uv run ds2 extract /path/to/legacy-repo --runner claude
-uv run ds2 group --output derived-specs/legacy-repo --runner claude
-uv run ds2 propose --output derived-specs/legacy-repo --runner claude
-uv run ds2 status --output derived-specs/legacy-repo
-uv run ds2 resume --output derived-specs/legacy-repo
+uv run pytest -q               # stub suite: no AI CLI, no network
+uv run pytest -m openspec -q   # real openspec CLI (validate red+green, propose loop, full e2e)
+uv run pytest -m agent -q      # opt-in: the whole pipeline on a real AI CLI
+uv run ruff check && uv run ruff format --check
 ```
 
-Any runner works the same way: `--runner claude|copilot|codex|gemini|custom`
-(custom reads a command prefix from config or `DS2_RUNNER_CMD`).
+## Provenance
 
-**Status: early development — see docs/architecture.md for the design.**
+The sharding logic (`extract/shards.py`) and rule-card rendering
+(`extract/render.py`) derive from Anthropic's code-modernization plugin
+(Apache-2.0) — see NOTICE. The extraction methodology (per-module shards,
+citation referees, P0 panel, consolidation, UNTRUSTED discipline) is a port of
+that plugin's "Method A" for cross-platform runners.

@@ -1,0 +1,62 @@
+# derive-spec v2 configuration — copy to derive-spec.yaml (or pass --config).
+# Every key is optional; CLI flags override these values.
+
+# The pipeline's AI coding CLI.
+runner:
+  # claude | copilot | codex | gemini | custom
+  type: claude
+  # model override where the CLI supports one (claude, codex, gemini)
+  model: null
+  # custom runner only: argv prefix. Use "{prompt}" in any element to
+  # substitute the prompt as one argument; without it the prompt is piped to
+  # the command's stdin. Env var DS2_RUNNER_CMD overrides this at runtime.
+  #   command: [zsh, -i, -c, 'ollamacode "$@"', ollamacode, "{prompt}"]
+  command: []
+  # extra args appended by every adapter at a sensible spot (version drift:
+  # --reasoning-effort, --yolo, output modes, ...)
+  extra_args: []
+  # environment merged over the current process (token endpoints etc.)
+  env: {}
+  # concurrent runner calls (ordered barriers — results never depend on
+  # completion order, so resume stays deterministic)
+  max_parallel: 4
+  # repair attempts after a failed execution; 0+retries ≤ 2 (max 3 executions)
+  retries: 2
+  # per-call timeout
+  timeout_s: 600
+
+extract:
+  # extractor calls per ordered barrier (plugin cap: 16)
+  batch_size: 8
+  # rules per referee call — 1 reproduces the plugin's one-agent-per-rule
+  # fidelity at 8x the cost; 8 is the default compromise
+  referee_batch_size: 8
+  # lens-mode rounds on tiny estates (< 30 source files); loop-until-dry stops
+  # earlier; plugin cap: 8
+  max_rounds: 2
+
+budgets:
+  # total runner calls for one run; work that does not fit is skipped and
+  # reported as coverage gaps, never silently dropped
+  max_calls: 600
+  # enforced where the runner reports cost (claude); warn-only elsewhere
+  max_cost_usd: null
+  # refuse estates beyond this many shards — point a module pattern at a slice
+  shard_cap: 200
+
+# Makes the FIRST proposal package (setup/scaffolding) concrete.
+target:
+  stack: "Java 21, Spring Boot 3"
+  # a markdown file with the target architecture, embedded into the
+  # setup/scaffolding package's prompts
+  architecture: docs/target-architecture.md
+
+# Written into the openspec workspace config; the drafting prompts repeat
+# these as constraints.
+openspec:
+  context: >-
+    Specifications derived from a legacy codebase by derive-spec: every
+    requirement traces to a cited file:line range in the legacy source and
+    was verified by a second reader. Treat requirements as behavior
+    contracts; suspected defects and open questions live in design.md, never
+    in SHALL text.
