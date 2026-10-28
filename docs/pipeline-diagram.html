@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>derive-spec v2 — pipeline review</title>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: -apple-system, "Segoe UI", Roboto, sans-serif; margin: 0 auto; max-width: 1000px;
+         padding: 2rem 1.5rem 4rem; line-height: 1.5; color: #1a1a1a; background: #fafafa; }
+  h1 { font-size: 1.7rem; } h2 { margin-top: 2.5rem; font-size: 1.25rem; }
+  h1, h2 { border-bottom: 2px solid #8882; padding-bottom: .3rem; }
+  .sub { color: #667; margin-top: -.8rem; font-size: .95rem; }
+  .diagram { background: #fff; border: 1px solid #ccc8; border-radius: 10px; padding: 1rem; overflow-x: auto; margin: 1rem 0 2rem; }
+  .dark .diagram { background: #14161a; }
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0 2rem; font-size: .92rem; }
+  th, td { border: 1px solid #ccc9; padding: .45rem .6rem; text-align: left; vertical-align: top; }
+  th { background: #0000000a; }
+  code { background: #0000000d; padding: .1rem .35rem; border-radius: 5px; font-size: .88em; }
+  .k { font-weight: 600; }
+  footer { margin-top: 3rem; color: #99a; font-size: .85rem; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #0f1115; color: #e6e6e6; }
+    .diagram { background: #14161a; border-color: #3336; }
+    th { background: #ffffff0d; } code { background: #ffffff10; }
+  }
+</style>
+</head>
+<body>
+
+<h1>derive-spec v2 — pipeline review</h1>
+<p class="sub">Autonomous legacy&nbsp;→&nbsp;OpenSpec pipeline, runnable through any AI coding CLI.
+Runners never write files — the orchestrator is the sole filesystem writer.</p>
+
+<h2>1 · The three stages end to end</h2>
+<div class="diagram"><pre class="mermaid">
+flowchart TD
+    SRC["legacy repository<br/>(read-only, never written)"] --> A1
+    subgraph A ["Stage A — extract (Method A port)"]
+        A1["build_shards<br/>topology.json or dir tree<br/>tiny estate → lens mode"] --> A2["extractor runner calls<br/>per shard, or 3 lens rounds"]
+        A2 --> A3["citation referees<br/>(batched verdicts)"]
+        A3 --> A4["consolidation<br/>fold duplicates"]
+        A4 --> A5["P0 two-judge panel<br/>compliance + fidelity"]
+        A5 --> A6["DTO catalog"]
+        A6 --> A7["render: BUSINESS_RULES.md<br/>+ DATA_OBJECTS.md — RULE-NNN contract"]
+    end
+    A7 --> B1
+    subgraph B ["Stage B — group (bootstrap-first)"]
+        B1["B0: setup/scaffolding<br/>selection — FIRST set"] --> B2["capability groups<br/>over the remainder"]
+        B2 --> B3{"partition verify:<br/>each rule exactly once"}
+        B3 -- "violations, ≤3 repairs" --> B2
+        B3 -- "exhausted" --> B4["mechanical fallback<br/>W_GROUP_FALLBACK"]
+    end
+    B3 --> GJ["GROUPINGS.json"]
+    GJ --> C1
+    subgraph C ["Stage C — propose (openspec CLI + runners)"]
+        C1["openspec init + config"] --> C2["per group, bootstrap FIRST:<br/>new change → instructions →<br/>runner drafts {content} → orchestrator writes<br/>→ validate --strict + coverage"]
+        C2 -- "gate fails, ≤3 repairs" --> C2
+    end
+    C2 --> OUT["openspec/changes/derive-slug/<br/>proposal.md · design.md · tasks.md · specs/"]
+    C2 --> REP["PIPELINE_REPORT.md<br/>counts · gaps · open items"]
+</pre></div>
+
+<h2>2 · The runner adapter layer (any AI CLI)</h2>
+<p>Every agentic step is one <code>run_keyed</code> call: a prompt plus the pydantic schema the
+reply must satisfy. A deterministic hash keys the call into the journal; a resume replays
+it without re-spawning.</p>
+<div class="diagram"><pre class="mermaid">
+flowchart LR
+    P["stage code"] --> RK["run_keyed"]
+    J{{"journal.jsonl<br/>keyed by call hash"}}
+    J -- "replay hit" --> RK
+    RK --> R["runner adapter"]
+    R --> CL["claude -p<br/>--output-format json<br/>read-only: --disallowedTools"]
+    R --> CO["copilot -p<br/>--silent"]
+    R --> CX["codex exec<br/>--sandbox read-only"]
+    R --> GM["gemini"]
+    R --> CU["custom<br/>DS2_RUNNER_CMD"]
+    R --> PARSE["JSON extraction<br/>+ pydantic validation"]
+    PARSE -- "schema failure,<br/>≤2 repairs" --> R
+    PARSE -- "payload" --> RK
+    RK --> J2["journaled result<br/>(null = exhausted)"]
+</pre></div>
+
+<table>
+  <tr><th>runner</th><th>invocation</th><th>read-only</th><th>verified</th></tr>
+  <tr><td class="k">claude</td><td><code>claude -p --output-format json</code> (prompt on stdin)</td><td>strong — <code>--disallowedTools</code> denies Write/Edit/Bash/…</td><td>argv + envelope tests; live probe of the full e2e is the opt-in agent smoke</td></tr>
+  <tr><td class="k">copilot</td><td><code>copilot -p &lt;prompt&gt; --silent</code></td><td>no CLI mode — prompt UNTRUSTED block + cwd + orchestrator-writes</td><td>argv tests + live headless probe (clean JSON reply)</td></tr>
+  <tr><td class="k">codex</td><td><code>codex exec --sandbox read-only</code></td><td>CLI sandbox</td><td>argv tests only — CLI not installed here</td></tr>
+  <tr><td class="k">gemini</td><td><code>gemini &lt;prompt&gt;</code></td><td>—</td><td>argv tests only — CLI not installed here</td></tr>
+  <tr><td class="k">custom</td><td>config command or <code>DS2_RUNNER_CMD</code>; <code>{prompt}</code> placeholder or stdin</td><td>as chosen</td><td>escape hatch — the guaranteed path</td></tr>
+</table>
+
+<h2>3 · Stage A in detail (Method A)</h2>
+<div class="diagram"><pre class="mermaid">
+flowchart TD
+    S1["shards.py (vendored)<br/>25-file / 5000-LOC caps<br/>small same-domain modules merge"] --> S2{"tiny estate?<br/>&lt;30 source files"}
+    S2 -- yes --> L1["LENS MODE: 3 whole-estate lens calls<br/>per round — loop until dry<br/>(&lt;3 new or &lt;15% growth)"]
+    S2 -- no --> M1["MODULE MODE: one extractor per shard<br/>batches of 8, ordered barriers"]
+    M1 --> REF
+    L1 --> REF
+    REF["referee: read the cited lines<br/>confirmed · refuted · wrong-citation<br/>(re-cite at Medium + SME question,<br/>fold if the corrected spot is taken)"]
+    REF --> CON["consolidate ≥12 confirmed<br/>kept absorbs citations,<br/>highest priority, lowest confidence"]
+    CON --> P0["P0 panel: 2 judges per P0<br/>not justified → demote to P1<br/>not faithful → confidence Medium<br/>unjudged → stays P0, flagged"]
+    P0 --> DTO["data-objects call"]
+    DTO --> REN["RULE-NNN assigned in document order<br/>(category → priority → source)"]
+</pre></div>
+
+<h2>4 · Stage C: one change per group, bootstrap first</h2>
+<p>The bootstrap group (setup/scaffolding rules) is proposed first. With
+<code>--target-stack</code> / <code>--target-architecture</code> its package is concrete scaffold
+steps; without them it stays target-agnostic with a recorded open question.</p>
+<div class="diagram"><pre class="mermaid">
+flowchart TD
+    G["group from GROUPINGS.json<br/>bootstrap group first"] --> NC["openspec new change derive-slug"]
+    NC --> ST["status --json<br/>artifact DAG"]
+    ST --> ART{"next artifact:<br/>proposal → specs → design → tasks"}
+    ART --> INS["openspec instructions --json"]
+    INS --> RC["runner drafts {content}:<br/>openspec instruction + template<br/>+ fenced rule cards<br/>+ written dependency artifacts"]
+    RC --> WC["orchestrator writes the file<br/>(specs glob → specs/capability/spec.md)"]
+    WC --> ART
+    ART -- "all written" --> GATE{"gate:<br/>validate --strict<br/>+ capability coverage"}
+    GATE -- "issues, ≤3" --> RC2["re-draft the affected artifact<br/>with issues fed back"] --> GATE
+    GATE -- "ok" --> PASS["gate-passed<br/>+ trace sidecar"]
+    GATE -- "exhausted" --> FAIL["gate-failed<br/>recorded, run continues"]
+</pre></div>
+
+<h2>5 · Resume semantics (nothing is re-spent)</h2>
+<div class="diagram"><pre class="mermaid">
+flowchart TD
+    RUN["ds2 resume --output DIR"] --> SS["state.json:<br/>stage statuses · change gates<br/>source snapshot · target"]
+    SS -- "stage done" --> SKIP["skip the stage"]
+    SS -- "stage pending" --> J
+    J["journal.jsonl:<br/>call → result lines keyed by hash<br/>(template + inputs + prompt +<br/>runner + model + schema)"] --> HIT{"key completed?"}
+    HIT -- "yes" --> REPLAY["replay the payload<br/>no runner spawned"]
+    HIT -- "no (never finished)" --> SPAWN["run the call<br/>(1 + up to 2 repairs)"]
+    SPAWN --> REC["record result<br/>(null = exhausted — a gap,<br/>never re-run)"]
+</pre></div>
+
+<h2>6 · Commands &amp; outputs</h2>
+<table>
+  <tr><th>command</th><th>purpose</th></tr>
+  <tr><td class="k"><code>ds2 run &lt;source&gt; --runner claude|copilot|…</code></td><td>full pipeline; <code>--target-stack</code> / <code>--target-architecture</code> shape the first package; <code>--resume</code> continues; <code>--force</code> starts over</td></tr>
+  <tr><td class="k"><code>ds2 extract | group | propose</code></td><td>single stages (propose takes <code>--only &lt;slug&gt;</code>)</td></tr>
+  <tr><td class="k"><code>ds2 status | resume | report | doctor</code></td><td>inspect, continue, re-render, environment checks</td></tr>
+</table>
+<p>Outputs under <code>./derived-specs/&lt;system&gt;/</code>: <code>analysis/</code> (BUSINESS_RULES.md,
+DATA_OBJECTS.md, rules_result.json, GROUPINGS.json, trace/), <code>openspec/changes/</code>
+(gate-passed packages), <code>.derive-spec/</code> (state + journal), <code>PIPELINE_REPORT.md</code>.
+Exit codes: 0 clean · 1 findings/gates · 2 setup errors. Failures degrade to recorded gaps —
+never a mid-run abort.</p>
+
+<footer>derive-spec v2 · docs/pipeline-diagram.html · generated 2026-10-28</footer>
+
+<script>
+  if (window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches) {
+    document.body.classList.add("dark");
+    mermaid.initialize({ startOnLoad: true, theme: "dark" });
+  } else {
+    mermaid.initialize({ startOnLoad: true, theme: "neutral" });
+  }
+</script>
+</body>
+</html>
