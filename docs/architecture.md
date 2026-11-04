@@ -117,8 +117,8 @@ example.
 
 ```mermaid
 flowchart LR
-    T["add-extraction-tracker<br/>change 2 of the series<br/>APPLIED — ds2 tracker init/build/health"] --> D["add-disposition-packets<br/>change 3 of the series<br/>APPLIED — ds2 packet build/ingest/status"]
-    D --> P["add-parity-harness-and-implementation-order<br/>change 4 of the series<br/>complete · strict-valid · next"]
+    T["add-extraction-tracker<br/>change 2 — APPLIED & ARCHIVED<br/>merged into openspec/specs/extraction-tracker + tracker-inventory"] --> D["add-disposition-packets<br/>change 3 — APPLIED & ARCHIVED<br/>merged into openspec/specs/disposition-packets"]
+    D --> P["add-parity-harness-and-implementation-order<br/>change 4 — active · strict-valid<br/>the last change in the queue"]
 ```
 
 ### The extraction tracker (applied)
