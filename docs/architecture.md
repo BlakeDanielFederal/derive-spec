@@ -175,7 +175,8 @@ sequenceDiagram
 | 11 | Pilot 2 on a full ncr-dev area with the fixed tooling + metrics targets | done |
 | 12 | Bundle v3 unknowns + path confidence, computed statement basis, absence claims (`W_ABSENCE_*`) | done; archived 2026-10-22 (main specs in `openspec/specs/`) |
 | 13 | Statement priority (P0/P1/P2), draft-only rule cards, the Behavior Contract, `W_EVIDENCE_COMMENT_ONLY` (from the code-modernization plugin comparison) | done; archived 2026-10-24 (main specs in `openspec/specs/`) |
-| 14 | Host-agent citation referee + P0 panel, duplicate folding, the judge priority question (change `add-statement-referee-and-folding`) | implemented 2026-10-25 |
+| 14 | Host-agent citation referee + P0 panel, duplicate folding, the judge priority question | done; archived 2026-11-03 (main specs `statement-referee`, `statement-folding`, `judge-priority`, `behavior-contract`) |
+| 15 | Single-repo mode: `output_dir` config + deliverables/state split, the `derive-spec-setup` skill | done; archived 2026-11-03 (main specs `output-directory`, `project-setup`) |
 
 ### Pilot 2 (2026-10-14): AssignmentController core, fixed toolchain + local judge
 
