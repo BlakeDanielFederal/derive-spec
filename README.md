@@ -60,7 +60,7 @@ derived-specs/<system>/
 ├── analysis/
 │   ├── BUSINESS_RULES.md        # RULE-NNN cards, referee-checked, P0 panels applied
 │   ├── DATA_OBJECTS.md         # the estate's records/DTOs with field tables
-│   ├── rules_result.json       # the machine-readable catalog (resume uses this)
+│   ├── rules_result.json       # the catalog — checkpointed mid-run (partial + progress), final at the end
 │   ├── GROUPINGS.json          # bootstrap group first, then capability groups
 │   └── trace/                  # RULE-NNN → requirement → citation sidecars
 ├── openspec/
@@ -125,14 +125,40 @@ zero runner calls (fully deterministic):
 uv run ds2 tracker init /path/to/legacy-repo   # seeds derived-specs/tracker/tracker.toml
 uv run ds2 tracker build                       # STATUS.md, features/<id>.md, data/tracker.json
 uv run ds2 tracker health                      # staleness lint (exits 1 on any warning)
+uv run ds2 tracker watch --until-done          # live: rebuild on change while runs are in flight
 ```
 
 The home (default `derived-specs/tracker/`) discovers runs as sibling
 directories — a new slice needs no registration. Every source file the sharder
-would mine gets a ladder rung: `discovered → mined → confirmed → grouped →
-proposed`. `tracker.toml` is the only hand-edited file: feature slices
-(selection globs), exclusions with reasons, and per-feature sign-offs. All
-other files are generated with do-not-edit banners.
+would mine gets a ladder rung: `discovered → mined → sighted → confirmed →
+grouped → proposed → verified` (`sighted`: a candidate rule awaiting its
+referee cites it; `verified`: every confirming rule in a gate-passed change has
+a `same`/`meets`/`expected_diff` parity verdict — a `failed` verdict never
+advances a file and is listed on the feature page). `tracker.toml` is the only
+hand-edited file: feature slices (selection globs), exclusions with reasons,
+and per-feature sign-offs. All other files are generated with do-not-edit
+banners.
+
+**Watching extraction live.** The extract stage checkpoints its catalog after
+every barrier — `analysis/rules_result.json` with `partial: true`, no rule ids,
+the candidates still awaiting a referee, and a `progress` block (phase, round,
+shards, counts, mined files, calls, cost, updated-at). `ds2 tracker watch`
+polls the run files (default every 5 s), rebuilds the views only when something
+changed, and prints one delta line per rebuild (`Alpha: +3 confirmed; live:
+p0-panel [running/pending/pending]`). STATUS.md's live-runs section shows each
+run's phase, counts, cost, last checkpoint, and newest journaled call;
+`W_TRACKER_RUN_STALLED` flags an unfinished run that has written nothing for
+`--stall-minutes` (default 15) — a warning, never a gate. Run it beside the
+pipeline:
+
+```bash
+uv run ds2 run /path/to/legacy-repo --runner claude &
+uv run ds2 tracker watch --until-done        # exits after the rebuild that sees propose done
+```
+
+Rule ids exist only once extraction completes, so `ds2 group`, `ds2 packet
+build`, and `ds2 parity prepare` refuse a partial catalog with
+`E_EXTRACT_PARTIAL`; `ds2 status` and `ds2 report` show its phase and counts.
 
 ## Steering a run with dispositions (optional)
 

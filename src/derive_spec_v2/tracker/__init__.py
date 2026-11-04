@@ -187,6 +187,13 @@ class TrackerRun:
     def done(self) -> bool:
         return self.stages.get("propose") == "done"
 
+    @property
+    def phase(self) -> str:
+        """Where extraction is: the checkpoint's phase, else inferred from the stage."""
+        if self.progress:
+            return str(self.progress.get("phase", "?"))
+        return "done" if self.stages.get("extract") == "done" else "no catalog yet"
+
 
 @dataclass
 class TrackerItem:

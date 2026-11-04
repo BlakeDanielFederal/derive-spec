@@ -74,7 +74,7 @@ def _live_runs_section(result: TrackerResult) -> list[str]:
     for run in included:
         stages = " / ".join(run.stages.get(stage, "?") for stage in ("extract", "group", "propose"))
         progress = run.progress or {}
-        phase = str(progress.get("phase", "no catalog yet"))
+        phase = run.phase
         if run.partial:
             phase += " (partial)"
         if run.stalled_minutes is not None:
@@ -241,22 +241,34 @@ def render_tracker_json(result: TrackerResult, run_ids: list[str]) -> str:
     return json.dumps(payload, indent=1, sort_keys=True)
 
 
-def write_views(home: Path, result: TrackerResult, command: str = "build") -> list[Path]:
-    """Write all generated views under the tracker home."""
+def write_views(
+    home: Path, result: TrackerResult, command: str = "build", *, only_if_changed: bool = False
+) -> list[Path]:
+    """Write the generated views under the tracker home; with ``only_if_changed``
+    a view whose content differs from the file only in the banner stamp is left
+    untouched (and not returned) — the watch loop's write-on-change."""
     run_ids = [r.run_id for r in result.runs if r.included]
-    written: list[Path] = []
-    written.append(_write(home / STATUS_FILENAME, render_status(result, run_ids)))
+    candidates: list[tuple[Path, str]] = [(home / STATUS_FILENAME, render_status(result, run_ids))]
     features_dir = home / FEATURES_DIRNAME
     for feature in sorted({name for i in result.items for name in i.features}):
-        written.append(
-            _write(
-                features_dir / f"{_feature_slug(feature)}.md", render_feature_page(result, feature, run_ids)
-            )
+        candidates.append(
+            (features_dir / f"{_feature_slug(feature)}.md", render_feature_page(result, feature, run_ids))
         )
-    written.append(_write(home / DATA_DIRNAME / TRACKER_JSON_FILENAME, render_tracker_json(result, run_ids)))
+    candidates.append((home / DATA_DIRNAME / TRACKER_JSON_FILENAME, render_tracker_json(result, run_ids)))
+    written: list[Path] = []
+    for path, text in candidates:
+        if only_if_changed and path.is_file():
+            try:
+                existing = path.read_text(encoding="utf-8")
+            except OSError:
+                existing = ""
+            if strip_stamp(existing) == strip_stamp(text):
+                continue
+        write_text_atomic(path, text)
+        written.append(path)
     return written
 
 
-def _write(path: Path, text: str) -> Path:
-    write_text_atomic(path, text)
-    return path
+def strip_stamp(text: str) -> str:
+    """A view minus its banner time line — what 'unchanged' means."""
+    return "\n".join(line for line in text.splitlines() if not line.startswith("     at:"))

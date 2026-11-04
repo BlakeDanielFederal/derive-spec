@@ -573,6 +573,43 @@ def tracker_health(
     _emit(payload, lint, as_json=json_output, exit_code=1 if lint else 0)
 
 
+@tracker_app.command("watch")
+def tracker_watch(
+    home: Path | None = HomeOpt,
+    interval: float = typer.Option(5.0, "--interval", help="seconds between polls"),
+    stall_minutes: float = StallOpt,
+    once: bool = typer.Option(False, "--once", help="one pass, then exit"),
+    until_done: bool = typer.Option(
+        False, "--until-done", help="exit after the rebuild in which every included run's propose is done"
+    ),
+    json_output: bool = JsonOpt,
+) -> None:
+    """Rebuild the views whenever a discovered run changes (polling; zero runner calls)."""
+    from derive_spec_v2.tracker.watch import watch
+
+    home_path, config, findings = _tracker_context(home)
+    if config is None:
+        _emit({"home": str(home_path)}, findings, as_json=json_output, exit_code=2)
+        return
+    outcome = watch(
+        home_path,
+        config,
+        interval=interval,
+        stall_minutes=stall_minutes,
+        once=once,
+        until_done=until_done,
+        emit=(lambda _line: None) if json_output else typer.echo,
+    )
+    payload = {
+        "home": str(home_path),
+        "passes": outcome.passes,
+        "rebuilds": outcome.rebuilds,
+        "stopped": outcome.stopped,
+        "lines": outcome.lines,
+    }
+    _emit(payload, outcome.findings, as_json=json_output, exit_code=0)
+
+
 @app.command()
 def doctor(
     config: Path | None = ConfigOpt,

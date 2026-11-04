@@ -19,6 +19,8 @@ flowchart TD
         DTO --> REN[render.py\nRULE-NNN contract]
     end
     REN --> BR["BUSINESS_RULES.md + DATA_OBJECTS.md"]
+    EXTRACT -. "checkpoint after every barrier:\npartial · no ids · pending · progress" .-> CK[("analysis/rules_result.json")]
+    CK -.-> WATCH["ds2 tracker watch\nSTATUS.md live-runs section"]
     BR --> BOOT
     subgraph GROUP["Stage B — group (bootstrap-first)"]
         BOOT[runner: bootstrap selection\nsetup/scaffolding rules, FIRST set] --> GRP[runner: capability grouping\nremainder]
@@ -81,6 +83,10 @@ resume and the journal replays completed calls without re-spawning.
 
 - **A** — rule cards (`RULE-NNN`, category, priority, one `path:line` citation,
   Given/When/Then); every citation referee-checked; P0 rules two-judge panel.
+  The catalog is checkpointed after every barrier (`partial: true`, no ids, the
+  pending candidates, a `progress` block); ids are assigned once, at completion,
+  and the markdown cards are rendered only then. `ds2 group`, `packet build`,
+  and `parity prepare` refuse a checkpoint with `E_EXTRACT_PARTIAL`.
 - **B** — bootstrap group first (setup/scaffolding rules), then capability groups;
   deterministic partition check spans all groups (each rule exactly once, ≥2 per
   group, ≤3 repairs, then mechanical fallback with `W_GROUP_FALLBACK`).
@@ -127,22 +133,38 @@ example.
 flowchart LR
     T["add-extraction-tracker<br/>change 2 — APPLIED & ARCHIVED<br/>openspec/specs/extraction-tracker + tracker-inventory"] --> D["add-disposition-packets<br/>change 3 — APPLIED & ARCHIVED<br/>openspec/specs/disposition-packets"]
     D --> P["add-parity-harness-and-implementation-order<br/>change 4 — APPLIED & ARCHIVED<br/>openspec/specs/parity-harness + implementation-order + package-tests"]
-    P --> L["add-live-extraction-tracking<br/>change 5 — PROPOSED, strict-valid, not applied<br/>new extraction-checkpoints · modifies extraction-tracker + tracker-inventory"]
+    P --> L["add-live-extraction-tracking<br/>change 5 — APPLIED<br/>new extraction-checkpoints · modifies extraction-tracker + tracker-inventory"]
 ```
 
-### Live extraction tracking (proposed — change 5)
+### Live extraction tracking (applied — change 5)
 
-The tracker only ever saw a run after a stage finished, because the extract stage
-holds its catalog in memory and writes `rules_result.json` once, at the end. The
-proposal makes progress observable while it happens, with zero runner calls: the
-extract stage checkpoints its catalog after every barrier (`partial: true` plus a
-`progress` block — phase, round, counts, mined files, calls, cost; no `RULE-NNN`
-ids and no rendered cards until completion; `E_EXTRACT_PARTIAL` guards group,
-packet, and parity), the ladder grows `sighted` (candidate awaiting its referee)
-and `verified` (every confirming rule has a `same`/`meets`/`expected_diff` parity
-verdict), STATUS.md gains a live-runs section with a `W_TRACKER_RUN_STALLED` lint,
-and `ds2 tracker watch` polls the run files and rewrites views only when they
-change. Decisions D1–D8 in the change's design.md.
+The tracker used to see a run only after a stage finished, because the extract
+stage held its catalog in memory and wrote `rules_result.json` once, at the end.
+Progress is now observable while it happens, with zero runner calls: the extract
+stage checkpoints its catalog after every barrier (`partial: true` plus a
+`progress` block — phase, round, shards, counts, mined files, calls, cost,
+updated-at; no `RULE-NNN` ids and no rendered cards until completion; the stage
+status is `running` from the first checkpoint; `E_EXTRACT_PARTIAL` guards group,
+packet, and parity), the ladder grows `sighted` (a candidate awaiting its referee)
+and `verified` (every confirming rule in a gate-passed change has a
+`same`/`meets`/`expected_diff` parity verdict), STATUS.md gains a live-runs
+section (phase, counts, cost, last checkpoint, newest journaled call) with the
+`W_TRACKER_RUN_STALLED` lint (`--stall-minutes`, default 15), and
+`ds2 tracker watch` polls the run files by mtime+size (default 5 s), rewrites a
+view only when it differs beyond the banner stamp, prints one delta line per
+rebuild, keeps the previous views on a torn read, and exits on interrupt,
+`--once`, or `--until-done`. Decisions D1–D8 in the change's design.md.
+
+```mermaid
+flowchart LR
+    RUN["ds2 run (extract stage)"] -- "every barrier" --> CK[("rules_result.json\npartial + progress")]
+    RUN -- "first checkpoint" --> ST[("state.json\nextract: running")]
+    RUN -- "every call" --> JL[("journal.jsonl")]
+    CK & ST & JL -- "poll: mtime + size" --> W["tracker watch"]
+    W -- "changed?" --> B["build_rollup\nladder: discovered → mined → sighted →\nconfirmed → grouped → proposed → verified"]
+    B -- "write only when content changed" --> V["STATUS.md · features/ · data/tracker.json"]
+    B -- "stages not done,\nno write for N min" --> S["W_TRACKER_RUN_STALLED"]
+```
 
 ### The parity stage (applied)
 
@@ -193,5 +215,5 @@ The tracker joins the stores onto items (per-item `dispositions` keys, per-featu
 `callsNeeded`/`decided` columns).
 
 The 2026-10-26/11-03 series is complete: tracker, dispositions, and parity are
-applied and shipped as `ds2` commands. Change 5 (live extraction tracking) is
-proposed and strict-valid, awaiting apply.
+applied and shipped as `ds2` commands; change 5 (live extraction tracking,
+2026-11-04) is applied on top.
