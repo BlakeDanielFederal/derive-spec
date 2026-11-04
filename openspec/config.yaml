@@ -1,0 +1,33 @@
+schema: spec-driven
+
+context: |
+  derive-spec v2 ("ds2"): an autonomous legacy-to-OpenSpec pipeline. Deterministic
+  Python orchestrates; every agentic step is one schema-validated, journaled call to a
+  pluggable headless AI coding CLI (runner). Constraints an agent cannot infer from code:
+  runners NEVER write files — the orchestrator is the sole filesystem writer; BUSINESS_RULES.md
+  rule cards use the ### RULE-NNN: heading contract; untrusted mined text re-entering prompts
+  is fenced; findings use the E_*/W_* registry in findings.py; everything --json with exit
+  codes 0/1/2 (2 = setup error); stage state in <out>/.derive-spec/{state.json,journal.jsonl}
+  is resume-keyed by call hash — never re-spend a journaled call; failures degrade to recorded
+  gaps, never mid-run aborts; openspec strict validate does not check per-capability deltas —
+  capability_coverage() does; openspec is installed from GitHub main (~/programs/openspec).
+  These three changes were drafted in derive-spec v1 (~/programs/derive-spec) and port here
+  verbatim as the roadmap: adapt their mechanics to v2's architecture (rule cards, journal,
+  GROUPINGS.json, runner calls) when applying.
+
+rules:
+  proposal:
+    - State what is out of scope explicitly
+    - Every capability listed under Capabilities gets a delta spec
+    - Reference the design decision ids (D1, D2, ...) that each change follows
+  specs:
+    - One Requirement per behavior; requirements use SHALL or MUST
+    - Every requirement has at least one Scenario with WHEN/THEN bullets
+    - Scenarios name concrete commands, findings codes, or file shapes
+    - No implementation details (class names, library choices) in requirement text
+  design:
+    - Decisions carry an id, the chosen option, and the rejected alternative with why
+    - Compatibility rules (what is additive, what migrates) are explicit
+  tasks:
+    - Numbered task groups with checkbox items; verification stated inline per task
+    - Each group ends with a green gate (pytest, ruff, or strict validate)

@@ -106,3 +106,25 @@ proposal/design/tasks get concrete scaffold content (project init, build
 tooling, domain model from DATA_OBJECTS.md, persistence, CI, smoke test) and the
 design records the stack decision; without them the package stays
 target-agnostic and design.md carries a "choose the target stack" open question.
+
+## Development roadmap (this repo's own openspec/)
+
+The repo's openspec workspace carries the three-change series drafted in
+derive-spec v1, applied in queue order. Mechanics written against v1's
+architecture are adapted to v2's (rule cards, journal, GROUPINGS.json, runner
+calls) at apply time.
+
+```mermaid
+flowchart LR
+    T["add-extraction-tracker<br/>change 2 of the series<br/>complete · strict-valid · 0/24 tasks"] --> D["add-disposition-packets<br/>change 3 of the series<br/>complete · strict-valid · 0/24 tasks"]
+    D --> P["add-parity-harness-and-implementation-order<br/>change 4 of the series<br/>complete · strict-valid · 0/36 tasks<br/>(specs + tasks completed in this repo)"]
+```
+
+- **tracker** (before 3, 4): deterministic coverage rollup — one hand-edited
+  `tracker.toml` in, generated STATUS/views out; dispositions and parity later
+  ride its extensible-columns hook.
+- **dispositions** (before 4): the keep/change/skip/not-sure packet stage;
+  parity's `expected_diff` consumes its recorded answers.
+- **parity + order** (last): generated parity scenarios/seeds/tests, the
+  workspace harness + adapter stubs, `depends_on` edges, generated INDEX, and
+  the enforcement surfaces.
