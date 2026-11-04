@@ -26,6 +26,7 @@ from derive_spec_v2.models.state import RunStateDoc, SourceSnapshot, StageStatus
 from derive_spec_v2.report import REPORT_FILENAME, render_report, write_report
 from derive_spec_v2.runner import get_runner
 from derive_spec_v2.state import Journal, StateStore, state_dir
+from derive_spec_v2.tracker import TrackerConfig
 
 app = typer.Typer(
     name="ds2",
@@ -285,6 +286,105 @@ def _exit_code(state: RunStateDoc, findings: list[Finding]) -> int:
 def version() -> None:
     """Print the derive-spec v2 version."""
     typer.echo(f"ds2 {__version__}")
+
+
+# -- the tracker command group (deterministic; zero runner calls) ------------
+
+tracker_app = typer.Typer(help="Estate-scoped coverage rollup across discovered runs.")
+app.add_typer(tracker_app, name="tracker")
+
+HomeOpt = typer.Option(None, "--home", help="tracker home (default ./derived-specs/tracker)")
+
+
+def _tracker_context(home: Path | None) -> tuple[Path, TrackerConfig | None, list[Finding]]:
+    from derive_spec_v2.tracker import DEFAULT_HOME as _default
+    from derive_spec_v2.tracker import TOML_FILENAME, read_tracker_toml
+
+    home_path = Path(home) if home else _default
+    config, findings = read_tracker_toml(home_path / TOML_FILENAME)
+    return home_path, config, findings
+
+
+@tracker_app.command("init")
+def tracker_init(
+    source: Path = typer.Argument(..., help="legacy repository the tracker watches"),
+    home: Path | None = HomeOpt,
+    json_output: bool = JsonOpt,
+) -> None:
+    """Write the tracker home; seed features from top-level source directories."""
+    from derive_spec_v2.textio import write_text_atomic
+    from derive_spec_v2.tracker import DEFAULT_HOME, TOML_FILENAME, render_tracker_toml, seed_features
+
+    source = source.expanduser().resolve()
+    if not source.is_dir():
+        typer.echo(f"ERROR E_SOURCE_MISSING: {source} does not exist", err=True)
+        raise typer.Exit(2)
+    home_path = Path(home).expanduser() if home else DEFAULT_HOME
+    home_path.mkdir(parents=True, exist_ok=True)
+    toml_path = home_path / TOML_FILENAME
+    kept = toml_path.is_file()
+    if not kept:
+        write_text_atomic(toml_path, render_tracker_toml(source, seed_features(source)))
+    payload = {
+        "home": str(home_path),
+        "trackerToml": "kept (already edited)" if kept else "written (seeded)",
+        "features": [f.name for f in seed_features(source)],
+    }
+    _emit(payload, [], as_json=json_output)
+
+
+@tracker_app.command("build")
+def tracker_build(
+    home: Path | None = HomeOpt,
+    json_output: bool = JsonOpt,
+) -> None:
+    """Rollup across discovered runs; write STATUS.md, feature pages, tracker.json."""
+    from derive_spec_v2.tracker import build_rollup, discover_runs, health_findings
+    from derive_spec_v2.tracker.views import write_views
+
+    home_path, config, findings = _tracker_context(home)
+    if config is None:
+        _emit({"home": str(home_path)}, findings, as_json=json_output, exit_code=2)
+        return
+    runs = discover_runs(home_path.parent)
+    result = build_rollup(config, runs)
+    lint = health_findings(result)
+    result.health = lint  # STATUS.md carries the full lint; build still exits 0
+    written = write_views(home_path, result)
+    payload = {
+        "home": str(home_path),
+        "runs": len(runs),
+        "includedRuns": sum(1 for r in runs if r.included),
+        "items": len(result.items),
+        "health": len(lint),
+        "anomalies": len(result.anomalies),
+        "written": [str(p) for p in written],
+    }
+    _emit(payload, lint, as_json=json_output, exit_code=0)
+
+
+@tracker_app.command("health")
+def tracker_health(
+    home: Path | None = HomeOpt,
+    json_output: bool = JsonOpt,
+) -> None:
+    """The staleness lint; exits 1 when any warning is reported."""
+    from derive_spec_v2.tracker import build_rollup, discover_runs, health_findings
+
+    home_path, config, findings = _tracker_context(home)
+    if config is None:
+        _emit({"home": str(home_path)}, findings, as_json=json_output, exit_code=2)
+        return
+    runs = discover_runs(home_path.parent)
+    result = build_rollup(config, runs)
+    lint = health_findings(result)
+    payload = {
+        "home": str(home_path),
+        "warnings": len(lint),
+        "runs": len(runs),
+        "items": len(result.items),
+    }
+    _emit(payload, lint, as_json=json_output, exit_code=1 if lint else 0)
 
 
 @app.command()

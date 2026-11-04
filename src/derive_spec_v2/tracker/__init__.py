@@ -1,0 +1,481 @@
+"""The extraction tracker — estate-scoped coverage, derived across runs.
+
+Zero runner calls: the tracker is fully deterministic. It reads each discovered
+run's shard list, confirmed rules, groups and change gates, joins them onto the
+inventory produced by the vendored source walk, and renders bannered views.
+``tracker.toml`` is the only hand-edited file in the tracker home.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from derive_spec_v2.extract.pipeline import ANALYSIS_SUBDIR, MODULES_FILENAME, RULES_RESULT_FILENAME
+from derive_spec_v2.extract.shards import SKIP_DIRS, SOURCE_EXT, count_lines, matcher
+from derive_spec_v2.findings import Finding, error, warning
+from derive_spec_v2.group import GROUPINGS_FILENAME
+from derive_spec_v2.models.grouping import GroupingsFile
+from derive_spec_v2.models.rules import RuleCatalog
+from derive_spec_v2.models.state import RunStateDoc
+from derive_spec_v2.state import STATE_DIRNAME, STATE_FILENAME
+
+TOML_FILENAME = "tracker.toml"
+DEFAULT_HOME = Path("derived-specs") / "tracker"
+
+RUNGS = ("discovered", "mined", "confirmed", "grouped", "proposed")
+UNASSIGNED = "(unassigned)"
+
+_KIND_BY_EXT = {
+    ".cbl": "cobol",
+    ".cob": "cobol",
+    ".cobol": "cobol",
+    ".cpy": "cobol",
+    ".rpg": "rpg",
+    ".rpgle": "rpg",
+    ".sqlrpgle": "rpg",
+    ".jcl": "jcl",
+    ".sql": "sql",
+    ".pks": "sql",
+    ".pkb": "sql",
+    ".plsql": "sql",
+    ".java": "java",
+    ".kt": "kotlin",
+    ".cs": "dotnet",
+    ".vb": "dotnet",
+    ".js": "javascript",
+    ".jsx": "javascript",
+    ".ts": "typescript",
+    ".tsx": "typescript",
+    ".py": "python",
+    ".rb": "ruby",
+    ".php": "php",
+    ".go": "go",
+    ".rs": "rust",
+    ".swift": "swift",
+    ".c": "c",
+    ".h": "c",
+    ".cpp": "cpp",
+    ".hpp": "cpp",
+    ".sh": "shell",
+}
+
+
+def kind_for(path: str) -> str:
+    return _KIND_BY_EXT.get(Path(path).suffix.lower(), "other")
+
+
+# ---------------------------------------------------------------------------
+# tracker.toml — the only hand-edited input
+
+
+@dataclass
+class Feature:
+    name: str
+    area: str = ""
+    selection: list[str] = field(default_factory=list)
+
+
+@dataclass
+class Exclusion:
+    glob: str
+    reason: str = ""
+
+
+@dataclass
+class Signoff:
+    feature: str
+    when: str = ""
+
+
+@dataclass
+class TrackerConfig:
+    source_root: Path
+    features: list[Feature] = field(default_factory=list)
+    exclusions: list[Exclusion] = field(default_factory=list)
+    signoffs: list[Signoff] = field(default_factory=list)
+
+
+def read_tracker_toml(path: Path) -> tuple[TrackerConfig | None, list[Finding]]:
+    """Parse tracker.toml; setup errors come back as E_CONFIG findings."""
+    if not path.is_file():
+        return None, [
+            error("E_CONFIG", f"no tracker.toml at {path} (run: ds2 tracker init <source>)", where=str(path))
+        ]
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except tomllib.TOMLDecodeError as exc:
+        return None, [error("E_CONFIG", f"tracker.toml does not parse: {exc}", where=str(path))]
+
+    findings: list[Finding] = []
+    root = data.get("source", {}).get("root")
+    if not root:
+        return None, [error("E_CONFIG", "tracker.toml needs [source] root", where=str(path))]
+    features: list[Feature] = []
+    for index, raw in enumerate(data.get("features", []), start=1):
+        if not isinstance(raw, dict):
+            findings.append(error("E_CONFIG", f"feature #{index} is not a table", where=str(path)))
+            continue
+        name = str(raw.get("name") or "").strip()
+        selection = [str(s).strip() for s in raw.get("selection", []) if str(s).strip()]
+        if not name:
+            findings.append(error("E_CONFIG", f"feature #{index} has no name", where=str(path)))
+        if not selection:
+            findings.append(error("E_CONFIG", f"feature '{name or index}' has no selection", where=str(path)))
+        if name and selection:
+            features.append(Feature(name=name, area=str(raw.get("area", "")), selection=selection))
+    exclusions = [
+        Exclusion(glob=str(e.get("glob", "")), reason=str(e.get("reason", "")))
+        for e in data.get("exclusions", [])
+        if isinstance(e, dict) and str(e.get("glob", "")).strip()
+    ]
+    signoffs = [
+        Signoff(feature=str(s.get("feature", "")), when=str(s.get("when", "")))
+        for s in data.get("signoffs", [])
+        if isinstance(s, dict) and str(s.get("feature", "")).strip()
+    ]
+    if findings:
+        return None, findings
+    return (
+        TrackerConfig(
+            source_root=Path(str(root)).expanduser(),
+            features=features,
+            exclusions=exclusions,
+            signoffs=signoffs,
+        ),
+        [],
+    )
+
+
+# ---------------------------------------------------------------------------
+# runs, items, rollup
+
+
+@dataclass
+class TrackerRun:
+    directory: Path
+    system: str
+    run_id: str
+    created: str
+    included: bool = True
+    reason: str = ""
+
+
+@dataclass
+class TrackerItem:
+    path: str
+    kind: str
+    loc: int
+    features: list[str] = field(default_factory=list)
+    excluded: bool = False
+    exclusion_reason: str = ""
+    rung: str = "discovered"
+    mined_by: list[str] = field(default_factory=list)  # run directory names
+    rules: dict[str, list[str]] = field(default_factory=dict)  # confirmed/grouped/proposed → rule ids
+    changed_at: str = ""  # newest touching run's ISO date, for sign-off staleness
+
+
+@dataclass
+class Rollup:
+    feature: str
+    files_per_rung: dict[str, int] = field(default_factory=dict)
+    rules: int = 0
+
+
+@dataclass
+class TrackerResult:
+    config: TrackerConfig
+    items: list[TrackerItem]
+    runs: list[TrackerRun]
+    rollups: list[Rollup]
+    health: list[Finding]
+    anomalies: list[str]
+
+
+def discover_runs(parent: Path) -> list[TrackerRun]:
+    """Every directory under `parent` holding a run state file."""
+    runs: list[TrackerRun] = []
+    if not parent.is_dir():
+        return runs
+    for directory in sorted(parent.iterdir()):
+        state_path = directory / STATE_DIRNAME / STATE_FILENAME
+        if not state_path.is_file():
+            continue
+        try:
+            state = RunStateDoc.model_validate_json(state_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            runs.append(
+                TrackerRun(
+                    directory=directory,
+                    system="?",
+                    run_id="?",
+                    created="",
+                    included=False,
+                    reason="unreadable state",
+                )
+            )
+            continue
+        runs.append(
+            TrackerRun(directory=directory, system=state.system, run_id=state.runId, created=state.created)
+        )
+    return runs
+
+
+def build_inventory(
+    source_root: Path, features: list[Feature], exclusions: list[Exclusion]
+) -> list[TrackerItem]:
+    """The denominator: the vendored source walk, one item per minable file."""
+    items: list[TrackerItem] = []
+    for root, dirs, names in os.walk(source_root):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not d.startswith(".")]
+        for name in sorted(names):
+            if Path(name).suffix.lower() not in SOURCE_EXT:
+                continue
+            path = Path(root) / name
+            rel = path.relative_to(source_root).as_posix()
+            item = TrackerItem(path=rel, kind=kind_for(rel), loc=count_lines(str(path)) or 0)
+            for feature in features:
+                if any(matcher(sel)(rel) for sel in feature.selection):
+                    item.features.append(feature.name)
+            for exclusion in exclusions:
+                if matcher(exclusion.glob)(rel):
+                    item.excluded = True
+                    item.exclusion_reason = exclusion.reason
+                    break
+            items.append(item)
+    return sorted(items, key=lambda i: i.path)
+
+
+def _read_json(path: Path, health: list[Finding], run: TrackerRun) -> Any | None:
+    if not path.is_file():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except ValueError:
+        health.append(warning("W_TRACKER_RUN_SKIPPED", f"{run.directory.name}: unreadable {path.name}"))
+        return None
+
+
+def _rung_rank(rung: str) -> int:
+    return RUNGS.index(rung) if rung in RUNGS else -1
+
+
+def _touch(item: TrackerItem, run: TrackerRun, rung: str, rule_id: str = "") -> None:
+    if rung == "mined":
+        if run.directory.name not in item.mined_by:
+            item.mined_by.append(run.directory.name)
+    else:
+        bucket = item.rules.setdefault(rung, [])
+        if rule_id and rule_id not in bucket:
+            bucket.append(rule_id)
+    if run.created[:10] > (item.changed_at or ""):
+        item.changed_at = run.created[:10]
+
+
+def join_run(items: list[TrackerItem], run: TrackerRun, health: list[Finding], anomalies: list[str]) -> None:
+    """The mechanical joins for one run; unknown references become anomalies."""
+    by_path = {item.path: item for item in items}
+
+    def resolve(path: str, rung: str, rule_id: str = "") -> None:
+        item = by_path.get(path)
+        if item is None:
+            anomalies.append(
+                f"{run.directory.name}: {rung} references '{path}', "
+                "which the inventory walk does not discover"
+            )
+            return
+        _touch(item, run, rung, rule_id)
+
+    analysis = run.directory / ANALYSIS_SUBDIR
+    for shard in _read_json(analysis / MODULES_FILENAME, health, run) or []:
+        if isinstance(shard, dict):
+            for rel in shard.get("files", []):
+                resolve(str(rel), "mined")
+
+    confirmed: dict[str, str] = {}  # ruleId → citation path
+    rules_result = _read_json(analysis / RULES_RESULT_FILENAME, health, run)
+    if rules_result is not None:
+        try:
+            catalog = RuleCatalog.model_validate(rules_result)
+        except ValueError as exc:
+            health.append(warning("W_TRACKER_RUN_SKIPPED", f"{run.directory.name}: unreadable rules ({exc})"))
+        else:
+            for rule in catalog.confirmed:
+                rule_id = rule.ruleId or ""
+                citation = rule.source.split(":")[0]
+                confirmed[rule_id] = citation
+                resolve(citation, "confirmed", rule_id)
+
+    grouped_ids: set[str] = set()
+    groupings = _read_json(analysis / GROUPINGS_FILENAME, health, run)
+    if groupings is not None:
+        try:
+            parsed = GroupingsFile.model_validate(groupings)
+        except ValueError:
+            parsed = GroupingsFile()
+        for group in parsed.groups:
+            grouped_ids.update(group.ruleIds)
+
+    proposed_ids: set[str] = set()
+    try:
+        state = RunStateDoc.model_validate_json(
+            (run.directory / STATE_DIRNAME / STATE_FILENAME).read_text(encoding="utf-8")
+        )
+    except (OSError, ValueError):
+        state = None
+    if state is not None:
+        for change in state.propose.changes:
+            if change.status == "gate-passed":
+                proposed_ids.update(change.ruleIds)
+
+    for rule_id, citation in confirmed.items():
+        if rule_id in grouped_ids:
+            resolve(citation, "grouped", rule_id)
+        if rule_id in proposed_ids:
+            resolve(citation, "proposed", rule_id)
+
+
+def build_rollup(config: TrackerConfig, runs: list[TrackerRun]) -> TrackerResult:
+    """Inventory + all run joins + per-feature rollups."""
+    source_name = config.source_root.name
+    for run in runs:
+        if run.included and run.system != source_name:
+            run.included = False
+            run.reason = f"system '{run.system}' does not match source '{source_name}'"
+    items = build_inventory(config.source_root, config.features, config.exclusions)
+    health: list[Finding] = []
+    anomalies: list[str] = []
+    for run in runs:
+        if not run.included:
+            health.append(warning("W_TRACKER_RUN_SKIPPED", f"{run.directory.name}: {run.reason}"))
+            continue
+        join_run(items, run, health, anomalies)
+
+    for item in items:
+        ranks = [_rung_rank(rung) for rung in item.rules]
+        if item.mined_by:
+            ranks.append(_rung_rank("mined"))
+        if ranks:
+            item.rung = RUNGS[max(ranks)]
+
+    feature_names = (
+        [f.name for f in config.features]
+        + [
+            name
+            for name in sorted({n for i in items for n in i.features} - {f.name for f in config.features})
+        ]
+        + [UNASSIGNED]
+    )
+    rollups: list[Rollup] = []
+    for feature in feature_names:
+        members = [
+            i
+            for i in items
+            if not i.excluded
+            and (
+                (feature == UNASSIGNED and not i.features)
+                or (feature != UNASSIGNED and feature in i.features)
+            )
+        ]
+        per_rung = {rung: sum(1 for i in members if i.rung == rung) for rung in RUNGS}
+        rules = {rid for i in members for ids in i.rules.values() for rid in ids}
+        rollups.append(Rollup(feature=feature, files_per_rung=per_rung, rules=len(rules)))
+
+    return TrackerResult(
+        config=config, items=items, runs=runs, rollups=rollups, health=health, anomalies=anomalies
+    )
+
+
+# ---------------------------------------------------------------------------
+# health lint
+
+
+def health_findings(result: TrackerResult) -> list[Finding]:
+    """Run-level warnings plus the input's own staleness lint."""
+    findings = list(result.health)
+    items = result.items
+    for feature in result.config.features:
+        if not any(any(matcher(sel)(i.path) for sel in feature.selection) for i in items):
+            findings.append(
+                warning(
+                    "W_TRACKER_STALE_SELECTION",
+                    f"feature '{feature.name}': no inventory item matches its selection",
+                )
+            )
+    for exclusion in result.config.exclusions:
+        if not any(matcher(exclusion.glob)(i.path) for i in items):
+            findings.append(
+                warning("W_TRACKER_STALE_EXCLUSION", f"exclusion '{exclusion.glob}' matches no item")
+            )
+    unassigned = [i.path for i in items if not i.excluded and not i.features]
+    for path in unassigned[:20]:
+        findings.append(warning("W_TRACKER_UNASSIGNED", f"{path} is in no feature"))
+    if len(unassigned) > 20:
+        findings.append(
+            warning("W_TRACKER_UNASSIGNED", f"… and {len(unassigned) - 20} more unassigned items")
+        )
+    for signoff in result.config.signoffs:
+        dates = {i.changed_at for i in items if signoff.feature in i.features and i.changed_at}
+        newest = max(dates, default="")
+        if newest and newest > signoff.when:
+            findings.append(
+                warning(
+                    "W_TRACKER_SIGNOFF_STALE",
+                    f"feature '{signoff.feature}' was signed off {signoff.when} "
+                    f"but a run touched it {newest}",
+                )
+            )
+    return findings
+
+
+# ---------------------------------------------------------------------------
+# init (the only writer of tracker.toml)
+
+
+def seed_features(source_root: Path) -> list[Feature]:
+    """One feature per top-level source directory that contains minable files."""
+    features: list[Feature] = []
+    for entry in sorted(source_root.iterdir()):
+        if not entry.is_dir() or entry.name in SKIP_DIRS or entry.name.startswith("."):
+            continue
+        if not any(p.suffix.lower() in SOURCE_EXT for p in entry.rglob("*") if p.is_file()):
+            continue
+        features.append(Feature(name=entry.name, selection=[f"{entry.name}/*"]))
+    return features
+
+
+def render_tracker_toml(source_root: Path, features: list[Feature]) -> str:
+    lines = [
+        "# derive-spec extraction tracker — the only hand-edited file in this home.",
+        "# Generated views (STATUS.md, features/, data/) carry DO-NOT-EDIT banners.",
+        "",
+        "[source]",
+        f'root = "{source_root}"',
+        "",
+        "# Feature slices of the estate: name, optional area, selection globs over",
+        "# repo-relative paths (a plain name also matches what lies beneath it).",
+    ]
+    for feature in features:
+        lines += ["", "[[features]]", f'name = "{feature.name}"']
+        if feature.area:
+            lines.append(f'area = "{feature.area}"')
+        lines.append("selection = [" + ", ".join(f'"{s}"' for s in feature.selection) + "]")
+    lines += [
+        "",
+        "# Excluded files stay visible in data/tracker.json with their reason.",
+        "# [[exclusions]]",
+        '# glob = "generated/*"',
+        '# reason = "machine-generated code"',
+        "",
+        "# Per-feature sign-offs: feature + date (YYYY-MM-DD). Health flags a sign-off",
+        "# older than the newest run touching the feature.",
+        "# [[signoffs]]",
+        '# feature = "' + (features[0].name if features else "feature") + '"',
+        '# when = "2026-01-01"',
+        "",
+    ]
+    return "\n".join(lines)

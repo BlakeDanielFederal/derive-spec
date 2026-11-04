@@ -2,91 +2,63 @@
 
 ## Purpose
 
-Tracks business-rule coverage across the whole legacy repo as derive-spec works slice by slice
-and file by file: one hand-edited input, a deterministic rollup over the pipeline's own state,
-and generated views with health lint — so coverage is derived, never re-recorded by hand.
+Estate-scoped coverage made derivable: one hand-edited tracker.toml names the legacy source, the feature slices and the exclusions, and every generated view answers what of that estate the pipeline has mined, confirmed, grouped, and proposed — across runs, never re-recorded by hand.
 
 ## ADDED Requirements
 
 ### Requirement: One hand-edited input
-The tracker home SHALL hold exactly one file a person or agent edits — `tracker.toml` — with
-the feature list (name, area, item selection), explicit exclusions with reasons, and
-per-feature sign-offs. Every other file in the home SHALL be generated and carry a do-not-edit
-banner naming the command that regenerates it.
+The tracker home SHALL be configured by a single hand-edited `tracker.toml`: the legacy source root, feature slices (name, area, selection globs over repo-relative paths), exclusions with reasons, and per-feature sign-offs. Every other tracker file is generated and SHALL carry a do-not-edit banner stamped with the command, the time, and the included-run ids.
 
-#### Scenario: Editing the generated dashboard does not stick
-- **WHEN** `STATUS.md` is edited by hand and `tracker build` runs
-- **THEN** the edit is overwritten by the generated content with the banner restored
+#### Scenario: A generated view states its provenance
+- **WHEN** `tracker build` writes STATUS.md
+- **THEN** the file opens with a do-not-edit banner naming the command, the time, and the included-run ids
 
-### Requirement: Init writes the template and seeds the features
-`tracker init` SHALL write the tracker home from a template shipped inside the CLI, and SHALL
-seed `tracker.toml`'s feature list from the architecture map's modules and feature packages.
-It SHALL NOT replace an existing `tracker.toml`, and SHALL report what it wrote versus kept.
+### Requirement: Init seeds and never clobbers
+`tracker init` SHALL write the tracker home from a template and seed feature slices from the source's top-level directories; it SHALL keep an already-edited tracker.toml and report it kept, writing only missing generated files.
 
-#### Scenario: Init in a mapped workspace
-- **WHEN** `tracker init` runs in a workspace whose architecture map has six modules
-- **THEN** `tracker.toml` names a feature per module and feature package, and the generated dashboard shows every entry point unassigned
+#### Scenario: Init seeds but never clobbers
+- **WHEN** `tracker init` runs twice over a home whose tracker.toml was edited between runs
+- **THEN** the edited toml is kept and the command reports it kept, writing only missing generated files
 
-#### Scenario: Init respects an edited input
-- **WHEN** `tracker init` runs again after features were regrouped by hand
-- **THEN** `tracker.toml` is kept as edited and the run reports nothing written to it
+#### Scenario: Init without a topology seeds from the tree
+- **WHEN** `tracker init` runs over a source with no topology.json
+- **THEN** seeded features correspond to the top-level source directories, one per directory with a matching selection glob
 
-### Requirement: Build derives the coverage ladder from workspace state
-`tracker build` SHALL compute, per inventory item, the deepest state the pipeline records:
-`unassigned`, `assigned` (an assignment exists), `bundled` (a bundle record exists for the
-item), `drafted` (a live statement cites it), `judged` (its live statements carry judge
-verdicts), `reviewed` (a person marked its live statements accepted), `proposed` (its package
-passes `proposal check`). Handoff and ratification SHALL be reported per package but not
-counted as coverage states.
+### Requirement: Runs are discovered, not registered
+`tracker build` SHALL discover included runs as directories under the tracker home's parent that contain `.derive-spec/state.json`, and SHALL read only: each run's shard list (`extract-rules.modules.json`), its confirmed rules (`rules_result.json`), its groups (`GROUPINGS.json`), and its change gates (state.json). A run whose system differs from the tracker's source name, or whose state is unreadable, SHALL be reported as a health warning and skipped, never crash the build.
 
-#### Scenario: The ladder from real state
-- **WHEN** a package's statements are accepted, judged and review-marked accepted, and its plan passes `proposal check`
-- **THEN** the build reports its entry points at `proposed`, and the dashboard's per-feature counts match the state files
+#### Scenario: A fresh run appears without toml edits
+- **WHEN** a new run directory completes beside the tracker home and `tracker build` runs
+- **THEN** the new run's coverage is included with no tracker.toml change
 
-### Requirement: Coverage joins statements to items two ways
-Entry-point items SHALL join their statements via bundle provenance (the ledger's bundle
-records name the entry point; statements name the bundle). All other items SHALL join by
-cited evidence ranges overlapping the item's file and line range.
+### Requirement: The coverage ladder is derived from run state
+For every inventory item the build SHALL derive a ladder rung deterministically: `discovered` (the source walk found it) → `mined` (some run's shard list contains it) → `confirmed` (some run's confirmed rules cite it) → `grouped` (its confirming rule belongs to a group) → `proposed` (its confirming rule belongs to a gate-passed change). Rungs SHALL be computed by joins, never re-recorded; per-item records SHALL carry the covering rule ids per rung and an extensible key set for later columns.
 
-#### Scenario: Coverage by citation, not provenance
-- **WHEN** a PL/SQL routine item's file and line range overlaps an accepted statement's cited evidence
-- **THEN** the item reports at least `drafted` even though no bundle names it
+#### Scenario: A file climbs the ladder across runs
+- **WHEN** a file is mined by a first run and a later run confirms a rule citing it that lands in a gate-passed change
+- **THEN** its rung is `proposed` and its record names the covering rule id
 
-### Requirement: Judged is suggested, reviewed is confirmed
-Per-feature rollups SHALL report judged-only statements as **suggested** coverage and
-person-accepted statements as **confirmed** coverage, mirroring the port tracker's trust
-distinction, with the counts shown side by side.
+#### Scenario: A mined file with no rules stays visible
+- **WHEN** a file appeared in a run's shard list but no confirmed rule cites it
+- **THEN** its rung is `mined` and the per-feature view lists it under coverage gaps
 
-#### Scenario: A half-reviewed feature
-- **WHEN** a feature's ten covered items are judged but only four carry an accepted review mark
-- **THEN** the feature's row shows four confirmed and six suggested
+### Requirement: Generated views with provenance
+`tracker build` SHALL write, under the tracker home: `STATUS.md` (per-feature ladder table with rule counts, the runs section, and the health section), one `features/<id>.md` per feature (per-item rung and covering rules), and `data/tracker.json` (sorted flat items, per-feature rollups, health records). Every generated file SHALL carry a do-not-edit banner stamped with the command, time, and included-run ids; a rebuild with no state change SHALL differ only in the banner stamp.
 
-### Requirement: Generated views are deterministic and pinned
-`tracker build` SHALL regenerate the dashboard (`STATUS.md`), one page per feature
-(`features/<id>.md`), and `data/tracker.json` in sorted, deterministic order, each stamped with
-the source commit, the workspace path and the build time. The data file's per-item records
-SHALL leave room for later columns (dispositions, parity) without breaking readers.
+#### Scenario: A rebuild is stable
+- **WHEN** `tracker build` runs twice with no run or source change
+- **THEN** the generated views differ only in their timestamp stamps
 
-#### Scenario: Rebuild produces a minimal diff
-- **WHEN** `tracker build` runs twice with no state change between runs
-- **THEN** only the build-time stamp differs between the generated files
+### Requirement: The health lint
+`tracker health` SHALL run the same build and report, as warnings that never abort: `W_TRACKER_UNASSIGNED` (item in no feature), `W_TRACKER_STALE_SELECTION` (a selection glob matching nothing), `W_TRACKER_STALE_EXCLUSION` (an exclusion matching nothing), and `W_TRACKER_SIGNOFF_STALE` (a feature signed off before the newest run that touches it). `tracker health` run alone SHALL exit 1 when any warning is reported, and `tracker build` SHALL include the warnings in STATUS.md while exiting 0.
 
-### Requirement: Health lint flags the input's own staleness
-`tracker build` SHALL run a health check over `tracker.toml` and the inventory, reporting
-`W_TRACKER_*` warnings for: inventory items in no feature, feature selections that match no
-item, exclusions naming items that no longer exist, and sign-offs on features whose coverage
-changed since. Warnings SHALL NOT abort the build; `tracker health` SHALL run the same check
-alone and exit 1 when it finds any.
+#### Scenario: An exclusion rots
+- **WHEN** an excluded directory was deleted from the source
+- **THEN** `tracker health` reports `W_TRACKER_STALE_EXCLUSION` naming the glob, and the build still completes
 
-#### Scenario: A feature points at moved code
-- **WHEN** a feature selects a controller file that a legacy commit renamed
-- **THEN** the build warns `W_TRACKER_STALE_SELECTION` naming the file, and still builds the rest
+### Requirement: CLI surface
+The `ds2 tracker` command group SHALL expose `init`, `build`, and `health`, each with `--json` and exit codes 0/1/2 per the pipeline conventions (2 for setup errors such as a missing home or unparseable toml; 1 for health warnings in `health`; 0 otherwise). The default home SHALL be `./derived-specs/tracker`.
 
-### Requirement: The tracker home follows the output resolution
-The tracker home SHALL root at the resolved output directory like the other deliverables
-(`extract-tracker/` beside `reports/`), and workspace state SHALL never be written into it
-beyond the tracker's own generated files and `tracker.toml`.
-
-#### Scenario: Tracker under docs
-- **WHEN** `derive-spec.yaml` sets `output_dir: docs`
-- **THEN** `tracker init` writes `docs/extract-tracker/` and no tracker file appears under `.derive-spec/`
+#### Scenario: A missing home is a setup error
+- **WHEN** `tracker build` runs with no tracker home on disk
+- **THEN** the command exits 2 with an `E_CONFIG` finding naming the expected home

@@ -1,43 +1,41 @@
 # Tasks
 
-## 1. Inventory item contract and built-in extraction
+## 1. Tracker model and toml
 
-- [ ] 1.1 Add the inventory-item JSON schema (`id`, `kind`, `file`, `line`, `name`, `feature-hint`) to the packaged schemas with errors() support, verified by schema tests incl. a missing-field rejection
-- [ ] 1.2 Implement the extractor seam (`extractors.py`): built-in entry-point extraction from the index (all indexed kinds, `kind:file:line:name` ids) plus discovery of `.derive-spec/extractors/*.py` modules exposing `extract(source_root)`, verified by tests over the shop fixture index plus a temp extractor module
-- [ ] 1.3 Make malformed items and raising extractors tracker findings (extractor name + field/reason) that skip the item without aborting, verified by tests feeding a broken extractor and an invalid item
-- [ ] 1.4 Run `uv run pytest -q` and `uv run ruff check && uv run ruff format --check`; all green
+- [x] 1.1 Implement the inventory item and ladder model in `tracker/__init__.py`: item (`path`, `kind` from extension, `loc`), rung enum `discovered → mined → confirmed → grouped → proposed`, per-item covering rule ids, extensible keys; verified by unit tests over a synthetic item set
+- [x] 1.2 Implement `tracker.toml` reading via `tomllib` (source root, features with selection globs, exclusions with reason, sign-offs), with `E_CONFIG` findings for an unparseable or structurally invalid file (exit 2), verified by tests incl. a syntax-error toml and a feature without a selection
+- [x] 1.3 Reuse the sharder's `matcher` for selections/exclusions (glob or plain name, path-aware) and expose a helper assigning items to features; verified by tests for glob selection, plain-name selection, and the first-match-wins order
+- [x] 1.4 Run `uv run pytest -q` and `uv run ruff check && uv run ruff format --check`; all green
 
-## 2. tracker.toml and init
+## 2. Run discovery and coverage joins
 
-- [ ] 2.1 Implement tracker.toml reading via `tomllib` (features: name, area, selection by package/file-glob/kind; exclusions with reason; sign-offs), with a W_TRACKER finding for an unparseable file (exit 2), verified by tests incl. a syntax-error file
-- [ ] 2.2 Implement `tracker init`: write `<output root>/extract-tracker/` from the embedded template (STATUS.md skeleton, features/ dir, data/ dir) and seed tracker.toml's features from the architecture map (module=area, fp=feature), keeping an existing toml and reporting written/kept, verified by tests for fresh init, archmap seeding and the already-edited case
-- [ ] 2.3 Seed from entry-point kinds when no architecture map exists (bootstrap workspace), verified by a test with index but no map
-- [ ] 2.4 Verify the home follows `resolve_output` (docs/extract-tracker/ when configured, workspace root when unset; nothing lands under .derive-spec/), covered by tests in both states
-- [ ] 2.5 Run `uv run pytest -q` and `uv run ruff check && uv run ruff format --check`; all green
+- [x] 2.1 Implement run discovery: directories under the tracker home's parent containing `.derive-spec/state.json`; a run whose `system` mismatches the toml source name or whose state is unreadable is skipped with a `W_TRACKER_*` warning, verified by tests over a fixture runs tree (good, foreign-system, and corrupt runs)
+- [x] 2.2 Implement the joins: mined from `extract-rules.modules.json` file lists, confirmed from `rules_result.json` citations (citation path == item path), grouped from `GROUPINGS.json` rule ids, proposed from gate-passed change rule ids in state.json; verified by a test driving one file up the ladder across two fixture runs
+- [x] 2.3 Report citations naming no inventory item as coverage anomalies in the build output, verified by a fixture run citing a file outside the walk
+- [x] 2.4 Run `uv run pytest -q` and `uv run ruff check && uv run ruff format --check`; all green
 
-## 3. Coverage rollup
+## 3. Rollup and views
 
-- [ ] 3.1 Implement the ladder computation: unassigned -> assigned -> bundled -> drafted -> judged -> reviewed -> proposed, reading assignments, ledger bundle records (entry.id join), statements (bundle_id join), judge verdicts, review marks and a read-only `proposal check` per plan, verified by tests driving a package through the ladder state by state
-- [ ] 3.2 Implement citation-overlap coverage for non-endpoint items (evidence file+range intersection), verified by a test where a PL/SQL-style item is covered only by a citing statement
-- [ ] 3.3 Compute per-feature rollups with suggested (judged-only) and confirmed (accepted) counts shown side by side, plus package-level handoff/ratification reported but not counted, verified by a mixed-state test asserting both counts
-- [ ] 3.4 Run `uv run pytest -q` and `uv run ruff check && uv run ruff format --check`; all green
+- [x] 3.1 Implement the rollup: per-feature item counts per rung, per-feature rule counts, per-item records with covering rule ids; verified by a mixed-state fixture asserting all counts
+- [x] 3.2 Render `STATUS.md` (per-feature ladder table with rule counts, runs section, health section), `features/<id>.md` (per-item rung and covering rules), and `data/tracker.json` (sorted items, rollups, health), each stamped with a do-not-edit banner carrying command, time, and included-run ids, verified by snapshot-style tests incl. rebuild-differs-only-in-stamp
+- [x] 3.3 Run `uv run pytest -q` and `uv run ruff check && uv run ruff format --check`; all green
 
-## 4. Views, health and provenance
+## 4. Health and CLI
 
-- [ ] 4.1 Render STATUS.md (per-feature table with ladder counts, suggested/confirmed, health section), features/<id>.md (per-item state and covering statement) and data/tracker.json (sorted flat items + rollups, extensible per-item keys), all with do-not-edit banners stamped with source commit, command and time, verified by snapshot-style tests incl. rebuild-differs-only-in-stamp
-- [ ] 4.2 Implement the health lint: W_TRACKER_UNASSIGNED_FEATURE (item in no feature), W_TRACKER_STALE_SELECTION (selection matches nothing), W_TRACKER_STALE_EXCLUSION, W_TRACKER_SIGNOFF_STALE (sign-off on changed coverage); warnings never abort build; `tracker health` runs alone and exits 1 on any, verified by tests for each code
-- [ ] 4.3 Wire the `tracker` CLI group (init/build/health with --json, --root, exit 0/1/2 conventions), verified by CLI tests over the fixture workspace end to end
-- [ ] 4.4 Run `uv run pytest -q` and `uv run ruff check && uv run ruff format --check`; all green
+- [x] 4.1 Implement the health lint: `W_TRACKER_UNASSIGNED`, `W_TRACKER_STALE_SELECTION`, `W_TRACKER_STALE_EXCLUSION`, `W_TRACKER_SIGNOFF_STALE` (sign-off older than the newest run touching its feature); warnings never abort build, `tracker health` alone exits 1 on any, verified by tests for each code
+- [x] 4.2 Implement `tracker init <source>`: write the home from the embedded template, seed features from top-level source dirs, keep an edited tracker.toml and report written/kept, verified by tests for fresh init, seeding, and the already-edited case
+- [x] 4.3 Wire the `ds2 tracker` command group (init/build/health with `--home`, `--json`, exit 0/1/2 conventions; default home `./derived-specs/tracker`), verified by CLI tests over a fixture estate end to end
+- [x] 4.4 Run `uv run pytest -q` and `uv run ruff check && uv run ruff format --check`; all green
 
-## 5. Skills and documentation
+## 5. Documentation
 
-- [ ] 5.1 Update the `derive-spec-analyze` skill text with the tracker loop (init once, build after assignment/state changes, fix what health flags, never hand-edit generated files), verified by installer tests asserting the text lands for all three tools
-- [ ] 5.2 Add the tracker step to README's runbook (after assignment: init, build, health) and to the workspace section (the home beside reports/), verified by following the written commands in a scratch workspace
-- [ ] 5.3 Update `docs/architecture.md`: tracker in the pipeline description, the two-repo canonical layout note, this change removed from next-work (changes 3 and 4 remain), Mermaid strict-clean, verified by the mermaid render check
-- [ ] 5.4 Update the project `CLAUDE.md` conventions/layout for the tracker commands and home, verified against the after-commit documentation rules
-- [ ] 5.5 Run `uv run pytest -q`, `uv run ruff check && uv run ruff format --check`, and `derive-spec init --tools claude --force` in a scratch workspace (skill changed); all green
+- [x] 5.1 Add the tracker step to README's runbook (after a run lands: init once, build after each run, fix what health flags, never hand-edit generated files) and to the workspace section, verified by following the written commands in a scratch workspace
+- [x] 5.2 Update `docs/architecture.md`: the tracker in the pipeline description (cross-run rollup over discovered runs), this change removed from next-work (changes 3 and 4 remain), Mermaid strict-clean, verified by the mermaid render check
+- [x] 5.3 Update the project `CLAUDE.md` conventions for the tracker commands and home, verified against the after-commit documentation rules
+- [x] 5.4 Run `uv run pytest -q` and `uv run ruff check && uv run ruff format --check`; all green
 
 ## 6. Integration
 
-- [ ] 6.1 Run `openspec validate add-extraction-tracker --strict` and confirm it passes
-- [ ] 6.2 Run the full default suite plus `uv run pytest -m openspec`; all green
+- [x] 6.1 Run `openspec validate add-extraction-tracker --strict` and confirm it passes
+- [x] 6.2 Run the full default suite plus `uv run pytest -m openspec`; all green
+- [x] 6.3 Run `ds2 tracker init`/`build`/`health` against the real ncr-dev run (`derived-specs/ncr-dev`) and confirm STATUS.md, the feature page, tracker.json, and health all render with the actual slice data

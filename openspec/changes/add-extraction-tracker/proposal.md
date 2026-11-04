@@ -2,80 +2,74 @@
 
 ## Why
 
-Coverage across a whole legacy repo is currently tracked in hand-written prose (the pilot's
-`reports/*.md` status reports) — an agent-authored artifact from scratch every time, different
-from project to project, and stale the moment work continues. The ncr-port effort proved the
-right pattern with its port tracker: one hand-edited input, everything else generated with
-do-not-edit banners, and a health lint that flags the input's own staleness. And derive-spec
-already records every coverage-relevant transition in `.derive-spec/` state (assignments,
-bundles, ledger verdicts, review marks, proposal checks) — the coverage ladder can be *derived*,
-never re-recorded.
+Coverage across a whole legacy estate is currently invisible: the run report answers "what
+did this run produce," but nothing answers "what of ncr-dev have we mined, confirmed, and
+spec'd, and what is left" — especially as runs arrive slice by slice (`--pattern`) in
+separate output dirs. The ncr-port effort proved the pattern with its port tracker: one
+hand-edited input, everything else generated with do-not-edit banners, and a health lint
+that flags the input's own staleness. derive-spec v2 already records every
+coverage-relevant fact — shard lists, confirmed rule citations, groups, change gates — so
+the coverage ladder can be *derived* across runs, never re-recorded.
 
-This is change 2 of the queued series (after `add-project-setup-and-output-dir`; before
-disposition packets and the parity harness, which add columns to what this change builds).
+Ported from the derive-spec v1 series (change 2 of the 2026-10-26/11-03 exploration), with
+mechanics adapted to v2's architecture: the inventory is the vendored shard walk (not an
+extractor SDK), the ladder rungs are v2's (mined/confirmed/grouped/proposed via run state
+joins), and the run report and `ds2 status` keep their run-scoped jobs while the tracker
+takes the estate-scoped one.
 
 ## What Changes
 
-- New `derive-spec tracker` command group:
-  - `tracker init` — writes the tracker home from a template shipped inside the CLI (versioned
-    with the tool), and seeds its feature list from the architecture map. It never replaces an
-    edited input file.
-  - `tracker build` — deterministic rollup over workspace state: the coverage ladder per
-    inventory item (`unassigned -> assigned -> bundled -> drafted -> judged -> reviewed ->
-    proposed`), grouped by the features in the hand-edited input. Nothing is recorded by
-    agents; the build only reads.
-  - `tracker health` — the mapping-health lint: unassigned items, feature entries and
-    exclusions that no longer resolve, and other staleness in the input. Warnings carry new
-    `W_TRACKER_*` codes.
-- The tracker home is a deliverable: it roots at the output resolution (change 1's
-  `output_dir` family), default the workspace root — `extract-tracker/` beside `reports/`.
-- Generated views, all with do-not-edit banners and source-commit pinning: a dashboard
-  (`STATUS.md`), one page per feature (`features/<id>.md`), and machine-readable
-  `data/tracker.json` whose column set is extensible for the queued changes (disposition and
-  parity columns arrive with changes 3 and 4).
-- **One hand-edited input**: `tracker.toml` — features (name, area, item selection), explicit
-  exclusions with reasons, and per-feature sign-offs. Read with the standard library; the only
-  file a person or agent edits in the tracker home.
-- **Inventory-extractor SDK**: a fixed item contract (`id`, `kind`, `file`, `line`, `name`,
-  `feature-hint` — packaged JSON schema). Entry points (http, scheduled, batch, event, db
-  unit — the index's kinds) are built in; projects plug in extractors for other rule homes
-  (PL/SQL routines, Kettle jobs, Drools rules) so the coverage denominator is not just
-  endpoints.
-- Coverage joins: entry-point items resolve via bundle provenance (ledger bundle records carry
-  the entry id; statements carry `bundle_id`); every other item joins by cited-range overlap —
-  an accepted statement whose evidence file and line range intersect the item counts as
-  coverage. Judged = suggested, reviewed = confirmed (the port tracker's trust distinction).
-- The analyze skill's text gains the tracker loop (build after assignment changes; fix what
-  health flags); installed skills update via the installer manifest.
+- New `ds2 tracker` command group (default home `./derived-specs/tracker`):
+  - `tracker init <source>` — writes the tracker home from a template shipped inside the CLI,
+    and seeds feature slices from the source's top-level directories. It never replaces an
+    edited tracker.toml.
+  - `tracker build` — deterministic rollup over discovered runs: per-item coverage ladder
+    (`discovered → mined → confirmed → grouped → proposed`), grouped by the features in the
+    hand-edited input. Nothing is recorded by agents; the build only reads.
+  - `tracker health` — the staleness lint: unassigned items, selections and exclusions that
+    no longer match, sign-offs older than the runs that touch their feature. Warnings carry
+    new `W_TRACKER_*` codes and never abort a build.
+- Runs are discovered, not registered: every directory under the tracker home's parent that
+  contains `.derive-spec/state.json` is an included run; a new slice needs no toml edit.
+- Generated views, all with do-not-edit banners and stamps (command, time, included-run
+  ids): `STATUS.md`, one page per feature (`features/<id>.md`), and machine-readable
+  `data/tracker.json` whose per-item key set is extensible for the queued changes
+  (disposition columns arrive with change 3).
+- **One hand-edited input**: `tracker.toml` — the source root, features (name, area,
+  selection globs), explicit exclusions with reasons, and per-feature sign-offs. Read with
+  the standard library (`tomllib`); the only file a person or agent edits in the home.
+- **The inventory reuses the vendored sharding walk**: one item per source file the sharder
+  would mine (`path`, `kind` from the extension, `loc`), so coverage and extraction can
+  never disagree about what exists. Excluded files are recorded as excluded with their
+  reason, never silently dropped.
+- **Coverage joins are mechanical**: mined = the file is in a run's shard list; confirmed =
+  a confirmed rule cites the file; grouped/proposed join through the rule ids recorded on
+  the item. Citations naming no inventory item surface as coverage anomalies, never counts.
 
 ## Capabilities
 
 ### New Capabilities
 
-- `extraction-tracker`: the deterministic coverage rollup — tracker.toml as the only
-  hand-edited input, init/build/health commands, the coverage ladder and its joins, generated
-  views with banners and provenance, and the health lint.
-- `inventory-extractors`: the fixed item contract and the extractor seam — built-in
-  entry-point extraction from the index, project extractor discovery, and item validation.
+- `extraction-tracker`: the deterministic cross-run coverage rollup — tracker.toml as the
+  only hand-edited input, init/build/health commands, run discovery, the coverage ladder
+  and its joins, generated views with banners and provenance, and the health lint.
+- `tracker-inventory`: the item contract — the vendored walk as the single denominator,
+  glob selection and exclusion, and the mechanical join rules.
 
 ### Modified Capabilities
 
-<!-- None; the tracker only reads existing state and writes its own home. -->
+<!-- None; the tracker only reads existing run state and writes its own home. The
+     run-scoped PIPELINE_REPORT.md and `ds2 status` keep their jobs unchanged. -->
 
 ## Impact
 
-- Stages touched: reads assignment, context (bundle records), judge, review, and proposal
-  state; writes only the tracker home. No changes to graph, assign, context, submit, judge,
-  referee, review, handoff logic, and no statement, bundle or ledger format changes.
-- New packaged JSON schema (the inventory-item contract) — a contract with installed skills,
-  so it lands with a compatibility note; the installer manifest regenerates on the next
-  `init --force` in consumer repos.
-- New findings: `W_TRACKER_*` health warnings; item-contract violations surface as tracker
-  findings, not crashes. No existing finding code changes.
-- Skills: `derive-spec-analyze` text updated (tracker loop); no new skill installed.
+- Stages touched: none. The tracker reads shard lists, rules_result.json, GROUPINGS.json
+  and state.json from run outputs; writes only the tracker home.
+- New findings: `W_TRACKER_*` health warnings; setup errors use the existing `E_CONFIG`
+  convention. No existing finding code changes.
+- No runner calls: the tracker is fully deterministic — zero added token cost.
 - README runbook gains the tracker step; `docs/architecture.md` gains the tracker in the
   pipeline description and drops this change from the next-work list.
-- Out of scope: disposition packets (change 3 — its "calls needed / decided" columns land on
-  the tracker views then), parity columns and the "next implementable package" rollup
-  (change 4, once `depends_on` exists), any interactive viewer (the views are md + json, fit
-  for the existing status skill and a future viewer), and the setup-skill two-repo reframe.
+- Out of scope: disposition columns (change 3 lands them via the extensible per-item keys),
+  parity rollups (change 4), any interactive viewer (the views are md + json), and a
+  serve/UI surface.

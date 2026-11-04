@@ -112,19 +112,31 @@ target-agnostic and design.md carries a "choose the target stack" open question.
 The repo's openspec workspace carries the three-change series drafted in
 derive-spec v1, applied in queue order. Mechanics written against v1's
 architecture are adapted to v2's (rule cards, journal, GROUPINGS.json, runner
-calls) at apply time.
+calls) at apply time — the extraction tracker's amendment is the worked
+example.
 
 ```mermaid
 flowchart LR
-    T["add-extraction-tracker<br/>change 2 of the series<br/>complete · strict-valid · 0/24 tasks"] --> D["add-disposition-packets<br/>change 3 of the series<br/>complete · strict-valid · 0/24 tasks"]
-    D --> P["add-parity-harness-and-implementation-order<br/>change 4 of the series<br/>complete · strict-valid · 0/36 tasks<br/>(specs + tasks completed in this repo)"]
+    T["add-extraction-tracker<br/>change 2 of the series<br/>APPLIED — ds2 tracker init/build/health"] --> D["add-disposition-packets<br/>change 3 of the series<br/>complete · strict-valid · next"]
+    D --> P["add-parity-harness-and-implementation-order<br/>change 4 of the series<br/>complete · strict-valid"]
 ```
 
-- **tracker** (before 3, 4): deterministic coverage rollup — one hand-edited
-  `tracker.toml` in, generated STATUS/views out; dispositions and parity later
-  ride its extensible-columns hook.
-- **dispositions** (before 4): the keep/change/skip/not-sure packet stage;
-  parity's `expected_diff` consumes its recorded answers.
+### The extraction tracker (applied)
+
+Estate-scoped coverage, derived across runs with zero runner calls: the
+tracker home (`derived-specs/tracker/`, configured by one hand-edited
+`tracker.toml`) discovers runs as sibling directories and joins each one's
+shard lists, confirmed-rule citations, groups, and gate-passed changes onto the
+vendored source walk's inventory. Every minable file gets a ladder rung —
+`discovered → mined → confirmed → grouped → proposed` — rendered into
+bannered `STATUS.md`, per-feature pages, and `data/tracker.json`; the health
+lint flags unassigned items, stale selections/exclusions, and sign-offs older
+than the runs touching their feature. Dispositions (change 3) will add columns
+via the extensible per-item keys.
+
+- **dispositions** (next): the keep/change/skip/not-sure packet stage; parity's
+  `expected_diff` consumes its recorded answers, and its columns land on the
+  tracker's per-item keys.
 - **parity + order** (last): generated parity scenarios/seeds/tests, the
   workspace harness + adapter stubs, `depends_on` edges, generated INDEX, and
   the enforcement surfaces.

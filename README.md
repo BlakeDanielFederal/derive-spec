@@ -111,6 +111,25 @@ There are no human gates. Failures degrade, never abort:
 Resume is exact: every runner call is journaled by a deterministic hash, so
 `ds2 resume` replays completed calls without re-spending them.
 
+## Tracking coverage across runs (the tracker)
+
+The run report answers "what did this run produce"; the tracker answers "what
+of the whole legacy estate is mined, confirmed, and spec'd" — across runs, with
+zero runner calls (fully deterministic):
+
+```bash
+uv run ds2 tracker init /path/to/legacy-repo   # seeds derived-specs/tracker/tracker.toml
+uv run ds2 tracker build                       # STATUS.md, features/<id>.md, data/tracker.json
+uv run ds2 tracker health                      # staleness lint (exits 1 on any warning)
+```
+
+The home (default `derived-specs/tracker/`) discovers runs as sibling
+directories — a new slice needs no registration. Every source file the sharder
+would mine gets a ladder rung: `discovered → mined → confirmed → grouped →
+proposed`. `tracker.toml` is the only hand-edited file: feature slices
+(selection globs), exclusions with reasons, and per-feature sign-offs. All
+other files are generated with do-not-edit banners.
+
 ## Configuration (`derive-spec.yaml`, optional)
 
 ```yaml

@@ -36,6 +36,12 @@ CODES: dict[str, str] = {
     "W_UNVERIFIED_RULES": "candidate rules no referee judged",
     "W_BUDGET_TRUNCATED": "work was skipped because a budget ran out",
     "W_INJECTION_FLAGS": "instruction-shaped content was found in the source",
+    # tracker health lint
+    "W_TRACKER_UNASSIGNED": "an inventory item belongs to no feature",
+    "W_TRACKER_STALE_SELECTION": "a feature selection matches no inventory item",
+    "W_TRACKER_STALE_EXCLUSION": "an exclusion matches no inventory item",
+    "W_TRACKER_SIGNOFF_STALE": "a feature was signed off before the newest run touching it",
+    "W_TRACKER_RUN_SKIPPED": "a discovered run was skipped (mismatched system, unreadable state)",
 }
 
 
