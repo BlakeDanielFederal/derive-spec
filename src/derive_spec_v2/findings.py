@@ -24,6 +24,12 @@ CODES: dict[str, str] = {
     "E_SCHEMA": "a runner reply failed schema validation",
     "E_RUNNER_FAILED": "a runner invocation exited non-zero or produced no reply",
     "E_RETRY_EXHAUSTED": "a call exhausted its repair retries",
+    # disposition packets (optional steering)
+    "E_PACKET_UNKNOWN": "a packet answer names a rule this run's catalog does not have",
+    "E_PACKET_TAMPERED": "a packet's markers are missing, duplicated, or disagree",
+    "E_PACKET_ANSWER": "a packet item has more than one checked box",
+    "E_PACKET_NOTE_REQUIRED": "a change or skip answer came without its required note",
+    "E_PACKET_VOCAB": "a checked box is outside the keep/change/skip/not-sure vocabulary",
     "E_OPENSPEC_MISSING": "the openspec CLI is not available",
     "E_GATE_FAILED": "openspec validate --strict failed for a change",
     "E_GROUP_PARTITION": "rule groupings failed the partition check",
@@ -42,6 +48,7 @@ CODES: dict[str, str] = {
     "W_TRACKER_STALE_EXCLUSION": "an exclusion matches no inventory item",
     "W_TRACKER_SIGNOFF_STALE": "a feature was signed off before the newest run touching it",
     "W_TRACKER_RUN_SKIPPED": "a discovered run was skipped (mismatched system, unreadable state)",
+    "W_PACKET_OPEN": "flagged rules have no recorded disposition (keep-by-default)",
 }
 
 

@@ -19,7 +19,7 @@ from derive_spec_v2 import __version__
 from derive_spec_v2.budgets import Budgets
 from derive_spec_v2.config import Config, find_config, load_config
 from derive_spec_v2.doctor import run_doctor
-from derive_spec_v2.findings import Finding, render_findings
+from derive_spec_v2.findings import Finding, error, render_findings
 from derive_spec_v2.models.grouping import GroupingsFile
 from derive_spec_v2.models.rules import RuleCatalog
 from derive_spec_v2.models.state import RunStateDoc, SourceSnapshot, StageStatus, TargetInput
@@ -286,6 +286,80 @@ def _exit_code(state: RunStateDoc, findings: list[Finding]) -> int:
 def version() -> None:
     """Print the derive-spec v2 version."""
     typer.echo(f"ds2 {__version__}")
+
+
+# -- the packet command group (optional steering; zero runner calls) --------
+
+packet_app = typer.Typer(help="Optional product steering: keep/change/skip per rule, recorded and followed.")
+app.add_typer(packet_app, name="packet")
+
+
+@packet_app.command("build")
+def packet_build(
+    output: Path = typer.Argument(..., help="run output directory"),
+    group: str | None = typer.Option(None, "--group", help="limit the packet to one group slug"),
+    json_output: bool = JsonOpt,
+) -> None:
+    """Generate the disposition packet for a grouped run (after group, before propose)."""
+    from derive_spec_v2.packet import PACKET_FILENAME, build_packet
+    from derive_spec_v2.textio import write_text_atomic
+
+    markdown, findings = build_packet(output, group)
+    if markdown is None:
+        _emit({"output": str(output)}, findings, as_json=json_output, exit_code=2)
+        return
+    path = output / PACKET_FILENAME
+    write_text_atomic(path, markdown)
+    _emit({"packet": str(path), "groups": None if group else "all"}, findings, as_json=json_output)
+
+
+@packet_app.command("ingest")
+def packet_ingest(
+    output: Path = typer.Argument(..., help="run output directory"),
+    json_output: bool = JsonOpt,
+) -> None:
+    """Validate an answered packet from stdin and record the dispositions."""
+    import sys
+
+    from derive_spec_v2.group import load_catalog
+    from derive_spec_v2.models.disposition import append_entries
+    from derive_spec_v2.packet import parse_packet
+
+    try:
+        known = {rule.ruleId or "" for rule in load_catalog(output).confirmed}
+    except (OSError, ValueError) as exc:
+        _emit(
+            {"output": str(output)},
+            [error("E_CONFIG", f"no readable catalog: {exc}")],
+            as_json=json_output,
+            exit_code=2,
+        )
+        return
+    text = sys.stdin.read()
+    entries, findings = parse_packet(text, known)
+    if entries:
+        append_entries(output, entries)
+    _emit(
+        {"recorded": len(entries), "rejected": len(findings)},
+        findings,
+        as_json=json_output,
+        exit_code=2 if findings else 0,
+    )
+
+
+@packet_app.command("status")
+def packet_status_cli(
+    output: Path = typer.Argument(..., help="run output directory"),
+    json_output: bool = JsonOpt,
+) -> None:
+    """Calls needed, decided, open, and stale ids — per group."""
+    from derive_spec_v2.packet import packet_status
+
+    status, findings = packet_status(output)
+    if status is None:
+        _emit({"output": str(output)}, findings, as_json=json_output, exit_code=2)
+        return
+    _emit(status, findings, as_json=json_output)
 
 
 # -- the tracker command group (deterministic; zero runner calls) ------------

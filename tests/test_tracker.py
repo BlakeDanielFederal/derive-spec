@@ -113,6 +113,7 @@ def make_run(
                         "then": "t",
                         "confidence": "High",
                         "ruleId": c["ruleId"],
+                        "suspectedDefect": c.get("suspectedDefect"),
                     }
                     for c in confirmed
                 ],
@@ -396,3 +397,36 @@ def test_missing_source_is_a_setup_error(tmp_path: Path) -> None:
         app, ["tracker", "init", str(tmp_path / "gone"), "--home", str(tmp_path / "h")]
     )
     assert result.exit_code == 2
+
+
+def test_tracker_disposition_columns(tmp_path: Path) -> None:
+    """A decided defect shows in the feature rollup and on the item's keys."""
+    from derive_spec_v2.models.disposition import store_path
+    from derive_spec_v2.textio import write_text_atomic
+
+    estate = make_estate(tmp_path)
+    make_run(
+        tmp_path,
+        "slice-a",
+        mined=["modA/core.py"],
+        confirmed=[
+            {"ruleId": "RULE-001", "source": "modA/core.py:1-2", "suspectedDefect": "rounds down wrongly"}
+        ],
+        groups=[{"name": "Alpha", "ruleIds": ["RULE-001"]}],
+        passed_changes=[["RULE-001"]],
+    )
+    write_text_atomic(
+        store_path(tmp_path / "slice-a"),
+        '{"entries": [{"ruleId": "RULE-001", "disposition": "keep", "note": "live with it", '
+        '"at": "2026-11-04", "packet": "x"}]}',
+    )
+    config = config_for(estate)
+    result = build_rollup(config, discover_runs(tmp_path))
+    alpha = next(r for r in result.rollups if r.feature == "Alpha")
+    assert alpha.callsNeeded == 1 and alpha.decided == 1
+    core = next(i for i in result.items if i.path == "modA/core.py")
+    assert core.flaggedRuleIds == ["RULE-001"]
+    assert core.dispositions == {"RULE-001": "keep"}
+    written = write_views(tmp_path / "home", result)
+    status = next(p for p in written if p.name == STATUS_FILENAME).read_text(encoding="utf-8")
+    assert "| Alpha |" in status and " | 1 | 1 |" in status  # Calls | Decided columns render

@@ -117,8 +117,8 @@ example.
 
 ```mermaid
 flowchart LR
-    T["add-extraction-tracker<br/>change 2 of the series<br/>APPLIED — ds2 tracker init/build/health"] --> D["add-disposition-packets<br/>change 3 of the series<br/>complete · strict-valid · next"]
-    D --> P["add-parity-harness-and-implementation-order<br/>change 4 of the series<br/>complete · strict-valid"]
+    T["add-extraction-tracker<br/>change 2 of the series<br/>APPLIED — ds2 tracker init/build/health"] --> D["add-disposition-packets<br/>change 3 of the series<br/>APPLIED — ds2 packet build/ingest/status"]
+    D --> P["add-parity-harness-and-implementation-order<br/>change 4 of the series<br/>complete · strict-valid · next"]
 ```
 
 ### The extraction tracker (applied)
@@ -131,12 +131,27 @@ vendored source walk's inventory. Every minable file gets a ladder rung —
 `discovered → mined → confirmed → grouped → proposed` — rendered into
 bannered `STATUS.md`, per-feature pages, and `data/tracker.json`; the health
 lint flags unassigned items, stale selections/exclusions, and sign-offs older
-than the runs touching their feature. Dispositions (change 3) will add columns
-via the extensible per-item keys.
+than the runs touching their feature.
 
-- **dispositions** (next): the keep/change/skip/not-sure packet stage; parity's
-  `expected_diff` consumes its recorded answers, and its columns land on the
-  tracker's per-item keys.
-- **parity + order** (last): generated parity scenarios/seeds/tests, the
+### The disposition packet loop (applied)
+
+Optional product steering between grouping and proposing, with zero runner
+calls. `packet build` generates a marker-driven questionnaire over exactly the
+rules that need a person — deterministic labels derived from recorded state
+(`suspectedDefect` → "possible legacy bug"; below-High confidence → "confirm
+as described"; unjudged P0s → "the P0 panel did not judge this rule"), clean
+rules only through a per-group bulk keep-all question. `packet ingest`
+validates the marker grammar (`E_PACKET_*` on tampering, unknown ids, multiple
+answers, bare change/skip) and records answers word for word into the run's
+append-only `.derive-spec/dispositions.json` (latest wins, run-scoped ids).
+`propose` follows: `skip` leaves requirements and lands in the proposal's
+out-of-scope with its reason; `change` seeds a design decision without
+rewriting the requirement; `not-sure` becomes a spec-affecting Open Question;
+every disposition lands on the trace sidecar. No store, no block — the
+pipeline stays keep-by-default and `W_PACKET_OPEN` records what nobody decided.
+The tracker joins the stores onto items (per-item `dispositions` keys, per-feature
+`callsNeeded`/`decided` columns).
+
+- **parity + order** (next): generated parity scenarios/seeds/tests, the
   workspace harness + adapter stubs, `depends_on` edges, generated INDEX, and
-  the enforcement surfaces.
+  the enforcement surfaces; `expected_diff` consumes recorded dispositions.

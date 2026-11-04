@@ -1,0 +1,322 @@
+"""The disposition packet — generated questions, deterministic labels, recorded answers.
+
+Zero runner calls: the packet is generated from recorded state, a person answers
+it in markdown, and ingest records the answers word for word. The marker grammar
+is tamper-evident by construction — ingest trusts only what markers delimit.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Any
+
+from derive_spec_v2.extract.pipeline import ANALYSIS_SUBDIR
+from derive_spec_v2.findings import Finding, error
+from derive_spec_v2.group import GROUPINGS_FILENAME, load_catalog
+from derive_spec_v2.models.disposition import (
+    DispositionEntry,
+    latest_answers,
+    load_store,
+    now_iso,
+    stale_ids,
+)
+from derive_spec_v2.models.grouping import GroupingsFile
+from derive_spec_v2.models.rules import RuleCard
+from derive_spec_v2.textio import sha256_text
+
+PACKET_FILENAME = "DISPOSITION_PACKET.md"
+
+_HEADER_BEGIN = "<!-- ds2:packet header begin -->"
+_HEADER_END = "<!-- ds2:packet header end -->"
+_ITEM_RE = re.compile(
+    r"<!--\s*ds2:item:(?P<id>\S+) begin\s*-->\n(?P<body>.*?)<!--\s*ds2:item:(?P<end>\S+) end\s*-->",
+    re.DOTALL,
+)
+_NOTES_RE = re.compile(
+    r"<!--\s*ds2:notes:(?P<id>\S+) begin\s*-->\n(?P<note>.*?)<!--\s*ds2:notes:(?P<end>\S+) end\s*-->",
+    re.DOTALL,
+)
+_BULK_RE = re.compile(
+    r"<!--\s*ds2:bulk:(?P<ids>.*?) begin\s*-->\n?(?P<text>.*?)<!--\s*ds2:bulk:.*? end\s*-->", re.DOTALL
+)
+_BOX_RE = re.compile(r"^\s*-\s*\[([ xX])\]\s*(.+?)\s*$", re.MULTILINE)
+_BULK_PREFIX = "BULK:"
+_OPTIONS = ("keep", "change", "skip", "not-sure")
+_BULK_OPTIONS = ("keep all", "not-sure all")
+
+
+# ---------------------------------------------------------------------------
+# deterministic flagging
+
+
+def labels_for(rule: RuleCard, coverage: Any) -> list[str]:
+    """Why a rule needs a person — derived, never invented."""
+    labels: list[str] = []
+    if rule.suspectedDefect:
+        labels.append(f"possible legacy bug: keep or fix — suspected defect: {rule.suspectedDefect}")
+    if rule.confidence != "High":
+        question = rule.smeQuestion or "confirm this rule with someone who knows the system"
+        labels.append(f"confirm as described — SME question: {question}")
+    if rule.priority == "P0" and rule.name in (coverage.p0Unjudged if coverage else []):
+        labels.append("the P0 panel did not judge this rule")
+    return labels
+
+
+def needs_call(rule: RuleCard, coverage: Any) -> bool:
+    return bool(labels_for(rule, coverage))
+
+
+# ---------------------------------------------------------------------------
+# packet build
+
+
+def _item_block(rule: RuleCard, labels: list[str], answer: DispositionEntry | None) -> str:
+    checked = answer.disposition if answer else ""
+    boxes = "\n".join(f"- [{'x' if checked == option else ' '}] {option}" for option in _OPTIONS)
+    note = (answer.note if answer else "").rstrip()
+    return "\n".join(
+        [
+            f"<!-- ds2:item:{rule.ruleId} begin -->",
+            f"### {rule.ruleId} — {rule.name}",
+            f"{rule.category} | {rule.priority} | `{rule.source}` | confidence {rule.confidence}",
+            *(f"- Needs a person: **{label}**" for label in labels),
+            boxes,
+            "Notes (word for word):",
+            f"<!-- ds2:notes:{rule.ruleId} begin -->",
+            note,
+            f"<!-- ds2:notes:{rule.ruleId} end -->",
+            f"<!-- ds2:item:{rule.ruleId} end -->",
+        ]
+    )
+
+
+def _bulk_block(slug: str, clean: list[RuleCard], answer: DispositionEntry | None) -> str:
+    ids = " ".join(rule.ruleId or "" for rule in clean)
+    item_id = f"{_BULK_PREFIX}{slug}"
+    checked = answer.disposition if answer else ""
+    boxes = "\n".join(
+        f"- [{'x' if checked + ' all' == option else ' '}] {option}" for option in _BULK_OPTIONS
+    )
+    note = (answer.note if answer else "").rstrip()
+    return "\n".join(
+        [
+            f"<!-- ds2:item:{item_id} begin -->",
+            f"### Bulk — the remaining {len(clean)} rule(s) of this group are clean and confirmed",
+            "They need no individual call; answer for all of them together.",
+            f"Ids: {', '.join(rule.ruleId or '' for rule in clean)}",
+            f"<!-- ds2:bulk:{ids} begin -->",
+            f"<!-- ds2:bulk:{ids} end -->",
+            boxes,
+            "Notes (word for word):",
+            f"<!-- ds2:notes:{item_id} begin -->",
+            note,
+            f"<!-- ds2:notes:{item_id} end -->",
+            f"<!-- ds2:item:{item_id} end -->",
+        ]
+    )
+
+
+def build_packet(output_dir: Path, group_slug: str | None = None) -> tuple[str | None, list[Finding]]:
+    """The generated packet for a run (all groups, or one). Requires GROUPINGS.json."""
+    try:
+        catalog = load_catalog(output_dir)
+        groupings = GroupingsFile.model_validate_json(
+            (output_dir / ANALYSIS_SUBDIR / GROUPINGS_FILENAME).read_text(encoding="utf-8")
+        )
+    except (OSError, ValueError) as exc:
+        return None, [error("E_CONFIG", f"packet needs a grouped run: {exc}", where=str(output_dir))]
+
+    answers = latest_answers(load_store(output_dir))
+    groups = groupings.groups
+    if group_slug is not None:
+        groups = [g for g in groups if g.slug == group_slug]
+        if not groups:
+            return None, [
+                error("E_CONFIG", f"no group '{group_slug}' in GROUPINGS.json", where=str(output_dir))
+            ]
+
+    by_id = {rule.ruleId: rule for rule in catalog.confirmed}
+    scope = group_slug or "all groups"
+    lines = [
+        _HEADER_BEGIN,
+        f"system: {catalog.system} · scope: {scope} · generated: {now_iso()}",
+        _HEADER_END,
+        "",
+        f"# Disposition Packet — {catalog.system}",
+        "",
+        "Answer each item: tick exactly one box (keep / change / skip / not-sure).",
+        "`change` and `skip` REQUIRE a note — recorded word for word and followed downstream.",
+        "Do not edit the markers.",
+        "",
+    ]
+    flagged_total = 0
+    for group in groups:
+        rules = [by_id[rid] for rid in group.ruleIds if rid in by_id]
+        flagged = [r for r in rules if needs_call(r, catalog.coverage)]
+        clean = [r for r in rules if r not in flagged]
+        lines += [f"## Group: {group.name} ({group.slug}) — capability `{group.capability}`", ""]
+        if not rules:
+            lines += ["(no rules)", ""]
+            continue
+        for rule in flagged:
+            lines += [
+                _item_block(rule, labels_for(rule, catalog.coverage), answers.get(rule.ruleId or "")),
+                "",
+            ]
+            flagged_total += 1
+        if clean:
+            bulk_id = f"{_BULK_PREFIX}{group.slug}"
+            lines += [_bulk_block(group.slug, clean, answers.get(bulk_id)), ""]
+        elif not flagged:
+            lines += ["(no rules need a call)", ""]
+    if flagged_total == 0:
+        lines += ["No rule in this scope needs a call.", ""]
+    lines += [
+        "<!-- footer: answers apply only to this run's rule ids; a store never crosses runs -->",
+        "",
+    ]
+    return "\n".join(lines), []
+
+
+# ---------------------------------------------------------------------------
+# ingest
+
+
+def parse_packet(text: str, known_ids: set[str]) -> tuple[list[DispositionEntry], list[Finding]]:
+    """Parse an answered packet; trust only what markers delimit."""
+    findings: list[Finding] = []
+    entries: list[DispositionEntry] = []
+    if _HEADER_BEGIN not in text or _HEADER_END not in text:
+        return [], [error("E_PACKET_TAMPERED", "the packet header markers are missing")]
+
+    packet_sha = sha256_text(text)
+    for match in _ITEM_RE.finditer(text):
+        item_id, body = match.group("id"), match.group("body")
+        if match.group("end") != item_id:
+            findings.append(
+                error("E_PACKET_TAMPERED", f"item {item_id}: begin/end markers disagree", element=item_id)
+            )
+            continue
+
+        notes_match = None
+        for notes in _NOTES_RE.finditer(body):
+            if notes.group("id") == item_id and notes.group("end") == item_id:
+                if notes_match is not None:
+                    findings.append(
+                        error(
+                            "E_PACKET_TAMPERED", f"item {item_id}: duplicated notes markers", element=item_id
+                        )
+                    )
+                notes_match = notes
+        if notes_match is not None:
+            note = notes_match.group("note").strip("\n")  # verbatim: only the wrapping newlines go
+        else:
+            note = ""
+
+        checked: list[str] = []
+        for box in _BOX_RE.finditer(body):
+            tick, label = box.group(1), box.group(2)
+            if tick.lower() != "x":
+                continue
+            if label not in (*_OPTIONS, *_BULK_OPTIONS):
+                findings.append(
+                    error(
+                        "E_PACKET_VOCAB",
+                        f"item {item_id}: '{label}' is not in the vocabulary",
+                        element=item_id,
+                    )
+                )
+                continue
+            checked.append(label)
+        if not checked:
+            continue  # undecided items are not findings
+        if len(checked) > 1:
+            findings.append(
+                error(
+                    "E_PACKET_ANSWER",
+                    f"item {item_id}: {len(checked)} boxes checked (tick exactly one)",
+                    element=item_id,
+                )
+            )
+            continue
+
+        answer = checked[0]
+        if item_id.startswith(_BULK_PREFIX):
+            bulk_match = _BULK_RE.search(body)
+            if bulk_match is None:
+                findings.append(
+                    error("E_PACKET_TAMPERED", f"item {item_id}: bulk ids marker missing", element=item_id)
+                )
+                continue
+            ids = [chunk for chunk in bulk_match.group("ids").split() if chunk]
+            unknown = [rid for rid in ids if rid not in known_ids]
+            for rid in unknown:
+                findings.append(
+                    error(
+                        "E_PACKET_UNKNOWN",
+                        f"bulk names rule {rid}, which the catalog does not have",
+                        element=rid,
+                    )
+                )
+            if unknown:
+                continue
+            disposition = "keep" if answer == "keep all" else "not-sure"
+            for rid in ids:
+                entries.append(
+                    DispositionEntry(
+                        ruleId=rid, disposition=disposition, note=note, at=now_iso(), packet=packet_sha
+                    )
+                )
+        else:
+            if item_id not in known_ids:
+                findings.append(
+                    error("E_PACKET_UNKNOWN", f"rule {item_id} is not in this run's catalog", element=item_id)
+                )
+                continue
+            if answer in ("change", "skip") and not note.strip():
+                findings.append(
+                    error(
+                        "E_PACKET_NOTE_REQUIRED", f"rule {item_id}: {answer} requires a note", element=item_id
+                    )
+                )
+                continue
+            entries.append(
+                DispositionEntry(
+                    ruleId=item_id, disposition=answer, note=note, at=now_iso(), packet=packet_sha
+                )
+            )
+
+    return entries, findings
+
+
+def packet_status(output_dir: Path) -> tuple[dict[str, Any] | None, list[Finding]]:
+    """Per group: calls needed / decided / open; plus stale store ids."""
+    try:
+        catalog = load_catalog(output_dir)
+        groupings = GroupingsFile.model_validate_json(
+            (output_dir / ANALYSIS_SUBDIR / GROUPINGS_FILENAME).read_text(encoding="utf-8")
+        )
+    except (OSError, ValueError) as exc:
+        return None, [error("E_CONFIG", f"packet needs a grouped run: {exc}", where=str(output_dir))]
+    answers = latest_answers(load_store(output_dir))
+    known = {rule.ruleId or "" for rule in catalog.confirmed}
+    by_id = {rule.ruleId: rule for rule in catalog.confirmed}
+    groups: list[dict[str, Any]] = []
+    for group in groupings.groups:
+        flagged = [rid for rid in group.ruleIds if rid in by_id and needs_call(by_id[rid], catalog.coverage)]
+        decided = [rid for rid in flagged if rid in answers]
+        groups.append(
+            {
+                "group": group.slug,
+                "callsNeeded": len(flagged),
+                "decided": len(decided),
+                "open": len(flagged) - len(decided),
+            }
+        )
+    return {
+        "groups": groups,
+        "stale": stale_ids(load_store(output_dir), known),
+        "totalCallsNeeded": sum(g["callsNeeded"] for g in groups),
+        "totalDecided": sum(g["decided"] for g in groups),
+    }, []

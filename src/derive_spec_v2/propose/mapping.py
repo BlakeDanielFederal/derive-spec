@@ -50,8 +50,8 @@ def issue_to_artifact(issue: str) -> str:
     return "specs"  # most strict-validate issues are delta-shape issues
 
 
-def trace_record(rule: RuleCard, capability: str, artifact: str) -> dict[str, str]:
-    """The traceability sidecar entry: rule → requirement → citation."""
+def trace_record(rule: RuleCard, capability: str, artifact: str, disposition: str = "") -> dict[str, str]:
+    """The traceability sidecar entry: rule → requirement → citation (+ disposition)."""
     return {
         "ruleId": rule.ruleId or "",
         "name": rule.name,
@@ -59,4 +59,45 @@ def trace_record(rule: RuleCard, capability: str, artifact: str) -> dict[str, st
         "citation": rule.source,
         "capability": capability,
         "artifact": artifact,
+        "disposition": disposition,
     }
+
+
+def out_of_scope_block(skipped: list[tuple[RuleCard, str]]) -> str:
+    """The proposal-draft block for skipped rules (id, name, recorded reason)."""
+    if not skipped:
+        return ""
+    lines = [
+        "OUT OF SCOPE (dispositions) — these rules were skipped by a recorded product",
+        "decision. List them in the proposal's out-of-scope with their reasons; they get",
+        "no requirements:",
+    ]
+    lines += [
+        f"- {rule.ruleId} — {rule.name} — reason: {note or 'no reason recorded'}" for rule, note in skipped
+    ]
+    return "\n".join(lines)
+
+
+def change_notes_block(changed: list[tuple[RuleCard, str]]) -> str:
+    """The design-draft block for intended changes (recorded decisions)."""
+    if not changed:
+        return ""
+    lines = [
+        "INTENDED CHANGES (dispositions) — record each of these under Decisions as an",
+        "intended change to the legacy behavior. The requirement text stays the rule's",
+        "own specification; never rewrite it to match the intended change:",
+    ]
+    lines += [f"- {rule.ruleId} — {rule.name} — intended change: {note}" for rule, note in changed]
+    return "\n".join(lines)
+
+
+def open_questions_block(not_sure: list[tuple[RuleCard, str]]) -> str:
+    """The design-draft block for spec-affecting open questions."""
+    if not not_sure:
+        return ""
+    lines = [
+        "SPEC-AFFECTING OPEN QUESTIONS (dispositions) — a person marked these",
+        "not-sure. Record each under Open Questions and flag it spec-affecting:",
+    ]
+    lines += [f"- {rule.ruleId} — {rule.name} — question: {note}" for rule, note in not_sure]
+    return "\n".join(lines)

@@ -19,9 +19,11 @@ from derive_spec_v2.extract.pipeline import ANALYSIS_SUBDIR, MODULES_FILENAME, R
 from derive_spec_v2.extract.shards import SKIP_DIRS, SOURCE_EXT, count_lines, matcher
 from derive_spec_v2.findings import Finding, error, warning
 from derive_spec_v2.group import GROUPINGS_FILENAME
+from derive_spec_v2.models.disposition import latest_answers, load_store
 from derive_spec_v2.models.grouping import GroupingsFile
 from derive_spec_v2.models.rules import RuleCatalog
 from derive_spec_v2.models.state import RunStateDoc
+from derive_spec_v2.packet import needs_call
 from derive_spec_v2.state import STATE_DIRNAME, STATE_FILENAME
 
 TOML_FILENAME = "tracker.toml"
@@ -176,6 +178,8 @@ class TrackerItem:
     rung: str = "discovered"
     mined_by: list[str] = field(default_factory=list)  # run directory names
     rules: dict[str, list[str]] = field(default_factory=dict)  # confirmed/grouped/proposed → rule ids
+    flaggedRuleIds: list[str] = field(default_factory=list)  # rules needing a product call
+    dispositions: dict[str, str] = field(default_factory=dict)  # ruleId → recorded disposition
     changed_at: str = ""  # newest touching run's ISO date, for sign-off staleness
 
 
@@ -184,6 +188,8 @@ class Rollup:
     feature: str
     files_per_rung: dict[str, int] = field(default_factory=dict)
     rules: int = 0
+    callsNeeded: int = 0  # flagged rules citing member items
+    decided: int = 0  # flagged rules with a recorded disposition
 
 
 @dataclass
@@ -332,7 +338,22 @@ def join_run(items: list[TrackerItem], run: TrackerRun, health: list[Finding], a
             if change.status == "gate-passed":
                 proposed_ids.update(change.ruleIds)
 
+    answers = latest_answers(load_store(run.directory))
+    flagged_rules = [rule for rule in catalog.confirmed if needs_call(rule, catalog.coverage)]
+    for rule in flagged_rules:
+        rid = rule.ruleId or ""
+        citation = confirmed.get(rid)
+        if citation is None:
+            continue
+        item = by_path.get(citation)
+        if item is not None and rid not in item.flaggedRuleIds:
+            item.flaggedRuleIds.append(rid)
     for rule_id, citation in confirmed.items():
+        answer = answers.get(rule_id)
+        if answer is not None:
+            item = by_path.get(citation)
+            if item is not None:
+                item.dispositions[rule_id] = answer.disposition
         if rule_id in grouped_ids:
             resolve(citation, "grouped", rule_id)
         if rule_id in proposed_ids:
@@ -383,7 +404,17 @@ def build_rollup(config: TrackerConfig, runs: list[TrackerRun]) -> TrackerResult
         ]
         per_rung = {rung: sum(1 for i in members if i.rung == rung) for rung in RUNGS}
         rules = {rid for i in members for ids in i.rules.values() for rid in ids}
-        rollups.append(Rollup(feature=feature, files_per_rung=per_rung, rules=len(rules)))
+        flagged = {rid for i in members for rid in i.flaggedRuleIds}
+        decided = {rid for rid in flagged if any(rid in i.dispositions for i in members)}
+        rollups.append(
+            Rollup(
+                feature=feature,
+                files_per_rung=per_rung,
+                rules=len(rules),
+                callsNeeded=len(flagged),
+                decided=len(decided),
+            )
+        )
 
     return TrackerResult(
         config=config, items=items, runs=runs, rollups=rollups, health=health, anomalies=anomalies

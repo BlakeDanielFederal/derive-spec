@@ -47,13 +47,15 @@ def _feature_table(result: TrackerResult) -> list[str]:
     lines = [
         "## Coverage by feature",
         "",
-        "| Feature | " + " | ".join(RUNGS) + " | Rules |",
-        "|---|" + "---|" * (len(RUNGS) + 1),
+        "| Feature | " + " | ".join(RUNGS) + " | Rules | Calls | Decided |",
+        "|---|" + "---|" * (len(RUNGS) + 3),
     ]
     for rollup in result.rollups:
         counts = " | ".join(str(rollup.files_per_rung.get(rung, 0)) for rung in RUNGS)
         name = "Unassigned" if rollup.feature == UNASSIGNED else rollup.feature
-        lines.append(f"| {one_line(name, 60)} | {counts} | {rollup.rules} |")
+        lines.append(
+            f"| {one_line(name, 60)} | {counts} | {rollup.rules} | {rollup.callsNeeded} | {rollup.decided} |"
+        )
     lines.append("")
     return lines
 
@@ -139,7 +141,14 @@ def render_tracker_json(result: TrackerResult, run_ids: list[str]) -> str:
             for run in result.runs
         ],
         "rollups": [
-            {"feature": r.feature, "filesPerRung": r.files_per_rung, "rules": r.rules} for r in result.rollups
+            {
+                "feature": r.feature,
+                "filesPerRung": r.files_per_rung,
+                "rules": r.rules,
+                "callsNeeded": r.callsNeeded,
+                "decided": r.decided,
+            }
+            for r in result.rollups
         ],
         "items": [
             {
@@ -152,6 +161,8 @@ def render_tracker_json(result: TrackerResult, run_ids: list[str]) -> str:
                 "rung": i.rung,
                 "minedBy": i.mined_by,
                 "rules": i.rules,
+                "flaggedRuleIds": i.flaggedRuleIds,
+                "dispositions": i.dispositions,
                 "changedAt": i.changed_at,
             }
             for i in result.items

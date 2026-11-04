@@ -20,12 +20,22 @@ from derive_spec_v2.budgets import Budgets
 from derive_spec_v2.config import Config
 from derive_spec_v2.findings import Finding, error, warning
 from derive_spec_v2.group import GROUPINGS_FILENAME, load_catalog
+from derive_spec_v2.models.disposition import DispositionEntry, latest_answers, load_store
 from derive_spec_v2.models.grouping import Grouping, GroupingsFile
 from derive_spec_v2.models.rules import RuleCard
 from derive_spec_v2.models.state import ChangeStatus, RunStateDoc, StageStatus, TargetInput
+from derive_spec_v2.packet import needs_call
 from derive_spec_v2.prompts import render, untrusted_block
 from derive_spec_v2.propose import openspec_cli as osc
-from derive_spec_v2.propose.mapping import ArtifactContent, issue_to_artifact, rule_card_block, trace_record
+from derive_spec_v2.propose.mapping import (
+    ArtifactContent,
+    change_notes_block,
+    issue_to_artifact,
+    open_questions_block,
+    out_of_scope_block,
+    rule_card_block,
+    trace_record,
+)
 from derive_spec_v2.runner import Runner, RunnerCall, run_keyed
 from derive_spec_v2.state import Journal
 from derive_spec_v2.textio import fence, write_text_atomic
@@ -118,6 +128,7 @@ def artifact_call(
     source: Path,
     cfg: Config,
     target: TargetInput | None,
+    dispositions: str = "",
     feedback: str = "",
 ) -> RunnerCall:
     template = ARTIFACT_TEMPLATES[artifact]
@@ -135,6 +146,7 @@ def artifact_call(
         group_rationale=group.rationale or "(no rationale recorded)",
         capability=group.capability,
         target_block=_target_block(group, target, artifact),
+        dispositions=dispositions,
         openspec_instruction=instruction.get("instruction", ""),
         openspec_template=instruction.get("template", ""),
         output_path=str(output_path.relative_to(change_dir))
@@ -199,14 +211,32 @@ def run_propose(
         return out
     try:
         groupings = load_groupings(output_dir)
-        rules_by_id = {r.ruleId: r for r in load_catalog(output_dir).confirmed}
+        catalog = load_catalog(output_dir)
+        rules_by_id = {r.ruleId: r for r in catalog.confirmed}
     except (OSError, ValueError) as exc:
         out.findings.append(error("E_CONFIG", f"stage prerequisites missing: {exc}", where=str(analysis)))
         return out
 
+    answers = latest_answers(load_store(output_dir))  # optional steering; empty by default
+
     for group in groupings.groups:  # bootstrap group is stored first
         if only and group.slug != only:
             continue
+        # the deterministic packet labels decide which rules need a person;
+        # W_PACKET_OPEN records what nobody decided — a warning, never a gate
+        group_rules = [rules_by_id[rid] for rid in group.ruleIds if rid in rules_by_id]
+        undecided = [
+            r for r in group_rules if needs_call(r, catalog.coverage) and (r.ruleId or "") not in answers
+        ]
+        if undecided:
+            out.findings.append(
+                warning(
+                    "W_PACKET_OPEN",
+                    f"{change_id_for(group)}: {len(undecided)} flagged rule(s) have no recorded "
+                    "disposition (keep-by-default); build and answer a packet to steer them",
+                    element=", ".join(r.ruleId or "" for r in undecided[:8]),
+                )
+            )
         try:
             change = _propose_one(
                 group=group,
@@ -218,6 +248,7 @@ def run_propose(
                 journal=journal,
                 budgets=budgets,
                 state=state,
+                answers=answers,
             )
         except osc.OpenSpecError as exc:
             change = ChangeStatus(
@@ -254,9 +285,29 @@ def _propose_one(
     journal: Journal,
     budgets: Budgets,
     state: RunStateDoc,
+    answers: dict[str, DispositionEntry] | None = None,
 ) -> ChangeStatus:
     change_id = change_id_for(group)
-    rules = [rules_by_id[rid] for rid in group.ruleIds if rid in rules_by_id]
+    answers = answers or {}
+    group_rules = [rules_by_id[rid] for rid in group.ruleIds if rid in rules_by_id]
+
+    def disp(rule: RuleCard) -> str:
+        entry = answers.get(rule.ruleId or "")
+        return entry.disposition if entry else ""
+
+    def note(rule: RuleCard) -> str:
+        entry = answers.get(rule.ruleId or "")
+        return entry.note if entry else ""
+
+    # dispositions split the group: keep/default rules draft requirements;
+    # skipped rules leave requirements but stay visible in the proposal
+    active = [r for r in group_rules if disp(r) != "skip"]
+    skipped = [(r, note(r)) for r in group_rules if disp(r) == "skip"]
+    changed = [(r, note(r)) for r in group_rules if disp(r) == "change"]
+    not_sure = [
+        (r, note(r) or r.smeQuestion or "confirm with an SME") for r in group_rules if disp(r) == "not-sure"
+    ]
+    rules = active
     existing = next((c for c in state.propose.changes if c.changeId == change_id), None)
     status = existing or ChangeStatus(
         changeId=change_id,
@@ -286,6 +337,14 @@ def _propose_one(
             continue
         instruction = osc.instructions(output_dir, change_id, artifact["id"])
         output_path = _resolve_output_path(artifact, group, change_dir)
+        if artifact["id"] == "proposal":
+            dispositions_block = out_of_scope_block(skipped)
+        elif artifact["id"] == "design":
+            dispositions_block = "\n\n".join(
+                block for block in (change_notes_block(changed), open_questions_block(not_sure)) if block
+            )
+        else:
+            dispositions_block = ""
         payload, _findings = run_keyed(
             runner,
             artifact_call(
@@ -299,6 +358,7 @@ def _propose_one(
                 source=source,
                 cfg=cfg,
                 target=state.target,
+                dispositions=dispositions_block,
             ),
             journal=journal,
             budgets=budgets,
@@ -360,14 +420,28 @@ def _propose_one(
 
     status.status = "gate-passed" if ok else "gate-failed"
     status.issues = issues[:20]
-    _write_trace(output_dir, change_id, group, rules)
+    _write_trace(output_dir, change_id, group, group_rules, answers)
     _record_change(state, status)
     return status
 
 
-def _write_trace(output_dir: Path, change_id: str, group: Grouping, rules: list[RuleCard]) -> None:
+def _write_trace(
+    output_dir: Path,
+    change_id: str,
+    group: Grouping,
+    rules: list[RuleCard],
+    answers: dict[str, DispositionEntry],
+) -> None:
     trace_dir = output_dir / ANALYSIS_SUBDIR / TRACE_SUBDIR
-    records = [trace_record(rule, group.capability, f"specs/{group.capability}/spec.md") for rule in rules]
+    records = [
+        trace_record(
+            rule,
+            group.capability,
+            f"specs/{group.capability}/spec.md",
+            disposition=(entry.disposition if (entry := answers.get(rule.ruleId or "")) else ""),
+        )
+        for rule in rules
+    ]
     write_text_atomic(trace_dir / f"{change_id}.json", json.dumps(records, indent=1))
 
 

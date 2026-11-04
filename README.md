@@ -130,6 +130,26 @@ proposed`. `tracker.toml` is the only hand-edited file: feature slices
 (selection globs), exclusions with reasons, and per-feature sign-offs. All
 other files are generated with do-not-edit banners.
 
+## Steering a run with dispositions (optional)
+
+The pipeline is autonomous and treats every rule as `keep`. When a product call
+matters — suspected defects, below-High-confidence rules, P0s the panel left
+unjudged — the packet loop records a person's answer and the outputs follow it:
+
+```bash
+uv run ds2 packet build derived-specs/<system>   # writes DISPOSITION_PACKET.md
+# answer it in markdown: tick one box per rule; change/skip need a note
+uv run ds2 packet ingest --stdin < derived-specs/<system>/DISPOSITION_PACKET.md <run-dir>
+uv run ds2 packet status <run-dir>               # calls needed / decided / open
+```
+
+`skip` (with its recorded reason) leaves the change's requirements and lands in
+the proposal's out-of-scope; `change` seeds a design.md decision without
+rewriting the requirement; `not-sure` becomes a spec-affecting Open Question.
+Unanswered rules stay keep-by-default and `W_PACKET_OPEN` records what nobody
+decided — never a gate. Zero runner calls; the answers are yours, recorded word
+for word in `<run>/.derive-spec/dispositions.json` (append-only, latest wins).
+
 ## Configuration (`derive-spec.yaml`, optional)
 
 ```yaml

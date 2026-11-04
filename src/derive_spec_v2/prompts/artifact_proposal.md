@@ -9,6 +9,8 @@ GROUP: {{group_name}} — {{group_rationale}}
 CAPABILITY: `{{capability}}`
 {{target_block}}
 
+{{dispositions}}
+
 The openspec CLI's instruction for this artifact (authoritative):
 
 {{openspec_instruction}}

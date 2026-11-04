@@ -1,0 +1,76 @@
+"""The dispositions store — a run's recorded product decisions per rule.
+
+Append-only, latest-answer-wins, scoped to one run (rule ids never cross
+runs). The store is optional steering: absent, the pipeline runs
+keep-by-default.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Literal
+
+from filelock import FileLock
+from pydantic import BaseModel, Field
+
+from derive_spec_v2.state import STATE_DIRNAME
+from derive_spec_v2.textio import write_text_atomic
+
+DISPOSITIONS_FILENAME = "dispositions.json"
+VOCABULARY = ("keep", "change", "skip", "not-sure")
+
+
+class DispositionEntry(BaseModel):
+    ruleId: str
+    disposition: Literal["keep", "change", "skip", "not-sure"]
+    note: str = ""
+    at: str = ""
+    packet: str = ""  # sha256 of the ingested packet text (provenance)
+
+
+class DispositionsFile(BaseModel):
+    entries: list[DispositionEntry] = Field(default_factory=list)
+
+
+def store_path(output_dir: Path) -> Path:
+    return output_dir / STATE_DIRNAME / DISPOSITIONS_FILENAME
+
+
+def load_store(output_dir: Path) -> DispositionsFile:
+    path = store_path(output_dir)
+    if not path.is_file():
+        return DispositionsFile()
+    try:
+        return DispositionsFile.model_validate_json(path.read_text(encoding="utf-8"))
+    except ValueError:
+        return DispositionsFile()
+
+
+def latest_answers(store: DispositionsFile) -> dict[str, DispositionEntry]:
+    """The newest answer per rule id wins."""
+    answers: dict[str, DispositionEntry] = {}
+    for entry in store.entries:
+        answers[entry.ruleId] = entry
+    return answers
+
+
+def append_entries(output_dir: Path, entries: list[DispositionEntry]) -> None:
+    """Append under the workspace lock; atomic rewrite so readers never see partial."""
+    if not entries:
+        return
+    path = store_path(output_dir)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with FileLock(str(path) + ".lock"):
+        store = load_store(output_dir)
+        store.entries.extend(entries)
+        write_text_atomic(path, store.model_dump_json(indent=1))
+
+
+def now_iso() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def stale_ids(store: DispositionsFile, known_ids: set[str]) -> list[str]:
+    """Store ids the run's catalog no longer has — visible, never counted."""
+    return sorted({entry.ruleId for entry in store.entries} - known_ids)

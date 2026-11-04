@@ -96,7 +96,9 @@ def _spec_reply(call, state) -> dict:  # noqa: ANN001
     return {"content": valid_spec(_capability(call))}
 
 
-def setup_workspace(tmp_path: Path, *, bootstrap: bool = True) -> tuple[Path, RunStateDoc]:
+def setup_workspace(
+    tmp_path: Path, *, bootstrap: bool = True, flagged: bool = False
+) -> tuple[Path, RunStateDoc]:
     source = tmp_path / "src"
     source.mkdir()
     output = tmp_path / "out"
@@ -107,6 +109,8 @@ def setup_workspace(tmp_path: Path, *, bootstrap: bool = True) -> tuple[Path, Ru
     for i, name in enumerate(["Order total includes tax", "Hours must be 1..80"], start=1):
         rule = sample_card(name, source=f"src/pricing.py:{5 * i}-{5 * i + 9}", priority="P1")
         rule.ruleId = f"RULE-{i:03d}"
+        if flagged and i == 2:
+            rule.suspectedDefect = "rounds down when it should round up"
         rules.append(rule)
     catalog = RuleCatalog(system="shop", mode="modules", confirmed=rules)
     (analysis / "rules_result.json").write_text(catalog.model_dump_json(by_alias=True), encoding="utf-8")
@@ -316,3 +320,74 @@ def test_propose_only_filter(tmp_path: Path) -> None:
     # bootstrap change untouched by --only
     assert not (output / "openspec" / "changes" / "derive-shop-setup").exists()
     StateStore(output).save(state)
+
+
+def _write_store(tmp_path: Path, output: Path, entries: list[dict]) -> None:
+    from derive_spec_v2.models.disposition import store_path
+    from derive_spec_v2.textio import write_text_atomic
+
+    write_text_atomic(store_path(output), json.dumps({"entries": entries}))
+
+
+def test_propose_consumes_dispositions(tmp_path: Path) -> None:
+    """skipped rules leave requirements and land in out-of-scope; change notes
+    seed design decisions; every disposition lands on the trace sidecar."""
+    output, state = setup_workspace(tmp_path, flagged=True)
+    _write_store(
+        tmp_path,
+        output,
+        [
+            {
+                "ruleId": "RULE-001",
+                "disposition": "skip",
+                "note": "dying behavior, the new system replaces it",
+                "at": "2026-11-04",
+                "packet": "x",
+            },
+            {
+                "ruleId": "RULE-002",
+                "disposition": "change",
+                "note": "round half-up instead",
+                "at": "2026-11-04",
+                "packet": "x",
+            },
+        ],
+    )
+    stub = make_stub()
+    outcome = run_propose(
+        source=Path(state.source),
+        output_dir=output,
+        cfg=Config(),
+        runner=stub,
+        journal=Journal(tmp_path / "journal.jsonl"),
+        budgets=Budgets(BudgetsConfig()),
+        state=state,
+    )
+    assert outcome.changes[0].status == "gate-passed", outcome.changes[0].issues
+    prompts = {c.template: c.prompt for c in stub.calls}
+    assert "OUT OF SCOPE" in prompts["proposal"] and "dying behavior" in prompts["proposal"]
+    assert "INTENDED CHANGES" in prompts["design"] and "round half-up" in prompts["design"]
+    assert "id: RULE-002" in prompts["specs"]
+    assert "id: RULE-001" not in prompts["specs"]  # skipped rule drafts no requirement
+    trace = json.loads((output / "analysis" / "trace" / "derive-shop-setup.json").read_text(encoding="utf-8"))
+    by_rule = {t["ruleId"]: t["disposition"] for t in trace}
+    assert by_rule == {"RULE-001": "skip", "RULE-002": "change"}
+    assert all(f.code != "W_PACKET_OPEN" for f in outcome.findings)  # both decided
+
+
+def test_propose_warns_packet_open(tmp_path: Path) -> None:
+    """flagged rules without dispositions warn (keep-by-default), never block."""
+    output, state = setup_workspace(tmp_path, flagged=True)  # no store at all
+    stub = make_stub()
+    outcome = run_propose(
+        source=Path(state.source),
+        output_dir=output,
+        cfg=Config(),
+        runner=stub,
+        journal=Journal(tmp_path / "journal.jsonl"),
+        budgets=Budgets(BudgetsConfig()),
+        state=state,
+    )
+    assert outcome.changes[0].status == "gate-passed"  # the warning never gates
+    opened = [f for f in outcome.findings if f.code == "W_PACKET_OPEN"]
+    assert opened and "RULE-002" in opened[0].element

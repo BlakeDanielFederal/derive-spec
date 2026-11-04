@@ -13,6 +13,8 @@ The artifact template to follow:
 
 {{target_block}}
 
+{{dispositions}}
+
 THE RULES THIS DESIGN COVERS:
 
 {{rules}}
