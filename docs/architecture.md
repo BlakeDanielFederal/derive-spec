@@ -127,7 +127,22 @@ example.
 flowchart LR
     T["add-extraction-tracker<br/>change 2 — APPLIED & ARCHIVED<br/>openspec/specs/extraction-tracker + tracker-inventory"] --> D["add-disposition-packets<br/>change 3 — APPLIED & ARCHIVED<br/>openspec/specs/disposition-packets"]
     D --> P["add-parity-harness-and-implementation-order<br/>change 4 — APPLIED & ARCHIVED<br/>openspec/specs/parity-harness + implementation-order + package-tests"]
+    P --> L["add-live-extraction-tracking<br/>change 5 — PROPOSED, strict-valid, not applied<br/>new extraction-checkpoints · modifies extraction-tracker + tracker-inventory"]
 ```
+
+### Live extraction tracking (proposed — change 5)
+
+The tracker only ever saw a run after a stage finished, because the extract stage
+holds its catalog in memory and writes `rules_result.json` once, at the end. The
+proposal makes progress observable while it happens, with zero runner calls: the
+extract stage checkpoints its catalog after every barrier (`partial: true` plus a
+`progress` block — phase, round, counts, mined files, calls, cost; no `RULE-NNN`
+ids and no rendered cards until completion; `E_EXTRACT_PARTIAL` guards group,
+packet, and parity), the ladder grows `sighted` (candidate awaiting its referee)
+and `verified` (every confirming rule has a `same`/`meets`/`expected_diff` parity
+verdict), STATUS.md gains a live-runs section with a `W_TRACKER_RUN_STALLED` lint,
+and `ds2 tracker watch` polls the run files and rewrites views only when they
+change. Decisions D1–D8 in the change's design.md.
 
 ### The parity stage (applied)
 
@@ -178,4 +193,5 @@ The tracker joins the stores onto items (per-item `dispositions` keys, per-featu
 `callsNeeded`/`decided` columns).
 
 The 2026-10-26/11-03 series is complete: tracker, dispositions, and parity are
-applied and shipped as `ds2` commands.
+applied and shipped as `ds2` commands. Change 5 (live extraction tracking) is
+proposed and strict-valid, awaiting apply.
