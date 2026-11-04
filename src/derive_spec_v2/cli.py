@@ -288,6 +288,77 @@ def version() -> None:
     typer.echo(f"ds2 {__version__}")
 
 
+# -- the parity command group (deterministic skeletons + recorded verdicts) --
+
+
+parity_app = typer.Typer(help="Parity skeletons, recorded verdicts, and the implementation index.")
+app.add_typer(parity_app, name="parity")
+
+
+@parity_app.command("prepare")
+def parity_prepare(
+    output: Path = typer.Argument(..., help="run output directory"),
+    json_output: bool = JsonOpt,
+) -> None:
+    """Generate harness, adapters, per-change skeletons, and the INDEX (zero runner calls)."""
+    from derive_spec_v2.parity import load_run, prepare
+
+    ctx, findings = load_run(output)
+    if ctx is None:
+        _emit({"output": str(output)}, findings, as_json=json_output, exit_code=2)
+        return
+    result = prepare(ctx)
+    payload = {
+        "written": [str(p) for p in result.written],
+        "kept": result.kept,
+        "findings": [f.to_dict() for f in result.findings],
+    }
+    exit_code = 2 if any(f.level == "error" for f in result.findings) else 0
+    _emit(payload, result.findings, as_json=json_output, exit_code=exit_code)
+
+
+@parity_app.command("record")
+def parity_record(
+    output: Path = typer.Argument(..., help="run output directory"),
+    json_output: bool = JsonOpt,
+) -> None:
+    """Validate harness verdicts from stdin and record them."""
+    import sys
+
+    from derive_spec_v2.parity import load_run, record_verdicts
+
+    ctx, findings = load_run(output)
+    if ctx is None:
+        _emit({"output": str(output)}, findings, as_json=json_output, exit_code=2)
+        return
+    recorded, rejects = record_verdicts(ctx, sys.stdin.read())
+    _emit(
+        {"recorded": recorded, "rejected": len(rejects)},
+        rejects,
+        as_json=json_output,
+        exit_code=2 if rejects else 0,
+    )
+
+
+@parity_app.command("status")
+def parity_status_cmd(
+    output: Path = typer.Argument(..., help="run output directory"),
+    json_output: bool = JsonOpt,
+) -> None:
+    """Verdict coverage per change and the first implementable change."""
+    from derive_spec_v2.parity import load_run, parity_status
+
+    ctx, findings = load_run(output)
+    if ctx is None:
+        _emit({"output": str(output)}, findings, as_json=json_output, exit_code=2)
+        return
+    status, status_findings = parity_status(ctx)
+    if status is None:
+        _emit({"output": str(output)}, status_findings, as_json=json_output, exit_code=2)
+        return
+    _emit(status, status_findings, as_json=json_output, exit_code=1 if status_findings else 0)
+
+
 # -- the packet command group (optional steering; zero runner calls) --------
 
 packet_app = typer.Typer(help="Optional product steering: keep/change/skip per rule, recorded and followed.")

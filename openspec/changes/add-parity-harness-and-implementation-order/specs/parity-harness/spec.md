@@ -2,88 +2,84 @@
 
 ## Purpose
 
-Witnesses that the rebuilt system behaves like the legacy one: identical seeded data on both
-stacks, the same user action on each, and outcomes that reduce each database snapshot to what
-one verified statement expects — generated from the proposal packages, run by the project's
-runtime through adapters, and recorded where every other check already lands.
+Witnesses that the rebuilt system behaves like the legacy one: identical seeded data on
+both stacks, the same action on each, and outcomes that reduce each database snapshot to
+what one rule's own WHEN/THEN expects — generated deterministically from the gate-passed
+change packages, run by the project's runtime through adapters, and recorded where status
+and the tracker can see it.
 
 ## ADDED Requirements
 
-### Requirement: Render generates per-package parity artifacts
-`render` SHALL write, into each proposal package's directory, a `parity/` skeleton containing
-`scenarios.json` generated one-to-one from the package's accepted statements' WHEN/THEN
-scenarios — key = statement id + scenario name, the WHEN seeding an act skeleton and the THEN
-becoming the `expected` outcome — and a `seed.sql` generated from the tables the package's
-evidence touches, with a declared reserved-id range.
+### Requirement: Prepare generates per-package parity skeletons
+`ds2 parity prepare` SHALL write, into every gate-passed change directory:
+`parity/scenarios.json` with one entry per rule of the change (key = ruleId, act
+skeleton from the rule's WHEN, `expected` from its THEN, the card's Given and edge
+cases as context), plus a `parity/seed.sql` and a `tests/acceptance.md`. Everything
+SHALL be deterministic — zero runner calls.
 
-#### Scenario: A package's scenarios mirror its statements
-- **WHEN** a package with two accepted statements of three scenarios each renders
-- **THEN** `scenarios.json` holds six entries keyed by statement id and scenario name, each carrying an act skeleton and an `expected` taken from its THEN
+#### Scenario: A change's scenarios mirror its rules
+- **WHEN** `parity prepare` runs over a run whose gate-passed change holds three rules
+- **THEN** its `parity/scenarios.json` holds three entries keyed by rule id, each with an act skeleton from its WHEN and an `expected` from its THEN
 
-#### Scenario: Seeds stay inside touched tables
-- **WHEN** a `seed.sql` is recorded whose insert touches a table the package's evidence does not
-- **THEN** recording reports `E_SEED_TABLE_UNTOUCHED` naming the table and rejects the seed
+### Requirement: Seeds come from consumed data objects
+`parity/seed.sql` SHALL be generated from the data objects the change's rules consume —
+each object named with its source citation and fields, and one declared reserved-id
+range. Because generation reads the same state the specs came from, a seed SHALL never
+name an object the change's rules do not consume.
 
-### Requirement: One harness, workspace-central
-`render` SHALL ship one generic harness into the workspace (`.derive-spec/parity/`): a runner
-that iterates scenarios, acts through adapters, snapshots the databases, reduces each snapshot
-to what the scenario decides, compares, and emits verdicts JSON — plus adapter stubs for the
-seams a project fills in (form-login client, JWT client, Oracle and PostgreSQL readers, align).
-Per-package artifacts SHALL stay inside each package's own `parity/` directory.
+#### Scenario: Seeds name only consumed objects
+- **WHEN** a change's rules consume exactly the `Employee` and `Branch` data objects
+- **THEN** its `parity/seed.sql` names only `Employee` and `Branch`, each with fields and a source citation, and declares one reserved-id range
 
-#### Scenario: The harness runs without bespoke forks
-- **WHEN** two packages render in one workspace
-- **THEN** both packages share the single harness and adapter seam, and each package's `parity/` directory holds only its scenarios and seed
+### Requirement: One harness, workspace-central, write-once
+`parity prepare` SHALL ship one generic harness into the workspace
+(`.derive-spec/parity/harness.py`: iterate scenarios → act via adapters → snapshot →
+reduce to the seeded objects → compare → emit verdicts JSON) and the adapter seams a
+project fills in (form-login client, JWT client, DB reader, align). Harness and adapters
+SHALL be written only when absent — a re-run SHALL never clobber a filled-in adapter.
+
+#### Scenario: Filled-in adapters survive a re-prepare
+- **WHEN** `parity prepare` runs twice and an adapter file was edited between runs
+- **THEN** the edited adapter is kept and the command reports it kept
 
 ### Requirement: Verdicts are recorded, not executed, by the CLI
-`parity record --stdin` SHALL validate scenario keys against the package and the verdict
-vocabulary `same` / `meets` / `expected_diff` / `failed`, and SHALL store verdicts as additive
-`parity` records on the ledger entries with run id and date. Invalid keys or verdicts SHALL be
-`E_PARITY_*` findings. The CLI SHALL NOT execute the harness, log into systems, or drive
-databases — execution stays with the project's runtime via the adapters.
+`ds2 parity record --stdin` SHALL validate verdict keys against the change's scenarios
+and the vocabulary `same` / `meets` / `expected_diff` / `failed`, and SHALL append
+verdicts (with run id and date) to the run's parity store. Invalid keys or verdicts
+SHALL be `E_PARITY_*` findings. The CLI SHALL NOT execute the harness, log into
+systems, or drive databases.
 
-#### Scenario: A verdict lands on its statement
-- **WHEN** `parity record` ingests a `same` verdict for statement S's scenario "refuses stale"
-- **THEN** S's ledger entry carries a `parity` record naming the scenario, verdict, run id and date
+#### Scenario: A same verdict lands on its rule
+- **WHEN** `parity record` ingests a `same` verdict for RULE-007's scenario
+- **THEN** the store gains a parity record naming the rule, verdict, run id, and date
 
-#### Scenario: A foreign key is rejected
-- **WHEN** `parity record` ingests a verdict for a scenario key the package does not define
-- **THEN** an `E_PARITY_*` finding names the key and nothing is recorded
+#### Scenario: An expected difference needs its disposition
+- **WHEN** `parity record` ingests `expected_diff` for a rule with no recorded `change` disposition
+- **THEN** an `E_PARITY_*` finding names the rule and nothing is recorded
 
-### Requirement: Parity gates as a warning, closes as an obligation
-`proposal check` SHALL warn `P_PARITY_MISSING` when a package's live statements lack parity
-results, without blocking; `handoff` SHALL close scenario obligations on parity verdicts. A
-scenario's task SHALL close only on a parity pass or a recorded expected difference.
-
-#### Scenario: Missing parity degrades gracefully
-- **WHEN** `proposal check` runs on a package whose statements have no parity results
-- **THEN** it reports `P_PARITY_MISSING` per statement and completes without error
+#### Scenario: A backed expected difference records with its source
+- **WHEN** `parity record` ingests `expected_diff` for a rule whose recorded `change` disposition note says "round half-up instead"
+- **THEN** the store records the verdict and carries the disposition note verbatim
 
 ### Requirement: Outcomes are database state
-Parity comparison SHALL reduce outcomes to database state of tables the package's evidence
-touches. HTTP status codes and message text SHALL NOT count as outcomes: the ported response
-catalog is intentionally different, and statement text grounds the spec, not the wire.
+The harness template's comparison SHALL reduce outcomes to database state of the objects
+the package's seed names. HTTP status codes and message text SHALL NOT count as outcomes.
 
 #### Scenario: Same data, different message text
 - **WHEN** both stacks produce the same row changes but different response messages
-- **THEN** the comparison records `same`
+- **THEN** the comparison emits `same`
 
-### Requirement: Connection profiles are environment references
-The output root's `openspec/config.yaml`, written by render only when absent, SHALL carry the
-harness location, the run command, connection profiles as env-var references (never secrets in
-files), the per-package selection rule ("your package's own parity/ directory"), and the task
-validation rule. When the file exists, render SHALL append missing parity keys under the
-workspace lock instead of overwriting.
+### Requirement: Parity status warns what is missing
+`ds2 parity status` SHALL report, per gate-passed change, rules with and without
+verdicts, SHALL warn `W_PARITY_MISSING` for rules without (exiting 1 when any), and
+SHALL name the first implementable change. The workspace `openspec/config.yaml` SHALL
+gain the parity keys (harness path, run command, env-referenced connection profiles,
+per-package selection rule) only when absent — an edited config is never overwritten.
 
-#### Scenario: An edited config is never clobbered
-- **WHEN** render runs over a root whose `config.yaml` already carries hand-edited context
+#### Scenario: A fresh prepare reports everything missing
+- **WHEN** `parity status` runs after `parity prepare` with no verdicts recorded
+- **THEN** it warns `W_PARITY_MISSING` naming each change's uncovered rules and exits 1
+
+#### Scenario: An edited config keeps its edits
+- **WHEN** `parity prepare` runs over a workspace whose `config.yaml` was hand-edited
 - **THEN** the file keeps its edits and gains only the missing parity keys
-
-### Requirement: expected_diff waits for dispositions
-The `expected_diff` verdict SHALL ship in the vocabulary but remain unusable by convention
-until disposition packets record the amendment a difference is expected by — until then a
-genuine difference is `failed`, never explained.
-
-#### Scenario: An unexplained difference fails
-- **WHEN** a recorded verdict is `expected_diff` with no disposition-backed expectation
-- **THEN** the package's validation treats the scenario as failing, not explained

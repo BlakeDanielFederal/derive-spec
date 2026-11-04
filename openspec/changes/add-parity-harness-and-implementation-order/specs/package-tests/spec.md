@@ -2,31 +2,38 @@
 
 ## Purpose
 
-Every proposal package ships with spec-aligned unit-test skeletons in the target framework's
-own idiom, so "implementation makes the tests pass" is a property of the package shape instead
-of a habit of the implementer.
+Every change package ships a language-agnostic acceptance contract — one checklist
+section per rule, with the machine-readable scenario file beside it — so "the rebuilt
+behavior matches the rule" is checkable against something the package itself carries,
+whatever test framework the implementing project chooses.
 
 ## ADDED Requirements
 
-### Requirement: Render writes test skeletons per package
-`render` SHALL write a `tests/` directory into each proposal package: one file per statement
-group, keyed to statement ids and their scenarios, written in the framework idiom the tasks
-generator already knows — driven by that generator's idiom table, so a new target framework is
-a data addition, not code.
+### Requirement: Acceptance checklists per change
+`parity prepare` SHALL write `tests/acceptance.md` into every gate-passed change
+directory: one section per rule — the rule's Given/When/Then, its edge cases, its
+citation, and its closure rule ("closes on parity `same`/`meets`, or on a
+disposition-backed `expected_diff`") — plus the machine-readable
+`parity/scenarios.json` beside it, keyed to the same rule ids.
 
-#### Scenario: A Spring target gets Spring tests
-- **WHEN** a package of three statement groups renders for a Spring Boot target
-- **THEN** `tests/` holds three files keyed by statement ids, each naming its scenarios and written in the generator's MockMvc/H2 idiom
+#### Scenario: A checklist section carries the whole rule
+- **WHEN** a change with two rules prepares
+- **THEN** its `tests/acceptance.md` holds two sections, each naming the rule id, its scenario, its citation, and the closure rule
 
-#### Scenario: A scenario-less statement still gets its file
-- **WHEN** a package's statement group carries statements whose scenarios exist but no parity run has happened
-- **THEN** its test file still exists and fails open — it asserts the scenarios and is made to pass by implementation
+### Requirement: Checklists are proposals, not contracts
+Checklist files SHALL carry the generated banner, and implementers MAY replace the
+checklist with framework-specific tests provided the rule ids and scenario keys survive
+— the closure checks key off those, not the file contents.
 
-### Requirement: Skeletons are proposals, not contracts
-Test skeletons SHALL carry the do-not-edit provenance banner of generated files, and
-implementers MAY rewrite them freely, provided statement keys and scenario names survive the
-rewrite — the closure checks key off those, not the file contents.
+#### Scenario: A rewritten checklist still closes
+- **WHEN** an implementer replaces a checklist with JUnit tests whose names carry the rule ids
+- **THEN** parity recording and status still resolve those rules by id
 
-#### Scenario: A rewritten file still closes obligations
-- **WHEN** an implementer rewrites a generated test file in a different structure but keeps the statement ids and scenario names
-- **THEN** obligation closure on the executed-test path still resolves and reports the same results
+### Requirement: The tracker sees parity coverage
+The tracker SHALL join each run's parity store onto items through the citation join,
+record verdicts on the items' extensible keys, and add a per-feature `parityDecided`
+count (rules of the feature's items with recorded verdicts) to the rollups.
+
+#### Scenario: A verified rule shows on its feature
+- **WHEN** a feature's item carries a rule with a recorded `same` verdict
+- **THEN** the item's record carries the verdict and the feature's rollup counts one decided

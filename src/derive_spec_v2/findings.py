@@ -30,6 +30,11 @@ CODES: dict[str, str] = {
     "E_PACKET_ANSWER": "a packet item has more than one checked box",
     "E_PACKET_NOTE_REQUIRED": "a change or skip answer came without its required note",
     "E_PACKET_VOCAB": "a checked box is outside the keep/change/skip/not-sure vocabulary",
+    # parity (change 4)
+    "E_PARITY_UNKNOWN": "a parity verdict names a rule or change this run does not have",
+    "E_PARITY_VOCAB": "a parity verdict is outside the same/meets/expected_diff/failed vocabulary",
+    "E_PARITY_UNBACKED": "an expected_diff verdict lacks a recorded change disposition",
+    "E_PLAN_CYCLE": "authored dependency edges form a cycle",
     "E_OPENSPEC_MISSING": "the openspec CLI is not available",
     "E_GATE_FAILED": "openspec validate --strict failed for a change",
     "E_GROUP_PARTITION": "rule groupings failed the partition check",
@@ -49,6 +54,7 @@ CODES: dict[str, str] = {
     "W_TRACKER_SIGNOFF_STALE": "a feature was signed off before the newest run touching it",
     "W_TRACKER_RUN_SKIPPED": "a discovered run was skipped (mismatched system, unreadable state)",
     "W_PACKET_OPEN": "flagged rules have no recorded disposition (keep-by-default)",
+    "W_PARITY_MISSING": "gate-passed rules have no recorded parity verdict",
 }
 
 

@@ -21,6 +21,7 @@ from derive_spec_v2.findings import Finding, error, warning
 from derive_spec_v2.group import GROUPINGS_FILENAME
 from derive_spec_v2.models.disposition import latest_answers, load_store
 from derive_spec_v2.models.grouping import GroupingsFile
+from derive_spec_v2.models.parity import latest_verdicts, load_parity
 from derive_spec_v2.models.rules import RuleCatalog
 from derive_spec_v2.models.state import RunStateDoc
 from derive_spec_v2.packet import needs_call
@@ -180,6 +181,7 @@ class TrackerItem:
     rules: dict[str, list[str]] = field(default_factory=dict)  # confirmed/grouped/proposed → rule ids
     flaggedRuleIds: list[str] = field(default_factory=list)  # rules needing a product call
     dispositions: dict[str, str] = field(default_factory=dict)  # ruleId → recorded disposition
+    parityVerdicts: dict[str, str] = field(default_factory=dict)  # ruleId → recorded verdict
     changed_at: str = ""  # newest touching run's ISO date, for sign-off staleness
 
 
@@ -190,6 +192,7 @@ class Rollup:
     rules: int = 0
     callsNeeded: int = 0  # flagged rules citing member items
     decided: int = 0  # flagged rules with a recorded disposition
+    parityDecided: int = 0  # rules with a recorded parity verdict
 
 
 @dataclass
@@ -348,12 +351,20 @@ def join_run(items: list[TrackerItem], run: TrackerRun, health: list[Finding], a
         item = by_path.get(citation)
         if item is not None and rid not in item.flaggedRuleIds:
             item.flaggedRuleIds.append(rid)
+    verdicts = {
+        rule_id: record.verdict
+        for (change_id, rule_id), record in latest_verdicts(load_parity(run.directory)).items()
+    }
     for rule_id, citation in confirmed.items():
         answer = answers.get(rule_id)
         if answer is not None:
             item = by_path.get(citation)
             if item is not None:
                 item.dispositions[rule_id] = answer.disposition
+        if rule_id in verdicts:
+            item = by_path.get(citation)
+            if item is not None:
+                item.parityVerdicts[rule_id] = verdicts[rule_id]
         if rule_id in grouped_ids:
             resolve(citation, "grouped", rule_id)
         if rule_id in proposed_ids:

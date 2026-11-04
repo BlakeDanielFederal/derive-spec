@@ -47,8 +47,8 @@ def _feature_table(result: TrackerResult) -> list[str]:
     lines = [
         "## Coverage by feature",
         "",
-        "| Feature | " + " | ".join(RUNGS) + " | Rules | Calls | Decided |",
-        "|---|" + "---|" * (len(RUNGS) + 3),
+        "| Feature | " + " | ".join(RUNGS) + " | Rules | Calls | Decided | Parity |",
+        "|---|" + "---|" * (len(RUNGS) + 4),
     ]
     for rollup in result.rollups:
         counts = " | ".join(str(rollup.files_per_rung.get(rung, 0)) for rung in RUNGS)
@@ -163,6 +163,7 @@ def render_tracker_json(result: TrackerResult, run_ids: list[str]) -> str:
                 "rules": i.rules,
                 "flaggedRuleIds": i.flaggedRuleIds,
                 "dispositions": i.dispositions,
+                "parityVerdicts": i.parityVerdicts,
                 "changedAt": i.changed_at,
             }
             for i in result.items

@@ -117,9 +117,26 @@ example.
 
 ```mermaid
 flowchart LR
-    T["add-extraction-tracker<br/>change 2 — APPLIED & ARCHIVED<br/>merged into openspec/specs/extraction-tracker + tracker-inventory"] --> D["add-disposition-packets<br/>change 3 — APPLIED & ARCHIVED<br/>merged into openspec/specs/disposition-packets"]
-    D --> P["add-parity-harness-and-implementation-order<br/>change 4 — active · strict-valid<br/>the last change in the queue"]
+    T["add-extraction-tracker<br/>change 2 — APPLIED & ARCHIVED<br/>openspec/specs/extraction-tracker + tracker-inventory"] --> D["add-disposition-packets<br/>change 3 — APPLIED & ARCHIVED<br/>openspec/specs/disposition-packets"]
+    D --> P["add-parity-harness-and-implementation-order<br/>change 4 — APPLIED<br/>the series is complete"]
 ```
+
+### The parity stage (applied)
+
+After propose, deterministic and zero-runner-call: `ds2 parity prepare` writes the
+workspace harness + write-once adapter seams, per gate-passed change a
+`parity/scenarios.json` (one scenario per rule: act from WHEN, expected from THEN),
+a `parity/seed.sql` from the data objects the change's rules consume, and a
+`tests/acceptance.md` checklist (language-agnostic — v2 is target-agnostic by
+design), plus the numbered `openspec/INDEX.md` (bootstrap leads by construction;
+authored edges optional in `analysis/depends.json`; cycles are `E_PLAN_CYCLE`).
+`parity record` validates and appends verdicts (`same`/`meets`/`expected_diff`/
+`failed`; an `expected_diff` requires a recorded `change` disposition — its note is
+the expected difference). `parity status` reports coverage per change
+(`W_PARITY_MISSING`) and the first implementable change. Execution — stacks,
+logins, align — stays with the project's runtime through the adapter seams. The
+tracker joins verdicts onto items (per-item `parityVerdicts`, per-feature
+`parityDecided` column).
 
 ### The extraction tracker (applied)
 
@@ -152,6 +169,5 @@ pipeline stays keep-by-default and `W_PACKET_OPEN` records what nobody decided.
 The tracker joins the stores onto items (per-item `dispositions` keys, per-feature
 `callsNeeded`/`decided` columns).
 
-- **parity + order** (next): generated parity scenarios/seeds/tests, the
-  workspace harness + adapter stubs, `depends_on` edges, generated INDEX, and
-  the enforcement surfaces; `expected_diff` consumes recorded dispositions.
+The 2026-10-26/11-03 series is complete: tracker, dispositions, and parity are
+applied and shipped as `ds2` commands.

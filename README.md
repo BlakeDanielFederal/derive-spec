@@ -150,6 +150,30 @@ Unanswered rules stay keep-by-default and `W_PACKET_OPEN` records what nobody
 decided — never a gate. Zero runner calls; the answers are yours, recorded word
 for word in `<run>/.derive-spec/dispositions.json` (append-only, latest wins).
 
+## Parity and implementation order (after propose)
+
+Once a run's changes are gate-passed, `ds2 parity prepare` generates everything
+the implementing project needs to witness behavior — deterministically, zero
+runner calls:
+
+```bash
+uv run ds2 parity prepare derived-specs/<system>   # harness + adapters (write-once),
+                                                   # per-change parity/scenarios.json + seed.sql,
+                                                   # tests/acceptance.md, openspec/INDEX.md
+# implement against the acceptance checklists, run the harness via YOUR adapters:
+python .derive-spec/parity/harness.py openspec/changes/<change-id>   # emits verdicts JSON
+uv run ds2 parity record --stdin < <verdicts.json> derived-specs/<system>
+uv run ds2 parity status derived-specs/<system>     # coverage per change + next implementable
+```
+
+The bootstrap change leads the INDEX by construction; authored edges may be added
+in an optional `analysis/depends.json` (`{"slug": ["other-slug"]}`). Verdicts are
+`same` / `meets` / `expected_diff` / `failed` — an `expected_diff` requires a
+recorded `change` disposition on that rule (its note is the expected difference);
+outcomes are database state, never HTTP codes or message text. Execution stays
+with the project's runtime: ds2 generates, records, and reports; the adapters are
+yours.
+
 ## Configuration (`derive-spec.yaml`, optional)
 
 ```yaml
