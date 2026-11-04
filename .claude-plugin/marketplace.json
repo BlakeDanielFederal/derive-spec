@@ -9,7 +9,7 @@
     {
       "name": "derive-spec",
       "source": "./",
-      "description": "Agent skills that drive the derive-spec CLI (status, analyze, draft, publish) for extracting traceable OpenSpec specs from legacy Spring code.",
+      "description": "Agent skills that drive the derive-spec CLI (setup, status, analyze, draft, publish) for extracting traceable OpenSpec specs from legacy Spring code.",
       "version": "0.1.0",
       "license": "Apache-2.0",
       "keywords": [
@@ -21,6 +21,7 @@
         "migration"
       ],
       "skills": [
+        "./src/derive_spec/integrations/assets/skills/derive-spec-setup",
         "./src/derive_spec/integrations/assets/skills/derive-spec-status",
         "./src/derive_spec/integrations/assets/skills/derive-spec-analyze",
         "./src/derive_spec/integrations/assets/skills/derive-spec-draft",

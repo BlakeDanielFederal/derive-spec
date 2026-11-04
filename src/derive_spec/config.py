@@ -47,6 +47,7 @@ TECHNICAL_SUBPACKAGES = {
 class ProjectConfig:
     source_root: str | None = None  # None = not configured (the workspace root)
     target_root: str | None = None
+    output_dir: str | None = None  # None = deliverables (rendered openspec tree, reports) root at the ws root
     char_budget: int = DEFAULT_CHAR_BUDGET
     expand_budget: int = DEFAULT_EXPAND_BUDGET
     max_retries: int = DEFAULT_MAX_RETRIES
@@ -59,6 +60,9 @@ class ProjectConfig:
 
     def target(self, ws_root: Path) -> Path:
         return anchor(ws_root, self.target_root)
+
+    def output(self, ws_root: Path) -> Path:
+        return anchor(ws_root, self.output_dir)
 
 
 def p0_share_max(config: ProjectConfig) -> float:
@@ -110,6 +114,15 @@ def resolve_source(ws_root: Path, explicit: Path | None = None) -> Path:
 def resolve_target(ws_root: Path, explicit: Path | None = None) -> Path:
     """The Modulith repo: ``--target-root``/``--modulith``, else ``target_root``, else the workspace root."""
     return explicit.expanduser().resolve() if explicit else load(ws_root).target(ws_root)
+
+
+def resolve_output(ws_root: Path, explicit: Path | None = None) -> Path:
+    """Where deliverables (the rendered openspec tree, reports) root: ``--output-dir``, else
+    ``output_dir`` from ``derive-spec.yaml``, else the workspace root.
+
+    The directory may not exist yet (``docs/`` typically does not at setup time); callers create
+    it on write."""
+    return explicit.expanduser().resolve() if explicit else load(ws_root).output(ws_root)
 
 
 def configure(ws: Workspace, **paths: str) -> Path:

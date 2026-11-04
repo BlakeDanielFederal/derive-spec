@@ -68,6 +68,12 @@ derive-spec configure --source-root /path/to/legacy-repo [--target-root .]
 files (`graph`, `context build/expand`, `submit`, `refresh`, `render`, `verify`) resolves the root the same
 way — flag, then `derive-spec.yaml`, then workspace root — so agent skills never pass `--source-root`.
 
+**Single-repo mode:** when there is no rewrite target yet, run derive-spec in the legacy repo itself —
+leave `source_root` unset and set `--output-dir docs`, so rendered specs and reports land under `docs/`
+while pipeline state stays in `.derive-spec/`. The `output_dir` key follows the same flag > yaml >
+workspace-root resolution; `--output-dir` exists on `render`. Split and single-repo are the same
+configuration, not two modes in code.
+
 ## The pipeline, start to finish
 
 Run every step in order. A small model can follow this verbatim: each step names the command, the
@@ -77,15 +83,23 @@ If you are not inside the workspace repo, add `--root <workspace-repo>` to every
 
 ### Stage 0 — toolchain and workspace (once per repo)
 
+The installed **derive-spec-setup** skill walks this whole stage (plus the Stage 1 scan) with the
+single-repo defaults — use it for first-run onboarding; the commands below are what it runs and are
+listed so the flow is reproducible by hand.
+
 ```sh
 derive-spec doctor                                # 1. toolchain check
 derive-spec configure --source-root /path/to/legacy-repo   # 2. record where the legacy code lives
+     # single-repo (no rewrite target): instead, stay in the legacy repo and run
+derive-spec configure --output-dir docs           #    -> specs/reports land in docs/, state in .derive-spec/
 ```
 
 - `doctor`: success lists JDK, Joern, openspec, Python deps — all present. If it names anything
   missing, install that first; `doctor --json` is machine-readable.
 - `configure --source-root`: the legacy repo path must exist. Add `--target-root .` only if the
   workspace is not the current directory. Run once; every later command resolves this path itself.
+- `configure --output-dir`: the directory may not exist yet (it is created); a path that cannot be
+  created is a usage error. Existing keys (`source_root`, `target_root`) are always preserved.
 
 ### Stage 1 — the index and the architecture map (once per source snapshot)
 

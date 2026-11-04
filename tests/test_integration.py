@@ -19,6 +19,7 @@ def test_installs_for_all_three_tools(tmp_path):
     ws = make_ws(tmp_path)
     report = init_tools(ws, ["claude", "copilot", "codex"])
     for skill in (
+        "derive-spec-setup",
         "derive-spec-status",
         "derive-spec-analyze",
         "derive-spec-draft",
@@ -145,6 +146,18 @@ def test_all_tools_get_both_agents_and_the_referee_skill(tmp_path):
     for text in (claude, copilot, " ".join(codex.split())):
         assert "corrected_anchors" in text and "verbatim" in text and "injection_suspected" in text
         assert "never write" in text.lower() or "never write or change" in text
-    assert all(len(r["written"]) == 10 for r in report.values())  # 8 skills + 2 agents per tool
+    assert all(len(r["written"]) == 11 for r in report.values())  # 9 skills + 2 agents per tool
     again = init_tools(ws, ["claude", "copilot", "codex"])
-    assert all(not r["written"] and len(r["kept"]) == 10 for r in again.values())
+    assert all(not r["written"] and len(r["kept"]) == 11 for r in again.values())
+
+
+def test_setup_skill_shows_single_repo_defaults_in_all_tools(tmp_path):
+    ws = make_ws(tmp_path)
+    init_tools(ws, ["claude", "copilot", "codex"])
+    for skill_dir in (".claude/skills", ".github/skills", ".agents/skills"):
+        text = " ".join((tmp_path / f"{skill_dir}/derive-spec-setup/SKILL.md").read_text().split())
+        assert "configure --output-dir docs --json" in text
+        assert "source_root` stays unset" in text
+        assert "record the step as skipped" in text
+        assert "archmap import" in text and "only when a rewrite target exists" in text
+        assert "Never change or remove a key" in text

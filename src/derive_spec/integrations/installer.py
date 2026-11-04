@@ -20,6 +20,7 @@ from derive_spec.workspace import Workspace, atomic_write_json, atomic_write_tex
 
 AGENTS = ("derive-spec-drafter", "derive-spec-referee")
 SKILLS = [
+    "derive-spec-setup",
     "derive-spec-status",
     "derive-spec-analyze",
     "derive-spec-draft",
