@@ -35,11 +35,7 @@ The tracker home SHALL be configured by a single hand-edited `tracker.toml`: the
 - **THEN** the run is included, its items reach `mined`, `sighted`, or `confirmed` from the checkpoint, and no rule id is recorded on any item
 
 ### Requirement: The coverage ladder is derived from run state
-For every inventory item the build SHALL derive a rung deterministically: `discovered` → `mined` (a shard list or checkpoint mined list names it) → `sighted` (a candidate awaiting its referee cites it) → `confirmed` (a confirmed rule cites it) → `grouped` (its confirming rule is in a group) → `proposed` (that rule is in a gate-passed change) → `verified` (every such rule has a parity verdict of `same`, `meets`, or `expected_diff`). Rungs SHALL be computed by joins, never re-recorded; records SHALL carry covering rule ids per rung plus an extensible key set.
-
-#### Scenario: A file climbs the ladder across runs
-- **WHEN** a file is mined by a first run and a later run confirms a rule citing it that lands in a gate-passed change
-- **THEN** its rung is `proposed` and its record names the covering rule id
+For every inventory item the build SHALL derive one rung: `discovered` → `mined` (a shard list or checkpoint mined list names it) → `sighted` (a candidate awaiting its referee cites it) → `confirmed` (a confirmed rule cites it) → `grouped` (its confirming rule is in a group) → `proposed` (that rule is in a gate-passed change) → `verified` (every such rule has a parity verdict of `same`, `meets`, or `expected_diff`). A rung is the surviving state: a refuted sighting drops back.
 
 #### Scenario: A mined file with no rules stays visible
 - **WHEN** a file appeared in a run's shard list but no confirmed rule cites it
@@ -53,23 +49,36 @@ For every inventory item the build SHALL derive a rung deterministically: `disco
 - **WHEN** every confirming rule of a `proposed` file carries a `same`, `meets`, or `expected_diff` verdict
 - **THEN** its rung is `verified`; a `failed` verdict leaves it `proposed` and the feature page lists the rule under parity failures
 
+### Requirement: Rungs are joined, never recorded
+Rungs SHALL be computed by joins on every build — never re-recorded by hand, never persisted between builds — and each item record SHALL carry the covering rule ids per rung plus an extensible key set for later columns.
+
+#### Scenario: A file climbs the ladder across runs
+- **WHEN** a file is mined by a first run and a later run confirms a rule citing it that lands in a gate-passed change
+- **THEN** its rung is `proposed` and its record names the covering rule id
+
 ### Requirement: Generated views with provenance
-`tracker build` SHALL write, under the tracker home: `STATUS.md` (the per-feature ladder table over all seven rungs with rule counts, a live-runs section with each included run's phase, round, counts, calls, cost, checkpoint time and newest journaled call, the runs section, and the health section), one `features/<id>.md` per feature (per-item rung, covering rules, parity failures), and `data/tracker.json` (sorted items, rollups, per-run progress, health). Every file SHALL carry the do-not-edit banner; a rebuild with no state change SHALL differ only in the stamp.
+`tracker build` SHALL write, under the tracker home: `STATUS.md` (the per-feature ladder table over all seven rungs with rule counts, the live-runs section, the runs section, and the health section), one `features/<id>.md` per feature (per-item rung, covering rules, parity failures), and `data/tracker.json` (sorted items, rollups, per-run progress, health). Every file SHALL carry the do-not-edit banner; a rebuild with no state change SHALL differ only in the stamp.
 
 #### Scenario: A rebuild is stable
 - **WHEN** `tracker build` runs twice with no run or source change
 - **THEN** the generated views differ only in their timestamp stamps
+
+### Requirement: The live-runs section
+STATUS.md and `data/tracker.json` SHALL carry, per included run, its stage statuses, phase, round, shards done and total, candidate, confirmed, rejected and unverified counts, P0 judged and total, calls, cost, the checkpoint's updated-at time, and the newest journaled call with whether its result has landed.
 
 #### Scenario: The live section follows the checkpoint
 - **WHEN** a run's checkpoint advances from `refereeing` to `p0-panel` with three more confirmed rules
 - **THEN** the next build's live-runs section shows phase `p0-panel`, the new confirmed count, and the checkpoint's updated-at time
 
 ### Requirement: The health lint
-`tracker health` SHALL run the same build and report, as warnings that never abort: `W_TRACKER_UNASSIGNED`, `W_TRACKER_STALE_SELECTION`, `W_TRACKER_STALE_EXCLUSION`, `W_TRACKER_SIGNOFF_STALE`, and `W_TRACKER_RUN_STALLED` (a run whose stages are not done and whose newest checkpoint or state write is older than the stall threshold, default 15 minutes, `--stall-minutes`). `tracker health` alone SHALL exit 1 when any warning is reported; `tracker build` SHALL include the warnings in STATUS.md while exiting 0.
+`tracker health` SHALL run the same build and report, as warnings that never abort: `W_TRACKER_UNASSIGNED` (item in no feature), `W_TRACKER_STALE_SELECTION` (a selection glob matching nothing), `W_TRACKER_STALE_EXCLUSION` (an exclusion matching nothing), and `W_TRACKER_SIGNOFF_STALE` (a feature signed off before the newest run that touches it). `tracker health` alone SHALL exit 1 when any warning is reported; `tracker build` SHALL include the warnings in STATUS.md while exiting 0.
 
 #### Scenario: An exclusion rots
 - **WHEN** an excluded directory was deleted from the source
 - **THEN** `tracker health` reports `W_TRACKER_STALE_EXCLUSION` naming the glob, and the build still completes
+
+### Requirement: The stall lint
+The build SHALL report `W_TRACKER_RUN_STALLED`, as a warning that never aborts, for a run whose stages are not all done and whose newest checkpoint or state write is older than the stall threshold (default 15 minutes, `--stall-minutes`); the warning SHALL name the run, the age, and the stage still open.
 
 #### Scenario: A run goes quiet
 - **WHEN** a run's extract stage is not done and its newest checkpoint is 40 minutes old with the default threshold
