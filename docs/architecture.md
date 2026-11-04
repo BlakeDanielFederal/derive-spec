@@ -118,7 +118,7 @@ example.
 ```mermaid
 flowchart LR
     T["add-extraction-tracker<br/>change 2 — APPLIED & ARCHIVED<br/>openspec/specs/extraction-tracker + tracker-inventory"] --> D["add-disposition-packets<br/>change 3 — APPLIED & ARCHIVED<br/>openspec/specs/disposition-packets"]
-    D --> P["add-parity-harness-and-implementation-order<br/>change 4 — APPLIED<br/>the series is complete"]
+    D --> P["add-parity-harness-and-implementation-order<br/>change 4 — APPLIED & ARCHIVED<br/>openspec/specs/parity-harness + implementation-order + package-tests"]
 ```
 
 ### The parity stage (applied)
