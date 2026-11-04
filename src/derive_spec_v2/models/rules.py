@@ -200,8 +200,37 @@ class CatalogStats(BaseModel):
     costUsd: float | None = None
 
 
+Phase = Literal["mining", "refereeing", "consolidating", "p0-panel", "data-objects", "done"]
+
+
+class ExtractProgress(BaseModel):
+    """The live-progress block a checkpoint carries (and the final catalog keeps,
+    with phase ``done``): where the stage is, how much it has seen, what it mined."""
+
+    phase: Phase = "mining"
+    round: int = 0
+    shardsDone: int = 0
+    shardsTotal: int = 0
+    candidates: int = 0  # deduped sightings absorbed so far
+    confirmed: int = 0
+    rejected: int = 0
+    unverified: int = 0
+    p0Judged: int = 0
+    p0Total: int = 0
+    minedFiles: list[str] = Field(default_factory=list)  # repo-relative files an extractor covered
+    calls: int = 0
+    costUsd: float | None = None
+    updatedAt: str = ""
+
+
 class RuleCatalog(BaseModel):
-    """``analysis/rules_result.json`` — Stage A's whole output."""
+    """``analysis/rules_result.json`` — Stage A's whole output.
+
+    While the stage runs the file is a CHECKPOINT: ``partial`` is true, no rule
+    carries a ``ruleId`` (ids are assigned once, at completion), ``pending`` lists
+    the candidates still awaiting their referee, and ``progress`` says where the
+    stage is. Every pre-checkpoint catalog validates as complete (defaults).
+    """
 
     system: str
     mode: Literal["modules", "lenses"]
@@ -214,3 +243,6 @@ class RuleCatalog(BaseModel):
     injectionFlags: list[str] = Field(default_factory=list)
     coverage: CoverageGaps = Field(default_factory=CoverageGaps)
     stats: CatalogStats = Field(default_factory=CatalogStats)
+    partial: bool = False
+    progress: ExtractProgress | None = None
+    pending: list[RuleCard] = Field(default_factory=list)  # checkpoints only: awaiting a referee

@@ -18,7 +18,7 @@ import yaml
 
 from derive_spec_v2.extract.pipeline import ANALYSIS_SUBDIR, RULES_RESULT_FILENAME
 from derive_spec_v2.findings import Finding, error, warning
-from derive_spec_v2.group import GROUPINGS_FILENAME
+from derive_spec_v2.group import GROUPINGS_FILENAME, partial_finding
 from derive_spec_v2.models.disposition import latest_answers, load_store
 from derive_spec_v2.models.grouping import GroupingsFile
 from derive_spec_v2.models.parity import (
@@ -64,6 +64,8 @@ def load_run(output_dir: Path) -> tuple[RunContext | None, list[Finding]]:
         )
     except (OSError, ValueError) as exc:
         return None, [error("E_CONFIG", f"parity needs a completed run: {exc}", where=str(output_dir))]
+    if (partial := partial_finding(catalog, output_dir)) is not None:
+        return None, [partial]
     return RunContext(output_dir=output_dir, state=state, catalog=catalog, groupings=groupings), []
 
 

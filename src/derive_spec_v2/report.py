@@ -53,6 +53,23 @@ def render_report(
             f"({counts.get('p0', 0)} P0), rejected: {counts.get('rejected', 0)}, "
             f"unverified: {counts.get('unverified', 0)}, folded: {counts.get('folded', 0)}",
         ]
+    if catalog is not None and catalog.partial and catalog.progress is not None:
+        progress = catalog.progress
+        cost = f", cost: ${progress.costUsd:.2f}" if progress.costUsd else ""
+        lines += [
+            "",
+            f"## Extraction — partial (phase `{progress.phase}`, round {progress.round})",
+            "",
+            "This catalog is a mid-run checkpoint: rule ids are not assigned yet and "
+            "`BUSINESS_RULES.md` is rendered only at completion.",
+            "",
+            f"- candidates: {progress.candidates}, confirmed: **{progress.confirmed}**, "
+            f"rejected: {progress.rejected}, unverified: {progress.unverified}, "
+            f"P0 judged: {progress.p0Judged}/{progress.p0Total}",
+            f"- shards: {progress.shardsDone}/{progress.shardsTotal}, mined files: "
+            f"{len(progress.minedFiles)}, calls: {progress.calls}{cost}",
+            f"- last checkpoint: {progress.updatedAt}",
+        ]
     if catalog:
         if (
             catalog.coverage.skippedModules
@@ -87,9 +104,12 @@ def render_report(
             lines += ["", "## Open questions from extraction", ""]
             for rule in sme:
                 question = one_line(rule.smeQuestion or "confirm with an SME", 300)
-                lines.append(f"- **{rule.ruleId}** ({rule.confidence}): {question}")
+                lines.append(
+                    f"- **{rule.ruleId or one_line(rule.name, 80)}** ({rule.confidence}): {question}"
+                )
             for rule in defects:
-                lines.append(f"- **{rule.ruleId}** suspected defect: {one_line(rule.suspectedDefect, 300)}")
+                label = rule.ruleId or one_line(rule.name, 80)
+                lines.append(f"- **{label}** suspected defect: {one_line(rule.suspectedDefect, 300)}")
 
     if groupings:
         lines += [

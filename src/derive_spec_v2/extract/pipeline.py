@@ -13,8 +13,10 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -39,7 +41,9 @@ from derive_spec_v2.models.rules import (
     ConsolidateGroups,
     DataObjectsResult,
     ExtractorResult,
+    ExtractProgress,
     P0Judgement,
+    Phase,
     RefereeBatch,
     RuleCard,
     RuleCatalog,
@@ -48,7 +52,7 @@ from derive_spec_v2.models.rules import (
 from derive_spec_v2.models.state import RunStateDoc, SourceSnapshot, StageStatus
 from derive_spec_v2.prompts import render, untrusted_block
 from derive_spec_v2.runner import Runner, RunnerCall, RunnerUnavailable, run_keyed
-from derive_spec_v2.state import Journal
+from derive_spec_v2.state import Journal, StateStore
 from derive_spec_v2.textio import fence, sha256_text, write_text_atomic
 from derive_spec_v2.util import chunked
 
@@ -288,6 +292,66 @@ class ExtractOutcome:
     mode: str = ""
 
 
+def _now() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+@dataclass
+class _Live:
+    """What a mid-run checkpoint says beyond the catalog itself: phase counters,
+    the mined file list, and the one-time flip of the stage status to
+    ``running``. Written after every barrier, atomically; the pipeline never
+    reads a checkpoint back (resume rebuilds the catalog from the journal)."""
+
+    catalog: Catalog
+    analysis: Path
+    budgets: Budgets
+    state: RunStateDoc
+    store: StateStore
+    shards_total: int
+    shards_done: int = 0
+    round: int = 0
+    p0_total: int = 0
+    p0_judged: int = 0
+    mined: list[str] = field(default_factory=list)
+
+    def mine(self, files: Iterable[str]) -> None:
+        seen = set(self.mined)
+        for path in files:
+            if path not in seen:
+                self.mined.append(path)
+                seen.add(path)
+
+    def progress(self, phase: Phase) -> ExtractProgress:
+        catalog = self.catalog
+        return ExtractProgress(
+            phase=phase,
+            round=self.round,
+            shardsDone=self.shards_done,
+            shardsTotal=self.shards_total,
+            candidates=catalog.candidates,
+            confirmed=len(catalog.confirmed),
+            rejected=len(catalog.rejected),
+            unverified=len(catalog.unverified),
+            p0Judged=self.p0_judged,
+            p0Total=self.p0_total,
+            minedFiles=list(self.mined),
+            calls=self.budgets.calls,
+            costUsd=round(self.budgets.cost_usd, 4),
+            updatedAt=_now(),
+        )
+
+    def checkpoint(self, phase: Phase) -> None:
+        """Write the partial catalog (no ids, pending candidates, progress)."""
+        snapshot = self.catalog.to_checkpoint(self.progress(phase))
+        write_text_atomic(
+            self.analysis / RULES_RESULT_FILENAME, snapshot.model_dump_json(indent=1, by_alias=True)
+        )
+        if self.state.extract.status is not StageStatus.RUNNING:
+            self.state.extract.status = StageStatus.RUNNING
+            self.store.save(self.state)
+
+
 def run_extract(
     *,
     source: Path,
@@ -341,22 +405,31 @@ def run_extract(
     mode = "lenses" if shard_result.tiny_estate and topology is None else "modules"
     out.mode = mode
     catalog = Catalog(system=state.system, mode=mode)
+    live = _Live(
+        catalog=catalog,
+        analysis=analysis,
+        budgets=budgets,
+        state=state,
+        store=StateStore(output_dir),
+        shards_total=len(shard_result.shards),
+    )
 
     if mode == "modules":
         write_text_atomic(
             analysis / MODULES_FILENAME,
             json.dumps([s.to_dict() for s in shard_result.shards], indent=1),
         )
-        _extract_modules(catalog, shard_result, source, cfg, runner, journal, budgets, out)
+        _extract_modules(live, shard_result, source, cfg, runner, journal, out)
     else:
-        _extract_lenses(catalog, shard_result, source, cfg, runner, journal, budgets, out)
+        _extract_lenses(live, shard_result, source, cfg, runner, journal, out)
 
-    _consolidate(catalog, source, cfg, runner, journal, budgets)
-    _p0_panel(catalog, source, cfg, runner, journal, budgets)
-    _catalog_data_objects(catalog, source, cfg, runner, journal, budgets)
+    _consolidate(live, source, cfg, runner, journal)
+    _p0_panel(live, source, cfg, runner, journal)
+    _catalog_data_objects(live, source, cfg, runner, journal)
 
     final = catalog.to_catalog()
     final.stats.calls = budgets.calls
+    final.progress = live.progress("done")  # the mined list outlives the run: the tracker joins it
     out.catalog = final
     write_text_atomic(analysis / RULES_RESULT_FILENAME, final.model_dump_json(indent=1, by_alias=True))
     write_rendered(final, analysis)
@@ -393,15 +466,15 @@ def _load_topology(analysis: Path) -> dict[str, Any] | None:
 
 
 def _extract_modules(
-    catalog: Catalog,
+    live: _Live,
     shard_result: ShardResult,
     source: Path,
     cfg: Config,
     runner: Runner,
     journal: Journal,
-    budgets: Budgets,
     out: ExtractOutcome,
 ) -> None:
+    catalog, budgets = live.catalog, live.budgets
     shards = shard_result.shards
     consumed = 0
     for batch in chunked(shards, cfg.extract.batch_size):
@@ -416,26 +489,29 @@ def _extract_modules(
         payloads = _run_parallel(calls, runner, journal, budgets, cfg)
         fresh: list[RuleCard] = []
         for shard, payload in zip(batch, payloads, strict=True):
+            live.shards_done += 1
             if not isinstance(payload, ExtractorResult):
                 catalog.coverage.failedModules.append(shard.name)
                 out.findings.append(
                     error("E_RUNNER_FAILED", "extractor produced no usable reply", element=shard.name)
                 )
                 continue
+            live.mine(shard.files)
             fresh.extend(catalog.absorb(payload.rules, payload.injectionSuspects))
-        _referee_fresh(catalog, fresh, source, cfg, runner, journal, budgets, out)
+        live.checkpoint("mining")
+        _referee_fresh(live, fresh, source, cfg, runner, journal, out)
 
 
 def _extract_lenses(
-    catalog: Catalog,
+    live: _Live,
     shard_result: ShardResult,
     source: Path,
     cfg: Config,
     runner: Runner,
     journal: Journal,
-    budgets: Budgets,
     out: ExtractOutcome,
 ) -> None:
+    catalog, budgets = live.catalog, live.budgets
     files = sorted({f for s in shard_result.shards for f in s.files})
     already: list[str] = []
     for round_number in range(1, cfg.extract.max_rounds + 1):
@@ -444,6 +520,7 @@ def _extract_lenses(
             return
         calls = [lens_call(lens, brief, round_number, files, already, source, cfg) for lens, brief in LENSES]
         payloads = _run_parallel(calls, runner, journal, budgets, cfg)
+        live.round = round_number
         fresh: list[RuleCard] = []
         for (lens, _brief), payload in zip(LENSES, payloads, strict=True):
             if not isinstance(payload, ExtractorResult):
@@ -452,24 +529,27 @@ def _extract_lenses(
                     error("E_RUNNER_FAILED", f"lens extractor produced no usable reply: {lens}", element=lens)
                 )
                 continue
+            live.mine(files)  # a lens call reads the whole (tiny) estate
+            live.shards_done = live.shards_total
             fresh.extend(catalog.absorb(payload.rules, payload.injectionSuspects))
             already.extend(f"{lens}: {rule.name}" for rule in payload.rules)
         catalog.rounds = round_number
-        _referee_fresh(catalog, fresh, source, cfg, runner, journal, budgets, out)
+        live.checkpoint("mining")
+        _referee_fresh(live, fresh, source, cfg, runner, journal, out)
         if not fresh or len(fresh) < max(3, int(0.15 * len(catalog.confirmed))):
             break
 
 
 def _referee_fresh(
-    catalog: Catalog,
+    live: _Live,
     fresh: list[RuleCard],
     source: Path,
     cfg: Config,
     runner: Runner,
     journal: Journal,
-    budgets: Budgets,
     out: ExtractOutcome,
 ) -> None:
+    catalog, budgets = live.catalog, live.budgets
     for rule_batch in chunked(fresh, cfg.extract.referee_batch_size):
         if not budgets.can_spawn(1):
             _record_budget_truncation(catalog, out, "referee call no longer fits the budget")
@@ -480,6 +560,7 @@ def _referee_fresh(
                         unverifiedReason="budget exhausted before verification",
                     )
                 )
+            catalog.drop_pending(rule_batch)
             continue
         payload = _one(referee_call(rule_batch, source, cfg), runner, journal, budgets, cfg)
         verdicts = payload.verdicts if isinstance(payload, RefereeBatch) else None
@@ -490,6 +571,7 @@ def _referee_fresh(
                 )
             )
         catalog.fold_verdicts(rule_batch, verdicts or [])
+        live.checkpoint("refereeing")
 
 
 def _record_budget_truncation(catalog: Catalog, out: ExtractOutcome, detail: str) -> None:
@@ -499,15 +581,16 @@ def _record_budget_truncation(catalog: Catalog, out: ExtractOutcome, detail: str
 
 
 def _consolidate(
-    catalog: Catalog,
+    live: _Live,
     source: Path,
     cfg: Config,
     runner: Runner,
     journal: Journal,
-    budgets: Budgets,
 ) -> None:
+    catalog, budgets = live.catalog, live.budgets
     if len(catalog.confirmed) < CONSOLIDATE_MIN:
         return
+    live.checkpoint("consolidating")
     ordered = sorted(catalog.confirmed, key=renderer_sort_key)
     for chunk in chunked(ordered, CONSOLIDATE_CHUNK):
         if not budgets.can_spawn(1):
@@ -516,17 +599,23 @@ def _consolidate(
         payload = _one(consolidate_call(chunk, source, cfg), runner, journal, budgets, cfg)
         groups = payload.groups if isinstance(payload, ConsolidateGroups) else []
         catalog.apply_consolidation(chunk, groups)
+        live.checkpoint("consolidating")
 
 
 def _p0_panel(
-    catalog: Catalog,
+    live: _Live,
     source: Path,
     cfg: Config,
     runner: Runner,
     journal: Journal,
-    budgets: Budgets,
 ) -> None:
-    for rule in [r for r in catalog.confirmed if r.priority == "P0"]:
+    catalog, budgets = live.catalog, live.budgets
+    p0_rules = [r for r in catalog.confirmed if r.priority == "P0"]
+    if not p0_rules:
+        return
+    live.p0_total = len(p0_rules)
+    live.checkpoint("p0-panel")
+    for rule in p0_rules:
         if not budgets.can_spawn(2):
             catalog.apply_p0_panel(rule, None, None)
             continue
@@ -537,19 +626,22 @@ def _p0_panel(
             compliance if isinstance(compliance, P0Judgement) else None,
             fidelity if isinstance(fidelity, P0Judgement) else None,
         )
+        live.p0_judged += 1
+        live.checkpoint("p0-panel")
 
 
 def _catalog_data_objects(
-    catalog: Catalog,
+    live: _Live,
     source: Path,
     cfg: Config,
     runner: Runner,
     journal: Journal,
-    budgets: Budgets,
 ) -> None:
+    catalog, budgets = live.catalog, live.budgets
     if not budgets.can_spawn(1):
         catalog.coverage.skippedPhases.append("data-objects (budget)")
         return
+    live.checkpoint("data-objects")
     payload = _one(dto_call([r.name for r in catalog.confirmed], source, cfg), runner, journal, budgets, cfg)
     if isinstance(payload, DataObjectsResult):
         catalog.dataObjects = payload.dataObjects

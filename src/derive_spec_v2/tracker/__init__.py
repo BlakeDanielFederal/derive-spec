@@ -1,17 +1,20 @@
 """The extraction tracker — estate-scoped coverage, derived across runs.
 
 Zero runner calls: the tracker is fully deterministic. It reads each discovered
-run's shard list, confirmed rules, groups and change gates, joins them onto the
-inventory produced by the vendored source walk, and renders bannered views.
-``tracker.toml`` is the only hand-edited file in the tracker home.
+run's shard list, its catalog (a mid-run checkpoint or the final one), groups,
+change gates, disposition and parity stores, and the newest journaled call;
+joins them onto the inventory produced by the vendored source walk; and renders
+bannered views. ``tracker.toml`` is the only hand-edited file in the tracker home.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import time
 import tomllib
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -25,12 +28,18 @@ from derive_spec_v2.models.parity import latest_verdicts, load_parity
 from derive_spec_v2.models.rules import RuleCatalog
 from derive_spec_v2.models.state import RunStateDoc
 from derive_spec_v2.packet import needs_call
-from derive_spec_v2.state import STATE_DIRNAME, STATE_FILENAME
+from derive_spec_v2.state import JOURNAL_FILENAME, STATE_DIRNAME, STATE_FILENAME
 
 TOML_FILENAME = "tracker.toml"
 DEFAULT_HOME = Path("derived-specs") / "tracker"
 
-RUNGS = ("discovered", "mined", "confirmed", "grouped", "proposed")
+# discovered (the walk found it) → mined (an extractor covered it) → sighted (a
+# candidate awaiting its referee cites it) → confirmed → grouped → proposed
+# (in a gate-passed change) → verified (every confirming rule has a passing
+# parity verdict). A rung is the surviving state: a refuted sighting drops back.
+RUNGS = ("discovered", "mined", "sighted", "confirmed", "grouped", "proposed", "verified")
+PASSING_VERDICTS = frozenset({"same", "meets", "expected_diff"})
+DEFAULT_STALL_MINUTES = 15.0
 UNASSIGNED = "(unassigned)"
 
 _KIND_BY_EXT = {
@@ -166,6 +175,17 @@ class TrackerRun:
     created: str
     included: bool = True
     reason: str = ""
+    stages: dict[str, str] = field(default_factory=dict)  # extract/group/propose → status
+    partial: bool = False  # the catalog on disk is a mid-run checkpoint
+    progress: dict[str, Any] | None = None  # the checkpoint's progress block (minedFiles as a count)
+    last_call: dict[str, Any] | None = None  # newest journaled call: label, at, done, ok
+    last_write: str = ""  # newest checkpoint or state write, ISO UTC
+    last_write_epoch: float = 0.0
+    stalled_minutes: int | None = None  # set when stages are not done and the last write is old
+
+    @property
+    def done(self) -> bool:
+        return self.stages.get("propose") == "done"
 
 
 @dataclass
@@ -178,7 +198,7 @@ class TrackerItem:
     exclusion_reason: str = ""
     rung: str = "discovered"
     mined_by: list[str] = field(default_factory=list)  # run directory names
-    rules: dict[str, list[str]] = field(default_factory=dict)  # confirmed/grouped/proposed → rule ids
+    rules: dict[str, list[str]] = field(default_factory=dict)  # sighted/confirmed/…/verified → rule ids
     flaggedRuleIds: list[str] = field(default_factory=list)  # rules needing a product call
     dispositions: dict[str, str] = field(default_factory=dict)  # ruleId → recorded disposition
     parityVerdicts: dict[str, str] = field(default_factory=dict)  # ruleId → recorded verdict
@@ -229,7 +249,17 @@ def discover_runs(parent: Path) -> list[TrackerRun]:
             )
             continue
         runs.append(
-            TrackerRun(directory=directory, system=state.system, run_id=state.runId, created=state.created)
+            TrackerRun(
+                directory=directory,
+                system=state.system,
+                run_id=state.runId,
+                created=state.created,
+                stages={
+                    "extract": state.extract.status.value,
+                    "group": state.group.status.value,
+                    "propose": state.propose.status.value,
+                },
+            )
         )
     return runs
 
@@ -273,6 +303,48 @@ def _rung_rank(rung: str) -> int:
     return RUNGS.index(rung) if rung in RUNGS else -1
 
 
+def _newest_call(run_dir: Path) -> dict[str, Any] | None:
+    """The newest journaled call and whether its result landed — the liveness
+    signal a reader wants beside the checkpoint (a torn last line is skipped)."""
+    path = run_dir / STATE_DIRNAME / JOURNAL_FILENAME
+    if not path.is_file():
+        return None
+    last: dict[str, Any] | None = None
+    results: dict[str, bool] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if record.get("type") == "call":
+            last = record
+        elif record.get("type") == "result":
+            results[str(record.get("key", ""))] = bool(record.get("ok"))
+    if last is None:
+        return None
+    key = str(last.get("key", ""))
+    return {
+        "label": str(last.get("label", "")),
+        "at": str(last.get("at", "")),
+        "done": key in results,
+        "ok": results.get(key),
+    }
+
+
+def _newest_write(run_dir: Path) -> float:
+    """Epoch of the newest checkpoint or state write, 0.0 when neither exists."""
+    stamps: list[float] = []
+    for path in (
+        run_dir / ANALYSIS_SUBDIR / RULES_RESULT_FILENAME,
+        run_dir / STATE_DIRNAME / STATE_FILENAME,
+    ):
+        try:
+            stamps.append(path.stat().st_mtime)
+        except OSError:
+            continue
+    return max(stamps, default=0.0)
+
+
 def _touch(item: TrackerItem, run: TrackerRun, rung: str, rule_id: str = "") -> None:
     if rung == "mined":
         if run.directory.name not in item.mined_by:
@@ -306,18 +378,37 @@ def join_run(items: list[TrackerItem], run: TrackerRun, health: list[Finding], a
                 resolve(str(rel), "mined")
 
     confirmed: dict[str, str] = {}  # ruleId → citation path
+    catalog: RuleCatalog | None = None
     rules_result = _read_json(analysis / RULES_RESULT_FILENAME, health, run)
     if rules_result is not None:
         try:
             catalog = RuleCatalog.model_validate(rules_result)
         except ValueError as exc:
             health.append(warning("W_TRACKER_RUN_SKIPPED", f"{run.directory.name}: unreadable rules ({exc})"))
+            catalog = None
         else:
+            run.partial = catalog.partial
+            if catalog.progress is not None:
+                # the checkpoint's mined list: lens-mode runs have no shard list file
+                for rel in catalog.progress.minedFiles:
+                    resolve(rel, "mined")
+                run.progress = catalog.progress.model_dump(mode="json", exclude={"minedFiles"}) | {
+                    "minedFiles": len(catalog.progress.minedFiles)
+                }
+            for rule in catalog.pending:
+                resolve(rule.source.split(":")[0], "sighted")
             for rule in catalog.confirmed:
-                rule_id = rule.ruleId or ""
                 citation = rule.source.split(":")[0]
+                if catalog.partial:
+                    resolve(citation, "confirmed")  # no id: ids exist only at completion
+                    continue
+                rule_id = rule.ruleId or ""
                 confirmed[rule_id] = citation
                 resolve(citation, "confirmed", rule_id)
+    run.last_call = _newest_call(run.directory)
+    run.last_write_epoch = _newest_write(run.directory)
+    if run.last_write_epoch:
+        run.last_write = datetime.fromtimestamp(run.last_write_epoch, UTC).isoformat(timespec="seconds")
 
     grouped_ids: set[str] = set()
     groupings = _read_json(analysis / GROUPINGS_FILENAME, health, run)
@@ -342,7 +433,11 @@ def join_run(items: list[TrackerItem], run: TrackerRun, health: list[Finding], a
                 proposed_ids.update(change.ruleIds)
 
     answers = latest_answers(load_store(run.directory))
-    flagged_rules = [rule for rule in catalog.confirmed if needs_call(rule, catalog.coverage)]
+    flagged_rules = (
+        [rule for rule in catalog.confirmed if needs_call(rule, catalog.coverage)]
+        if catalog is not None and not catalog.partial
+        else []
+    )
     for rule in flagged_rules:
         rid = rule.ruleId or ""
         citation = confirmed.get(rid)
@@ -371,8 +466,14 @@ def join_run(items: list[TrackerItem], run: TrackerRun, health: list[Finding], a
             resolve(citation, "proposed", rule_id)
 
 
-def build_rollup(config: TrackerConfig, runs: list[TrackerRun]) -> TrackerResult:
-    """Inventory + all run joins + per-feature rollups."""
+def build_rollup(
+    config: TrackerConfig,
+    runs: list[TrackerRun],
+    *,
+    stall_minutes: float = DEFAULT_STALL_MINUTES,
+    now: float | None = None,
+) -> TrackerResult:
+    """Inventory + all run joins + per-feature rollups (+ the stall check)."""
     source_name = config.source_root.name
     for run in runs:
         if run.included and run.system != source_name:
@@ -388,11 +489,31 @@ def build_rollup(config: TrackerConfig, runs: list[TrackerRun]) -> TrackerResult
         join_run(items, run, health, anomalies)
 
     for item in items:
+        # verified: every proposed rule carries a passing parity verdict
+        proposed = item.rules.get("proposed", [])
+        if proposed and all(item.parityVerdicts.get(rid) in PASSING_VERDICTS for rid in proposed):
+            item.rules["verified"] = list(proposed)
         ranks = [_rung_rank(rung) for rung in item.rules]
         if item.mined_by:
             ranks.append(_rung_rank("mined"))
         if ranks:
             item.rung = RUNGS[max(ranks)]
+
+    clock = time.time() if now is None else now
+    for run in runs:
+        if not run.included or run.done or not run.last_write_epoch:
+            continue
+        age_minutes = (clock - run.last_write_epoch) / 60
+        if age_minutes > stall_minutes:
+            run.stalled_minutes = int(age_minutes)
+            stage = next((s for s in ("extract", "group", "propose") if run.stages.get(s) != "done"), "?")
+            health.append(
+                warning(
+                    "W_TRACKER_RUN_STALLED",
+                    f"{run.directory.name}: no checkpoint or state write for {int(age_minutes)} min "
+                    f"(threshold {stall_minutes:g}); stage {stage} is {run.stages.get(stage, '?')}",
+                )
+            )
 
     feature_names = (
         [f.name for f in config.features]
@@ -417,6 +538,7 @@ def build_rollup(config: TrackerConfig, runs: list[TrackerRun]) -> TrackerResult
         rules = {rid for i in members for ids in i.rules.values() for rid in ids}
         flagged = {rid for i in members for rid in i.flaggedRuleIds}
         decided = {rid for rid in flagged if any(rid in i.dispositions for i in members)}
+        with_verdict = {rid for i in members for rid in i.parityVerdicts}
         rollups.append(
             Rollup(
                 feature=feature,
@@ -424,6 +546,7 @@ def build_rollup(config: TrackerConfig, runs: list[TrackerRun]) -> TrackerResult
                 rules=len(rules),
                 callsNeeded=len(flagged),
                 decided=len(decided),
+                parityDecided=len(rules & with_verdict),
             )
         )
 

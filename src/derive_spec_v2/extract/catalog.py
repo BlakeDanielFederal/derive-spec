@@ -11,9 +11,11 @@ from __future__ import annotations
 from derive_spec_v2.models.rules import (
     CATEGORIES,
     CITATION_RE,
+    CatalogStats,
     ConsolidateGroup,
     CoverageGaps,
     DataObject,
+    ExtractProgress,
     FoldedRule,
     P0Judgement,
     RefereeVerdict,
@@ -56,6 +58,8 @@ class Catalog:
         self.coverage = CoverageGaps()
         self.rounds = 0
         self.calls = 0
+        self.candidates = 0  # deduped sightings absorbed so far (checkpoint counter)
+        self.pending: list[RuleCard] = []  # absorbed, awaiting their referee
         self._seen: set[tuple[str, str]] = set()
 
     # -- dedupe -----------------------------------------------------------
@@ -79,7 +83,14 @@ class Catalog:
                 continue
             self._seen.add(key)
             fresh.append(rule)
+        self.candidates += len(fresh)
+        self.pending.extend(fresh)
         return fresh
+
+    def drop_pending(self, rules: list[RuleCard]) -> None:
+        """These candidates have met their fate (verdict, or no budget for one)."""
+        gone = {id(rule) for rule in rules}
+        self.pending = [rule for rule in self.pending if id(rule) not in gone]
 
     # -- verdicts ---------------------------------------------------------
 
@@ -88,6 +99,7 @@ class Catalog:
         for rule in rules:
             verdict = by_ref.get(rule_ref(rule))
             self._apply_verdict(rule, verdict)
+        self.drop_pending(rules)
 
     def _apply_verdict(self, rule: RuleCard, verdict: RefereeVerdict | None) -> None:
         dumped = rule.model_dump(mode="json", by_alias=True)
@@ -216,6 +228,37 @@ class Catalog:
         self.confirmed.sort(key=renderer_sort_key)
         for number, rule in enumerate(self.confirmed, start=1):
             rule.ruleId = f"RULE-{number:03d}"
+
+    def to_checkpoint(self, progress: ExtractProgress) -> RuleCatalog:
+        """The partial catalog a mid-run reader gets: copies of the confirmed
+        rules WITHOUT ids (ids exist only at completion), the pending candidates,
+        the progress block — and the live catalog itself untouched."""
+        return RuleCatalog(
+            system=self.system,
+            mode=self.mode,
+            rounds=self.rounds,
+            confirmed=[rule.model_copy(update={"ruleId": None}) for rule in self.confirmed],
+            folded=list(self.folded),
+            rejected=list(self.rejected),
+            unverified=list(self.unverified),
+            dataObjects=list(self.dataObjects),
+            injectionFlags=list(self.injectionFlags),
+            coverage=self.coverage.model_copy(deep=True),
+            stats=CatalogStats(
+                confirmed=len(self.confirmed),
+                rejected=len(self.rejected),
+                unverified=len(self.unverified),
+                p0=sum(1 for r in self.confirmed if r.priority == "P0"),
+                needsSme=sum(1 for r in self.confirmed if r.confidence != "High"),
+                folded=len(self.folded),
+                injectionFlags=len(self.injectionFlags),
+                calls=progress.calls,
+                costUsd=progress.costUsd,
+            ),
+            partial=True,
+            progress=progress,
+            pending=[rule.model_copy(update={"ruleId": None}) for rule in self.pending],
+        )
 
     def to_catalog(self) -> RuleCatalog:
         self.assign_rule_ids()

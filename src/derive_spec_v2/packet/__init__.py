@@ -13,7 +13,7 @@ from typing import Any
 
 from derive_spec_v2.extract.pipeline import ANALYSIS_SUBDIR
 from derive_spec_v2.findings import Finding, error
-from derive_spec_v2.group import GROUPINGS_FILENAME, load_catalog
+from derive_spec_v2.group import GROUPINGS_FILENAME, load_catalog, partial_finding
 from derive_spec_v2.models.disposition import (
     DispositionEntry,
     latest_answers,
@@ -126,6 +126,8 @@ def build_packet(output_dir: Path, group_slug: str | None = None) -> tuple[str |
         )
     except (OSError, ValueError) as exc:
         return None, [error("E_CONFIG", f"packet needs a grouped run: {exc}", where=str(output_dir))]
+    if (partial := partial_finding(catalog, output_dir)) is not None:
+        return None, [partial]
 
     answers = latest_answers(load_store(output_dir))
     groups = groupings.groups
@@ -299,6 +301,8 @@ def packet_status(output_dir: Path) -> tuple[dict[str, Any] | None, list[Finding
         )
     except (OSError, ValueError) as exc:
         return None, [error("E_CONFIG", f"packet needs a grouped run: {exc}", where=str(output_dir))]
+    if (partial := partial_finding(catalog, output_dir)) is not None:
+        return None, [partial]
     answers = latest_answers(load_store(output_dir))
     known = {rule.ruleId or "" for rule in catalog.confirmed}
     by_id = {rule.ruleId: rule for rule in catalog.confirmed}

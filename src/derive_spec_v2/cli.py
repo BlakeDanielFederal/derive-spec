@@ -105,6 +105,11 @@ def _prepare(
 
     if source is None:
         source = cfg.source
+    if source is None and output is not None:
+        # a stage command over an existing run: the run remembers its source
+        remembered = StateStore(Path(output).expanduser().resolve()).load()
+        if remembered is not None:
+            source = Path(remembered.source)
     if source is None:
         typer.echo("ERROR E_CONFIG: no source repository given (argument or config)", err=True)
         raise typer.Exit(2)
@@ -296,6 +301,7 @@ def _exit_code(state: RunStateDoc, findings: list[Finding]) -> int:
         "E_OPENSPEC_MISSING",
         "E_CONFIG",
         "E_RUNNER_UNAVAILABLE",
+        "E_EXTRACT_PARTIAL",
     }
     if any(f.level == "error" and f.code in setup_errors for f in findings):
         return 2
@@ -467,6 +473,11 @@ tracker_app = typer.Typer(help="Estate-scoped coverage rollup across discovered 
 app.add_typer(tracker_app, name="tracker")
 
 HomeOpt = typer.Option(None, "--home", help="tracker home (default ./derived-specs/tracker)")
+StallOpt = typer.Option(
+    15.0,
+    "--stall-minutes",
+    help="flag a run whose stages are not done and whose newest checkpoint/state write is older than this",
+)
 
 
 def _tracker_context(home: Path | None) -> tuple[Path, TrackerConfig | None, list[Finding]]:
@@ -509,6 +520,7 @@ def tracker_init(
 @tracker_app.command("build")
 def tracker_build(
     home: Path | None = HomeOpt,
+    stall_minutes: float = StallOpt,
     json_output: bool = JsonOpt,
 ) -> None:
     """Rollup across discovered runs; write STATUS.md, feature pages, tracker.json."""
@@ -520,7 +532,7 @@ def tracker_build(
         _emit({"home": str(home_path)}, findings, as_json=json_output, exit_code=2)
         return
     runs = discover_runs(home_path.parent)
-    result = build_rollup(config, runs)
+    result = build_rollup(config, runs, stall_minutes=stall_minutes)
     lint = health_findings(result)
     result.health = lint  # STATUS.md carries the full lint; build still exits 0
     written = write_views(home_path, result)
@@ -539,6 +551,7 @@ def tracker_build(
 @tracker_app.command("health")
 def tracker_health(
     home: Path | None = HomeOpt,
+    stall_minutes: float = StallOpt,
     json_output: bool = JsonOpt,
 ) -> None:
     """The staleness lint; exits 1 when any warning is reported."""
@@ -549,7 +562,7 @@ def tracker_health(
         _emit({"home": str(home_path)}, findings, as_json=json_output, exit_code=2)
         return
     runs = discover_runs(home_path.parent)
-    result = build_rollup(config, runs)
+    result = build_rollup(config, runs, stall_minutes=stall_minutes)
     lint = health_findings(result)
     payload = {
         "home": str(home_path),
@@ -803,9 +816,27 @@ def status(
             {"id": c.changeId, "status": c.status, "bootstrap": c.bootstrap} for c in state.propose.changes
         ],
         "journal": journal.stats(),
+        "progress": _live_progress(out),
         "next": _next_command(state, out),
     }
     _emit(payload, [], as_json=json_output)
+
+
+def _live_progress(out: Path) -> dict | None:
+    """The extract checkpoint's progress block, when a catalog exists (partial
+    or complete) — `ds2 status` mid-run shows the phase and the counts."""
+    from derive_spec_v2.extract.pipeline import ANALYSIS_SUBDIR, RULES_RESULT_FILENAME
+
+    try:
+        catalog = RuleCatalog.model_validate_json(
+            (out / ANALYSIS_SUBDIR / RULES_RESULT_FILENAME).read_text(encoding="utf-8")
+        )
+    except (OSError, ValueError):
+        return None
+    if catalog.progress is None:
+        return {"partial": catalog.partial}
+    block = catalog.progress.model_dump(mode="json", exclude={"minedFiles"})
+    return {"partial": catalog.partial, **block, "minedFiles": len(catalog.progress.minedFiles)}
 
 
 def _next_command(state: RunStateDoc, out: Path) -> str:

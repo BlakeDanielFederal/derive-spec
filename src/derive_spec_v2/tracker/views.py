@@ -54,8 +54,53 @@ def _feature_table(result: TrackerResult) -> list[str]:
         counts = " | ".join(str(rollup.files_per_rung.get(rung, 0)) for rung in RUNGS)
         name = "Unassigned" if rollup.feature == UNASSIGNED else rollup.feature
         lines.append(
-            f"| {one_line(name, 60)} | {counts} | {rollup.rules} | {rollup.callsNeeded} | {rollup.decided} |"
+            f"| {one_line(name, 60)} | {counts} | {rollup.rules} | {rollup.callsNeeded} | "
+            f"{rollup.decided} | {rollup.parityDecided} |"
         )
+    lines.append("")
+    return lines
+
+
+def _live_runs_section(result: TrackerResult) -> list[str]:
+    """Per included run: where it is right now, from its checkpoint and journal."""
+    lines = [
+        "## Live runs",
+        "",
+        "| Run | Stages (extract / group / propose) | Phase | Round | Shards | Candidates | Confirmed | "
+        "Rejected | Unverified | P0 judged | Calls | Cost | Last checkpoint | Last call |",
+        "|---|" + "---|" * 13,
+    ]
+    included = [run for run in result.runs if run.included]
+    for run in included:
+        stages = " / ".join(run.stages.get(stage, "?") for stage in ("extract", "group", "propose"))
+        progress = run.progress or {}
+        phase = str(progress.get("phase", "no catalog yet"))
+        if run.partial:
+            phase += " (partial)"
+        if run.stalled_minutes is not None:
+            phase += " ⚠ stalled"
+        shards = f"{progress.get('shardsDone', 0)}/{progress.get('shardsTotal', 0)}"
+        p0 = f"{progress.get('p0Judged', 0)}/{progress.get('p0Total', 0)}"
+        cost = f"${progress['costUsd']:.2f}" if progress.get("costUsd") else "—"
+        if run.last_call:
+            call = run.last_call
+            when = str(call.get("at", ""))[11:19] or "?"
+            last_call = f"`{one_line(str(call.get('label') or '?'), 60)}` {when}"
+            if not call.get("done"):
+                last_call += " (in flight)"
+            elif call.get("ok") is False:
+                last_call += " (exhausted)"
+        else:
+            last_call = "—"
+        lines.append(
+            f"| `{run.directory.name}` | {stages} | {phase} | {progress.get('round', 0)} | {shards} | "
+            f"{progress.get('candidates', 0)} | {progress.get('confirmed', 0)} | "
+            f"{progress.get('rejected', 0)} | {progress.get('unverified', 0)} | {p0} | "
+            f"{progress.get('calls', 0)} | {cost} | {progress.get('updatedAt') or run.last_write or '—'} | "
+            f"{last_call} |"
+        )
+    if not included:
+        lines.append("| — | no included runs | | | | | | | | | | | | |")
     lines.append("")
     return lines
 
@@ -87,10 +132,11 @@ def render_status(result: TrackerResult, run_ids: list[str]) -> str:
         f"# Extraction Tracker — {one_line(source_name, 80)}",
         "",
         f"Coverage of the legacy estate across {len(result.runs)} discovered run(s); "
-        "the ladder runs discovered → mined → confirmed → grouped → proposed.",
+        "the ladder runs " + " → ".join(RUNGS) + ".",
         "",
     ]
     lines += _feature_table(result)
+    lines += _live_runs_section(result)
     lines += _runs_table(result)
     lines += _health_section(result)
     lines += _anomalies_section(result)
@@ -118,6 +164,19 @@ def render_feature_page(result: TrackerResult, feature: str, run_ids: list[str])
         rules = ", ".join(sorted({rid for ids in item.rules.values() for rid in ids})) or "—"
         lines.append(f"| `{item.path}` | {item.kind} | {item.loc} | {item.rung} | {rules} |")
     lines.append("")
+    failures = [
+        (item.path, rule_id)
+        for item in members
+        for rule_id, verdict in sorted(item.parityVerdicts.items())
+        if verdict == "failed"
+    ]
+    if failures:
+        lines += ["## Parity failures", ""]
+        lines += [
+            f"- {rule_id} — `{path}` (verdict `failed`; the file stays `proposed`)"
+            for path, rule_id in failures
+        ]
+        lines.append("")
     if excluded:
         lines += ["## Excluded from this feature", ""]
         lines += [
@@ -137,6 +196,12 @@ def render_tracker_json(result: TrackerResult, run_ids: list[str]) -> str:
                 "created": run.created,
                 "included": run.included,
                 "reason": run.reason,
+                "stages": run.stages,
+                "partial": run.partial,
+                "progress": run.progress,
+                "lastCall": run.last_call,
+                "lastWrite": run.last_write,
+                "stalledMinutes": run.stalled_minutes,
             }
             for run in result.runs
         ],
@@ -147,6 +212,7 @@ def render_tracker_json(result: TrackerResult, run_ids: list[str]) -> str:
                 "rules": r.rules,
                 "callsNeeded": r.callsNeeded,
                 "decided": r.decided,
+                "parityDecided": r.parityDecided,
             }
             for r in result.rollups
         ],

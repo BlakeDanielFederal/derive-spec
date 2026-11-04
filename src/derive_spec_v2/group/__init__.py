@@ -177,6 +177,19 @@ def load_catalog(output_dir: Path) -> RuleCatalog:
     return RuleCatalog.model_validate(data)
 
 
+def partial_finding(catalog: RuleCatalog, output_dir: Path) -> Finding | None:
+    """`E_EXTRACT_PARTIAL` when the catalog is a mid-run checkpoint: ids do not
+    exist yet, so nothing keyed on them (group, packet, parity) may proceed."""
+    if not catalog.partial:
+        return None
+    phase = catalog.progress.phase if catalog.progress else "unknown"
+    return error(
+        "E_EXTRACT_PARTIAL",
+        f"extraction has not finished (phase: {phase}); wait for it or `ds2 resume {output_dir}`",
+        where=str(output_dir / ANALYSIS_SUBDIR / RULES_RESULT_FILENAME),
+    )
+
+
 def run_group(
     *,
     source: Path,
@@ -200,6 +213,9 @@ def run_group(
                 where=str(analysis / RULES_RESULT_FILENAME),
             )
         )
+        return out
+    if (partial := partial_finding(catalog, output_dir)) is not None:
+        out.findings.append(partial)
         return out
     rules = catalog.confirmed
     all_ids = [r.ruleId for r in rules if r.ruleId]

@@ -26,6 +26,8 @@ CODES: dict[str, str] = {
     "E_RETRY_EXHAUSTED": "a call exhausted its repair retries",
     "E_RUNNER_UNAVAILABLE": "the runner could not reach its model (rate limit, outage, credits); "
     "the run stopped resumable with nothing journaled for the call",
+    "E_EXTRACT_PARTIAL": "the catalog is a mid-run checkpoint (partial); this consumer needs a "
+    "completed extraction",
     # disposition packets (optional steering)
     "E_PACKET_UNKNOWN": "a packet answer names a rule this run's catalog does not have",
     "E_PACKET_TAMPERED": "a packet's markers are missing, duplicated, or disagree",
@@ -55,6 +57,8 @@ CODES: dict[str, str] = {
     "W_TRACKER_STALE_EXCLUSION": "an exclusion matches no inventory item",
     "W_TRACKER_SIGNOFF_STALE": "a feature was signed off before the newest run touching it",
     "W_TRACKER_RUN_SKIPPED": "a discovered run was skipped (mismatched system, unreadable state)",
+    "W_TRACKER_RUN_STALLED": "a run's stages are not done and its newest checkpoint or state write is "
+    "older than the stall threshold",
     "W_PACKET_OPEN": "flagged rules have no recorded disposition (keep-by-default)",
     "W_PARITY_MISSING": "gate-passed rules have no recorded parity verdict",
 }

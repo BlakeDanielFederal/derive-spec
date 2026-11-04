@@ -43,6 +43,22 @@ def make_estate(parent: Path) -> Path:
     return root
 
 
+def _card(c: dict) -> dict:
+    return {
+        "name": c.get("name", f"Rule {c.get('ruleId') or c['source']}"),
+        "category": "Validation",
+        "priority": "P1",
+        "source": c["source"],
+        "plainEnglish": "p",
+        "given": "g",
+        "when": "w",
+        "then": "t",
+        "confidence": "High",
+        "ruleId": c.get("ruleId"),
+        "suspectedDefect": c.get("suspectedDefect"),
+    }
+
+
 def make_run(
     parent: Path,
     name: str,
@@ -54,11 +70,25 @@ def make_run(
     groups: list[dict] | None = None,
     passed_changes: list[list[str]] | None = None,
     corrupt: bool = False,
+    partial: bool = False,
+    pending: list[dict] | None = None,
+    mined_files: list[str] | None = None,
+    phase: str = "done",
+    extract_status: str = "done",
+    propose_status: str = "done",
+    no_catalog: bool = False,
+    no_modules: bool = False,
+    verdicts: dict[str, str] | None = None,
 ) -> Path:
-    """A synthetic run output directory under `parent` (the tracker home's sibling)."""
+    """A synthetic run output directory under `parent` (the tracker home's sibling).
+
+    `partial` freezes it mid-extraction: confirmed rules carry no ids, `pending`
+    lists candidates awaiting their referee, `mined_files` is the checkpoint's
+    mined list (lens-mode runs have no shard list file: `no_modules`).
+    """
     run_dir = parent / name
     analysis = run_dir / "analysis"
-    analysis.mkdir(parents=True)
+    analysis.mkdir(parents=True, exist_ok=True)
     state_dir = run_dir / ".derive-spec"
     if corrupt:
         (state_dir).mkdir(exist_ok=True)
@@ -70,8 +100,9 @@ def make_run(
         "system": system,
         "source": "/tmp/estate",
         "outputDir": str(run_dir),
+        "extract": {"status": extract_status},
         "propose": {
-            "status": "done",
+            "status": propose_status,
             "changes": [
                 {
                     "changeId": f"derive-{i}",
@@ -86,41 +117,60 @@ def make_run(
     }
     (state_dir).mkdir(exist_ok=True)
     (state_dir / "state.json").write_text(json.dumps(state), encoding="utf-8")
-    (analysis / "extract-rules.modules.json").write_text(
-        json.dumps(
-            [
-                {"name": shard, "files": files}
-                for shard, files in {f"shard-{i}": [f] for i, f in enumerate(mined or [])}.items()
-            ]
-        ),
-        encoding="utf-8",
-    )
-    confirmed = confirmed or []
-    (analysis / "rules_result.json").write_text(
-        json.dumps(
-            {
-                "system": system,
-                "mode": "modules",
-                "confirmed": [
-                    {
-                        "name": c.get("name", f"Rule {c['ruleId']}"),
-                        "category": "Validation",
-                        "priority": "P1",
-                        "source": c["source"],
-                        "plainEnglish": "p",
-                        "given": "g",
-                        "when": "w",
-                        "then": "t",
-                        "confidence": "High",
-                        "ruleId": c["ruleId"],
-                        "suspectedDefect": c.get("suspectedDefect"),
-                    }
-                    for c in confirmed
-                ],
-            }
-        ),
-        encoding="utf-8",
-    )
+    if not no_modules:
+        (analysis / "extract-rules.modules.json").write_text(
+            json.dumps(
+                [
+                    {"name": shard, "files": files}
+                    for shard, files in {f"shard-{i}": [f] for i, f in enumerate(mined or [])}.items()
+                ]
+            ),
+            encoding="utf-8",
+        )
+    if no_catalog:
+        return run_dir
+    catalog: dict = {
+        "system": system,
+        "mode": "modules",
+        "confirmed": [_card(c) for c in confirmed or []],
+        "partial": partial,
+        "pending": [_card(c) for c in pending or []],
+    }
+    if partial or mined_files is not None:
+        catalog["progress"] = {
+            "phase": phase,
+            "round": 1,
+            "shardsDone": 1,
+            "shardsTotal": 2,
+            "candidates": len(confirmed or []) + len(pending or []),
+            "confirmed": len(confirmed or []),
+            "p0Judged": 0,
+            "p0Total": 1,
+            "minedFiles": mined_files or [],
+            "calls": 7,
+            "costUsd": 1.5,
+            "updatedAt": "2026-11-04T05:10:00+00:00",
+        }
+    (analysis / "rules_result.json").write_text(json.dumps(catalog), encoding="utf-8")
+    if verdicts:
+        (state_dir / "parity.json").write_text(
+            json.dumps(
+                {
+                    "records": [
+                        {
+                            "ruleId": rule_id,
+                            "change": "derive-1",
+                            "verdict": verdict,
+                            "expectedNote": "",
+                            "runId": "p-1",
+                            "date": "2026-11-04",
+                        }
+                        for rule_id, verdict in verdicts.items()
+                    ]
+                }
+            ),
+            encoding="utf-8",
+        )
     (analysis / "GROUPINGS.json").write_text(
         json.dumps(
             {
@@ -280,7 +330,15 @@ def test_rollups_count_per_feature(tmp_path: Path) -> None:
     config = config_for(estate)
     result = build_rollup(config, discover_runs(tmp_path / "runs"))
     alpha = next(r for r in result.rollups if r.feature == "Alpha")
-    assert alpha.files_per_rung == {"discovered": 0, "mined": 0, "confirmed": 1, "grouped": 0, "proposed": 0}
+    assert alpha.files_per_rung == {
+        "discovered": 0,
+        "mined": 0,
+        "sighted": 0,
+        "confirmed": 1,
+        "grouped": 0,
+        "proposed": 0,
+        "verified": 0,
+    }
     assert alpha.rules == 1  # util.py is excluded from the counts, core.py is confirmed
 
 
@@ -429,4 +487,186 @@ def test_tracker_disposition_columns(tmp_path: Path) -> None:
     assert core.dispositions == {"RULE-001": "keep"}
     written = write_views(tmp_path / "home", result)
     status = next(p for p in written if p.name == STATUS_FILENAME).read_text(encoding="utf-8")
-    assert "| Alpha |" in status and " | 1 | 1 |" in status  # Calls | Decided columns render
+    assert "| Alpha |" in status and " | 1 | 1 | 0 |" in status  # Calls | Decided | Parity columns render
+
+
+# ---------------------------------------------------------------------------
+# live runs: checkpoints, the two new rungs, the stall lint
+
+
+def test_live_run_without_a_catalog_is_included(tmp_path: Path) -> None:
+    """A run that has only just started (state written, no checkpoint yet)."""
+    estate = make_estate(tmp_path)
+    make_run(
+        tmp_path / "runs",
+        "fresh",
+        no_catalog=True,
+        no_modules=True,
+        extract_status="pending",
+        propose_status="pending",
+    )
+    result = build_rollup(config_for(estate), discover_runs(tmp_path / "runs"), now=0.0)
+    run = result.runs[0]
+    assert run.included and run.stages == {"extract": "pending", "group": "pending", "propose": "pending"}
+    assert run.progress is None and not run.partial
+    assert all(i.rung == "discovered" for i in result.items)
+    assert not any(f.code == "W_TRACKER_RUN_SKIPPED" for f in result.health)
+
+
+def test_partial_catalog_joins_files_without_ids(tmp_path: Path) -> None:
+    """Mid-run: confirmed → confirmed (no id), pending → sighted, the checkpoint's
+    mined list → mined even with no shard list file (lens mode)."""
+    estate = make_estate(tmp_path)
+    make_run(
+        tmp_path / "runs",
+        "live",
+        partial=True,
+        phase="refereeing",
+        no_modules=True,
+        extract_status="running",
+        propose_status="pending",
+        confirmed=[{"source": "modA/core.py:1-2"}],
+        pending=[{"source": "shared/legacy.cbl:3-4"}],
+        mined_files=["modA/core.py", "shared/legacy.cbl", "modB/service.py"],
+    )
+    result = build_rollup(config_for(estate), discover_runs(tmp_path / "runs"), now=0.0)
+    by_path = {i.path: i for i in result.items}
+    assert by_path["modA/core.py"].rung == "confirmed" and by_path["modA/core.py"].rules["confirmed"] == []
+    assert by_path["shared/legacy.cbl"].rung == "sighted"
+    assert by_path["modB/service.py"].rung == "mined"
+    run = result.runs[0]
+    assert run.partial and run.progress is not None
+    assert run.progress["phase"] == "refereeing" and run.progress["minedFiles"] == 3
+    assert run.stages["extract"] == "running"
+
+
+def test_a_sighting_falls_back_when_refuted(tmp_path: Path) -> None:
+    estate = make_estate(tmp_path)
+    runs_dir = tmp_path / "runs"
+    kwargs = dict(
+        partial=True,
+        no_modules=True,
+        extract_status="running",
+        propose_status="pending",
+        mined_files=["shared/legacy.cbl"],
+    )
+    make_run(runs_dir, "live", pending=[{"source": "shared/legacy.cbl:3-4"}], **kwargs)
+    first = build_rollup(config_for(estate), discover_runs(runs_dir), now=0.0)
+    assert next(i for i in first.items if i.path == "shared/legacy.cbl").rung == "sighted"
+    # the referee refuted it: the next checkpoint has no pending candidate for the file
+    make_run(runs_dir, "live", pending=[], **kwargs)
+    second = build_rollup(config_for(estate), discover_runs(runs_dir), now=0.0)
+    assert next(i for i in second.items if i.path == "shared/legacy.cbl").rung == "mined"
+
+
+def test_parity_verdicts_verify_a_file_and_failures_are_listed(tmp_path: Path) -> None:
+    estate = make_estate(tmp_path)
+    make_run(
+        tmp_path / "runs",
+        "done",
+        mined=["modA/core.py", "shared/legacy.cbl"],
+        confirmed=[
+            {"ruleId": "RULE-001", "source": "modA/core.py:1-2"},
+            {"ruleId": "RULE-002", "source": "shared/legacy.cbl:1-2"},
+        ],
+        groups=[{"name": "G", "ruleIds": ["RULE-001", "RULE-002"]}],
+        passed_changes=[["RULE-001", "RULE-002"]],
+        verdicts={"RULE-001": "meets", "RULE-002": "failed"},
+    )
+    result = build_rollup(config_for(estate), discover_runs(tmp_path / "runs"))
+    by_path = {i.path: i for i in result.items}
+    assert by_path["modA/core.py"].rung == "verified"
+    assert by_path["modA/core.py"].rules["verified"] == ["RULE-001"]
+    assert by_path["shared/legacy.cbl"].rung == "proposed"  # a failed verdict never advances
+    alpha = next(r for r in result.rollups if r.feature == "Alpha")
+    assert alpha.parityDecided == 1 and alpha.files_per_rung["verified"] == 1
+    written = write_views(tmp_path / "home", result)
+    shared = next(p for p in written if p.name == "shared.md").read_text(encoding="utf-8")
+    assert "## Parity failures" in shared and "RULE-002" in shared
+    status = next(p for p in written if p.name == STATUS_FILENAME).read_text(encoding="utf-8")
+    assert "| verified |" in status  # the seven-rung header
+
+
+def test_stall_lint_flags_quiet_unfinished_runs(tmp_path: Path) -> None:
+    import os
+    import time
+
+    estate = make_estate(tmp_path)
+    run = make_run(
+        tmp_path / "runs",
+        "quiet",
+        partial=True,
+        no_modules=True,
+        extract_status="running",
+        propose_status="pending",
+        confirmed=[{"source": "modA/core.py:1-2"}],
+    )
+    old = time.time() - 40 * 60
+    for path in (run / "analysis" / "rules_result.json", run / ".derive-spec" / "state.json"):
+        os.utime(path, (old, old))
+    result = build_rollup(config_for(estate), discover_runs(tmp_path / "runs"))
+    stalled = [f for f in result.health if f.code == "W_TRACKER_RUN_STALLED"]
+    assert stalled and "quiet" in stalled[0].message and "extract is running" in stalled[0].message
+    assert result.runs[0].stalled_minutes is not None and result.runs[0].stalled_minutes >= 39
+    assert "W_TRACKER_RUN_STALLED" in CODES
+    assert any(f.code == "W_TRACKER_RUN_STALLED" for f in health_findings(result))
+
+    # a generous threshold, or a finished run, is quiet
+    relaxed = build_rollup(config_for(estate), discover_runs(tmp_path / "runs"), stall_minutes=60)
+    assert not any(f.code == "W_TRACKER_RUN_STALLED" for f in relaxed.health)
+    make_run(tmp_path / "runs", "finished", mined=["modA/core.py"])
+    for path in (
+        tmp_path / "runs" / "finished" / "analysis" / "rules_result.json",
+        tmp_path / "runs" / "finished" / ".derive-spec" / "state.json",
+    ):
+        os.utime(path, (old, old))
+    again = build_rollup(config_for(estate), discover_runs(tmp_path / "runs"))
+    assert [f.message.split(":")[0] for f in again.health if f.code == "W_TRACKER_RUN_STALLED"] == ["quiet"]
+
+    # the CLI exposes the threshold and build still exits 0
+    home = tmp_path / "runs" / "home"
+    cli = CliRunner()
+    assert cli.invoke(app, ["tracker", "init", str(estate), "--home", str(home)]).exit_code == 0
+    build = cli.invoke(app, ["tracker", "build", "--home", str(home), "--json"])
+    assert build.exit_code == 0
+    health = cli.invoke(app, ["tracker", "health", "--home", str(home), "--stall-minutes", "60", "--json"])
+    assert "W_TRACKER_RUN_STALLED" not in health.output
+
+
+def test_live_runs_section_follows_the_checkpoint_and_journal(tmp_path: Path) -> None:
+    estate = make_estate(tmp_path)
+    run = make_run(
+        tmp_path / "runs",
+        "live",
+        partial=True,
+        phase="p0-panel",
+        no_modules=True,
+        extract_status="running",
+        propose_status="pending",
+        confirmed=[{"source": "modA/core.py:1-2"}],
+        mined_files=["modA/core.py"],
+    )
+    (run / ".derive-spec" / "journal.jsonl").write_text(
+        '{"type": "call", "key": "k1", "label": "referee", "at": "2026-11-04T05:09:00+00:00"}\n'
+        '{"type": "result", "key": "k1", "payload": {}, "ok": true}\n'
+        '{"type": "call", "key": "k2", "label": "p0:login-gate:j1", "at": "2026-11-04T05:11:30+00:00"}\n'
+        "{torn line",
+        encoding="utf-8",
+    )
+    result = build_rollup(config_for(estate), discover_runs(tmp_path / "runs"), now=0.0)
+    run_info = result.runs[0]
+    assert run_info.last_call == {
+        "label": "p0:login-gate:j1",
+        "at": "2026-11-04T05:11:30+00:00",
+        "done": False,
+        "ok": None,
+    }
+    written = write_views(tmp_path / "home", result)
+    status = next(p for p in written if p.name == STATUS_FILENAME).read_text(encoding="utf-8")
+    assert "## Live runs" in status
+    assert "running / pending / pending" in status and "p0-panel (partial)" in status
+    assert "`p0:login-gate:j1` 05:11:30 (in flight)" in status
+    assert "2026-11-04T05:10:00+00:00" in status  # the checkpoint's updated-at
+    data = json.loads((tmp_path / "home" / DATA_DIRNAME / TRACKER_JSON_FILENAME).read_text(encoding="utf-8"))
+    assert data["runs"][0]["progress"]["phase"] == "p0-panel" and data["runs"][0]["partial"] is True
+    assert data["runs"][0]["lastCall"]["label"] == "p0:login-gate:j1"
