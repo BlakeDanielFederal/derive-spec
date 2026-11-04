@@ -24,14 +24,18 @@ The tracker home SHALL be configured by a single hand-edited `tracker.toml`: the
 - **THEN** seeded features correspond to the top-level source directories, one per directory with a matching selection glob
 
 ### Requirement: Runs are discovered, not registered
-`tracker build` SHALL discover included runs as directories under the tracker home's parent that contain `.derive-spec/state.json`, and SHALL read only: each run's shard list (`extract-rules.modules.json`), its confirmed rules (`rules_result.json`), its groups (`GROUPINGS.json`), and its change gates (state.json). A run whose system differs from the tracker's source name, or whose state is unreadable, SHALL be reported as a health warning and skipped, never crash the build.
+`tracker build` SHALL discover included runs as directories under the tracker home's parent that contain `.derive-spec/state.json`, reading only each run's shard list, its catalog (partial or complete, with its progress block), its groups, its change gates, its disposition and parity stores, and the newest journaled call. A run whose system differs from the tracker's source name, or whose state is unreadable, SHALL be reported as a health warning and skipped, never crash the build.
 
 #### Scenario: A fresh run appears without toml edits
 - **WHEN** a new run directory completes beside the tracker home and `tracker build` runs
 - **THEN** the new run's coverage is included with no tracker.toml change
 
+#### Scenario: A running run is included
+- **WHEN** a run directory holds `state.json` and a partial checkpoint but no `GROUPINGS.json`
+- **THEN** the run is included, its items reach `mined`, `sighted`, or `confirmed` from the checkpoint, and no rule id is recorded on any item
+
 ### Requirement: The coverage ladder is derived from run state
-For every inventory item the build SHALL derive a ladder rung deterministically: `discovered` (the source walk found it) → `mined` (some run's shard list contains it) → `confirmed` (some run's confirmed rules cite it) → `grouped` (its confirming rule belongs to a group) → `proposed` (its confirming rule belongs to a gate-passed change). Rungs SHALL be computed by joins, never re-recorded; per-item records SHALL carry the covering rule ids per rung and an extensible key set for later columns.
+For every inventory item the build SHALL derive a rung deterministically: `discovered` → `mined` (a shard list or checkpoint mined list names it) → `sighted` (a candidate awaiting its referee cites it) → `confirmed` (a confirmed rule cites it) → `grouped` (its confirming rule is in a group) → `proposed` (that rule is in a gate-passed change) → `verified` (every such rule has a parity verdict of `same`, `meets`, or `expected_diff`). Rungs SHALL be computed by joins, never re-recorded; records SHALL carry covering rule ids per rung plus an extensible key set.
 
 #### Scenario: A file climbs the ladder across runs
 - **WHEN** a file is mined by a first run and a later run confirms a rule citing it that lands in a gate-passed change
@@ -41,23 +45,65 @@ For every inventory item the build SHALL derive a ladder rung deterministically:
 - **WHEN** a file appeared in a run's shard list but no confirmed rule cites it
 - **THEN** its rung is `mined` and the per-feature view lists it under coverage gaps
 
+#### Scenario: A sighting climbs and can fall back
+- **WHEN** a checkpoint lists a candidate citing a file and a later checkpoint shows the referee refuted it
+- **THEN** the file's rung is `sighted` after the first build and `mined` after the second
+
+#### Scenario: Parity verifies a file
+- **WHEN** every confirming rule of a `proposed` file carries a `same`, `meets`, or `expected_diff` verdict
+- **THEN** its rung is `verified`; a `failed` verdict leaves it `proposed` and the feature page lists the rule under parity failures
+
 ### Requirement: Generated views with provenance
-`tracker build` SHALL write, under the tracker home: `STATUS.md` (per-feature ladder table with rule counts, the runs section, and the health section), one `features/<id>.md` per feature (per-item rung and covering rules), and `data/tracker.json` (sorted flat items, per-feature rollups, health records). Every generated file SHALL carry a do-not-edit banner stamped with the command, time, and included-run ids; a rebuild with no state change SHALL differ only in the banner stamp.
+`tracker build` SHALL write, under the tracker home: `STATUS.md` (the per-feature ladder table over all seven rungs with rule counts, a live-runs section with each included run's phase, round, counts, calls, cost, checkpoint time and newest journaled call, the runs section, and the health section), one `features/<id>.md` per feature (per-item rung, covering rules, parity failures), and `data/tracker.json` (sorted items, rollups, per-run progress, health). Every file SHALL carry the do-not-edit banner; a rebuild with no state change SHALL differ only in the stamp.
 
 #### Scenario: A rebuild is stable
 - **WHEN** `tracker build` runs twice with no run or source change
 - **THEN** the generated views differ only in their timestamp stamps
 
+#### Scenario: The live section follows the checkpoint
+- **WHEN** a run's checkpoint advances from `refereeing` to `p0-panel` with three more confirmed rules
+- **THEN** the next build's live-runs section shows phase `p0-panel`, the new confirmed count, and the checkpoint's updated-at time
+
 ### Requirement: The health lint
-`tracker health` SHALL run the same build and report, as warnings that never abort: `W_TRACKER_UNASSIGNED` (item in no feature), `W_TRACKER_STALE_SELECTION` (a selection glob matching nothing), `W_TRACKER_STALE_EXCLUSION` (an exclusion matching nothing), and `W_TRACKER_SIGNOFF_STALE` (a feature signed off before the newest run that touches it). `tracker health` run alone SHALL exit 1 when any warning is reported, and `tracker build` SHALL include the warnings in STATUS.md while exiting 0.
+`tracker health` SHALL run the same build and report, as warnings that never abort: `W_TRACKER_UNASSIGNED`, `W_TRACKER_STALE_SELECTION`, `W_TRACKER_STALE_EXCLUSION`, `W_TRACKER_SIGNOFF_STALE`, and `W_TRACKER_RUN_STALLED` (a run whose stages are not done and whose newest checkpoint or state write is older than the stall threshold, default 15 minutes, `--stall-minutes`). `tracker health` alone SHALL exit 1 when any warning is reported; `tracker build` SHALL include the warnings in STATUS.md while exiting 0.
 
 #### Scenario: An exclusion rots
 - **WHEN** an excluded directory was deleted from the source
 - **THEN** `tracker health` reports `W_TRACKER_STALE_EXCLUSION` naming the glob, and the build still completes
 
+#### Scenario: A run goes quiet
+- **WHEN** a run's extract stage is not done and its newest checkpoint is 40 minutes old with the default threshold
+- **THEN** `tracker health` reports `W_TRACKER_RUN_STALLED` naming the run and the age, and `tracker build` still exits 0
+
 ### Requirement: CLI surface
-The `ds2 tracker` command group SHALL expose `init`, `build`, and `health`, each with `--json` and exit codes 0/1/2 per the pipeline conventions (2 for setup errors such as a missing home or unparseable toml; 1 for health warnings in `health`; 0 otherwise). The default home SHALL be `./derived-specs/tracker`.
+The `ds2 tracker` command group SHALL expose `init`, `build`, `health`, and `watch`, each with `--json` and exit codes 0/1/2 per the pipeline conventions (2 for setup errors such as a missing home or unparseable toml; 1 for health warnings in `health`; 0 otherwise). `watch` SHALL take `--interval` (seconds, default 5), `--stall-minutes` (default 15), `--once`, and `--until-done`. The default home SHALL be `./derived-specs/tracker`.
 
 #### Scenario: A missing home is a setup error
 - **WHEN** `tracker build` runs with no tracker home on disk
 - **THEN** the command exits 2 with an `E_CONFIG` finding naming the expected home
+
+#### Scenario: Watch over a missing home is the same setup error
+- **WHEN** `tracker watch` runs with no tracker home on disk
+- **THEN** the command exits 2 with the same `E_CONFIG` finding before any polling starts
+
+### Requirement: The watch loop rebuilds on change
+`tracker watch` SHALL poll the signal files of every discovered run (catalog, groupings, state, journal, disposition and parity stores) by modification time and size at the configured interval, rebuild on any change or newly discovered run, write a generated view only when its content differs beyond the banner stamp, print one delta line per rebuild naming the changed counts, and make no runner call.
+
+#### Scenario: Unchanged state writes nothing
+- **WHEN** a poll finds no signal file changed since the last rebuild
+- **THEN** no view is rewritten and no delta line is printed
+
+#### Scenario: A checkpoint advances the views
+- **WHEN** the run writes a checkpoint with three newly confirmed rules citing files of one feature
+- **THEN** the next poll rebuilds, rewrites only the changed views, and prints a delta line naming the feature and `+3 confirmed`
+
+### Requirement: Watch exits deterministically
+`tracker watch` SHALL exit 0 on interrupt, after a single pass with `--once`, and — with `--until-done` — after a final rebuild once every included run's propose stage is done; it SHALL never exit on a transient read error of a run file, which it reports as a health warning and retries at the next poll.
+
+#### Scenario: Watch ends when the runs do
+- **WHEN** `tracker watch --until-done` observes every included run's propose stage reach `done`
+- **THEN** it performs a final rebuild and exits 0
+
+#### Scenario: A torn read does not end the watch
+- **WHEN** a poll reads a run file mid-write and it fails to parse
+- **THEN** the pass reports `W_TRACKER_RUN_SKIPPED` for that run, keeps the previous views, and the next poll retries

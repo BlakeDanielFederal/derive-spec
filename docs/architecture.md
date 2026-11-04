@@ -133,7 +133,7 @@ example.
 flowchart LR
     T["add-extraction-tracker<br/>change 2 — APPLIED & ARCHIVED<br/>openspec/specs/extraction-tracker + tracker-inventory"] --> D["add-disposition-packets<br/>change 3 — APPLIED & ARCHIVED<br/>openspec/specs/disposition-packets"]
     D --> P["add-parity-harness-and-implementation-order<br/>change 4 — APPLIED & ARCHIVED<br/>openspec/specs/parity-harness + implementation-order + package-tests"]
-    P --> L["add-live-extraction-tracking<br/>change 5 — APPLIED<br/>new extraction-checkpoints · modifies extraction-tracker + tracker-inventory"]
+    P --> L["add-live-extraction-tracking<br/>change 5 — APPLIED & ARCHIVED<br/>openspec/specs/extraction-checkpoints (new) · extraction-tracker + tracker-inventory (merged deltas)"]
 ```
 
 ### Live extraction tracking (applied — change 5)
