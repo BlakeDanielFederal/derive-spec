@@ -24,6 +24,8 @@ CODES: dict[str, str] = {
     "E_SCHEMA": "a runner reply failed schema validation",
     "E_RUNNER_FAILED": "a runner invocation exited non-zero or produced no reply",
     "E_RETRY_EXHAUSTED": "a call exhausted its repair retries",
+    "E_RUNNER_UNAVAILABLE": "the runner could not reach its model (rate limit, outage, credits); "
+    "the run stopped resumable with nothing journaled for the call",
     # disposition packets (optional steering)
     "E_PACKET_UNKNOWN": "a packet answer names a rule this run's catalog does not have",
     "E_PACKET_TAMPERED": "a packet's markers are missing, duplicated, or disagree",

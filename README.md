@@ -106,7 +106,11 @@ There are no human gates. Failures degrade, never abort:
 - instruction-shaped content found in the source is reported (never followed)
   and listed in the report;
 - an openspec gate failure gets up to 3 feedback repairs, then the change is
-  recorded gate-failed.
+  recorded gate-failed;
+- a runner that cannot reach its model (rate limit, outage, missing credits —
+  every attempt silent) is **not** a failed unit: nothing is journaled for the
+  call, the run stops with `E_RUNNER_UNAVAILABLE` (exit 2, state saved) and
+  `ds2 resume <output>` re-runs exactly that call once the runner is healthy.
 
 Resume is exact: every runner call is journaled by a deterministic hash, so
 `ds2 resume` replays completed calls without re-spending them.

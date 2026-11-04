@@ -52,6 +52,7 @@ flowchart LR
     R --> PARSE[parse.py\nJSON extract + pydantic validate]
     PARSE -- schema failure, ≤2 repairs --> R
     PARSE -- payload --> RK
+    R -- "silent attempt: exit≠0, timeout,\nerror envelope — same prompt, ≤3×" --> UN[RunnerUnavailable\nnothing journaled · budgets halt\nE_RUNNER_UNAVAILABLE, exit 2, resumable]
 ```
 
 Every call is JSON-in/JSON-out. `RunnerCall.call_hash()` = sha256 over
@@ -66,6 +67,13 @@ resume and the journal replays completed calls without re-spawning.
 - Call level: `journal.jsonl` holds one `call` line and one `result` line per
   keyed call; `lookup(key)` replays the payload (a null payload = a call that
   exhausted its retries — recorded as a coverage gap, never silently re-run).
+- A null is only ever the MODEL's failure. A call whose attempts are silent
+  (non-zero exit, timeout, error envelope, empty reply — a rate limit, an
+  outage, missing credits) is retried with the same prompt and, if the model
+  never gets its full repair budget, journals nothing: `RunnerUnavailable`
+  halts the budgets, the run exits 2 with `E_RUNNER_UNAVAILABLE`, and
+  `ds2 resume <out>` re-runs exactly that call. `state.json` is written at run
+  start, so even a run killed mid-stage has `ds2 status` / `ds2 resume`.
 - Bounded degradation: per-call failures degrade to recorded gaps/open items;
   only setup errors (bad source, 0 shards, missing binary) abort with exit 2.
 

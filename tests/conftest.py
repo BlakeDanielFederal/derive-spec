@@ -43,6 +43,8 @@ class StubRunner(Runner):
             return RunnerResult(0, "this is not json at all", "", 0.0)
         handler = self.scripts.get(call.template)
         reply = handler(call) if handler else {}
+        if isinstance(reply, RunnerResult):
+            return reply  # a scripted infrastructure outcome: exit code, stderr, error envelope
         stdout = reply if isinstance(reply, str) else json.dumps(reply)
         return RunnerResult(0, stdout, "", 0.0)
 

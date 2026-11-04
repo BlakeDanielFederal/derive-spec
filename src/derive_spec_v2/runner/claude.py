@@ -67,3 +67,13 @@ class ClaudeRunner(Runner):
             return None
         cost = envelope.get("total_cost_usd")
         return float(cost) if isinstance(cost, int | float) else None
+
+    def error_text(self, result: RunnerResult) -> str:
+        """An error envelope carries the API error in ``result`` (observed live:
+        'API Error: Request rejected (429) · ... session usage limit ...')."""
+        envelope = self._envelope(result.stdout)
+        if envelope is not None and envelope.get("is_error"):
+            text = str(envelope.get("result") or "").strip()
+            if text:
+                return text[:300]
+        return super().error_text(result)

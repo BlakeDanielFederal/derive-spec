@@ -69,6 +69,19 @@ class RunnerResult:
         return self.exit_code == 0 and not self.timed_out
 
 
+class RunnerUnavailable(RuntimeError):
+    """The runner could not reach its model: every attempt came back silent
+    (non-zero exit, timeout, or an error envelope with no reply — a rate limit,
+    an outage, missing credits). Raised INSTEAD of journaling a null payload:
+    the model never had its chance, so a resume must re-run the call once the
+    runner is healthy again."""
+
+    def __init__(self, label: str, detail: str) -> None:
+        super().__init__(f"{label}: {detail}" if label else detail)
+        self.label = label
+        self.detail = detail
+
+
 class Runner(ABC):
     """One AI coding CLI, wrapped as a headless one-shot runner."""
 
@@ -104,6 +117,12 @@ class Runner(ABC):
 
     def extract_cost(self, stdout: str) -> float | None:  # pragma: no cover - default
         return None
+
+    def error_text(self, result: RunnerResult) -> str:
+        """Why a silent attempt failed, for findings. Adapters whose CLI carries
+        the API error inside its output envelope override this."""
+        text = result.stderr.strip() or result.stdout.strip()
+        return text[:300] if text else "no reply"
 
     def run(self, call: RunnerCall) -> RunnerResult:
         argv, stdin_text = self.build(call)

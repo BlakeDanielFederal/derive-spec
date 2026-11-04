@@ -24,7 +24,7 @@ from derive_spec_v2.models.grouping import GroupingsFile
 from derive_spec_v2.models.rules import RuleCatalog
 from derive_spec_v2.models.state import RunStateDoc, SourceSnapshot, StageStatus, TargetInput
 from derive_spec_v2.report import REPORT_FILENAME, render_report, write_report
-from derive_spec_v2.runner import get_runner
+from derive_spec_v2.runner import RunnerUnavailable, get_runner
 from derive_spec_v2.state import Journal, StateStore, state_dir
 from derive_spec_v2.tracker import TrackerConfig
 
@@ -163,6 +163,8 @@ def _prepare(
     state.configSha256 = cfg_sha
 
     output.mkdir(parents=True, exist_ok=True)
+    if existing is None:
+        store.save(state)  # resumable from its first second: state exists before any call
     journal = Journal(state_dir(output) / "journal.jsonl")
     budgets = Budgets(cfg.budgets)
     return cfg, source, output, journal, budgets, state, findings
@@ -186,6 +188,22 @@ def _stage_done(state: RunStateDoc, stage: str, resume: bool) -> bool:
     return state.propose.status is StageStatus.DONE
 
 
+def _stopped_by_runner(
+    exc: RunnerUnavailable, findings: list[Finding], store: StateStore, state: RunStateDoc
+) -> None:
+    """The runner could not reach its model: record why, persist the state the
+    stage got to, and leave the stage pending — `ds2 resume` picks it up."""
+    findings.append(
+        error(
+            "E_RUNNER_UNAVAILABLE",
+            f"{exc.detail} — stopped with nothing journaled for this call; "
+            f"fix the runner, then `ds2 resume {state.outputDir}`",
+            element=exc.label or None,
+        )
+    )
+    store.save(state)
+
+
 def _run_all_stages(
     cfg: Config,
     source: Path,
@@ -202,50 +220,53 @@ def _run_all_stages(
     from derive_spec_v2.propose.pipeline import run_propose
 
     store = StateStore(output)
-    if not _stage_done(state, "extract", resume):
-        outcome = run_extract(
-            source=source,
-            output_dir=output,
-            cfg=cfg,
-            runner=runner,
-            journal=journal,
-            budgets=budgets,
-            state=state,
-        )
-        findings.extend(outcome.findings)
-        store.save(state)
-        if outcome.catalog is None and not state.extract.counts:
-            state.extract.status = StageStatus.FAILED
+    try:
+        if not _stage_done(state, "extract", resume):
+            outcome = run_extract(
+                source=source,
+                output_dir=output,
+                cfg=cfg,
+                runner=runner,
+                journal=journal,
+                budgets=budgets,
+                state=state,
+            )
+            findings.extend(outcome.findings)
             store.save(state)
-            return  # nothing to group
-    if not _stage_done(state, "group", resume):
-        outcome = run_group(
-            source=source,
-            output_dir=output,
-            cfg=cfg,
-            runner=runner,
-            journal=journal,
-            budgets=budgets,
-            state=state,
-        )
-        findings.extend(outcome.findings)
-        store.save(state)
-        if outcome.groupings is None:
-            state.group.status = StageStatus.FAILED
+            if outcome.catalog is None and not state.extract.counts:
+                state.extract.status = StageStatus.FAILED
+                store.save(state)
+                return  # nothing to group
+        if not _stage_done(state, "group", resume):
+            outcome = run_group(
+                source=source,
+                output_dir=output,
+                cfg=cfg,
+                runner=runner,
+                journal=journal,
+                budgets=budgets,
+                state=state,
+            )
+            findings.extend(outcome.findings)
             store.save(state)
-            return
-    if not _stage_done(state, "propose", resume):
-        outcome = run_propose(
-            source=source,
-            output_dir=output,
-            cfg=cfg,
-            runner=runner,
-            journal=journal,
-            budgets=budgets,
-            state=state,
-        )
-        findings.extend(outcome.findings)
-        store.save(state)
+            if outcome.groupings is None:
+                state.group.status = StageStatus.FAILED
+                store.save(state)
+                return
+        if not _stage_done(state, "propose", resume):
+            outcome = run_propose(
+                source=source,
+                output_dir=output,
+                cfg=cfg,
+                runner=runner,
+                journal=journal,
+                budgets=budgets,
+                state=state,
+            )
+            findings.extend(outcome.findings)
+            store.save(state)
+    except RunnerUnavailable as exc:
+        _stopped_by_runner(exc, findings, store, state)
 
 
 def _report_for(output: Path, state: RunStateDoc, findings: list[Finding], calls: int = 0) -> str:
@@ -268,7 +289,14 @@ def _report_for(output: Path, state: RunStateDoc, findings: list[Finding], calls
 
 
 def _exit_code(state: RunStateDoc, findings: list[Finding]) -> int:
-    setup_errors = {"E_SOURCE_MISSING", "E_NO_SHARDS", "E_SHARD_CAP", "E_OPENSPEC_MISSING", "E_CONFIG"}
+    setup_errors = {
+        "E_SOURCE_MISSING",
+        "E_NO_SHARDS",
+        "E_SHARD_CAP",
+        "E_OPENSPEC_MISSING",
+        "E_CONFIG",
+        "E_RUNNER_UNAVAILABLE",
+    }
     if any(f.level == "error" and f.code in setup_errors for f in findings):
         return 2
     if any(c.status == "gate-failed" for c in state.propose.changes):
@@ -626,15 +654,19 @@ def extract(
     runner_obj = _runner_for(cfg)
     from derive_spec_v2.extract.pipeline import run_extract
 
-    outcome = run_extract(
-        source=src,
-        output_dir=out,
-        cfg=cfg,
-        runner=runner_obj,
-        journal=journal,
-        budgets=budgets,
-        state=state,
-    )
+    try:
+        outcome = run_extract(
+            source=src,
+            output_dir=out,
+            cfg=cfg,
+            runner=runner_obj,
+            journal=journal,
+            budgets=budgets,
+            state=state,
+        )
+    except RunnerUnavailable as exc:
+        _stopped_by_runner(exc, findings, StateStore(out), state)
+        _emit({"stopped": "runner unavailable"}, findings, as_json=json_output, exit_code=2)
     findings.extend(outcome.findings)
     StateStore(out).save(state)
     payload = {"mode": outcome.mode, "shards": len(outcome.shards), "counts": state.extract.counts}
@@ -666,15 +698,19 @@ def group(
     runner_obj = _runner_for(cfg)
     from derive_spec_v2.group import run_group
 
-    outcome = run_group(
-        source=Path(state.source),
-        output_dir=out,
-        cfg=cfg,
-        runner=runner_obj,
-        journal=journal,
-        budgets=budgets,
-        state=state,
-    )
+    try:
+        outcome = run_group(
+            source=Path(state.source),
+            output_dir=out,
+            cfg=cfg,
+            runner=runner_obj,
+            journal=journal,
+            budgets=budgets,
+            state=state,
+        )
+    except RunnerUnavailable as exc:
+        _stopped_by_runner(exc, findings, StateStore(out), state)
+        _emit({"stopped": "runner unavailable"}, findings, as_json=json_output, exit_code=2)
     findings.extend(outcome.findings)
     StateStore(out).save(state)
     payload = {"groups": state.group.counts}
@@ -707,16 +743,20 @@ def propose(
     runner_obj = _runner_for(cfg)
     from derive_spec_v2.propose.pipeline import run_propose
 
-    outcome = run_propose(
-        source=Path(state.source),
-        output_dir=out,
-        cfg=cfg,
-        runner=runner_obj,
-        journal=journal,
-        budgets=budgets,
-        state=state,
-        only=only,
-    )
+    try:
+        outcome = run_propose(
+            source=Path(state.source),
+            output_dir=out,
+            cfg=cfg,
+            runner=runner_obj,
+            journal=journal,
+            budgets=budgets,
+            state=state,
+            only=only,
+        )
+    except RunnerUnavailable as exc:
+        _stopped_by_runner(exc, findings, StateStore(out), state)
+        _emit({"stopped": "runner unavailable"}, findings, as_json=json_output, exit_code=2)
     findings.extend(outcome.findings)
     StateStore(out).save(state)
     payload = {"changes": [{"id": c.changeId, "status": c.status} for c in outcome.changes]}

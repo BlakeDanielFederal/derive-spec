@@ -8,10 +8,11 @@ from pathlib import Path
 import pytest
 from conftest import StubRunner, make_call
 
-from derive_spec_v2.config import RunnerConfig
+from derive_spec_v2.budgets import Budgets
+from derive_spec_v2.config import BudgetsConfig, RunnerConfig
 from derive_spec_v2.models.rules import ExtractorResult
 from derive_spec_v2.runner import get_runner, run_keyed
-from derive_spec_v2.runner.base import READ_ONLY_DENY, RunnerResult
+from derive_spec_v2.runner.base import READ_ONLY_DENY, RunnerResult, RunnerUnavailable
 from derive_spec_v2.runner.claude import ClaudeRunner
 from derive_spec_v2.runner.codex import CodexRunner
 from derive_spec_v2.runner.copilot import CopilotRunner
@@ -54,6 +55,25 @@ def test_claude_envelope_after_stdout_noise() -> None:
     result = RunnerResult(0, noisy, "", 9.0)
     assert runner.reply_text(result) == '{"rules": []}'
     assert runner.extract_cost(noisy) == pytest.approx(0.1)
+
+
+def test_claude_error_text_carries_the_api_error() -> None:
+    """Observed live: an Ollama-cloud session limit comes back as an is_error
+    envelope whose `result` is the API error — that text, not an empty stderr,
+    is what the finding must say."""
+    runner = ClaudeRunner()
+    envelope = json.dumps(
+        {
+            "type": "result",
+            "is_error": True,
+            "result": "API Error: Request rejected (429) · you have reached your session usage limit",
+        }
+    )
+    result = RunnerResult(1, envelope, "", 2.0)
+    assert runner.reply_text(result) == ""
+    assert "429" in runner.error_text(result)
+    assert runner.error_text(RunnerResult(1, "", "boom", 0.1)) == "boom"
+    assert runner.error_text(RunnerResult(1, "", "", 0.1)) == "no reply"
 
 
 def test_copilot_codex_gemini_argv(tmp_path: Path) -> None:
@@ -137,6 +157,51 @@ def test_run_keyed_exhausts_and_records_null(tmp_path: Path, journal, budgets) -
     # the exhausted call is recorded: a resume must not re-spend it
     payload2, findings2 = run_keyed(stub, call, journal=journal, budgets=budgets)
     assert payload2 is None and len(stub.calls) == 3
+
+
+def test_run_keyed_silent_runner_raises_and_journals_nothing(tmp_path: Path, journal, budgets) -> None:
+    """A runner that never reaches its model (429, outage) is NOT the model
+    exhausting its repairs: no null is journaled, the budgets halt so siblings
+    stop before spawning, and a healthy resume re-runs the very same call."""
+    down = RunnerResult(1, "", "429 rate_limit_error: session usage limit", 0.0)
+    stub = StubRunner({"t": lambda call: down})
+    call = make_call(tmp_path, template="t", schema_model=ExtractorResult)
+    with pytest.raises(RunnerUnavailable) as caught:
+        run_keyed(stub, call, journal=journal, budgets=budgets)
+    assert "429" in str(caught.value) and caught.value.label == call.label
+    assert len(stub.calls) == 3  # 1 + 2 silent retries
+    assert all(c.prompt == call.prompt for c in stub.calls)  # no repair suffix: a prompt cannot fix an outage
+    key = call.call_hash(stub.name, stub.default_model)
+    assert not journal.completed(key)  # not a null — a resume must re-run it
+    assert budgets.halted and not budgets.can_spawn()
+
+    # every later call in this run stops before spawning
+    other = make_call(tmp_path, template="t", inputs={"shard": "other"}, schema_model=ExtractorResult)
+    with pytest.raises(RunnerUnavailable):
+        run_keyed(stub, other, journal=journal, budgets=budgets)
+    assert len(stub.calls) == 3
+
+    # the resume: same key, healthy runner, fresh budgets — the call simply runs
+    healthy = StubRunner({"t": lambda call: {"rules": []}})
+    payload, findings = run_keyed(healthy, call, journal=journal, budgets=Budgets(BudgetsConfig()))
+    assert isinstance(payload, ExtractorResult) and not findings
+    assert journal.completed(key)
+
+
+def test_run_keyed_silence_after_a_junk_reply_is_not_exhaustion(tmp_path: Path, journal, budgets) -> None:
+    """One junk reply, then the runner goes dark: the model never got its full
+    repair budget, so the call must not be recorded as exhausted."""
+    outcomes = iter(
+        [RunnerResult(0, "this is not json", "", 0.0)]
+        + [RunnerResult(124, "", "timed out", 600.0, timed_out=True)] * 5
+    )
+    stub = StubRunner({"t": lambda call: next(outcomes)})
+    call = make_call(tmp_path, template="t", schema_model=ExtractorResult)
+    with pytest.raises(RunnerUnavailable) as caught:
+        run_keyed(stub, call, journal=journal, budgets=budgets)
+    assert "timed out" in str(caught.value)
+    assert len(stub.calls) == 4  # 1 reply + 3 silent
+    assert not journal.completed(call.call_hash(stub.name, stub.default_model))
 
 
 def test_run_keyed_repair_prompt_includes_findings(tmp_path: Path, journal, budgets) -> None:

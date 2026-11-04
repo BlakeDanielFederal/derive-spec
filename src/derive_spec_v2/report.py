@@ -135,8 +135,8 @@ def render_report(
 
     lines += ["## Resume / next steps", ""]
     lines += [
-        f"- continue: `ds2 resume --output {state.outputDir}`",
-        f"- inspect: `ds2 status --output {state.outputDir}`",
+        f"- continue: `ds2 resume {state.outputDir}`",
+        f"- inspect: `ds2 status {state.outputDir}`",
         f"- apply a change (planning boundary ends here): work in {state.outputDir}/openspec/ "
         "with the openspec apply flow",
         "",

@@ -47,7 +47,7 @@ from derive_spec_v2.models.rules import (
 )
 from derive_spec_v2.models.state import RunStateDoc, SourceSnapshot, StageStatus
 from derive_spec_v2.prompts import render, untrusted_block
-from derive_spec_v2.runner import Runner, RunnerCall, run_keyed
+from derive_spec_v2.runner import Runner, RunnerCall, RunnerUnavailable, run_keyed
 from derive_spec_v2.state import Journal
 from derive_spec_v2.textio import fence, sha256_text, write_text_atomic
 from derive_spec_v2.util import chunked
@@ -266,7 +266,13 @@ def _run_parallel(
         return [_one(call, runner, journal, budgets, cfg) for call in calls]
     with ThreadPoolExecutor(max_workers=cfg.runner.max_parallel) as pool:
         futures = [pool.submit(_one, call, runner, journal, budgets, cfg) for call in calls]
-        return [future.result() for future in futures]
+        try:
+            return [future.result() for future in futures]
+        except RunnerUnavailable:
+            # the runner is down: drop the queued siblings (in-flight ones see
+            # the halt before their next attempt) and let the stage stop
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
 
 
 # ---------------------------------------------------------------------------

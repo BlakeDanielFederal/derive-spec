@@ -1,0 +1,84 @@
+"""A runner outage stops a run resumable, end to end through the CLI.
+
+Observed live on the Flask RealWorld run: the Ollama-cloud session limit made
+every `claude -p` call return a 429 error envelope; the old behavior journaled
+each call as exhausted (null) and marched on. Now: exit 2 with
+E_RUNNER_UNAVAILABLE, state written, nothing journaled for the call, and a
+resume with a healthy runner finishes the stage.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from conftest import StubRunner
+from test_e2e_stub import make_full_stub
+from typer.testing import CliRunner
+
+from derive_spec_v2.cli import app
+from derive_spec_v2.runner.base import RunnerResult
+from derive_spec_v2.state import Journal, StateStore
+
+FIXTURE = Path(__file__).parent / "fixtures" / "tiny-cobol"
+
+# The stub's reply is its stdout, so a silent attempt is an empty stdout with the
+# error on stderr (the claude adapter's is_error envelope → "" is unit-tested in
+# test_runner_adapters).
+RATE_LIMITED = RunnerResult(
+    1, "", "API Error: Request rejected (429) · you have reached your session usage limit", 0.0
+)
+
+
+def test_outage_stops_resumable_then_resume_completes(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    down = StubRunner({"extract_lens": lambda call: RATE_LIMITED})
+    monkeypatch.setattr("derive_spec_v2.cli.get_runner", lambda cfg: down)
+    output = tmp_path / "derived"
+    cli = CliRunner()
+
+    stopped = cli.invoke(app, ["extract", str(FIXTURE), "--output", str(output), "-r", "claude", "--json"])
+    assert stopped.exit_code == 2, stopped.output
+    payload = json.loads(stopped.output)
+    assert payload["stopped"] == "runner unavailable"
+    unavailable = [f for f in payload["findings"] if f["code"] == "E_RUNNER_UNAVAILABLE"]
+    assert unavailable and "429" in unavailable[0]["message"]
+    assert f"ds2 resume {output}" in unavailable[0]["message"]
+
+    # three lens calls, each silent at most 1 + 2 times, never a repair prompt
+    assert 3 <= len(down.calls) <= 9
+    assert len({c.prompt for c in down.calls}) <= 3
+
+    # state exists from the first second; the stage is pending, not failed
+    state = StateStore(output).load()
+    assert state is not None and state.extract.status.value == "pending"
+    # nothing was journaled as exhausted
+    assert Journal(output / ".derive-spec" / "journal.jsonl").stats()["results"] == 0
+
+    status = cli.invoke(app, ["status", str(output), "--json"])
+    assert status.exit_code == 0
+    assert json.loads(status.output)["stages"]["extract"] == "pending"
+
+    # the resume: the runner is healthy again, the stage completes
+    healthy = make_full_stub()
+    monkeypatch.setattr("derive_spec_v2.cli.get_runner", lambda cfg: healthy)
+    resumed = cli.invoke(
+        app, ["extract", str(FIXTURE), "--output", str(output), "-r", "claude", "--resume", "--json"]
+    )
+    assert resumed.exit_code == 0, resumed.output
+    state = StateStore(output).load()
+    assert state is not None and state.extract.status.value == "done"
+    assert (output / "analysis" / "BUSINESS_RULES.md").is_file()
+
+
+def test_full_run_reports_the_outage_with_a_resume_hint(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    down = StubRunner({"extract_lens": lambda call: RATE_LIMITED})
+    monkeypatch.setattr("derive_spec_v2.cli.get_runner", lambda cfg: down)
+    output = tmp_path / "derived"
+
+    result = CliRunner().invoke(app, ["run", str(FIXTURE), "--output", str(output), "-r", "claude", "--json"])
+    assert result.exit_code == 2, result.output
+    payload = json.loads(result.output)
+    assert payload["stages"] == {"extract": "pending", "group": "pending", "propose": "pending"}
+    report = (output / "PIPELINE_REPORT.md").read_text(encoding="utf-8")
+    assert "E_RUNNER_UNAVAILABLE" in report
+    assert f"`ds2 resume {output}`" in report

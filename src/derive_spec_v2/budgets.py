@@ -4,6 +4,10 @@ A budget never changes spawn ORDER (that must stay a pure function of inputs for
 resume); it only decides WHETHER the next unit of work runs. Exhausted budgets
 degrade to recorded coverage gaps (``W_BUDGET_TRUNCATED``), never mid-run aborts.
 Thread-safe: fan-outs tick from worker threads.
+
+``halt`` is the one exception: when a runner cannot reach its model at all
+(rate limit, outage, credits), every further spawn would fail the same way, so
+the halt flag stops them before they start and the run ends resumable.
 """
 
 from __future__ import annotations
@@ -20,6 +24,7 @@ class Budgets:
         self._max_calls = config.max_calls
         self._max_cost_usd = config.max_cost_usd
         self._lock = threading.Lock()
+        self._halted: str | None = None
         self.calls = 0
         self.cost_usd = 0.0
 
@@ -31,6 +36,8 @@ class Budgets:
     def can_spawn(self, calls: int = 1) -> bool:
         """True when ``calls`` more calls fit inside every enforced budget."""
         with self._lock:
+            if self._halted:
+                return False
             if self.calls + calls > self._max_calls:
                 return False
             if self._max_cost_usd is not None and self.cost_usd >= self._max_cost_usd:
@@ -42,6 +49,17 @@ class Budgets:
             self.calls += calls
             if cost_usd is not None:
                 self.cost_usd += cost_usd
+
+    def halt(self, reason: str) -> None:
+        """Stop every further spawn: the runner cannot reach its model."""
+        with self._lock:
+            self._halted = reason
+
+    @property
+    def halted(self) -> str | None:
+        """The halt reason, or None while the runner is healthy."""
+        with self._lock:
+            return self._halted
 
     @property
     def exhausted(self) -> bool:
