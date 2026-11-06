@@ -1,0 +1,167 @@
+# target-handoff Specification
+
+## Purpose
+Delivers a finished run into the modern target repo as a fully configured openspec
+workspace — initialized for the operator's AI tool, carrying the port's context, the
+`legacy-port` schema, every gate-passed change, the implementation index, and the parity
+harness — linked back to the run and frozen there, so the port continues where the run
+ended.
+
+## Requirements
+
+### Requirement: Handoff exports gate-passed changes
+`ds2 handoff <run> --into <target>` SHALL copy every gate-passed change of the run, whole, to `<target>/openspec/changes/<change-id>/`, with the copy's `.openspec.yaml` naming the `legacy-port` schema. The run's own change directories SHALL stay byte-for-byte unchanged.
+
+#### Scenario: Gate-passed changes land in the target
+- **WHEN** `ds2 handoff <run> --into <target>` runs over a run with three gate-passed changes into a directory with no `openspec/`
+- **THEN** the target holds those three change directories, each with `proposal.md`, `specs/`, `design.md`, `tasks.md`, `tests/acceptance.md`, and `parity/`, and each `.openspec.yaml` reads `schema: legacy-port`
+
+#### Scenario: The run copy is untouched
+- **WHEN** a handoff completes
+- **THEN** every file under `<run>/openspec/changes/` has the same sha256 it had before the handoff
+
+### Requirement: Exported acceptance files are editable evidence
+In every exported change, `tests/acceptance.md` SHALL begin with a handoff banner naming `ds2 handoff` and the run id and stating that an entry is edited only to correct what legacy does; the target copy SHALL NOT carry the `DO NOT EDIT` prepare banner.
+
+#### Scenario: The banner is re-stamped
+- **WHEN** a change is exported
+- **THEN** its target `tests/acceptance.md` starts with a banner naming `ds2 handoff` and the run id and contains no `DO NOT EDIT`, while the run copy keeps its `ds2 parity prepare` banner
+
+### Requirement: Gate-failed changes are reported, not exported
+A change whose gate did not pass SHALL NOT be exported, and each such change SHALL be named in a `W_HANDOFF_UNEXPORTED` warning.
+
+#### Scenario: A failed gate stays behind
+- **WHEN** a run holds two gate-passed changes and one gate-failed change and handoff runs
+- **THEN** the target gains the two gate-passed changes and the output carries one `W_HANDOFF_UNEXPORTED` naming the gate-failed change
+
+### Requirement: Handoff refuses an unready run
+Handoff SHALL refuse, writing nothing and exiting 2, when the run's catalog is partial (`E_EXTRACT_PARTIAL`), and when the run has no gate-passed change or a gate-passed change lacks its `tests/acceptance.md` or `parity/scenarios.json` (`E_HANDOFF_UNPREPARED`, naming `ds2 parity prepare`).
+
+#### Scenario: A mid-run checkpoint is refused
+- **WHEN** handoff runs over a run whose `analysis/rules_result.json` is a partial checkpoint
+- **THEN** it exits 2 with `E_EXTRACT_PARTIAL` and the target is unchanged
+
+#### Scenario: An unprepared run is refused
+- **WHEN** handoff runs over a run whose gate-passed changes have no `tests/acceptance.md`
+- **THEN** it exits 2 with `E_HANDOFF_UNPREPARED` naming `ds2 parity prepare <run>` and the target is unchanged
+
+### Requirement: Handoff refuses an unusable target
+Handoff SHALL refuse with `E_HANDOFF_TARGET`, writing nothing and exiting 2, when the target is not an existing directory, when it is the run directory or lies inside it or contains it, or when the target's `.derive-spec/run.json` names a different run.
+
+#### Scenario: A missing target is refused
+- **WHEN** `ds2 handoff <run> --into ./does-not-exist` runs
+- **THEN** it exits 2 with `E_HANDOFF_TARGET` and creates no directory
+
+#### Scenario: A target linked to another run is refused
+- **WHEN** a target's `.derive-spec/run.json` names run `run-A` and handoff runs from run `run-B`
+- **THEN** it exits 2 with `E_HANDOFF_TARGET` naming both runs
+
+### Requirement: Handoff requires a supported openspec
+Handoff SHALL refuse, writing nothing and exiting 2, with `E_OPENSPEC_MISSING` when the openspec CLI is absent and with `E_OPENSPEC_VERSION` when its reported version is older than 1.15.0.
+
+#### Scenario: An old openspec is refused
+- **WHEN** `openspec --version` reports `1.14.0` and handoff runs
+- **THEN** it exits 2 with `E_OPENSPEC_VERSION` naming `1.14.0` and the floor `1.15.0`
+
+### Requirement: The target is initialized once
+When the target has no `openspec/` directory, handoff SHALL run `openspec init` on it with the `core` profile, no animation, no Copilot cloud files, and the tools from `--tools`, defaulting to the tool matching the run's runner type (`claude`, `codex`, `gemini`, `github-copilot`; `none` for a custom runner). A target that already has `openspec/` SHALL NOT be re-initialized.
+
+#### Scenario: A claude run initializes claude skills
+- **WHEN** handoff runs without `--tools` from a run whose runner type is `claude` into a target with no `openspec/`
+- **THEN** the target gains `openspec/specs/`, `openspec/changes/archive/`, and `.claude/skills/openspec-apply-change/SKILL.md`
+
+#### Scenario: An initialized target is not re-initialized
+- **WHEN** handoff runs into a target that already holds `openspec/`
+- **THEN** `openspec init` is not run and the target's existing skills and specs are unchanged
+
+### Requirement: The target context describes the port
+Handoff SHALL ensure the target `openspec/config.yaml` has `schema: spec-driven` and a `context` naming the legacy system, the run id, the target stack or that it is still open, `openspec/target-architecture.md` when exported, the evidence-key convention, `.derive-spec/run.json` as where the legacy source root is recorded, and the parity closure rule.
+
+#### Scenario: A fresh target gets the port context
+- **WHEN** handoff initializes a target from a run with target stack `Go 1.23, Gin and GORM`
+- **THEN** `openspec/config.yaml` reads `schema: spec-driven` and its `context` names the system, the run id, `Go 1.23, Gin and GORM`, `RULE-NNN`, `.derive-spec/run.json`, and the `same`/`meets`/`expected_diff` closure rule
+
+### Requirement: Operations guidance names the parity loop
+Handoff SHALL ensure the target config's `operations.apply.guidance` names working in `openspec/INDEX.md` order, the harness command, and piping its output to `ds2 parity record --stdin .`, and that `operations.archive.guidance` names archiving a `legacy-port` change only when `ds2 parity status .` reports no missing verdict for it. The `rules:` map SHALL gain no entry.
+
+#### Scenario: Apply instructions carry the guidance
+- **WHEN** `openspec instructions apply --change <exported-change> --json` runs in a handed-off target
+- **THEN** its operation guidance names `openspec/INDEX.md`, `python .derive-spec/parity/harness.py`, and `ds2 parity record --stdin .`, and `openspec instructions archive --change <exported-change> --json` names `ds2 parity status .`
+
+### Requirement: An edited target config keeps its edits
+A config key handoff would write that already holds a value SHALL be kept and reported in a `W_HANDOFF_KEPT` warning; guidance entries SHALL be appended without duplicating an entry already present; the comments `openspec init` wrote SHALL survive.
+
+#### Scenario: A hand-written context survives
+- **WHEN** the target config already has a `context` the operator wrote and handoff runs
+- **THEN** the context is unchanged, a `W_HANDOFF_KEPT` names `context`, and the guidance entries are still added
+
+#### Scenario: A repeated handoff adds no duplicates
+- **WHEN** handoff runs twice into the same target
+- **THEN** each guidance entry appears exactly once in `openspec/config.yaml`
+
+### Requirement: The schema is installed and kept when edited
+Handoff SHALL install the bundled `legacy-port` schema under `<target>/openspec/schemas/legacy-port/`. A target copy whose files match the last exported copy SHALL be replaced by the bundled one; a copy edited in the target SHALL be kept and reported in `W_HANDOFF_KEPT`.
+
+#### Scenario: An edited schema survives
+- **WHEN** the operator edited `openspec/schemas/legacy-port/templates/acceptance.md` in the target and handoff runs again
+- **THEN** the edited file is unchanged and a `W_HANDOFF_KEPT` names it
+
+### Requirement: Exported changes are write-once
+A change directory that already exists in the target SHALL never be overwritten or merged. A repeated handoff SHALL export only change ids not yet in the target and list the rest as kept.
+
+#### Scenario: An in-place fix survives a repeated handoff
+- **WHEN** the operator edits a requirement in an exported change and handoff runs again
+- **THEN** the edit is unchanged, the change is listed as kept, and the command exits 0
+
+#### Scenario: A newly passed change is exported later
+- **WHEN** a change that failed its gate at the first handoff is repaired, passes, is prepared, and handoff runs again
+- **THEN** only that change is exported and the earlier exports are listed as kept
+
+### Requirement: The index and architecture are exported
+Handoff SHALL export the run's `openspec/INDEX.md` to the target's `openspec/INDEX.md`, replacing a target copy only when it is unedited since the last handoff, and SHALL write the run's target architecture document, when the run has one, to `openspec/target-architecture.md` when that file is absent.
+
+#### Scenario: An edited index is kept
+- **WHEN** the operator edited the target's `openspec/INDEX.md` and a later handoff exports a new change
+- **THEN** the target index is unchanged and a `W_HANDOFF_KEPT` names it
+
+### Requirement: The harness is exported write-once
+Handoff SHALL export the run's parity harness and adapter files to `<target>/.derive-spec/parity/` at the same relative paths, writing each file only when absent in the target.
+
+#### Scenario: A filled-in adapter survives
+- **WHEN** the operator filled in `.derive-spec/parity/adapters/` files in the target and handoff runs again
+- **THEN** those files are unchanged and are listed as kept
+
+### Requirement: The run records the handoff
+Handoff SHALL write `<run>/.derive-spec/handoff.json` with the target path, run id, exported change ids, the schema name and version, the openspec version, the tools, the time, and a sha256 per exported file. A repeated handoff SHALL extend the record and never drop an earlier export.
+
+#### Scenario: The record names every exported file
+- **WHEN** handoff exports two changes
+- **THEN** `handoff.json` lists both change ids and carries one sha256 for every file written under their target change directories
+
+### Requirement: The target points back to the run
+Handoff SHALL write `<target>/.derive-spec/run.json` with the run path, run id, and legacy source root, and SHALL ensure the target's `.gitignore` lists `.derive-spec/run.json`. No other file handoff writes into the target SHALL contain the run path or the legacy source root.
+
+#### Scenario: Machine-local paths stay out of committed files
+- **WHEN** handoff completes
+- **THEN** `.derive-spec/run.json` holds the run path and legacy source root, `.gitignore` lists it, and no other file handoff wrote contains either path
+
+### Requirement: A handed-off run cannot be restarted
+Once a run has a handoff record, `--force` on `ds2 run`, `ds2 extract`, `ds2 group`, or `ds2 propose` over that run SHALL be refused with `E_HANDOFF_FROZEN`, exiting 2 and discarding nothing; `--resume` SHALL behave as before.
+
+#### Scenario: A forced redraft is refused
+- **WHEN** `ds2 propose <run> --force` runs over a handed-off run
+- **THEN** it exits 2 with `E_HANDOFF_FROZEN`, naming a new output directory as the way to re-derive, and the run is unchanged
+
+### Requirement: The export is gated by openspec
+After writing, handoff SHALL run `openspec schema validate legacy-port` and `openspec validate <change> --strict` in the target for every change exported in that invocation; each failure SHALL be an `E_GATE_FAILED` finding naming the change or schema, the written files SHALL be kept, and the command SHALL exit 1.
+
+#### Scenario: A clean export passes the gate
+- **WHEN** handoff exports changes that passed their gate in the run
+- **THEN** the schema validates, every exported change validates strictly in the target, and the command exits 0
+
+### Requirement: The handoff payload
+`ds2 handoff --json` SHALL print the target, the run id, the exported, kept, and unexported change ids, the written files, and the findings; it SHALL exit 0 when no finding is an error, 1 on gate failures, and 2 on refusals.
+
+#### Scenario: A repeated handoff is a clean no-op
+- **WHEN** handoff runs a second time with nothing new to export
+- **THEN** the payload lists no exported change, lists every earlier change as kept, and the command exits 0
