@@ -1,0 +1,104 @@
+# Spec Delta
+
+## Purpose
+
+Keeps a run and its handed-off target honest with each other: every port change in the target
+is found, compared with what ds2 handed over, and each behavior's edits are classified as a
+correction, a deviation, a refutation, an omission, or an addition — with citations checked
+and trust tiers assigned, deterministically and with zero runner calls.
+
+## ADDED Requirements
+
+### Requirement: Port changes are discovered in the target
+`ds2 handoff check` SHALL examine every directory under the target's `openspec/changes/` and `openspec/changes/archive/` whose `.openspec.yaml` names `legacy-port`, matching an archived `<date>-<change-id>` directory to its change id. A change listed in the run's handoff record is exported; any other is hand-written. Changes on other schemas SHALL be ignored.
+
+#### Scenario: An archived change is still checked
+- **WHEN** an exported change was archived in the target with `openspec archive <change-id> --yes`
+- **THEN** `ds2 handoff check` reports it with location `archived` and classifies its keys as for an active change
+
+#### Scenario: Target-only work is ignored
+- **WHEN** the target holds a `spec-driven` change `add-ci-pipeline`
+- **THEN** `ds2 handoff check` does not report it
+
+### Requirement: Check resolves the pair from either end
+`ds2 handoff check` SHALL accept either a run directory holding a handoff record or a target holding `.derive-spec/run.json`, and SHALL report the same result for both. A run without a handoff record, or a dangling pointer, SHALL be an `E_CONFIG` finding, exiting 2.
+
+#### Scenario: Run and target give the same report
+- **WHEN** `ds2 handoff check <run> --json` and `ds2 handoff check <target> --json` run back to back
+- **THEN** both print the same payload
+
+### Requirement: Run and target are read the same way
+The run's frozen copy and the target copy SHALL be read by the same reading of requirement blocks and acceptance entries, with whitespace runs collapsed, so that a key counts as edited only when its normalized text differs.
+
+#### Scenario: Re-wrapping is not an edit
+- **WHEN** the operator re-wraps a requirement's description across different line breaks without changing its words
+- **THEN** its key is classified `untouched`
+
+### Requirement: Keys pair requirements with evidence
+A requirement's key SHALL be the parenthesized suffix of its name and an acceptance entry's key the `<KEY>` of its `## <KEY> — <name>` heading. Within a change, a requirement without a key, a key on two requirements or two entries, a hand key not prefixed by its own change id, or a requirement whose key has no entry SHALL each be an `E_HANDOFF_KEY` finding naming the change and key.
+
+#### Scenario: A requirement without a key is an error
+- **WHEN** a target change holds a requirement named `Favorites count` with no parenthesized key
+- **THEN** `ds2 handoff check` reports `E_HANDOFF_KEY` naming the change and the requirement
+
+#### Scenario: A borrowed hand key is an error
+- **WHEN** change `derive-article-comments` holds an entry keyed `derive-article-favorites/h1`
+- **THEN** `ds2 handoff check` reports `E_HANDOFF_KEY` naming both change ids
+
+### Requirement: Edits are classified by which file changed
+For each key present in both the run copy and the target copy of an exported change, the check SHALL classify: neither file changed → `untouched`; requirement and entry changed → `correction`; only the requirement changed → `deviation`; only the entry changed → `evidence-only`, reported as `W_HANDOFF_SPEC_STALE`.
+
+#### Scenario: A correction edits both files
+- **WHEN** the operator changes RULE-001's `Then:` line and its requirement's scenario
+- **THEN** RULE-001 is classified `correction` with no finding
+
+#### Scenario: Fixed evidence leaves a stale spec
+- **WHEN** the operator changes RULE-002's `Then:` line and leaves its requirement unchanged
+- **THEN** RULE-002 is classified `evidence-only` and `W_HANDOFF_SPEC_STALE` names it
+
+### Requirement: Deviations need their disposition
+A key classified `deviation` SHALL be reported `W_HANDOFF_DEVIATION_UNBACKED` unless the run's dispositions store holds a latest `change` disposition for it.
+
+#### Scenario: An unbacked deviation is flagged
+- **WHEN** the operator edits RULE-003's requirement only and no disposition is recorded
+- **THEN** RULE-003 is classified `deviation` and `W_HANDOFF_DEVIATION_UNBACKED` names it
+
+#### Scenario: A backed deviation is clean
+- **WHEN** a `change` disposition for RULE-003 is recorded with `ds2 packet set`
+- **THEN** a repeated check classifies RULE-003 `deviation` with no finding
+
+### Requirement: Removals are refutations or omissions
+A key whose requirement and entry were both removed SHALL be classified `refuted`. A key whose requirement was removed while its entry remains SHALL be classified `omitted` and reported `W_HANDOFF_DEVIATION_UNBACKED` unless a latest `skip` disposition is recorded for it.
+
+#### Scenario: A refuted rule leaves both files
+- **WHEN** the operator deletes RULE-012's requirement and its acceptance entry
+- **THEN** RULE-012 is classified `refuted` with no finding
+
+#### Scenario: An omission needs a skip
+- **WHEN** the operator deletes RULE-013's requirement and keeps its entry, with no disposition recorded
+- **THEN** RULE-013 is classified `omitted` and `W_HANDOFF_DEVIATION_UNBACKED` names it
+
+### Requirement: Additions are recognized
+A key of the form `<change-id>/h<N>` present in the target copy and absent from the run copy SHALL be classified `added`, and every key of a hand-written port change SHALL be classified `added`.
+
+#### Scenario: A missed rule added in place
+- **WHEN** the operator adds requirement `Favorites survive unfavorite of another user (derive-article-favorites/h1)` and its acceptance entry
+- **THEN** `derive-article-favorites/h1` is classified `added`
+
+### Requirement: Citations are checked without runner calls
+Every `Citation:` range of an entry classified `correction`, `evidence-only`, or `added` SHALL be checked: a relative path inside the legacy source root, naming an existing file, with `start` ≤ `end` ≤ its line count. Such an entry SHALL get tier `resolved` when all its ranges pass and `asserted` otherwise, with `W_CITATION_UNRESOLVED`; an `untouched` derived entry SHALL keep tier `verified`.
+
+#### Scenario: A range past the end of file is unresolved
+- **WHEN** an added entry cites `conduit/articles/models.py:103-900` and the file has 160 lines
+- **THEN** the entry's tier is `asserted` and `W_CITATION_UNRESOLVED` names the key and range
+
+#### Scenario: A path escaping the root is unresolved
+- **WHEN** a corrected entry cites `../../etc/hosts:1-2`
+- **THEN** the entry's tier is `asserted` and `W_CITATION_UNRESOLVED` names the key
+
+### Requirement: The check payload
+`ds2 handoff check [--change <change-id>] --json` SHALL print, per port change, its id, location (`active` or `archived`), origin (`exported` or `hand-written`), and per key its classification and tier, plus counts per classification and the findings. It SHALL write nothing and exit 0 with no finding, 1 with findings, and 2 on setup errors.
+
+#### Scenario: An untouched target is clean
+- **WHEN** `ds2 handoff check` runs right after a handoff
+- **THEN** every key is `untouched` with tier `verified`, there are no findings, no file's sha256 changes, and the command exits 0
