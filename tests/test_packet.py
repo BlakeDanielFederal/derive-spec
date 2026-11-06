@@ -335,3 +335,19 @@ def test_cli_build_ingest_status_end_to_end(tmp_path: Path) -> None:
 
     ungrouped = runner.invoke(app, ["packet", "build", str(tmp_path / "nope"), "--json"])
     assert ungrouped.exit_code == 2
+
+
+def test_ingest_accepts_the_documented_stdin_flag(tmp_path: Path) -> None:
+    # the disposition-packets spec names `ds2 packet ingest --stdin <run>`
+    runner = CliRunner()
+    stores = []
+    for name, args in (("flag", ["--stdin"]), ("plain", [])):
+        run = make_run(tmp_path / name)
+        assert runner.invoke(app, ["packet", "build", str(run), "--json"]).exit_code == 0
+        packet = (run / PACKET_FILENAME).read_text(encoding="utf-8")
+        text = answered(packet, {"RULE-002": "change"}, {"RULE-002": "round half-up instead"})
+        result = runner.invoke(app, ["packet", "ingest", *args, str(run), "--json"], input=text)
+        assert result.exit_code == 0, result.output
+        assert json.loads(result.output)["recorded"] == 1
+        stores.append([e.model_dump(exclude={"at"}) for e in load_store(run).entries])
+    assert stores[0] == stores[1] and stores[0]

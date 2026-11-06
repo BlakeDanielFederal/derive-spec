@@ -21,6 +21,7 @@ from derive_spec_v2.findings import Finding, error, warning
 from derive_spec_v2.group import GROUPINGS_FILENAME, partial_finding
 from derive_spec_v2.models.disposition import latest_answers, load_store
 from derive_spec_v2.models.grouping import GroupingsFile
+from derive_spec_v2.models.handoff import exported_change_ids
 from derive_spec_v2.models.parity import (
     VERDICTS,
     ParityVerdict,
@@ -59,13 +60,17 @@ def load_run(output_dir: Path) -> tuple[RunContext | None, list[Finding]]:
         catalog = RuleCatalog.model_validate_json(
             (output_dir / ANALYSIS_SUBDIR / RULES_RESULT_FILENAME).read_text(encoding="utf-8")
         )
+    except (OSError, ValueError) as exc:
+        return None, [error("E_CONFIG", f"parity needs a completed run: {exc}", where=str(output_dir))]
+    # a mid-run checkpoint has no groupings yet: name the real reason first
+    if (partial := partial_finding(catalog, output_dir)) is not None:
+        return None, [partial]
+    try:
         groupings = GroupingsFile.model_validate_json(
             (output_dir / ANALYSIS_SUBDIR / GROUPINGS_FILENAME).read_text(encoding="utf-8")
         )
     except (OSError, ValueError) as exc:
         return None, [error("E_CONFIG", f"parity needs a completed run: {exc}", where=str(output_dir))]
-    if (partial := partial_finding(catalog, output_dir)) is not None:
-        return None, [partial]
     return RunContext(output_dir=output_dir, state=state, catalog=catalog, groupings=groupings), []
 
 
@@ -152,8 +157,8 @@ def _acceptance_payload(ctx: RunContext, change: Any, index_number: int, deps: l
             f"Then: {rule.then}",
             "",
         ]
-        if rule.edgeCases:
-            lines.append("Edge cases: " + "; ".join(rule.edgeCases))
+        # every entry carries all five labels — the legacy-port template's shape
+        lines.append("Edge cases: " + ("; ".join(rule.edgeCases) if rule.edgeCases else "none"))
         lines += [f"Citation: `{rule.source}`", ""]
     return "\n".join(lines)
 
@@ -303,8 +308,18 @@ def prepare(ctx: RunContext) -> PrepareResult:
         for pos, slug in enumerate(tier)
     }
     deps_by_slug = {slug: deps for slug, deps in graph.items()}
+    try:
+        handed_off = exported_change_ids(ctx.output_dir)
+    except ValueError as exc:
+        result.findings.append(
+            error("E_CONFIG", f"unreadable handoff record — exported changes stay frozen: {exc}")
+        )
+        return result
     for change in changes:
         change_dir = ctx.output_dir / "openspec" / "changes" / change.changeId
+        if change.changeId in handed_off:
+            result.kept.append(str(change_dir))  # frozen: the handoff baseline
+            continue
         scenarios = _scenarios_payload(ctx, change)
         result.written.append(
             _write(change_dir / PARITY_DIRNAME / "scenarios.json", json.dumps(scenarios, indent=1))

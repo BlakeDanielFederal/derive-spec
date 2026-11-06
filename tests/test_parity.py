@@ -335,3 +335,19 @@ def test_cli_needs_a_completed_run(tmp_path: Path) -> None:
     empty.mkdir()
     result = CliRunner().invoke(app, ["parity", "prepare", str(empty), "--json"])
     assert result.exit_code == 2
+
+
+def test_record_accepts_the_documented_stdin_flag(tmp_path: Path) -> None:
+    # the spec and the generated guidance say `ds2 parity record --stdin <run>`
+    with_flag = make_run_dir(tmp_path, "flag")
+    without = make_run_dir(tmp_path, "plain")
+    runner = CliRunner()
+    for run, args in ((with_flag, ["--stdin"]), (without, [])):
+        assert load_run(run)[0] is not None
+        prepare(load_run(run)[0])  # type: ignore[arg-type]
+        result = runner.invoke(
+            app, ["parity", "record", *args, str(run), "--json"], input=_verdicts(run, "derive-setup")
+        )
+        assert result.exit_code == 0, result.output
+        assert json.loads(result.output)["recorded"] == 1
+    assert parity_path(with_flag).read_bytes() == parity_path(without).read_bytes()

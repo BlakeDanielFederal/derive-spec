@@ -36,6 +36,8 @@ flowchart TD
     end
     PROP --> OUT["openspec/changes/&lt;id&gt;/{proposal,design,tasks,specs/}"]
     PROP --> REP[PIPELINE_REPORT.md]
+    OUT --> PREP["ds2 parity prepare\nscenarios · seed · acceptance · INDEX"]
+    PREP --> HO["ds2 handoff --into &lt;target&gt;\nconfigured openspec workspace\nin the modern repo (legacy-port)"]
 ```
 
 ## Runner adapter layer
@@ -134,6 +136,8 @@ flowchart LR
     T["add-extraction-tracker<br/>change 2 — APPLIED & ARCHIVED<br/>openspec/specs/extraction-tracker + tracker-inventory"] --> D["add-disposition-packets<br/>change 3 — APPLIED & ARCHIVED<br/>openspec/specs/disposition-packets"]
     D --> P["add-parity-harness-and-implementation-order<br/>change 4 — APPLIED & ARCHIVED<br/>openspec/specs/parity-harness + implementation-order + package-tests"]
     P --> L["add-live-extraction-tracking<br/>change 5 — APPLIED & ARCHIVED<br/>openspec/specs/extraction-checkpoints (new) · extraction-tracker + tracker-inventory (merged deltas)"]
+    L --> H["add-target-repo-handoff<br/>change 6 — APPLIED & ARCHIVED<br/>openspec/specs/target-handoff + legacy-port-schema (new) · parity-harness (merged delta)"]
+    H --> R["add-handoff-reconciliation<br/>change 7 — PROPOSED<br/>classify target edits · scenario-hashed verdicts · packet set"]
 ```
 
 ### Live extraction tracking (applied — change 5)
@@ -164,6 +168,78 @@ flowchart LR
     W -- "changed?" --> B["build_rollup\nladder: discovered → mined → sighted →\nconfirmed → grouped → proposed → verified"]
     B -- "write only when content changed" --> V["STATUS.md · features/ · data/tracker.json"]
     B -- "stages not done,\nno write for N min" --> S["W_TRACKER_RUN_STALLED"]
+```
+
+### Target handoff (applied — change 6)
+
+A finished run used to end in an openspec workspace inside the run directory
+(`--tools none`, stock `spec-driven`, a `parity:` config key openspec drops), and
+every port began by hand-copying it into the modern repo. `ds2 handoff <run>
+--into <target>` now delivers it, with zero runner calls:
+
+- **Export, then freeze.** Every gate-passed change is copied once into
+  `<target>/openspec/changes/<id>/` — the target copy is the working copy — and
+  the run copy stays byte-for-byte as the baseline (`handoff.json` records a
+  sha256 per exported file). `parity prepare` skips exported changes, and
+  `--force` on `run`/`extract`/`group`/`propose` over a handed-off run is
+  `E_HANDOFF_FROZEN`; re-deriving is a new output directory. Gate-failed
+  changes stay workable (`W_HANDOFF_UNEXPORTED`) and export on a later handoff.
+- **Two schemas.** Propose keeps drafting under `spec-driven` (prompts and call
+  hashes unchanged); handoff re-pins each exported copy's `.openspec.yaml` to
+  the bundled `legacy-port` schema (`handoff/schemas/legacy-port/`, forked from
+  openspec 1.15.0's `spec-driven`): spec-driven's artifacts plus `parity` →
+  `tests/acceptance.md` (requires `specs`), apply requires `tasks` and
+  `parity`. Acceptance entries are legacy evidence, requirements are the
+  contract, keyed `(RULE-NNN)` / `(<change-id>/h<N>)`; port rules live in the
+  schema text, never in the config's global `rules:`, so target-only work on
+  the default `spec-driven` sees none.
+- **Configured, never clobbered.** `openspec init` runs once (tools from the
+  run's runner: claude/codex/gemini/github-copilot, none for custom; profile
+  pinned to `core`); `schema`, the port `context`, and the
+  `operations.apply|archive.guidance` lists are added only where absent, as
+  text, so init's comments survive (`W_HANDOFF_KEPT` for edited keys). The
+  schema copy and `INDEX.md` are replaced only while unedited since the last
+  handoff; the harness/adapters and `target-architecture.md` are write-once.
+- **Linked, not copied.** The run stays the ledger (catalog, dispositions,
+  verdicts). A gitignored `<target>/.derive-spec/run.json` points back (run
+  path, run id, legacy root — the only file carrying machine-local paths), so
+  `ds2 parity status|record .` from the target act on the run; a dangling
+  pointer is `E_CONFIG`.
+- **Gated.** After writing: openspec ≥ 1.15.0 (`E_OPENSPEC_VERSION`),
+  `openspec schema validate legacy-port`, and `openspec validate <id> --strict`
+  per export, in the target (`E_GATE_FAILED`, exit 1, files kept). Refusals
+  (`E_EXTRACT_PARTIAL`, `E_HANDOFF_UNPREPARED`, `E_HANDOFF_TARGET`) write
+  nothing and exit 2. Decisions D1–D12 in the archived change's design.md.
+
+```mermaid
+flowchart LR
+    subgraph RUN["run dir — gitignored ledger"]
+        RC["openspec/changes/&lt;id&gt;/\nspec-driven · frozen baseline"]
+        RI["openspec/INDEX.md"]
+        RH[".derive-spec/parity/\nharness + adapters"]
+        HJ[(".derive-spec/handoff.json\nexports + sha256 per file")]
+        LED[("dispositions.json\nparity.json")]
+    end
+    subgraph TGT["target repo — committed"]
+        SKL[".claude/skills/openspec-*\ninit --tools from the runner · --profile core"]
+        CFG["openspec/config.yaml\nschema: spec-driven · port context\napply/archive guidance (additive)"]
+        TS["openspec/schemas/legacy-port/\nproposal → specs → design → parity → tasks"]
+        TC["openspec/changes/&lt;id&gt;/\nschema: legacy-port · working copy"]
+        TI["openspec/INDEX.md\ntarget-architecture.md"]
+        TH[".derive-spec/parity/\nwrite-once"]
+        PTR[(".derive-spec/run.json\ngitignored pointer")]
+    end
+    RC -- "copy once · re-pin schema ·\nre-stamp acceptance banner" --> TC
+    RI -- "replace while unedited" --> TI
+    RH -- "write-once" --> TH
+    TC -. "baseline hashes" .-> HJ
+    HJ -. "--force refused:\nE_HANDOFF_FROZEN" .-> RC
+    PTR -- "ds2 parity status · record --stdin ." --> LED
+    TS -. "governs port changes" .-> TC
+    CFG -. "default for target-only work" .-> NEW["openspec new change add-ci-pipeline\nspec-driven · no port rules"]
+    GATE{"schema validate legacy-port\nvalidate --strict per export"}
+    TC --> GATE
+    GATE -- "fails" --> EG["E_GATE_FAILED · exit 1\nfiles kept"]
 ```
 
 ### The parity stage (applied)

@@ -1,0 +1,881 @@
+"""`ds2 handoff`: refusals, init, config, schema, exports, the link, the freeze.
+
+Default suite: the openspec CLI is faked at the subprocess boundary, so every
+argv the driver builds is recorded and the target tree is what a real init
+would leave (verified against openspec 1.15.0; the `openspec`-marked suite in
+test_handoff_openspec.py runs the real CLI).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+import yaml
+from conftest import StubRunner
+from test_parity import _verdicts, make_run_dir
+from typer.testing import CliRunner
+
+from derive_spec_v2.cli import app
+from derive_spec_v2.handoff import (
+    APPLY_GUIDANCE,
+    ARCHIVE_GUIDANCE,
+    SCHEMA_NAME,
+    run_handoff,
+    schema_bundle,
+)
+from derive_spec_v2.models.handoff import load_record, pointer_path, record_path
+from derive_spec_v2.models.parity import parity_path
+from derive_spec_v2.parity import load_run, prepare
+from derive_spec_v2.propose import openspec_cli as osc
+from derive_spec_v2.textio import write_text_atomic
+
+# what `openspec init` 1.15.0 writes into config.yaml (comments only, plus schema)
+INIT_CONFIG = """schema: spec-driven
+
+# Project context (optional)
+# Example:
+#   context: |
+#     Write all artifacts in Spanish
+
+# Per-operation guidance (optional)
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+"""
+
+
+class FakeOpenSpec:
+    """`subprocess.run` stand-in for the openspec binary."""
+
+    def __init__(self) -> None:
+        self.calls: list[list[str]] = []
+        self.version = "1.15.0"
+        self.schema_valid = True
+        self.invalid_changes: set[str] = set()
+
+    def argv(self, first: str) -> list[list[str]]:
+        return [call for call in self.calls if call and call[0] == first]
+
+    def __call__(self, argv, cwd=None, **kwargs):  # noqa: ANN001, ANN003
+        args = list(argv[1:])
+        self.calls.append(args)
+        if args == ["--version"]:
+            return subprocess.CompletedProcess(argv, 0, self.version + "\n", "")
+        if args[0] == "init":
+            target = Path(args[1])
+            for rel in ("openspec/specs/.gitkeep", "openspec/changes/archive/.gitkeep"):
+                (target / rel).parent.mkdir(parents=True, exist_ok=True)
+                (target / rel).write_text("", encoding="utf-8")
+            (target / "openspec" / "config.yaml").write_text(INIT_CONFIG, encoding="utf-8")
+            if args[args.index("--tools") + 1] == "claude":
+                skill = target / ".claude" / "skills" / "openspec-apply-change" / "SKILL.md"
+                skill.parent.mkdir(parents=True)
+                skill.write_text("skill\n", encoding="utf-8")
+            return subprocess.CompletedProcess(argv, 0, "", "")
+        if args[:2] == ["schema", "validate"]:
+            payload = {"name": args[2], "valid": self.schema_valid, "issues": []}
+            if not self.schema_valid:
+                payload["issues"] = [{"level": "error", "path": "schema.yaml", "message": "broken"}]
+            return subprocess.CompletedProcess(argv, 0 if self.schema_valid else 1, json.dumps(payload), "")
+        if args[0] == "validate":
+            ok = args[1] not in self.invalid_changes
+            item = {
+                "id": args[1],
+                "valid": ok,
+                "issues": [] if ok else [{"level": "ERROR", "message": "bad"}],
+            }
+            return subprocess.CompletedProcess(argv, 0 if ok else 1, json.dumps({"items": [item]}), "")
+        raise AssertionError(f"unexpected openspec call: {args}")
+
+
+@pytest.fixture
+def fake(monkeypatch) -> FakeOpenSpec:  # type: ignore[no-untyped-def]
+    recorder = FakeOpenSpec()
+    monkeypatch.setattr(osc.shutil, "which", lambda name: "/usr/local/bin/openspec")
+    monkeypatch.setattr(osc.subprocess, "run", recorder)
+    return recorder
+
+
+# ---------------------------------------------------------------------------
+# fixtures: a finished, prepared run with two gate-passed changes and one gate-failed
+
+
+def _artifacts(change_dir: Path, capability: str, rule_id: str) -> None:
+    files = {
+        ".openspec.yaml": "schema: spec-driven\ncreated: 2026-11-04\n",
+        "proposal.md": f"# Proposal\n\n## Why\nPort.\n\n## Capabilities\n- `{capability}`: derived\n",
+        f"specs/{capability}/spec.md": (
+            "# Spec Delta\n\n## ADDED Requirements\n\n"
+            f"### Requirement: Derived behavior ({rule_id})\nThe system SHALL behave.\n\n"
+            "#### Scenario: It behaves\n- **WHEN** it runs\n- **THEN** it behaves\n"
+        ),
+        "design.md": "# Design\n\n## Context\nDerived.\n",
+        "tasks.md": "# Tasks\n\n## 1. Build\n- [ ] 1.1 Build it and verify with a test\n",
+    }
+    for rel, text in files.items():
+        write_text_atomic(change_dir / rel, text)
+
+
+def make_run(
+    tmp_path: Path,
+    *,
+    runner: str = "claude",
+    failed: bool = True,
+    stack: str | None = "Go 1.23, Gin and GORM",
+    architecture: str | None = "# Target architecture\n\nHexagonal services.\n",
+    prepared: bool = True,
+) -> Path:
+    run = make_run_dir(tmp_path, "run-a")
+    state_file = run / ".derive-spec" / "state.json"
+    state = json.loads(state_file.read_text(encoding="utf-8"))
+    state["runner"] = runner
+    state["source"] = str(tmp_path / "legacy-src")
+    state["target"] = {"stack": stack, "architectureMd": architecture}
+    for stage in ("extract", "group"):
+        state[stage] = {"status": "done"}
+    if failed:
+        state["propose"]["changes"].append(
+            {
+                "changeId": "derive-beta",
+                "slug": "beta",
+                "capability": "beta",
+                "status": "gate-failed",
+                "ruleIds": [],
+            }
+        )
+    write_text_atomic(state_file, json.dumps(state))
+    _artifacts(run / "openspec" / "changes" / "derive-setup", "platform/foundation", "RULE-001")
+    _artifacts(run / "openspec" / "changes" / "derive-alpha", "cap", "RULE-002")
+    if failed:
+        _artifacts(run / "openspec" / "changes" / "derive-beta", "beta", "RULE-009")
+    if prepared:
+        ctx, findings = load_run(run)
+        assert ctx is not None, findings
+        prepare(ctx)
+    return run
+
+
+def make_target(tmp_path: Path) -> Path:
+    target = tmp_path / "target"
+    target.mkdir()
+    return target
+
+
+def tree(root: Path) -> dict[str, str]:
+    return {
+        p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in sorted(root.rglob("*"))
+        if p.is_file()
+    }
+
+
+def codes(outcome) -> list[str]:  # noqa: ANN001
+    return [f.code for f in outcome.findings]
+
+
+# ---------------------------------------------------------------------------
+# 3.1 readiness
+
+
+def test_a_partial_catalog_is_refused(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    catalog_path = run / "analysis" / "rules_result.json"
+    catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+    catalog["partial"] = True
+    write_text_atomic(catalog_path, json.dumps(catalog))
+    (run / "analysis" / "GROUPINGS.json").unlink()  # a checkpoint run has none yet
+    target = make_target(tmp_path)
+    outcome = run_handoff(run, target)
+    assert outcome.exit_code == 2 and codes(outcome) == ["E_EXTRACT_PARTIAL"]
+    assert tree(target) == {} and not fake.calls
+
+
+def test_an_unprepared_run_is_refused(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path, prepared=False)
+    target = make_target(tmp_path)
+    outcome = run_handoff(run, target)
+    assert outcome.exit_code == 2
+    assert set(codes(outcome)) == {"E_HANDOFF_UNPREPARED"}
+    assert all(f"ds2 parity prepare {run}" in f.message for f in outcome.findings)
+    assert {f.element for f in outcome.findings} == {"derive-setup", "derive-alpha"}
+    assert tree(target) == {} and not fake.calls
+
+
+def test_a_prepared_change_missing_its_scenarios_is_refused(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    (run / "openspec" / "changes" / "derive-alpha" / "parity" / "scenarios.json").unlink()
+    outcome = run_handoff(run, make_target(tmp_path))
+    assert (
+        codes(outcome) == ["E_HANDOFF_UNPREPARED"] and "parity/scenarios.json" in outcome.findings[0].message
+    )
+
+
+def test_a_run_with_no_gate_passed_change_is_refused(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    state_file = run / ".derive-spec" / "state.json"
+    state = json.loads(state_file.read_text(encoding="utf-8"))
+    for change in state["propose"]["changes"]:
+        change["status"] = "gate-failed"
+    write_text_atomic(state_file, json.dumps(state))
+    outcome = run_handoff(run, make_target(tmp_path))
+    assert outcome.exit_code == 2 and codes(outcome) == ["E_HANDOFF_UNPREPARED"]
+    assert "ds2 parity prepare" in outcome.findings[0].message
+
+
+# ---------------------------------------------------------------------------
+# 3.2 target checks
+
+
+def test_a_missing_target_is_refused_and_not_created(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    missing = tmp_path / "does-not-exist"
+    outcome = run_handoff(run, missing)
+    assert outcome.exit_code == 2 and codes(outcome) == ["E_HANDOFF_TARGET"]
+    assert not missing.exists()
+
+
+def test_a_file_target_is_refused(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    file_target = tmp_path / "a-file"
+    file_target.write_text("x", encoding="utf-8")
+    assert codes(run_handoff(run, file_target)) == ["E_HANDOFF_TARGET"]
+
+
+def test_the_run_itself_is_refused(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    outcome = run_handoff(run, run)
+    assert codes(outcome) == ["E_HANDOFF_TARGET"] and "run directory itself" in outcome.findings[0].message
+
+
+def test_a_target_inside_the_run_is_refused(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    inner = run / "nested-target"
+    inner.mkdir()
+    outcome = run_handoff(run, inner)
+    assert codes(outcome) == ["E_HANDOFF_TARGET"] and "inside the run" in outcome.findings[0].message
+
+
+def test_a_target_containing_the_run_is_refused(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    outcome = run_handoff(run, tmp_path)
+    assert codes(outcome) == ["E_HANDOFF_TARGET"] and "contains the run" in outcome.findings[0].message
+
+
+def test_a_target_linked_to_another_run_is_refused(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    target = make_target(tmp_path)
+    write_text_atomic(pointer_path(target), json.dumps({"runId": "run-A", "run": "/elsewhere"}))
+    before = tree(target)
+    outcome = run_handoff(run, target)
+    assert outcome.exit_code == 2 and codes(outcome) == ["E_HANDOFF_TARGET"]
+    message = outcome.findings[0].message
+    assert "run-A" in message and "run-run-a" in message
+    assert tree(target) == before
+
+
+def test_a_moved_run_refreshes_the_pointer(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    target = make_target(tmp_path)
+    write_text_atomic(pointer_path(target), json.dumps({"runId": "run-run-a", "run": "/old/place"}))
+    outcome = run_handoff(run, target)
+    assert outcome.exit_code == 0, [f.render() for f in outcome.findings]
+    assert json.loads(pointer_path(target).read_text(encoding="utf-8"))["run"] == str(run.resolve())
+
+
+def test_a_second_unlinked_target_is_refused(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    assert run_handoff(run, make_target(tmp_path)).exit_code == 0
+    other = tmp_path / "other"
+    other.mkdir()
+    outcome = run_handoff(run, other)
+    assert codes(outcome) == ["E_HANDOFF_TARGET"] and "one target per run" in outcome.findings[0].message
+    assert tree(other) == {}
+
+
+# ---------------------------------------------------------------------------
+# 3.3 openspec
+
+
+def test_a_missing_openspec_is_refused(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    monkeypatch.setattr(osc.shutil, "which", lambda name: None)
+    run = make_run(tmp_path)
+    target = make_target(tmp_path)
+    outcome = run_handoff(run, target)
+    assert outcome.exit_code == 2 and codes(outcome) == ["E_OPENSPEC_MISSING"]
+    assert tree(target) == {} and not record_path(run).exists()
+
+
+def test_an_old_openspec_is_refused(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    fake.version = "1.14.0"
+    run = make_run(tmp_path)
+    target = make_target(tmp_path)
+    outcome = run_handoff(run, target)
+    assert outcome.exit_code == 2 and codes(outcome) == ["E_OPENSPEC_VERSION"]
+    assert "1.14.0" in outcome.findings[0].message and "1.15.0" in outcome.findings[0].message
+    assert tree(target) == {} and fake.calls == [["--version"]]
+
+
+# ---------------------------------------------------------------------------
+# 4.1 init
+
+
+@pytest.mark.parametrize(
+    ("runner", "tools"),
+    [
+        ("claude", "claude"),
+        ("codex", "codex"),
+        ("gemini", "gemini"),
+        ("copilot", "github-copilot"),
+        ("custom", "none"),
+    ],
+)
+def test_init_tools_follow_the_runner(tmp_path: Path, fake: FakeOpenSpec, runner: str, tools: str) -> None:
+    run = make_run(tmp_path, runner=runner)
+    target = make_target(tmp_path)
+    outcome = run_handoff(run, target)
+    assert outcome.exit_code == 0, [f.render() for f in outcome.findings]
+    assert fake.argv("init") == [
+        [
+            "init",
+            str(target.resolve()),
+            "--tools",
+            tools,
+            "--profile",
+            "core",
+            "--no-animation",
+            "--no-copilot-cloud",
+        ]
+    ]
+    assert outcome.initialized and outcome.tools == tools
+
+
+def test_tools_flag_overrides_the_runner(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path, runner="custom")
+    run_handoff(run, make_target(tmp_path), tools="claude,codex")
+    assert fake.argv("init")[0][3] == "claude,codex"
+
+
+def test_an_initialized_target_is_not_reinitialized(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    target = make_target(tmp_path)
+    write_text_atomic(target / "openspec" / "config.yaml", "schema: spec-driven\n")
+    write_text_atomic(target / "openspec" / "specs" / "billing" / "spec.md", "# billing\n")
+    write_text_atomic(target / ".claude" / "skills" / "mine" / "SKILL.md", "mine\n")
+    before = {k: v for k, v in tree(target).items() if not k.startswith("openspec/config")}
+    outcome = run_handoff(run, target)
+    assert outcome.exit_code == 0 and not outcome.initialized
+    assert fake.argv("init") == []
+    after = tree(target)
+    assert all(after[k] == v for k, v in before.items())
+
+
+# ---------------------------------------------------------------------------
+# 4.2 config
+
+
+def _config(target: Path) -> tuple[str, dict]:
+    text = (target / "openspec" / "config.yaml").read_text(encoding="utf-8")
+    return text, yaml.safe_load(text)
+
+
+def test_a_fresh_target_gets_the_port_context_and_guidance(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    target = make_target(tmp_path)
+    outcome = run_handoff(run, target)
+    assert "W_HANDOFF_KEPT" not in codes(outcome)
+    text, data = _config(target)
+    assert data["schema"] == "spec-driven"
+    context = data["context"]
+    for phrase in (
+        "estate",
+        "run-run-a",
+        "Go 1.23, Gin and GORM",
+        "openspec/target-architecture.md",
+        "RULE-NNN",
+        "<change-id>/h<N>",
+        ".derive-spec/run.json",
+        "same",
+        "meets",
+        "expected_diff",
+    ):
+        assert phrase in context, phrase
+    assert data["operations"]["apply"]["guidance"] == APPLY_GUIDANCE
+    assert data["operations"]["archive"]["guidance"] == ARCHIVE_GUIDANCE
+    assert "rules" not in data
+    assert "# Per-operation guidance (optional)" in text  # init's comments survive
+    assert "#     Write all artifacts in Spanish" in text
+
+
+def test_an_open_stack_and_no_architecture_are_said(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path, stack=None, architecture=None)
+    target = make_target(tmp_path)
+    run_handoff(run, target)
+    context = _config(target)[1]["context"]
+    assert "still open" in context and "target-architecture.md" not in context
+    assert not (target / "openspec" / "target-architecture.md").exists()
+
+
+def test_a_hand_written_context_survives(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    target = make_target(tmp_path)
+    write_text_atomic(
+        target / "openspec" / "config.yaml",
+        "schema: spec-driven\n# my notes\ncontext: |\n  Our own words.\n\n# trailing comment\n",
+    )
+    outcome = run_handoff(run, target)
+    kept = [f for f in outcome.findings if f.code == "W_HANDOFF_KEPT"]
+    assert [f.element for f in kept] == ["context"]
+    text, data = _config(target)
+    assert data["context"] == "Our own words.\n"
+    assert data["operations"]["apply"]["guidance"] == APPLY_GUIDANCE  # still added
+    assert "# my notes" in text and "# trailing comment" in text
+
+
+def test_operator_guidance_is_kept_and_ours_appended(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    target = make_target(tmp_path)
+    write_text_atomic(
+        target / "openspec" / "config.yaml",
+        "schema: spec-driven\noperations:\n  apply:\n    guidance:\n      - Keep summaries short\n"
+        "# after operations\nrules:\n  proposal:\n    - Be brief\n",
+    )
+    run_handoff(run, target)
+    text, data = _config(target)
+    assert data["operations"]["apply"]["guidance"] == ["Keep summaries short", *APPLY_GUIDANCE]
+    assert data["operations"]["archive"]["guidance"] == ARCHIVE_GUIDANCE
+    assert data["rules"] == {"proposal": ["Be brief"]}  # untouched: no port rule added
+    assert "# after operations" in text
+
+
+def test_a_repeated_handoff_adds_no_duplicates(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    target = make_target(tmp_path)
+    run_handoff(run, target)
+    first = _config(target)[0]
+    second = run_handoff(run, target)
+    text, _ = _config(target)
+    assert text == first
+    for entry in [*APPLY_GUIDANCE, *ARCHIVE_GUIDANCE]:
+        assert text.count(entry) == 1
+    assert "W_HANDOFF_KEPT" not in codes(second)
+
+
+def test_another_default_schema_is_kept(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    target = make_target(tmp_path)
+    write_text_atomic(target / "openspec" / "config.yaml", "schema: my-flow\n")
+    outcome = run_handoff(run, target)
+    assert [f.element for f in outcome.findings if f.code == "W_HANDOFF_KEPT"] == ["schema"]
+    assert _config(target)[1]["schema"] == "my-flow"
+
+
+# ---------------------------------------------------------------------------
+# 4.3 schema install
+
+
+def _schema_dir(target: Path) -> Path:
+    return target / "openspec" / "schemas" / SCHEMA_NAME
+
+
+def test_the_schema_is_installed_when_absent(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    target = make_target(tmp_path)
+    run_handoff(run, target)
+    for rel, data in schema_bundle().items():
+        assert (_schema_dir(target) / rel).read_bytes() == data
+    record = load_record(run)
+    assert record is not None
+    assert f"openspec/schemas/{SCHEMA_NAME}/schema.yaml" in record.files
+
+
+def test_an_unedited_schema_is_replaced(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    target = make_target(tmp_path)
+    run_handoff(run, target)
+    # simulate an older bundled copy: the target holds what the record says handoff wrote
+    old = b"name: legacy-port\nversion: 0\n"
+    (_schema_dir(target) / "schema.yaml").write_bytes(old)
+    record_file = record_path(run)
+    record = json.loads(record_file.read_text(encoding="utf-8"))
+    record["files"][f"openspec/schemas/{SCHEMA_NAME}/schema.yaml"] = hashlib.sha256(old).hexdigest()
+    write_text_atomic(record_file, json.dumps(record))
+    outcome = run_handoff(run, target)
+    assert "W_HANDOFF_KEPT" not in codes(outcome)
+    assert (_schema_dir(target) / "schema.yaml").read_bytes() == schema_bundle()["schema.yaml"]
+
+
+def test_an_edited_schema_survives(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    target = make_target(tmp_path)
+    run_handoff(run, target)
+    edited = _schema_dir(target) / "templates" / "acceptance.md"
+    edited.write_text("# our own acceptance template\n", encoding="utf-8")
+    outcome = run_handoff(run, target)
+    kept = [f for f in outcome.findings if f.code == "W_HANDOFF_KEPT"]
+    assert [f.element for f in kept] == [f"openspec/schemas/{SCHEMA_NAME}/templates/acceptance.md"]
+    assert edited.read_text(encoding="utf-8") == "# our own acceptance template\n"
+    outcome = run_handoff(run, target)  # still edited relative to the last export: still kept
+    assert "W_HANDOFF_KEPT" in codes(outcome)
+
+
+# ---------------------------------------------------------------------------
+# 5.1 change exports
+
+
+def test_gate_passed_changes_land_pinned_and_restamped(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    target = make_target(tmp_path)
+    run_tree = tree(run / "openspec" / "changes")
+    outcome = run_handoff(run, target)
+    assert outcome.exit_code == 0, [f.render() for f in outcome.findings]
+    assert outcome.exported == ["derive-setup", "derive-alpha"]
+    for change_id in outcome.exported:
+        change = target / "openspec" / "changes" / change_id
+        for rel in ("proposal.md", "design.md", "tasks.md", "tests/acceptance.md", "parity/scenarios.json"):
+            assert (change / rel).is_file(), rel
+        assert any((change / "specs").rglob("spec.md"))
+        meta = yaml.safe_load((change / ".openspec.yaml").read_text(encoding="utf-8"))
+        assert meta == {"schema": SCHEMA_NAME, "created": __import__("datetime").date(2026, 11, 4)}
+        acceptance = (change / "tests" / "acceptance.md").read_text(encoding="utf-8")
+        assert acceptance.startswith("<!-- exported by ds2 handoff from run run-run-a")
+        assert "DO NOT EDIT" not in acceptance and "correct what the legacy" in acceptance
+        assert "## RULE-" in acceptance
+        run_acceptance = (run / "openspec" / "changes" / change_id / "tests" / "acceptance.md").read_text(
+            encoding="utf-8"
+        )
+        assert "generated by ds2 parity prepare — DO NOT EDIT" in run_acceptance
+    assert tree(run / "openspec" / "changes") == run_tree  # the run copy is untouched
+    assert not (target / "openspec" / "changes" / "derive-beta").exists()
+    unexported = [f for f in outcome.findings if f.code == "W_HANDOFF_UNEXPORTED"]
+    assert [f.element for f in unexported] == ["derive-beta"] and outcome.unexported == ["derive-beta"]
+
+
+def test_an_in_place_fix_survives_a_repeated_handoff(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path, failed=False)
+    target = make_target(tmp_path)
+    run_handoff(run, target)
+    spec = target / "openspec" / "changes" / "derive-alpha" / "specs" / "cap" / "spec.md"
+    spec.write_text(spec.read_text(encoding="utf-8") + "\n<!-- fixed in place -->\n", encoding="utf-8")
+    fixed = spec.read_bytes()
+    outcome = run_handoff(run, target)
+    assert outcome.exit_code == 0 and outcome.exported == []
+    assert outcome.kept == ["derive-setup", "derive-alpha"]
+    assert spec.read_bytes() == fixed
+
+
+def test_an_archived_export_is_not_re_exported(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path, failed=False)
+    target = make_target(tmp_path)
+    run_handoff(run, target)
+    changes = target / "openspec" / "changes"
+    (changes / "derive-setup").rename(changes / "archive" / "2026-11-06-derive-setup")
+    outcome = run_handoff(run, target)
+    assert outcome.exported == [] and "derive-setup" in outcome.kept
+    assert not (changes / "derive-setup").exists()
+
+
+def test_a_newly_passed_change_is_exported_alone(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    target = make_target(tmp_path)
+    run_handoff(run, target)
+    state_file = run / ".derive-spec" / "state.json"
+    state = json.loads(state_file.read_text(encoding="utf-8"))
+    state["propose"]["changes"][2].update(status="gate-passed", ruleIds=["RULE-002"])
+    write_text_atomic(state_file, json.dumps(state))
+    ctx, _ = load_run(run)
+    assert ctx is not None
+    prepare(ctx)
+    outcome = run_handoff(run, target)
+    assert outcome.exported == ["derive-beta"] and outcome.kept == ["derive-setup", "derive-alpha"]
+    assert outcome.unexported == []
+    record = load_record(run)
+    assert record is not None and record.exported_ids() == ["derive-setup", "derive-alpha", "derive-beta"]
+    assert fake.argv("validate")[-1][1] == "derive-beta"  # the gate checks this invocation's exports
+
+
+# ---------------------------------------------------------------------------
+# 5.2 index, architecture, harness
+
+
+def test_index_and_architecture_are_exported(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    target = make_target(tmp_path)
+    run_handoff(run, target)
+    assert (target / "openspec" / "INDEX.md").read_bytes() == (run / "openspec" / "INDEX.md").read_bytes()
+    architecture = (target / "openspec" / "target-architecture.md").read_text(encoding="utf-8")
+    assert architecture == "# Target architecture\n\nHexagonal services.\n"
+
+
+def test_an_edited_index_is_kept_and_an_unedited_one_replaced(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    target = make_target(tmp_path)
+    run_handoff(run, target)
+    index = target / "openspec" / "INDEX.md"
+
+    # unedited in the target: a re-prepared run index replaces it
+    ctx, _ = load_run(run)
+    assert ctx is not None
+    write_text_atomic(run / "openspec" / "INDEX.md", "# regenerated\n")
+    outcome = run_handoff(run, target)
+    assert index.read_text(encoding="utf-8") == "# regenerated\n" and "W_HANDOFF_KEPT" not in codes(outcome)
+
+    # edited in the target: kept, and named
+    index.write_text("# our order\n", encoding="utf-8")
+    write_text_atomic(run / "openspec" / "INDEX.md", "# regenerated again\n")
+    outcome = run_handoff(run, target)
+    assert index.read_text(encoding="utf-8") == "# our order\n"
+    assert [f.element for f in outcome.findings if f.code == "W_HANDOFF_KEPT"] == ["openspec/INDEX.md"]
+
+
+def test_the_architecture_is_written_only_when_absent(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    target = make_target(tmp_path)
+    write_text_atomic(target / "openspec" / "target-architecture.md", "# ours\n")
+    write_text_atomic(target / "openspec" / "config.yaml", "schema: spec-driven\n")
+    run_handoff(run, target)
+    assert (target / "openspec" / "target-architecture.md").read_text(encoding="utf-8") == "# ours\n"
+
+
+def test_the_harness_is_exported_write_once(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    target = make_target(tmp_path)
+    outcome = run_handoff(run, target)
+    harness = target / ".derive-spec" / "parity"
+    assert (harness / "harness.py").read_bytes() == (
+        run / ".derive-spec" / "parity" / "harness.py"
+    ).read_bytes()
+    assert sorted(p.name for p in (harness / "adapters").iterdir()) == ["act.py", "align.py", "read_db.py"]
+    assert harness / "harness.py" in outcome.written
+
+    adapter = harness / "adapters" / "act.py"
+    adapter.write_text("def perform(scenario):\n    client.post(scenario)\n", encoding="utf-8")
+    outcome = run_handoff(run, target)
+    assert adapter.read_text(encoding="utf-8").endswith("client.post(scenario)\n")
+    assert ".derive-spec/parity/adapters/act.py" in outcome.kept_files
+
+
+# ---------------------------------------------------------------------------
+# 5.3 the record and the pointer
+
+
+def test_the_record_names_every_exported_file(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    target = make_target(tmp_path)
+    run_handoff(run, target)
+    record = load_record(run)
+    assert record is not None
+    assert record.runId == "run-run-a" and record.target == str(target.resolve())
+    assert (record.schemaName, record.schemaVersion) == (SCHEMA_NAME, 1)
+    assert record.openspecVersion == "1.15.0" and record.tools == "claude" and record.at
+    assert record.exported_ids() == ["derive-setup", "derive-alpha"]
+    for export in record.exports:
+        change = target / "openspec" / "changes" / export.changeId
+        on_disk = tree(change)
+        assert export.files == on_disk  # one sha256 for every file written there
+
+
+def test_the_record_is_extended_never_truncated(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    target = make_target(tmp_path)
+    run_handoff(run, target)
+    first = load_record(run)
+    run_handoff(run, target)
+    second = load_record(run)
+    assert first is not None and second is not None
+    assert second.exports == first.exports and len(second.history) == 2
+    assert second.history[1].exported == [] and second.history[1].kept == ["derive-setup", "derive-alpha"]
+
+
+def test_machine_local_paths_stay_in_the_pointer(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    target = make_target(tmp_path)
+    write_text_atomic(target / ".gitignore", "node_modules/")
+    outcome = run_handoff(run, target)
+    pointer = json.loads(pointer_path(target).read_text(encoding="utf-8"))
+    legacy_root = str(tmp_path / "legacy-src")
+    assert pointer == {"runId": "run-run-a", "run": str(run.resolve()), "legacyRoot": legacy_root}
+    assert (target / ".gitignore").read_text(encoding="utf-8") == "node_modules/\n.derive-spec/run.json\n"
+    written_in_target = [p for p in outcome.written if target.resolve() in p.resolve().parents]
+    assert written_in_target
+    for path in written_in_target:
+        if path.resolve() == pointer_path(target).resolve():
+            continue
+        text = path.read_text(encoding="utf-8")
+        assert str(run.resolve()) not in text and str(run) not in text, path
+        assert legacy_root not in text, path
+    run_handoff(run, target)
+    assert (target / ".gitignore").read_text(encoding="utf-8").count(".derive-spec/run.json") == 1
+
+
+# ---------------------------------------------------------------------------
+# 6.1 prepare keeps handed-off changes
+
+
+def test_prepare_skips_handed_off_changes(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    run_handoff(run, make_target(tmp_path))
+    # hand-craft the frozen subset: only derive-setup counts as exported
+    record_file = record_path(run)
+    record = json.loads(record_file.read_text(encoding="utf-8"))
+    record["exports"] = [e for e in record["exports"] if e["changeId"] == "derive-setup"]
+    write_text_atomic(record_file, json.dumps(record))
+    setup_dir = run / "openspec" / "changes" / "derive-setup"
+    alpha_dir = run / "openspec" / "changes" / "derive-alpha"
+    frozen = tree(setup_dir)
+    (alpha_dir / "tests" / "acceptance.md").unlink()
+
+    ctx, _ = load_run(run)
+    assert ctx is not None
+    result = prepare(ctx)
+    assert tree(setup_dir) == frozen
+    assert str(setup_dir) in result.kept
+    assert (alpha_dir / "tests" / "acceptance.md").is_file()
+    assert run / "openspec" / "INDEX.md" in result.written
+
+
+def test_an_unreadable_record_keeps_the_freeze(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    run_handoff(run, make_target(tmp_path))
+    write_text_atomic(record_path(run), "{not json")
+    frozen = tree(run / "openspec" / "changes")
+    ctx, _ = load_run(run)
+    assert ctx is not None
+    result = prepare(ctx)
+    assert [f.code for f in result.findings] == ["E_CONFIG"]
+    assert tree(run / "openspec" / "changes") == frozen
+
+
+# ---------------------------------------------------------------------------
+# 6.2 the freeze
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["run", "{src}", "--output", "{run}", "--force"],
+        ["extract", "{src}", "--output", "{run}", "--force"],
+        ["group", "{run}", "--force"],
+        ["propose", "{run}", "--force"],
+    ],
+)
+def test_force_over_a_handed_off_run_is_refused(
+    tmp_path: Path, fake: FakeOpenSpec, monkeypatch, argv: list[str]
+) -> None:  # type: ignore[no-untyped-def]
+    run = make_run(tmp_path)
+    run_handoff(run, make_target(tmp_path))
+    source = tmp_path / "legacy-src"
+    source.mkdir()
+    write_text_atomic(run / ".derive-spec" / "journal.jsonl", '{"type": "stage"}\n')
+    before = tree(run)
+    monkeypatch.setattr("derive_spec_v2.cli.get_runner", lambda cfg: StubRunner())
+    args = [a.format(src=source, run=run) for a in argv]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 2, result.output
+    assert "E_HANDOFF_FROZEN" in result.output and "new output directory" in result.output
+    assert tree(run) == before  # nothing discarded
+
+
+def test_resume_over_a_handed_off_run_is_unchanged(tmp_path: Path, fake: FakeOpenSpec, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    run = make_run(tmp_path, failed=False)
+    run_handoff(run, make_target(tmp_path))
+    state_file = run / ".derive-spec" / "state.json"
+    state = json.loads(state_file.read_text(encoding="utf-8"))
+    state["propose"]["status"] = "done"
+    write_text_atomic(state_file, json.dumps(state))
+    stub = StubRunner()
+    monkeypatch.setattr("derive_spec_v2.cli.get_runner", lambda cfg: stub)
+    changes_before = tree(run / "openspec" / "changes")
+    source = tmp_path / "legacy-src"
+    source.mkdir()
+    result = CliRunner().invoke(app, ["run", str(source), "--output", str(run), "--resume", "--json"])
+    assert result.exit_code == 0, result.output
+    assert not stub.calls and record_path(run).is_file()
+    assert tree(run / "openspec" / "changes") == changes_before
+
+
+# ---------------------------------------------------------------------------
+# 6.3 parity commands from the target
+
+
+def test_parity_status_and_record_from_the_target(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    target = make_target(tmp_path)
+    run_handoff(run, target)
+    cli = CliRunner()
+    from_run = cli.invoke(app, ["parity", "status", str(run), "--json"])
+    from_target = cli.invoke(app, ["parity", "status", str(target), "--json"])
+    assert from_target.exit_code == from_run.exit_code == 1  # verdicts missing
+    assert json.loads(from_target.output) == json.loads(from_run.output)
+
+    before = tree(target)
+    recorded = cli.invoke(
+        app, ["parity", "record", "--stdin", str(target), "--json"], input=_verdicts(run, "derive-setup")
+    )
+    assert recorded.exit_code == 0, recorded.output
+    assert json.loads(parity_path(run).read_text(encoding="utf-8"))["records"][0]["change"] == "derive-setup"
+    assert tree(target) == before  # verdicts land in the run, nothing in the target
+
+
+def test_a_dangling_pointer_is_reported(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    target = make_target(tmp_path)
+    run_handoff(run, target)
+    (run / ".derive-spec" / "state.json").unlink()
+    result = CliRunner().invoke(app, ["parity", "status", str(target), "--json"])
+    assert result.exit_code == 2
+    finding = json.loads(result.output)["findings"][0]
+    assert finding["code"] == "E_CONFIG" and str(run.resolve()) in finding["message"]
+
+
+# ---------------------------------------------------------------------------
+# 7.1 the command
+
+
+def test_cli_handoff_payload_and_clean_repeat(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    target = make_target(tmp_path)
+    cli = CliRunner()
+    first = cli.invoke(app, ["handoff", str(run), "--into", str(target), "--json"])
+    assert first.exit_code == 0, first.output
+    payload = json.loads(first.output)
+    assert payload["target"] == str(target.resolve()) and payload["runId"] == "run-run-a"
+    assert payload["exported"] == ["derive-setup", "derive-alpha"] and payload["unexported"] == [
+        "derive-beta"
+    ]
+    assert payload["kept"] == [] and payload["written"]
+    assert [f["code"] for f in payload["findings"]] == ["W_HANDOFF_UNEXPORTED"]
+    assert fake.argv("schema") == [["schema", "validate", SCHEMA_NAME, "--json"]]
+    assert sorted(c[1] for c in fake.argv("validate")) == ["derive-alpha", "derive-setup"]
+    assert all("--strict" in c for c in fake.argv("validate"))
+
+    second = cli.invoke(app, ["handoff", str(run), "--into", str(target), "--json"])
+    assert second.exit_code == 0, second.output
+    again = json.loads(second.output)
+    assert again["exported"] == [] and again["kept"] == ["derive-setup", "derive-alpha"]
+    assert [f["code"] for f in again["findings"]] == ["W_HANDOFF_UNEXPORTED"]  # nothing new to report
+    assert all(str(target.resolve()) not in w for w in again["written"])  # nothing rewritten in the target
+
+
+def test_cli_gate_failure_keeps_files_and_exits_1(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    fake.invalid_changes = {"derive-alpha"}
+    fake.schema_valid = False
+    run = make_run(tmp_path, failed=False)
+    target = make_target(tmp_path)
+    result = CliRunner().invoke(app, ["handoff", str(run), "--into", str(target), "--json"])
+    assert result.exit_code == 1, result.output
+    gate = [f for f in json.loads(result.output)["findings"] if f["code"] == "E_GATE_FAILED"]
+    assert sorted(f["element"] for f in gate) == ["derive-alpha", SCHEMA_NAME]
+    assert (target / "openspec" / "changes" / "derive-alpha" / "proposal.md").is_file()  # kept
+
+
+def test_cli_refusal_exits_2(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    result = CliRunner().invoke(app, ["handoff", str(run), "--into", str(tmp_path / "nope"), "--json"])
+    assert result.exit_code == 2
+    assert json.loads(result.output)["findings"][0]["code"] == "E_HANDOFF_TARGET"

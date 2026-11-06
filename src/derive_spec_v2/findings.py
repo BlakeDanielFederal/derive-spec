@@ -40,9 +40,16 @@ CODES: dict[str, str] = {
     "E_PARITY_UNBACKED": "an expected_diff verdict lacks a recorded change disposition",
     "E_PLAN_CYCLE": "authored dependency edges form a cycle",
     "E_OPENSPEC_MISSING": "the openspec CLI is not available",
+    "E_OPENSPEC_VERSION": "the openspec CLI is older than the version this command needs",
     "E_GATE_FAILED": "openspec validate --strict failed for a change",
     "E_GROUP_PARTITION": "rule groupings failed the partition check",
     "E_CONFIG": "the configuration file is invalid",
+    # target handoff (change 6)
+    "E_HANDOFF_TARGET": "the handoff target is unusable (missing, inside or containing the run, or "
+    "linked to another run)",
+    "E_HANDOFF_UNPREPARED": "the run has no gate-passed change prepared for parity; run "
+    "`ds2 parity prepare <run>` first",
+    "E_HANDOFF_FROZEN": "the run was handed off; its changes are frozen and --force would discard them",
     # warnings — recorded, never fatal
     "W_SOURCE_CHANGED": "the source tree changed since the run started",
     "W_CONFIG_CHANGED": "the configuration changed since the run started",
@@ -61,6 +68,8 @@ CODES: dict[str, str] = {
     "older than the stall threshold",
     "W_PACKET_OPEN": "flagged rules have no recorded disposition (keep-by-default)",
     "W_PARITY_MISSING": "gate-passed rules have no recorded parity verdict",
+    "W_HANDOFF_UNEXPORTED": "a change whose gate did not pass was not handed off",
+    "W_HANDOFF_KEPT": "a target file or config key handoff would write was edited there and kept",
 }
 
 

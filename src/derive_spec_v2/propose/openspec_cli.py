@@ -126,6 +126,73 @@ def write_config(output_dir: Path, context: str, rules: dict[str, list[str]]) ->
     write_text_atomic(config, yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=100))
 
 
+# -- the handoff target (change 6): init with tools + a pinned profile, the
+# -- version floor, and project-schema validation
+
+HANDOFF_MIN_VERSION = "1.15.0"
+_VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)")
+
+
+def init_target(target: Path, tools: str) -> None:
+    """``openspec init`` a target repo for an operator's AI tool.
+
+    The profile is pinned to ``core`` (``custom`` reads the machine's global
+    selection, so two exports of one run could ship different skills).
+    """
+    _run(
+        [
+            "init",
+            str(target),
+            "--tools",
+            tools,
+            "--profile",
+            "core",
+            "--no-animation",
+            "--no-copilot-cloud",
+        ],
+        cwd=target.parent,
+        timeout=180,
+    )
+
+
+def parse_version(text: str) -> tuple[int, int, int] | None:
+    """The first ``x.y.z`` in ``openspec --version`` output."""
+    match = _VERSION.search(text or "")
+    if match is None:
+        return None
+    return int(match.group(1)), int(match.group(2)), int(match.group(3))
+
+
+def cli_version(cwd: Path) -> str | None:
+    """The installed CLI's version as ``x.y.z`` (None when unparseable).
+
+    Raises OpenSpecError when the binary is missing or the probe fails.
+    """
+    parsed = parse_version(_run(["--version"], cwd, timeout=30))
+    return ".".join(str(part) for part in parsed) if parsed else None
+
+
+def version_at_least(version: str, floor: str = HANDOFF_MIN_VERSION) -> bool:
+    have, need = parse_version(version), parse_version(floor)
+    return have is not None and need is not None and have >= need
+
+
+def schema_validate(project: Path, name: str) -> dict[str, Any]:
+    return _run_json(["schema", "validate", name], project)
+
+
+def schema_validate_result(payload: dict[str, Any]) -> tuple[bool, list[str]]:
+    """(valid, issues) from ``schema validate --json`` — an unknown schema
+    reports ``error`` instead of ``issues``."""
+    issues = [
+        f"[{str(i.get('level', 'error')).upper()}] {i.get('path', '')}: {i.get('message', '')}"
+        for i in payload.get("issues") or []
+    ]
+    if payload.get("error"):
+        issues.append(str(payload["error"]))
+    return payload.get("valid") is True and not issues, issues
+
+
 def new_change(output_dir: Path, name: str) -> dict[str, Any]:
     return _run_json(["new", "change", name], output_dir)
 

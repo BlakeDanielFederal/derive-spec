@@ -21,6 +21,7 @@ from derive_spec_v2.config import Config, find_config, load_config
 from derive_spec_v2.doctor import run_doctor
 from derive_spec_v2.findings import Finding, error, render_findings
 from derive_spec_v2.models.grouping import GroupingsFile
+from derive_spec_v2.models.handoff import is_handed_off, resolve_run_dir
 from derive_spec_v2.models.rules import RuleCatalog
 from derive_spec_v2.models.state import RunStateDoc, SourceSnapshot, StageStatus, TargetInput
 from derive_spec_v2.report import REPORT_FILENAME, render_report, write_report
@@ -121,6 +122,14 @@ def _prepare(
     store = StateStore(output)
     existing = store.load()
     if existing is not None and not resume:
+        if force and is_handed_off(output):
+            typer.echo(
+                f"ERROR E_HANDOFF_FROZEN: {output} was handed off (.derive-spec/handoff.json); its "
+                "changes are frozen as the handoff baseline and nothing was discarded — re-derive "
+                "into a new output directory (--output <new-dir>), or continue with --resume",
+                err=True,
+            )
+            raise typer.Exit(2)
         if force:
             (state_dir(output) / "state.json").unlink(missing_ok=True)
             (state_dir(output) / "journal.jsonl").unlink(missing_ok=True)
@@ -351,17 +360,34 @@ def parity_prepare(
     _emit(payload, result.findings, as_json=json_output, exit_code=exit_code)
 
 
+def _load_parity_run(path: Path):
+    """The run for a parity command: the directory itself, or the run a
+    handed-off target's .derive-spec/run.json names."""
+    from derive_spec_v2.parity import load_run
+
+    run_dir, findings = resolve_run_dir(path)
+    if run_dir is None:
+        return None, findings
+    return load_run(run_dir)
+
+
+StdinOpt = typer.Option(
+    False, "--stdin", help="read the input from stdin (the only input; the documented form)"
+)
+
+
 @parity_app.command("record")
 def parity_record(
     output: Path = typer.Argument(..., help="run output directory"),
+    stdin: bool = StdinOpt,
     json_output: bool = JsonOpt,
 ) -> None:
-    """Validate harness verdicts from stdin and record them."""
+    """Validate harness verdicts from stdin and record them (a handed-off target records into its run)."""
     import sys
 
-    from derive_spec_v2.parity import load_run, record_verdicts
+    from derive_spec_v2.parity import record_verdicts
 
-    ctx, findings = load_run(output)
+    ctx, findings = _load_parity_run(output)
     if ctx is None:
         _emit({"output": str(output)}, findings, as_json=json_output, exit_code=2)
         return
@@ -379,10 +405,10 @@ def parity_status_cmd(
     output: Path = typer.Argument(..., help="run output directory"),
     json_output: bool = JsonOpt,
 ) -> None:
-    """Verdict coverage per change and the first implementable change."""
-    from derive_spec_v2.parity import load_run, parity_status
+    """Verdict coverage per change and the first implementable change (a run or its handed-off target)."""
+    from derive_spec_v2.parity import parity_status
 
-    ctx, findings = load_run(output)
+    ctx, findings = _load_parity_run(output)
     if ctx is None:
         _emit({"output": str(output)}, findings, as_json=json_output, exit_code=2)
         return
@@ -391,6 +417,28 @@ def parity_status_cmd(
         _emit({"output": str(output)}, status_findings, as_json=json_output, exit_code=2)
         return
     _emit(status, status_findings, as_json=json_output, exit_code=1 if status_findings else 0)
+
+
+# -- target handoff (deterministic; zero runner calls) ------------------------
+
+
+@app.command()
+def handoff(
+    run: Path = typer.Argument(..., help="finished, parity-prepared run output directory"),
+    into: Path = typer.Option(..., "--into", help="existing target repo directory to hand off into"),
+    tools: str | None = typer.Option(
+        None,
+        "--tools",
+        help="openspec init tool ids (default from the run's runner: claude, codex, gemini, "
+        "github-copilot; none for a custom runner)",
+    ),
+    json_output: bool = JsonOpt,
+) -> None:
+    """Export a finished run into the target repo as a configured openspec workspace."""
+    from derive_spec_v2.handoff import run_handoff
+
+    outcome = run_handoff(run, into, tools=tools)
+    _emit(outcome.payload(), outcome.findings, as_json=json_output, exit_code=outcome.exit_code)
 
 
 # -- the packet command group (optional steering; zero runner calls) --------
@@ -421,6 +469,7 @@ def packet_build(
 @packet_app.command("ingest")
 def packet_ingest(
     output: Path = typer.Argument(..., help="run output directory"),
+    stdin: bool = StdinOpt,
     json_output: bool = JsonOpt,
 ) -> None:
     """Validate an answered packet from stdin and record the dispositions."""

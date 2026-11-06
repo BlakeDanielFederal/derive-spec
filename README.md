@@ -85,6 +85,8 @@ ds2 propose <output>    Stage C alone (--only <slug> for one group)
 ds2 status <output>     stage statuses, change gates, next command
 ds2 resume <output>    continue a stopped run (stage states + call journal replay)
 ds2 report <output>    re-render PIPELINE_REPORT.md
+ds2 handoff <run> --into <target> [--tools <ids>]
+                       export a finished, parity-prepared run into the target repo
 ds2 doctor             environment checks
 ```
 
@@ -203,6 +205,39 @@ recorded `change` disposition on that rule (its note is the expected difference)
 outcomes are database state, never HTTP codes or message text. Execution stays
 with the project's runtime: ds2 generates, records, and reports; the adapters are
 yours.
+
+## Handing off to the target repo
+
+After `parity prepare`, one command turns the run into a configured openspec
+workspace in the modern repo — zero runner calls, nothing you edit there is ever
+overwritten:
+
+```bash
+uv run ds2 handoff derived-specs/<system> --into ../modern-repo   # --tools <ids>, --json
+```
+
+| Option | Meaning |
+|---|---|
+| `<run>` | the finished, parity-prepared run output directory |
+| `--into <target>` | an existing directory (the target repo; handoff never creates it) |
+| `--tools <ids>` | openspec `init --tools` ids; default from the run's runner (`claude`, `codex`, `gemini`, `github-copilot`; `none` for a custom runner) |
+| `--json` | machine-readable payload: target, run id, exported / kept / unexported change ids, written files, findings |
+
+It runs `openspec init` once (profile pinned to `core`), adds the port context and
+apply/archive guidance to `openspec/config.yaml` where absent, installs the
+bundled `legacy-port` schema, copies every gate-passed change (pinned to
+`legacy-port`, its `tests/acceptance.md` re-stamped as editable legacy evidence),
+exports `openspec/INDEX.md`, `openspec/target-architecture.md`, and the parity
+harness, and writes a gitignored `.derive-spec/run.json` pointing back at the run.
+From the target, `ds2 parity status .` and `ds2 parity record --stdin .` act on the
+linked run. Exported changes are frozen in the run: re-running handoff exports only
+new change ids, and `--force` on a handed-off run is refused (`E_HANDOFF_FROZEN`).
+Needs openspec 1.15.0 or newer. Exit codes: `0` clean, `1` the target's openspec
+gate failed (files kept), `2` refused (nothing written).
+
+Target-only work (CI, observability, a provider swap) stays on the default
+`spec-driven` schema; opt a hand-written port change in with
+`openspec new change <name> --schema legacy-port`.
 
 ## Configuration (`derive-spec.yaml`, optional)
 

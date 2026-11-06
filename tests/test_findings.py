@@ -25,3 +25,29 @@ def test_render_findings_joins_lines() -> None:
     out = render_findings([error("E_CONFIG", "bad"), warning("W_GROUP_FALLBACK", "merged")])
     assert out.count("\n") == 1
     assert out.startswith("ERROR E_CONFIG: bad")
+
+
+def test_every_emitted_code_is_registered() -> None:
+    # scan the package for code literals: anything the package can emit has a description
+    import re
+    from pathlib import Path
+
+    import derive_spec_v2
+
+    package = Path(derive_spec_v2.__file__).parent
+    pattern = re.compile(r'"([EW]_[A-Z0-9_]+)"')
+    emitted = {m.group(1) for path in package.rglob("*.py") for m in pattern.finditer(path.read_text())}
+    assert emitted, "the scan found no codes at all"
+    assert sorted(emitted - set(CODES)) == []
+
+
+def test_handoff_codes_are_registered() -> None:
+    for code in (
+        "E_HANDOFF_TARGET",
+        "E_HANDOFF_UNPREPARED",
+        "E_HANDOFF_FROZEN",
+        "E_OPENSPEC_VERSION",
+        "W_HANDOFF_UNEXPORTED",
+        "W_HANDOFF_KEPT",
+    ):
+        assert CODES.get(code), code
