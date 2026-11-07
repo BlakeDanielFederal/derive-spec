@@ -139,7 +139,7 @@ flowchart LR
     P --> L["add-live-extraction-tracking<br/>change 5 — APPLIED & ARCHIVED<br/>openspec/specs/extraction-checkpoints (new) · extraction-tracker + tracker-inventory (merged deltas)"]
     L --> H["add-target-repo-handoff<br/>change 6 — APPLIED & ARCHIVED<br/>openspec/specs/target-handoff + legacy-port-schema (new) · parity-harness (merged delta)"]
     H --> R["add-handoff-reconciliation<br/>change 7 — APPLIED & ARCHIVED<br/>openspec/specs/handoff-reconciliation (new) · target-handoff + parity-harness + disposition-packets + extraction-tracker + package-tests (merged deltas)"]
-    R --> C["add-answer-carry-over<br/>change 8 — APPLIED<br/>carry answers to a re-derived run by citation · propose --redraft · run-qualified tracker ids · retired runs"]
+    R --> C["add-answer-carry-over<br/>change 8 — APPLIED & ARCHIVED<br/>openspec/specs/answer-carry-over (new) · disposition-packets + extraction-tracker + tracker-inventory (merged deltas)"]
 ```
 
 ### Live extraction tracking (applied — change 5)

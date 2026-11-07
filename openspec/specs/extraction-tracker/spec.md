@@ -6,7 +6,7 @@ Estate-scoped coverage made derivable: one hand-edited tracker.toml names the le
 ## Requirements
 
 ### Requirement: One hand-edited input
-The tracker home SHALL be configured by a single hand-edited `tracker.toml`: the legacy source root, feature slices (name, area, selection globs over repo-relative paths), exclusions with reasons, and per-feature sign-offs. Every other tracker file is generated and SHALL carry a do-not-edit banner stamped with the command, the time, and the included-run ids.
+The tracker home SHALL be configured by a single hand-edited `tracker.toml`: the legacy source root, feature slices (name, area, selection globs over repo-relative paths), exclusions with reasons, per-feature sign-offs, and retired runs (run directory name with a reason). Every other tracker file is generated and SHALL carry a do-not-edit banner stamped with the command, the time, and the included-run ids.
 
 #### Scenario: A generated view states its provenance
 - **WHEN** `tracker build` writes STATUS.md
@@ -54,11 +54,15 @@ For every inventory item the build SHALL derive one rung: `discovered` → `mine
 - **THEN** the next build puts the file at `proposed`
 
 ### Requirement: Rungs are joined, never recorded
-Rungs SHALL be computed by joins on every build — never re-recorded by hand, never persisted between builds — and each item record SHALL carry the covering rule ids per rung plus an extensible key set for later columns.
+Rungs SHALL be computed by joins on every build — never re-recorded by hand, never persisted between builds — and each item record SHALL carry the covering rule ids per rung, each qualified by the run it comes from as `<run-dir>:<key>`, plus an extensible key set for later columns keyed the same way, so that two runs' equal rule ids never merge.
 
 #### Scenario: A file climbs the ladder across runs
 - **WHEN** a file is mined by a first run and a later run confirms a rule citing it that lands in a gate-passed change
-- **THEN** its rung is `proposed` and its record names the covering rule id
+- **THEN** its rung is `proposed` and its record names the covering rule id qualified by the later run's directory
+
+#### Scenario: Two runs' RULE-001 stay apart
+- **WHEN** runs `run-a` and `run-b` of one estate each confirm a different rule with id RULE-001 citing the same file, and only run-a's has a disposition
+- **THEN** the item's record lists `run-a:RULE-001` and `run-b:RULE-001` separately, and only `run-a:RULE-001` carries the disposition
 
 ### Requirement: Generated views with provenance
 `tracker build` SHALL write, under the tracker home: `STATUS.md` (the per-feature ladder table over all seven rungs with rule counts, the live-runs section, the runs section, and the health section), one `features/<id>.md` per feature (per-item rung, covering rules, parity failures), and `data/tracker.json` (sorted items, rollups, per-run progress, health). Every file SHALL carry the do-not-edit banner; a rebuild with no state change SHALL differ only in the stamp.
@@ -75,11 +79,15 @@ STATUS.md and `data/tracker.json` SHALL carry, per included run, its stage statu
 - **THEN** the next build's live-runs section shows phase `p0-panel`, the new confirmed count, and the checkpoint's updated-at time
 
 ### Requirement: The health lint
-`tracker health` SHALL run the same build and report, as warnings that never abort: `W_TRACKER_UNASSIGNED` (item in no feature), `W_TRACKER_STALE_SELECTION` (a selection glob matching nothing), `W_TRACKER_STALE_EXCLUSION` (an exclusion matching nothing), and `W_TRACKER_SIGNOFF_STALE` (a feature signed off before the newest run that touches it). `tracker health` alone SHALL exit 1 when any warning is reported; `tracker build` SHALL include the warnings in STATUS.md while exiting 0.
+`tracker health` SHALL run the same build and warn, never aborting: `W_TRACKER_UNASSIGNED` (an item in no feature), `W_TRACKER_STALE_SELECTION` (a selection glob matching nothing), `W_TRACKER_STALE_EXCLUSION` (an exclusion matching nothing), `W_TRACKER_SIGNOFF_STALE` (a sign-off older than the feature's newest run), and `W_TRACKER_STALE_RETIRED` (a retired entry naming no run). `tracker health` SHALL exit 1 on any warning; `tracker build` SHALL show them in STATUS.md and exit 0.
 
 #### Scenario: An exclusion rots
 - **WHEN** an excluded directory was deleted from the source
 - **THEN** `tracker health` reports `W_TRACKER_STALE_EXCLUSION` naming the glob, and the build still completes
+
+#### Scenario: A retired entry outlives its run
+- **WHEN** tracker.toml retires `run-a` and no directory `run-a` exists beside the tracker home
+- **THEN** `tracker health` reports `W_TRACKER_STALE_RETIRED` naming `run-a`, and the build still completes
 
 ### Requirement: The stall lint
 The build SHALL report `W_TRACKER_RUN_STALLED`, as a warning that never aborts, for a run whose stages are not all done and whose newest checkpoint or state write is older than the stall threshold (default 15 minutes, `--stall-minutes`); the warning SHALL name the run, the age, and the stage still open.
@@ -142,3 +150,10 @@ STATUS.md and `data/tracker.json` SHALL carry, per handed-off run, the counts of
 #### Scenario: The counts show extraction precision
 - **WHEN** a handed-off run has 40 derived keys of which 3 were corrected and 2 refuted, and 1 key was added
 - **THEN** its STATUS.md row shows 35 untouched, 3 correction, 2 refuted, and 1 added
+
+### Requirement: Runs can be retired by hand
+A run directory named in tracker.toml's retired list SHALL still be discovered, SHALL be shown in the runs table as retired with its recorded reason, and SHALL contribute nothing to any rung, rollup, or reconciliation count.
+
+#### Scenario: A superseded run leaves the ladder
+- **WHEN** tracker.toml retires `run-a` with reason "superseded by run-b" and `run-a`'s port had verified a file that `run-b` only proposes
+- **THEN** the file's rung is `proposed`, and the runs table lists `run-a` as retired with that reason
