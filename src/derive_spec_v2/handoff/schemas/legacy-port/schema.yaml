@@ -254,8 +254,9 @@ artifacts:
         `.derive-spec/run.json`. Read the cited lines before writing the
         entry; never cite a range you have not read. Never modify the legacy
         source.
-      - Outcomes are observable state (stored data, returned values), never
-        message wording or HTTP codes.
+      - Write each Then: as observable behavior (stored data, a returned
+        value, a refusal), not as exact message wording; the parity
+        verdict decides whether the new system matches it.
 
       Editing rules:
       - An entry changes only to correct what the legacy system does. A

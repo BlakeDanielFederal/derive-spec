@@ -34,6 +34,7 @@
 - [x] 5.1 Document parity in the README: `--interface http`, the two URL variables, the adapter seams and their signatures, the verdict rule (a difference needs a reason), re-seeding per scenario, normalization and `VOLATILE_KEYS`, the harness flags and exit codes, and the upgrade rule with `W_PARITY_HARNESS_KEPT`. Verified by `ds2 parity prepare --help` matching the documented options
 - [x] 5.2 Add the harness loop as a Mermaid diagram to `docs/architecture.md` and update the parity section, verified by rendering the diagram without errors
 - [x] 5.3 Run `uv run pytest -q`, `uv run pytest -m openspec -q`, `uv run ruff check && uv run ruff format --check`, and `openspec validate add-http-response-parity --strict`; all green
+- [x] 5.4 Reword the three generated texts that say a rule closes "never on message text or HTTP codes", which `--interface http` contradicts (added 2026-11-07 after applying, by the user's choice): the acceptance header `parity prepare` writes, the legacy-port `templates/acceptance.md`, and the schema's `parity` instruction. Keep the advice to write `Then:` as behavior, not exact wording. No main spec pins the wording. Verified by the existing acceptance test and the full gates
 
 ## Workflow follow-up
 

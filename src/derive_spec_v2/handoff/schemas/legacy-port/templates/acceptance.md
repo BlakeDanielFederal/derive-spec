@@ -3,8 +3,9 @@
 
 # Acceptance — <!-- change-id -->
 
-Each rule closes on parity `same`/`meets`, or on a disposition-backed
-`expected_diff` — never on message text or HTTP codes.
+Each rule closes on parity: `same`/`meets`, or a disposition-backed
+`expected_diff`. What the harness compares is the workspace's declared
+`parity.interface` (database state, plus responses under `http`).
 
 ## <KEY> — <!-- behavior name -->
 
