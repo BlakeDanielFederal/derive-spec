@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>derive-spec tracker — live</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; margin: 1.5rem auto; max-width: 1400px; padding: 0 1rem; }
+  h1 { font-size: 1.3rem; margin: 0 0 .25rem; }
+  h2 { font-size: 1.05rem; margin: 1.5rem 0 .5rem; }
+  .meta { color: #777; font-size: .85rem; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { border: 1px solid #8884; padding: .3rem .5rem; text-align: left; vertical-align: top; }
+  th { background: #8881; font-weight: 600; white-space: nowrap; }
+  td.num { text-align: right; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .85em; }
+  .phase { font-weight: 600; }
+  .partial { color: #b7791f; }
+  .done { color: #2f855a; }
+  .stalled { color: #c53030; }
+  .inflight { color: #2b6cb0; }
+  .warn { color: #b7791f; }
+  ul { margin: .25rem 0; padding-left: 1.25rem; }
+  .links a { margin-right: 1rem; }
+  .rung { display: inline-block; min-width: 2.5rem; text-align: right; }
+</style>
+</head>
+<body>
+<h1>derive-spec tracker <span id="source"></span></h1>
+<div class="meta">
+  <span id="fetched">loading data/tracker.json…</span> · refreshes every 5 s ·
+  <span class="links"><a href="STATUS.md">STATUS.md</a><a href="data/tracker.json">tracker.json</a><a href="features/">features/</a></span>
+</div>
+
+<h2>Live runs</h2>
+<table id="runs"><thead><tr>
+  <th>Run</th><th>Stages (extract / group / propose)</th><th>Phase</th><th>Round</th><th>Shards</th>
+  <th>Candidates</th><th>Confirmed</th><th>Rejected</th><th>Unverified</th><th>P0 judged</th>
+  <th>Calls</th><th>Cost</th><th>Last checkpoint</th><th>Last call</th>
+</tr></thead><tbody></tbody></table>
+
+<h2>Coverage by feature</h2>
+<table id="features"><thead><tr>
+  <th>Feature</th><th>discovered</th><th>mined</th><th>sighted</th><th>confirmed</th><th>grouped</th><th>proposed</th><th>verified</th>
+  <th>Rules</th><th>Calls</th><th>Decided</th><th>Parity</th>
+</tr></thead><tbody></tbody></table>
+
+<h2>Health</h2>
+<div id="health"></div>
+
+<h2>Coverage anomalies</h2>
+<div id="anomalies"></div>
+
+<script>
+const RUNGS = ["discovered", "mined", "sighted", "confirmed", "grouped", "proposed", "verified"];
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const cell = (v, num) => `<td${num ? ' class="num"' : ""}>${esc(v)}</td>`;
+
+function phaseOf(run) {
+  const p = run.progress || {};
+  let phase = p.phase || (run.stages && run.stages.extract === "done" ? "done" : "no catalog yet");
+  let cls = "phase";
+  if (run.partial) { phase += " (partial)"; cls += " partial"; }
+  if (phase.startsWith("done")) cls += " done";
+  if (run.stalledMinutes !== null && run.stalledMinutes !== undefined) { phase += ` ⚠ stalled ${run.stalledMinutes} min`; cls += " stalled"; }
+  return `<td class="${cls}">${esc(phase)}</td>`;
+}
+
+function lastCall(run) {
+  const c = run.lastCall;
+  if (!c) return "<td>—</td>";
+  const when = (c.at || "").slice(11, 19);
+  let text = `<code>${esc(c.label)}</code> ${esc(when)}`;
+  if (!c.done) text += ' <span class="inflight">(in flight)</span>';
+  else if (c.ok === false) text += ' <span class="stalled">(exhausted)</span>';
+  return `<td>${text}</td>`;
+}
+
+function render(data) {
+  const runs = (data.runs || []).filter((r) => r.included);
+  document.querySelector("#runs tbody").innerHTML = runs.length ? runs.map((r) => {
+    const p = r.progress || {};
+    const stages = ["extract", "group", "propose"].map((s) => (r.stages || {})[s] || "?").join(" / ");
+    const cost = p.costUsd ? `$${Number(p.costUsd).toFixed(2)}` : "—";
+    return `<tr>${cell(r.directory)}${cell(stages)}${phaseOf(r)}${cell(p.round ?? 0, true)}` +
+      `${cell(`${p.shardsDone ?? 0}/${p.shardsTotal ?? 0}`, true)}${cell(p.candidates ?? 0, true)}${cell(p.confirmed ?? 0, true)}` +
+      `${cell(p.rejected ?? 0, true)}${cell(p.unverified ?? 0, true)}${cell(`${p.p0Judged ?? 0}/${p.p0Total ?? 0}`, true)}` +
+      `${cell(p.calls ?? 0, true)}${cell(cost, true)}${cell(p.updatedAt || r.lastWrite || "—")}${lastCall(r)}</tr>`;
+  }).join("") : '<tr><td colspan="14">no included runs yet</td></tr>';
+
+  document.querySelector("#features tbody").innerHTML = (data.rollups || []).map((f) => {
+    const name = f.feature === "(unassigned)" ? "Unassigned" : f.feature;
+    return `<tr>${cell(name)}${RUNGS.map((g) => cell((f.filesPerRung || {})[g] ?? 0, true)).join("")}` +
+      `${cell(f.rules ?? 0, true)}${cell(f.callsNeeded ?? 0, true)}${cell(f.decided ?? 0, true)}${cell(f.parityDecided ?? 0, true)}</tr>`;
+  }).join("");
+
+  const health = data.health || [];
+  document.getElementById("health").innerHTML = health.length
+    ? `<ul>${health.map((h) => `<li class="warn"><code>${esc(h.code)}</code> ${esc(h.message)}</li>`).join("")}</ul>`
+    : "None — the tracker input is healthy.";
+  const anomalies = data.anomalies || [];
+  document.getElementById("anomalies").innerHTML = anomalies.length
+    ? `<ul>${anomalies.slice(0, 50).map((a) => `<li>${esc(a)}</li>`).join("")}</ul>`
+    : "None — every join reference resolves to an inventory item.";
+  const included = runs.map((r) => r.runId).join(", ");
+  document.getElementById("source").textContent = included ? `— ${included}` : "";
+}
+
+async function refresh() {
+  try {
+    const res = await fetch(`data/tracker.json?t=${Date.now()}`, { cache: "no-store" });
+    if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+    render(await res.json());
+    document.getElementById("fetched").textContent = `fetched ${new Date().toLocaleTimeString()}`;
+  } catch (err) {
+    document.getElementById("fetched").textContent = `data/tracker.json unavailable (${err.message}) — is tracker build/watch running?`;
+  }
+}
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>

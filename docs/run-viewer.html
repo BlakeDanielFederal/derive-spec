@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>derive-spec run — viewer</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; margin: 0; display: flex; min-height: 100vh; }
+  nav { width: 300px; flex: none; border-right: 1px solid #8884; padding: 1rem; overflow-y: auto; position: sticky; top: 0; height: 100vh; box-sizing: border-box; font-size: .9rem; }
+  nav h3 { margin: 1rem 0 .35rem; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: #888; }
+  nav a { display: block; text-decoration: none; padding: .1rem 0; color: inherit; }
+  nav a.current { font-weight: 600; }
+  nav a:hover { text-decoration: underline; }
+  nav .rules a { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  main { flex: 1; padding: 1rem 2.5rem 4rem; max-width: 980px; min-width: 0; }
+  h1 { font-size: 1.5rem; } h2 { font-size: 1.25rem; margin-top: 2rem; border-bottom: 1px solid #8884; padding-bottom: .2rem; }
+  h3 { font-size: 1.05rem; margin-top: 1.75rem; } h4 { font-size: .95rem; margin-top: 1.25rem; }
+  h3[id^="rule-"] { padding: .35rem .6rem; background: #8881; border-left: 4px solid #2b6cb0; border-radius: 3px; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .86em; background: #8882; padding: 0 .25em; border-radius: 3px; }
+  pre { background: #8881; padding: .75rem; overflow-x: auto; border-radius: 4px; } pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; margin: .75rem 0; width: 100%; } th, td { border: 1px solid #8884; padding: .3rem .5rem; text-align: left; vertical-align: top; } th { background: #8881; }
+  ul { padding-left: 1.4rem; } li { margin: .15rem 0; }
+  .meta { color: #888; font-size: .85rem; }
+  .err { color: #c53030; }
+</style>
+</head>
+<body>
+<nav>
+  <div class="meta" id="system">run viewer</div>
+  <h3>Analysis</h3>
+  <a href="?path=analysis/BUSINESS_RULES.md">Business rules</a>
+  <a href="?path=analysis/DATA_OBJECTS.md">Data objects</a>
+  <a href="?path=PIPELINE_REPORT.md">Pipeline report</a>
+  <a href="?path=openspec/INDEX.md">Implementation index</a>
+  <a href="?path=DISPOSITION_PACKET.md">Disposition packet</a>
+  <h3>Changes</h3>
+  <div id="changes" class="meta">loading…</div>
+  <h3 id="rules-heading" hidden>Rules in this document</h3>
+  <div class="rules" id="rules"></div>
+</nav>
+<main>
+  <div class="meta" id="path"></div>
+  <div id="content">loading…</div>
+</main>
+<script>
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const slug = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+function inline(s) {
+  return esc(s)
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^*\w])\*([^*\n]+)\*/g, "$1<em>$2</em>")
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '<a href="$2">$1</a>');
+}
+
+function renderMarkdown(md) {
+  const lines = md.split("\n");
+  const isList = (l) => /^\s*(?:[-*]|\d+\.)\s+/.test(l);
+  let html = "";
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (/^\s*<!--/.test(line)) { // HTML comments (banners, packet markers): skip to the closing marker
+      while (i < lines.length && !/-->\s*$/.test(lines[i])) i++;
+      i++; continue;
+    }
+    if (line.startsWith("```")) {
+      const buf = [];
+      let j = i + 1;
+      while (j < lines.length && !lines[j].startsWith("```")) buf.push(lines[j++]);
+      html += `<pre><code>${esc(buf.join("\n"))}</code></pre>`;
+      i = j + 1; continue;
+    }
+    const h = line.match(/^(#{1,6})\s+(.*)$/);
+    if (h) {
+      const level = h[1].length;
+      const text = h[2].trim();
+      const rule = text.match(/^(RULE-\d{3})\b/);
+      const id = rule ? rule[1].toLowerCase() : slug(text);
+      html += `<h${level} id="${id}">${inline(text)}</h${level}>`;
+      i++; continue;
+    }
+    if (isList(line)) {
+      const ordered = /^\s*\d+\.\s+/.test(line);
+      const items = [];
+      while (i < lines.length && isList(lines[i])) {
+        let text = lines[i].replace(/^\s*(?:[-*]|\d+\.)\s+/, "");
+        text = text.replace(/^\[ \]\s*/, "☐ ").replace(/^\[x\]\s*/i, "☑ ");
+        items.push(text);
+        i++;
+        // continuation lines (indented, not blank, not a new item)
+        while (i < lines.length && /^\s{2,}\S/.test(lines[i]) && !isList(lines[i])) { items[items.length - 1] += " " + lines[i].trim(); i++; }
+      }
+      const tag = ordered ? "ol" : "ul";
+      html += `<${tag}>${items.map((t) => `<li>${inline(t)}</li>`).join("")}</${tag}>`;
+      continue;
+    }
+    if (/^\|/.test(line.trim())) {
+      const rows = [];
+      while (i < lines.length && /^\|/.test(lines[i].trim())) { rows.push(lines[i].trim()); i++; }
+      const cells = (r) => r.replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+      const header = cells(rows[0]);
+      const body = rows.slice(1).filter((r) => !/^\|\s*:?-/.test(r));
+      html += `<table><thead><tr>${header.map((c) => `<th>${inline(c)}</th>`).join("")}</tr></thead><tbody>` +
+        body.map((r) => `<tr>${cells(r).map((c) => `<td>${inline(c)}</td>`).join("")}</tr>`).join("") + "</tbody></table>";
+      continue;
+    }
+    if (/^\s*(-{3,}|\*{3,})\s*$/.test(line)) { html += "<hr>"; i++; continue; }
+    if (/^>\s?/.test(line)) {
+      const buf = [];
+      while (i < lines.length && /^>\s?/.test(lines[i])) { buf.push(lines[i].replace(/^>\s?/, "")); i++; }
+      html += `<blockquote>${renderMarkdown(buf.join("\n"))}</blockquote>`;
+      continue;
+    }
+    if (line.trim() === "") { i++; continue; }
+    const buf = [line];
+    i++;
+    while (i < lines.length && lines[i].trim() !== "" && !/^(#|```|\||>)/.test(lines[i].trim()) && !isList(lines[i])) { buf.push(lines[i]); i++; }
+    html += `<p>${inline(buf.join(" "))}</p>`;
+  }
+  return html;
+}
+
+async function loadChanges() {
+  try {
+    const res = await fetch(".derive-spec/state.json", { cache: "no-store" });
+    const state = await res.json();
+    document.getElementById("system").textContent = `${state.system} · ${state.runId}`;
+    const changes = (state.propose && state.propose.changes) || [];
+    document.getElementById("changes").innerHTML = changes.map((c) => {
+      const base = `openspec/changes/${c.changeId}`;
+      const spec = c.capability ? `${base}/specs/${c.capability}/spec.md` : null;
+      const links = [["proposal", `${base}/proposal.md`], ["design", `${base}/design.md`], ["tasks", `${base}/tasks.md`]];
+      if (spec) links.push(["spec", spec]);
+      const gate = c.status === "gate-passed" ? "✅" : c.status === "gate-failed" ? "❌" : "…";
+      return `<div><strong>${esc(c.changeId.replace(/^derive-/, ""))}</strong> ${gate}<br>` +
+        links.map(([name, path]) => `<a href="?path=${encodeURIComponent(path)}">${name}</a>`).join("") + "</div>";
+    }).join("") || "no changes yet";
+  } catch (err) {
+    document.getElementById("changes").textContent = `state.json unavailable (${err.message})`;
+  }
+}
+
+async function loadDocument() {
+  const path = new URLSearchParams(location.search).get("path") || "analysis/BUSINESS_RULES.md";
+  document.getElementById("path").textContent = path;
+  for (const a of document.querySelectorAll("nav a")) a.classList.toggle("current", a.getAttribute("href") === `?path=${path}`);
+  try {
+    const res = await fetch(path, { cache: "no-store" });
+    if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+    const md = await res.text();
+    document.getElementById("content").innerHTML = renderMarkdown(md);
+    const rules = [...document.querySelectorAll('h3[id^="rule-"]')];
+    document.getElementById("rules-heading").hidden = rules.length === 0;
+    document.getElementById("rules").innerHTML = rules.map((h) => `<a href="#${h.id}" title="${esc(h.textContent)}">${esc(h.textContent)}</a>`).join("");
+    if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  } catch (err) {
+    document.getElementById("content").innerHTML = `<p class="err">Cannot load <code>${esc(path)}</code>: ${esc(err.message)}</p>`;
+  }
+}
+
+loadChanges();
+loadDocument();
+</script>
+</body>
+</html>
