@@ -249,6 +249,26 @@ def test_record_validates_and_stores(tmp_path: Path) -> None:
     assert any(f.code == "E_PARITY_VOCAB" for f in findings)
 
 
+def test_the_generated_harness_output_records_as_is(tmp_path: Path, monkeypatch, capsys) -> None:
+    """The harness ds2 writes, with its seams stubbed, emits verdicts parity record accepts."""
+    run, ctx = setup(tmp_path)
+    prepare(ctx)
+    harness = run / ".derive-spec" / "parity" / "harness.py"
+    change_dir = run / "openspec" / "changes" / "derive-setup"
+    monkeypatch.setattr("sys.argv", ["harness.py", str(change_dir)])
+    namespace: dict = {"__name__": "parity_harness"}
+    exec(compile(harness.read_text(encoding="utf-8"), str(harness), "exec"), namespace)
+    namespace["act"] = lambda adapter, scenario: None
+    namespace["snapshot"] = lambda adapter: [("Employee", 1)]
+    namespace["reduce_state"] = lambda rows, objects: rows
+    namespace["main"]()
+    output = capsys.readouterr().out
+
+    assert all(v["change"] == "derive-setup" for v in json.loads(output)["verdicts"])
+    recorded, findings = record_verdicts(ctx, output)
+    assert recorded == 1 and not findings, [f.render() for f in findings]
+
+
 def test_expected_diff_needs_a_change_disposition(tmp_path: Path) -> None:
     run, ctx = setup(tmp_path)
     prepare(ctx)

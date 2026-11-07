@@ -20,7 +20,8 @@ Outcomes are DATABASE STATE of the objects the change's seed names — never HTT
 codes or message text. Each side is judged against the rule's own expected
 outcome (THEN); emit one verdict per scenario key to stdout as JSON:
 
-    {"verdicts": [{"ruleId": "...", "verdict": "same|meets|expected_diff|failed",
+    {"verdicts": [{"ruleId": "...", "change": "<change-id>",
+                   "verdict": "same|meets|expected_diff|failed",
                    "expectedNote": "", "runId": "<this run's id>", "date": "YYYY-MM-DD"}]}
 
 Feed that to: ds2 parity record --stdin <run-output>
@@ -65,6 +66,7 @@ def main() -> None:
             verdict = "meets"
         verdicts.append({
             "ruleId": scenario["key"],
+            "change": SCENARIOS["change"],
             "verdict": verdict,
             "expectedNote": "",
             "runId": "parity-local",
