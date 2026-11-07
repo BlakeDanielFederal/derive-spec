@@ -140,6 +140,7 @@ flowchart LR
     L --> H["add-target-repo-handoff<br/>change 6 — APPLIED & ARCHIVED<br/>openspec/specs/target-handoff + legacy-port-schema (new) · parity-harness (merged delta)"]
     H --> R["add-handoff-reconciliation<br/>change 7 — APPLIED & ARCHIVED<br/>openspec/specs/handoff-reconciliation (new) · target-handoff + parity-harness + disposition-packets + extraction-tracker + package-tests (merged deltas)"]
     R --> C["add-answer-carry-over<br/>change 8 — APPLIED & ARCHIVED<br/>openspec/specs/answer-carry-over (new) · disposition-packets + extraction-tracker + tracker-inventory (merged deltas)"]
+    C --> HP["add-http-response-parity<br/>change 9 — PROPOSED<br/>responses as outcomes (--interface http) · strict verdict rule · harness re-seeds per scenario · unedited harness upgraded"]
 ```
 
 ### Live extraction tracking (applied — change 5)
