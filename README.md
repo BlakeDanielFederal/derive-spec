@@ -21,6 +21,11 @@ legacy repo ──▶ extract ──▶ BUSINESS_RULES.md + DATA_OBJECTS.md   (R
                    │         every change gated by `openspec validate --strict`
                    ▼
                 PIPELINE_REPORT.md          (counts, coverage gaps, open items, resume commands)
+
+after the run (deterministic, zero runner calls):
+  parity prepare ─▶ acceptance evidence, parity scenarios + harness, openspec/INDEX.md
+  handoff export ─▶ a configured openspec workspace in the modern repo
+  handoff check  ─▶ what the operator changed there, classified against the run
 ```
 
 The pipeline is deterministic code; every agentic step is one schema-validated,
@@ -32,7 +37,7 @@ orchestrator is the sole filesystem writer, and the legacy repo is read-only.
 ```bash
 uv sync                       # python 3.12+; installs the ds2 CLI
 uv run ds2 doctor             # check python, the openspec CLI, runner CLIs
-npm install -g @fission-ai/openspec   # if doctor reports the openspec CLI missing
+npm install -g @fission-ai/openspec   # if doctor reports it missing; handoff needs 1.15.0+
 ```
 
 ## Quick start
@@ -51,7 +56,14 @@ uv run ds2 run /path/to/legacy-repo --runner copilot
 uv run ds2 run /path/to/legacy-repo --runner codex
 uv run ds2 run /path/to/legacy-repo --runner gemini
 DS2_RUNNER_CMD='my-agent --stdin' uv run ds2 run /path/to/legacy-repo --runner custom
+
+# one slice of a large estate (glob over shard names and file paths):
+uv run ds2 run /path/to/legacy-repo --pattern 'billing/*'
 ```
+
+An existing output directory is never silently overwritten: `--resume` continues
+a stopped run (or use `ds2 resume <output>`), `--force` starts it over — refused
+once the run has been handed off.
 
 Output lands in `./derived-specs/<source-name>/` (override with `--output`):
 
@@ -61,12 +73,21 @@ derived-specs/<system>/
 │   ├── BUSINESS_RULES.md        # RULE-NNN cards, referee-checked, P0 panels applied
 │   ├── DATA_OBJECTS.md         # the estate's records/DTOs with field tables
 │   ├── rules_result.json       # the catalog — checkpointed mid-run (partial + progress), final at the end
+│   ├── extract-rules.modules.json  # the shard list (module mode; small estates run in lens mode without one)
 │   ├── GROUPINGS.json          # bootstrap group first, then capability groups
+│   ├── depends.json            # optional, hand-authored implementation-order edges
 │   └── trace/                  # RULE-NNN → requirement → citation sidecars
 ├── openspec/
 │   ├── config.yaml             # derivation context + per-artifact rules
-│   └── changes/derive-<slug>/  # one proposal package per group, gate-passed
-├── .derive-spec/               # state.json + journal.jsonl (resume)
+│   ├── INDEX.md                # numbered implementation order (parity prepare)
+│   └── changes/derive-<slug>/  # one proposal package per group, gate-passed;
+│                               #   parity prepare adds tests/acceptance.md + parity/
+├── .derive-spec/
+│   ├── state.json, journal.jsonl     # stage state + call journal (resume)
+│   ├── dispositions.json, parity.json  # recorded answers and verdicts (append-only)
+│   ├── parity/                       # harness + adapter templates (write-once)
+│   └── handoff.json                  # what was handed off; its presence freezes the run
+├── DISPOSITION_PACKET.md       # when you build one
 └── PIPELINE_REPORT.md          # the human record of the run
 ```
 
@@ -83,16 +104,19 @@ ds2 extract <source>    Stage A alone
 ds2 group <output>      Stage B alone
 ds2 propose <output>    Stage C alone (--only <slug> for one group)
 ds2 status <output>     stage statuses, change gates, next command
-ds2 resume <output>    continue a stopped run (stage states + call journal replay)
-ds2 report <output>    re-render PIPELINE_REPORT.md
-ds2 handoff export <run> --into <target> [--tools <ids>]
-                       export a finished, parity-prepared run into the target repo
-ds2 handoff check <run|target> [--change <id>]
-                       classify every edit in the target against the run (writes nothing)
-ds2 doctor             environment checks
+ds2 resume <output>     continue a stopped run (stage states + call journal replay)
+ds2 report <output>     re-render PIPELINE_REPORT.md
+ds2 doctor              environment checks (python, openspec, runner CLIs)
+ds2 version             print the version
+
+ds2 tracker init|build|health|watch      estate coverage across runs (see below)
+ds2 packet build|ingest|status|set       optional product steering: keep/change/skip per rule
+ds2 parity prepare|record|status         acceptance evidence, recorded verdicts, the INDEX
+ds2 handoff export <run> --into <target> deliver a finished run into the target repo
+ds2 handoff check <run|target>           classify every edit in the target against the run
 ```
 
-Every command takes `--json`. Exit codes: `0` clean · `1` findings or failed
+Every command except `version` takes `--json`. Exit codes: `0` clean · `1` findings or failed
 gates (partial results still produced) · `2` setup error (bad source, no
 shards, missing CLI).
 
@@ -127,7 +151,7 @@ zero runner calls (fully deterministic):
 
 ```bash
 uv run ds2 tracker init /path/to/legacy-repo   # seeds derived-specs/tracker/tracker.toml
-uv run ds2 tracker build                       # STATUS.md, features/<id>.md, data/tracker.json
+uv run ds2 tracker build                       # STATUS.md, features/<feature>.md, data/tracker.json
 uv run ds2 tracker health                      # staleness lint (exits 1 on any warning)
 uv run ds2 tracker watch --until-done          # live: rebuild on change while runs are in flight
 ```
@@ -137,8 +161,10 @@ directories — a new slice needs no registration. Every source file the sharder
 would mine gets a ladder rung: `discovered → mined → sighted → confirmed →
 grouped → proposed → verified` (`sighted`: a candidate rule awaiting its
 referee cites it; `verified`: every confirming rule in a gate-passed change has
-a `same`/`meets`/`expected_diff` parity verdict — a `failed` verdict never
-advances a file and is listed on the feature page). `tracker.toml` is the only
+a current `same`/`meets`/`expected_diff` parity verdict — one that witnessed the
+scenario as it stands; a `failed` verdict never advances a file and is listed on
+the feature page). A handed-off run climbs on its target's reconciled keys
+instead (see [Reconciling the target](#reconciling-the-target-with-its-run)). `tracker.toml` is the only
 hand-edited file: feature slices (selection globs), exclusions with reasons,
 and per-feature sign-offs. All other files are generated with do-not-edit
 banners.
@@ -161,8 +187,9 @@ uv run ds2 tracker watch --until-done        # exits after the rebuild that sees
 ```
 
 Rule ids exist only once extraction completes, so `ds2 group`, `ds2 packet
-build`, and `ds2 parity prepare` refuse a partial catalog with
-`E_EXTRACT_PARTIAL`; `ds2 status` and `ds2 report` show its phase and counts.
+build`, `ds2 packet set`, `ds2 parity prepare`, and `ds2 handoff export` refuse a
+partial catalog with `E_EXTRACT_PARTIAL`; `ds2 status` and `ds2 report` show its
+phase and counts.
 
 ## Steering a run with dispositions (optional)
 
@@ -171,7 +198,7 @@ matters — suspected defects, below-High-confidence rules, P0s the panel left
 unjudged — the packet loop records a person's answer and the outputs follow it:
 
 ```bash
-uv run ds2 packet build derived-specs/<system>   # writes DISPOSITION_PACKET.md
+uv run ds2 packet build derived-specs/<system>   # writes DISPOSITION_PACKET.md (--group <slug> for one)
 # answer it in markdown: tick one box per rule; change/skip need a note
 uv run ds2 packet ingest --stdin < derived-specs/<system>/DISPOSITION_PACKET.md <run-dir>
 uv run ds2 packet status <run-dir>               # calls needed / decided / open
@@ -195,11 +222,19 @@ runner calls:
 uv run ds2 parity prepare derived-specs/<system>   # harness + adapters (write-once),
                                                    # per-change parity/scenarios.json + seed.sql,
                                                    # tests/acceptance.md, openspec/INDEX.md
-# implement against the acceptance checklists, run the harness via YOUR adapters:
+# implement against the acceptance checklists, then run the harness:
 python .derive-spec/parity/harness.py openspec/changes/<change-id>   # emits verdicts JSON
 uv run ds2 parity record --stdin < <verdicts.json> derived-specs/<system>
 uv run ds2 parity status derived-specs/<system>     # coverage per change + next implementable
 ```
+
+The harness loop is generated; its three seams — `act`, `snapshot`,
+`reduce_state` — raise `NotImplementedError` until you fill them in. They are
+not yet wired to the `adapters/*.py` templates beside it, so edit the harness to
+call your adapters (or implement the seams in place). Each verdict it emits
+carries its change id and the hash of the scenario it ran; `parity record`
+rejects malformed or unknown verdicts (exit 2) and warns when a verdict's
+scenario has changed since (exit 1).
 
 The bootstrap change leads the INDEX by construction; authored edges may be added
 in an optional `analysis/depends.json` (`{"slug": ["other-slug"]}`). Verdicts are
@@ -299,7 +334,7 @@ scenario carries a hash the harness echoes onto its verdict; a verdict whose
 scenario has since changed is stale (`W_PARITY_STALE`) and stops counting —
 re-run the harness. `ds2 tracker build` shows each handed-off run's counts per
 classification and its port changes archived in the target, and `tracker watch`
-rebuilds when a target change file moves.
+rebuilds when a file in one of the target's port changes changes.
 
 ## Configuration (`derive-spec.yaml`, optional)
 
@@ -313,20 +348,27 @@ runner:
   # custom runner only: argv prefix; {prompt} substitutes the prompt,
   # otherwise the prompt is piped to stdin
   command: []
+  extra_args: []        # appended by every adapter (flags that drift between CLI versions)
+  env: {}               # merged over the process environment for runner calls
 extract:
   batch_size: 8         # extractor calls per barrier (max 16)
   referee_batch_size: 8 # rules per referee call (1 = one-call-per-rule fidelity)
   max_rounds: 2         # lens-mode rounds on tiny estates (max 8)
+  module_pattern: ""    # slice the estate (the --pattern flag)
 budgets:
   max_calls: 600
   max_cost_usd: null    # enforced where the runner reports cost (claude)
-  shard_cap: 200        # refuse estates beyond this; slice with a topology
+  shard_cap: 200        # refuse estates beyond this; slice with --pattern
 target:
   stack: "Java 21, Spring Boot 3"
   architecture: docs/target-architecture.md
+openspec:
+  context: "…"          # written into the run's openspec config; the drafting prompts repeat it
 ```
 
-See `derive-spec.yaml.example`. CLI flags override config values.
+ds2 reads the nearest `derive-spec.yaml` at or above the current directory, or
+the file `--config` names. See `derive-spec.yaml.example` for every key with its
+explanation. CLI flags override config values.
 
 ## Runners
 

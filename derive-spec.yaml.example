@@ -34,6 +34,9 @@ extract:
   # lens-mode rounds on tiny estates (< 30 source files); loop-until-dry stops
   # earlier; plugin cap: 8
   max_rounds: 2
+  # slice the estate: a glob matched against shard names and file paths
+  # (the --pattern flag); empty = the whole estate
+  module_pattern: ""
 
 budgets:
   # total runner calls for one run; work that does not fit is skipped and
