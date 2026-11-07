@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: The parity interface is declared once
-`ds2 parity prepare <run|target> --interface http|state` SHALL record the interface as `parity.interface` in that workspace's `openspec/config.yaml`, with the names of the environment variables that hold the two base URLs for `http`, and SHALL generate the harness for it. A later prepare without the flag SHALL use the recorded interface. A run that declares none SHALL be `state`; a target that declares none SHALL use its run's declaration. Without the flag, no `interface` key SHALL be written.
+`ds2 parity prepare <run|target> --interface http|state` SHALL record the interface as `parity.interface` in that workspace's `openspec/config.yaml`, with the two base-URL variable names for `http`, and SHALL generate the harness for it. A later prepare without the flag SHALL use the recorded interface. A run that declares none SHALL be `state`; a target that declares none SHALL use its run's declaration. Without the flag, no `interface` key SHALL be written.
 
 #### Scenario: Declaring HTTP
 - **WHEN** `ds2 parity prepare <run> --interface http` runs over a run whose config has no `parity` block
@@ -142,10 +142,9 @@ never be overwritten.
 `ds2 parity status` SHALL report, per gate-passed change, rules with and without
 verdicts, SHALL warn `W_PARITY_MISSING` for rules without (exiting 1 when any), and
 SHALL name the first implementable change. A run's `openspec/config.yaml` SHALL gain
-each missing parity key (harness path, run command, connection profiles, per-package
-selection rule, and a declared interface with its base-URL variable names) as appended
-text, keeping existing keys, edits, and comments. A target's config SHALL gain only a
-declared interface and its variable names.
+each missing parity key (harness, run command, profiles, selection rule, a declared
+interface and its URL variables) as text, keeping existing keys and comments. A
+target's config SHALL gain only a declared interface and its variable names.
 
 #### Scenario: A fresh prepare reports everything missing
 - **WHEN** `parity status` runs after `parity prepare` with no verdicts recorded
