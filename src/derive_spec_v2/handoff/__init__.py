@@ -292,6 +292,103 @@ def _set_block(text: str, key: str, block: str) -> str:
     return "".join(lines[:start]) + block + "".join(lines[end:])
 
 
+def _indent(line: str) -> int:
+    return len(line) - len(line.lstrip(" "))
+
+
+def _content(line: str) -> bool:
+    stripped = line.strip()
+    return bool(stripped) and not stripped.startswith("#")
+
+
+def _block_end(lines: list[str], start: int, indent: int) -> int:
+    """One past the last content line of the block whose key sits at ``lines[start]``
+    (indent ``indent``); an indentless list (``- item`` at the key's indent) belongs to it."""
+    last = start
+    for j in range(start + 1, len(lines)):
+        if not _content(lines[j]):
+            continue
+        ind = _indent(lines[j])
+        if ind < indent or (ind == indent and not lines[j].lstrip().startswith("- ")):
+            break
+        last = j
+    return last + 1
+
+
+def _child(lines: list[str], start: int, end: int, key: str) -> int | None:
+    """The line of ``key:`` among the direct children of the block lines[start+1:end]."""
+    indent = None
+    for i in range(start + 1, end):
+        if not _content(lines[i]):
+            continue
+        indent = _indent(lines[i]) if indent is None else indent
+        if _indent(lines[i]) == indent and re.match(rf"^\s*{re.escape(key)}\s*:", lines[i]):
+            return i
+    return None
+
+
+def _child_indent(lines: list[str], start: int, end: int, default: int) -> int:
+    return next((_indent(lines[i]) for i in range(start + 1, end) if _content(lines[i])), default)
+
+
+def _empty_value(line: str) -> bool:
+    value = line.split(":", 1)[1].strip()
+    return not value or value.startswith("#")
+
+
+def _list_items(items: list[str], indent: int) -> list[str]:
+    return [" " * indent + yaml.safe_dump([item], allow_unicode=True, width=1000) for item in items]
+
+
+def _append_guidance_text(text: str, missing: dict[str, list[str]]) -> str | None:
+    """Insert only the missing guidance items into an existing ``operations:`` block,
+    as text at the indent its items use, so every existing line — the operator's
+    wrapping and comments included — stays as it was. None when the block's shape
+    (inline or flow-style values) is not one this edits."""
+    lines = text.splitlines(keepends=True)
+    if lines and not lines[-1].endswith("\n"):
+        lines[-1] += "\n"
+    for op_id, items in missing.items():
+        top = next(
+            (
+                i
+                for i, ln in enumerate(lines)
+                if (m := _TOP_LEVEL_KEY.match(ln)) and m.group(1) == "operations"
+            ),
+            None,
+        )
+        if top is None or not _empty_value(lines[top]):
+            return None
+        top_end = _block_end(lines, top, 0)
+        op = _child(lines, top, top_end, op_id)
+        if op is None:
+            indent = _child_indent(lines, top, top_end, 2)
+            block = [f"{' ' * indent}{op_id}:\n", f"{' ' * (indent + 2)}guidance:\n"]
+            lines[top_end:top_end] = block + _list_items(items, indent + 2)
+            continue
+        if not _empty_value(lines[op]):
+            return None
+        op_end = _block_end(lines, op, _indent(lines[op]))
+        guidance = _child(lines, op, op_end, "guidance")
+        if guidance is None:
+            indent = _child_indent(lines, op, op_end, _indent(lines[op]) + 2)
+            lines[op_end:op_end] = [f"{' ' * indent}guidance:\n", *_list_items(items, indent)]
+            continue
+        if not _empty_value(lines[guidance]):
+            return None
+        guidance_end = _block_end(lines, guidance, _indent(lines[guidance]))
+        indent = next(
+            (
+                _indent(lines[i])
+                for i in range(guidance + 1, guidance_end)
+                if lines[i].lstrip().startswith("- ")
+            ),
+            _indent(lines[guidance]) + 2,
+        )
+        lines[guidance_end:guidance_end] = _list_items(items, indent)
+    return "".join(lines)
+
+
 def _config_file(target: Path) -> Path:
     yml = target / "openspec" / "config.yml"
     yaml_path = target / "openspec" / osc.CONFIG_FILENAME
@@ -336,6 +433,7 @@ def write_target_config(target: Path, state: RunStateDoc, architecture: bool) ->
     else:
         merged: dict[str, Any] = dict(operations or {})
         changed = False
+        missing_by_op: dict[str, list[str]] = {}
         for op_id, entries in GUIDANCE.items():
             op = merged.get(op_id) if merged.get(op_id) is not None else {}
             if not isinstance(op, dict):
@@ -348,9 +446,20 @@ def write_target_config(target: Path, state: RunStateDoc, architecture: bool) ->
             missing = [entry for entry in entries if entry not in guidance]
             if missing:
                 merged[op_id] = {**op, "guidance": [*guidance, *missing]}
+                missing_by_op[op_id] = missing
                 changed = True
         if changed:
-            updated = _set_block(updated, "operations", _dump("operations", merged))
+            # append as text when the block exists, so its lines stay as written; the
+            # result must parse to exactly the merge, or the block is re-dumped instead
+            textual = _append_guidance_text(updated, missing_by_op) if operations is not None else None
+            try:
+                parsed = yaml.safe_load(textual) if textual is not None else None
+            except yaml.YAMLError:
+                parsed = None
+            if isinstance(parsed, dict) and parsed.get("operations") == merged:
+                updated = textual  # type: ignore[assignment]
+            else:
+                updated = _set_block(updated, "operations", _dump("operations", merged))
 
     if updated == text:
         return False, findings

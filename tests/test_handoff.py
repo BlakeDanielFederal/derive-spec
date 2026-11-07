@@ -875,3 +875,90 @@ def test_derived_changes_already_in_the_target_are_adopted(tmp_path: Path, fake:
     assert again.adopted == [] and again.kept == ["derive-setup", "derive-alpha"]
     assert all(target.resolve() not in p.resolve().parents or p.name in ("run.json",) for p in again.written)
     assert tree(changes / "derive-setup") == record.exports[0].files
+
+
+# ---------------------------------------------------------------------------
+# guidance is appended as text: the operator's lines survive as written
+
+
+HAND_WRAPPED = """schema: spec-driven
+
+context: |
+  A hand-written port context.
+
+operations:
+  apply:
+    guidance:
+    - Implement changes strictly in openspec/INDEX.md order; the bootstrap change
+      lands first.
+    # keep this comment
+    - >-
+      After implementing, run the parity stack:
+      `make parity CHANGE=<change-id>`.
+  archive:
+    guidance:
+    - Only archive a change whose tasks are fully ticked, whose tests pass, and
+      whose every parity scenario has a verdict.
+
+parity:
+  harness: parity/acts.py
+"""
+
+
+def _is_subsequence(lines: list[str], within: list[str]) -> bool:
+    it = iter(within)
+    return all(any(line == other for other in it) for line in lines)
+
+
+def test_appended_guidance_keeps_every_hand_written_line(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    target = make_target(tmp_path)
+    config = target / "openspec" / "config.yaml"
+    write_text_atomic(config, HAND_WRAPPED)
+    original = yaml.safe_load(HAND_WRAPPED)
+
+    outcome = run_handoff(run, target)
+    assert outcome.exit_code == 0, [f.render() for f in outcome.findings]
+    text = config.read_text(encoding="utf-8")
+    assert _is_subsequence(HAND_WRAPPED.splitlines(), text.splitlines())
+    data = yaml.safe_load(text)
+    assert (
+        data["operations"]["apply"]["guidance"]
+        == original["operations"]["apply"]["guidance"] + APPLY_GUIDANCE
+    )
+    assert data["operations"]["archive"]["guidance"] == (
+        original["operations"]["archive"]["guidance"] + ARCHIVE_GUIDANCE
+    )
+    assert data["parity"] == original["parity"] and data["context"] == original["context"]
+    assert "# keep this comment" in text
+
+    run_handoff(run, target)  # nothing new to append: the file is untouched
+    assert config.read_text(encoding="utf-8") == text
+
+
+def test_a_missing_operation_is_added_as_text(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    target = make_target(tmp_path)
+    config = target / "openspec" / "config.yaml"
+    only_apply = (
+        "schema: spec-driven\n\noperations:\n  apply:\n    guidance:\n"
+        "      - Mine, wrapped\n        by hand.\n"
+    )
+    write_text_atomic(config, only_apply)
+    run_handoff(run, target)
+    text = config.read_text(encoding="utf-8")
+    assert _is_subsequence(only_apply.splitlines(), text.splitlines())
+    data = yaml.safe_load(text)
+    assert data["operations"]["apply"]["guidance"] == ["Mine, wrapped by hand.", *APPLY_GUIDANCE]
+    assert data["operations"]["archive"]["guidance"] == ARCHIVE_GUIDANCE
+
+
+def test_a_flow_style_block_falls_back_to_a_rewrite(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    target = make_target(tmp_path)
+    config = target / "openspec" / "config.yaml"
+    write_text_atomic(config, "schema: spec-driven\noperations:\n  apply: {guidance: [Mine]}\n")
+    run_handoff(run, target)
+    data = yaml.safe_load(config.read_text(encoding="utf-8"))
+    assert data["operations"]["apply"]["guidance"] == ["Mine", *APPLY_GUIDANCE]
+    assert data["operations"]["archive"]["guidance"] == ARCHIVE_GUIDANCE
