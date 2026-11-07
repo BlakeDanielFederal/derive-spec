@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -12,6 +13,7 @@ import pytest
 from derive_spec_v2.budgets import Budgets
 from derive_spec_v2.config import BudgetsConfig, RunnerConfig
 from derive_spec_v2.models.rules import RuleCard
+from derive_spec_v2.propose import openspec_cli as osc
 from derive_spec_v2.runner.base import Runner, RunnerCall, RunnerResult
 from derive_spec_v2.state import Journal
 
@@ -96,3 +98,75 @@ def sample_card(name: str = "Order total includes tax", **overrides: Any) -> Rul
     )
     data.update(overrides)
     return RuleCard.model_validate(data)
+
+
+# ---------------------------------------------------------------------------
+# the openspec CLI faked at the subprocess boundary (handoff and reconciliation tests)
+
+# what `openspec init` 1.15.0 writes into config.yaml (comments only, plus schema)
+INIT_CONFIG = """schema: spec-driven
+
+# Project context (optional)
+# Example:
+#   context: |
+#     Write all artifacts in Spanish
+
+# Per-operation guidance (optional)
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+"""
+
+
+class FakeOpenSpec:
+    """`subprocess.run` stand-in for the openspec binary."""
+
+    def __init__(self) -> None:
+        self.calls: list[list[str]] = []
+        self.version = "1.15.0"
+        self.schema_valid = True
+        self.invalid_changes: set[str] = set()
+
+    def argv(self, first: str) -> list[list[str]]:
+        return [call for call in self.calls if call and call[0] == first]
+
+    def __call__(self, argv, cwd=None, **kwargs):  # noqa: ANN001, ANN003
+        args = list(argv[1:])
+        self.calls.append(args)
+        if args == ["--version"]:
+            return subprocess.CompletedProcess(argv, 0, self.version + "\n", "")
+        if args[0] == "init":
+            target = Path(args[1])
+            for rel in ("openspec/specs/.gitkeep", "openspec/changes/archive/.gitkeep"):
+                (target / rel).parent.mkdir(parents=True, exist_ok=True)
+                (target / rel).write_text("", encoding="utf-8")
+            (target / "openspec" / "config.yaml").write_text(INIT_CONFIG, encoding="utf-8")
+            if args[args.index("--tools") + 1] == "claude":
+                skill = target / ".claude" / "skills" / "openspec-apply-change" / "SKILL.md"
+                skill.parent.mkdir(parents=True)
+                skill.write_text("skill\n", encoding="utf-8")
+            return subprocess.CompletedProcess(argv, 0, "", "")
+        if args[:2] == ["schema", "validate"]:
+            payload = {"name": args[2], "valid": self.schema_valid, "issues": []}
+            if not self.schema_valid:
+                payload["issues"] = [{"level": "error", "path": "schema.yaml", "message": "broken"}]
+            return subprocess.CompletedProcess(argv, 0 if self.schema_valid else 1, json.dumps(payload), "")
+        if args[0] == "validate":
+            ok = args[1] not in self.invalid_changes
+            item = {
+                "id": args[1],
+                "valid": ok,
+                "issues": [] if ok else [{"level": "ERROR", "message": "bad"}],
+            }
+            return subprocess.CompletedProcess(argv, 0 if ok else 1, json.dumps({"items": [item]}), "")
+        raise AssertionError(f"unexpected openspec call: {args}")
+
+
+@pytest.fixture
+def fake(monkeypatch) -> FakeOpenSpec:  # type: ignore[no-untyped-def]
+    recorder = FakeOpenSpec()
+    monkeypatch.setattr(osc.shutil, "which", lambda name: "/usr/local/bin/openspec")
+    monkeypatch.setattr(osc.subprocess, "run", recorder)
+    return recorder

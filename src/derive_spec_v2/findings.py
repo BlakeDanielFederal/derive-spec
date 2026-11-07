@@ -50,6 +50,9 @@ CODES: dict[str, str] = {
     "E_HANDOFF_UNPREPARED": "the run has no gate-passed change prepared for parity; run "
     "`ds2 parity prepare <run>` first",
     "E_HANDOFF_FROZEN": "the run was handed off; its changes are frozen and --force would discard them",
+    # handoff reconciliation (change 7)
+    "E_HANDOFF_KEY": "a port change's evidence keys do not pair: a requirement without a key, a key "
+    "with two entries, a hand key borrowed from another change, or a requirement key with no entry",
     # warnings — recorded, never fatal
     "W_SOURCE_CHANGED": "the source tree changed since the run started",
     "W_CONFIG_CHANGED": "the configuration changed since the run started",
@@ -70,6 +73,12 @@ CODES: dict[str, str] = {
     "W_PARITY_MISSING": "gate-passed rules have no recorded parity verdict",
     "W_HANDOFF_UNEXPORTED": "a change whose gate did not pass was not handed off",
     "W_HANDOFF_KEPT": "a target file or config key handoff would write was edited there and kept",
+    "W_HANDOFF_DEVIATION_UNBACKED": "a requirement was changed (deviation) or dropped (omission) in the "
+    "target without its change or skip disposition",
+    "W_HANDOFF_SPEC_STALE": "an acceptance entry was corrected in the target but its requirement was not",
+    "W_CITATION_UNRESOLVED": "an edited or added acceptance entry cites a range that does not resolve "
+    "inside the legacy source root",
+    "W_PARITY_STALE": "a parity verdict witnessed a scenario that has since changed; it no longer counts",
 }
 
 

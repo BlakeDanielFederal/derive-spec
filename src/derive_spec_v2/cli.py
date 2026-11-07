@@ -340,17 +340,20 @@ app.add_typer(parity_app, name="parity")
 
 @parity_app.command("prepare")
 def parity_prepare(
-    output: Path = typer.Argument(..., help="run output directory"),
+    output: Path = typer.Argument(..., help="run output directory, or a handed-off target"),
     json_output: bool = JsonOpt,
 ) -> None:
-    """Generate harness, adapters, per-change skeletons, and the INDEX (zero runner calls)."""
-    from derive_spec_v2.parity import load_run, prepare
+    """Generate harness, adapters, per-change skeletons, and the INDEX (zero runner calls).
 
-    ctx, findings = load_run(output)
+    Over a handed-off target: rewrite only each active port change's
+    parity/scenarios.json from its acceptance entries."""
+    from derive_spec_v2.parity import prepare, prepare_target
+
+    ctx, findings = _load_parity_run(output)
     if ctx is None:
         _emit({"output": str(output)}, findings, as_json=json_output, exit_code=2)
         return
-    result = prepare(ctx)
+    result = prepare_target(ctx) if ctx.target is not None else prepare(ctx)
     payload = {
         "written": [str(p) for p in result.written],
         "kept": result.kept,
@@ -368,7 +371,10 @@ def _load_parity_run(path: Path):
     run_dir, findings = resolve_run_dir(path)
     if run_dir is None:
         return None, findings
-    return load_run(run_dir)
+    ctx, findings = load_run(run_dir)
+    if ctx is not None and run_dir != path:
+        ctx.target = path  # pointed at the target: reconcile against it, even if moved
+    return ctx, findings
 
 
 StdinOpt = typer.Option(
@@ -391,12 +397,13 @@ def parity_record(
     if ctx is None:
         _emit({"output": str(output)}, findings, as_json=json_output, exit_code=2)
         return
-    recorded, rejects = record_verdicts(ctx, sys.stdin.read())
+    recorded, findings = record_verdicts(ctx, sys.stdin.read())
+    rejects = [f for f in findings if f.level == "error"]
     _emit(
         {"recorded": recorded, "rejected": len(rejects)},
-        rejects,
+        findings,
         as_json=json_output,
-        exit_code=2 if rejects else 0,
+        exit_code=2 if rejects else (1 if findings else 0),
     )
 
 
@@ -422,8 +429,15 @@ def parity_status_cmd(
 # -- target handoff (deterministic; zero runner calls) ------------------------
 
 
-@app.command()
-def handoff(
+handoff_app = typer.Typer(
+    help="Hand a finished run off into the target repo, and reconcile the target with its run.",
+    no_args_is_help=True,
+)
+app.add_typer(handoff_app, name="handoff")
+
+
+@handoff_app.command("export")
+def handoff_export(
     run: Path = typer.Argument(..., help="finished, parity-prepared run output directory"),
     into: Path = typer.Option(..., "--into", help="existing target repo directory to hand off into"),
     tools: str | None = typer.Option(
@@ -439,6 +453,37 @@ def handoff(
 
     outcome = run_handoff(run, into, tools=tools)
     _emit(outcome.payload(), outcome.findings, as_json=json_output, exit_code=outcome.exit_code)
+
+
+@handoff_app.command("check")
+def handoff_check(
+    path: Path = typer.Argument(..., help="a handed-off run, or the target its .derive-spec/run.json links"),
+    change: str | None = typer.Option(None, "--change", help="report one port change id only"),
+    json_output: bool = JsonOpt,
+) -> None:
+    """Classify every edit in the target's port changes against the run's frozen copies (writes nothing)."""
+    from derive_spec_v2.reconcile import reconcile, resolve_pair
+
+    pair, findings = resolve_pair(path)
+    if pair is None:
+        _emit({"path": str(path)}, findings, as_json=json_output, exit_code=2)
+        return
+    result = reconcile(pair)
+    if change is not None and not any(c.change_id == change for c in result.changes):
+        _emit(
+            {"path": str(path)},
+            [error("E_CONFIG", f"no legacy-port change '{change}' in {pair.target}")],
+            as_json=json_output,
+            exit_code=2,
+        )
+        return
+    findings = [
+        finding
+        for port in result.changes
+        if change is None or port.change_id == change
+        for finding in port.findings
+    ]
+    _emit(result.payload(change), findings, as_json=json_output, exit_code=1 if findings else 0)
 
 
 # -- the packet command group (optional steering; zero runner calls) --------
@@ -499,6 +544,30 @@ def packet_ingest(
         as_json=json_output,
         exit_code=2 if findings else 0,
     )
+
+
+@packet_app.command("set")
+def packet_set(
+    path: Path = typer.Argument(..., help="run output directory, or its handed-off target"),
+    key: str = typer.Argument(..., help="rule id or hand key (<change-id>/hN)"),
+    disposition: str = typer.Argument(..., help="keep | change | skip | not-sure"),
+    note: str = typer.Option("", "--note", help="recorded word for word; required for change and skip"),
+    json_output: bool = JsonOpt,
+) -> None:
+    """Record one disposition without a packet round-trip (provenance: set)."""
+    from derive_spec_v2.packet import set_disposition
+
+    run_dir, findings = resolve_run_dir(path)
+    if run_dir is None:
+        _emit({"path": str(path)}, findings, as_json=json_output, exit_code=2)
+        return
+    entry, findings = set_disposition(
+        run_dir, key, disposition, note, target=path if run_dir != path else None
+    )
+    if entry is None:
+        _emit({"recorded": 0}, findings, as_json=json_output, exit_code=2)
+        return
+    _emit({"recorded": 1, "entry": entry.model_dump()}, [], as_json=json_output)
 
 
 @packet_app.command("status")

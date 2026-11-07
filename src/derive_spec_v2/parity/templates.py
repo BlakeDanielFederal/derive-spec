@@ -20,7 +20,7 @@ Outcomes are DATABASE STATE of the objects the change's seed names — never HTT
 codes or message text. Each side is judged against the rule's own expected
 outcome (THEN); emit one verdict per scenario key to stdout as JSON:
 
-    {"verdicts": [{"ruleId": "...", "change": "<change-id>",
+    {"verdicts": [{"ruleId": "...", "change": "<change-id>", "scenarioHash": "<the scenario's hash>",
                    "verdict": "same|meets|expected_diff|failed",
                    "expectedNote": "", "runId": "<this run's id>", "date": "YYYY-MM-DD"}]}
 
@@ -67,6 +67,7 @@ def main() -> None:
         verdicts.append({
             "ruleId": scenario["key"],
             "change": SCENARIOS["change"],
+            "scenarioHash": scenario.get("hash", ""),  # the scenario this verdict witnessed
             "verdict": verdict,
             "expectedNote": "",
             "runId": "parity-local",

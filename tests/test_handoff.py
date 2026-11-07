@@ -10,12 +10,11 @@ from __future__ import annotations
 
 import hashlib
 import json
-import subprocess
 from pathlib import Path
 
 import pytest
 import yaml
-from conftest import StubRunner
+from conftest import FakeOpenSpec, StubRunner
 from test_parity import _verdicts, make_run_dir
 from typer.testing import CliRunner
 
@@ -32,75 +31,6 @@ from derive_spec_v2.models.parity import parity_path
 from derive_spec_v2.parity import load_run, prepare
 from derive_spec_v2.propose import openspec_cli as osc
 from derive_spec_v2.textio import write_text_atomic
-
-# what `openspec init` 1.15.0 writes into config.yaml (comments only, plus schema)
-INIT_CONFIG = """schema: spec-driven
-
-# Project context (optional)
-# Example:
-#   context: |
-#     Write all artifacts in Spanish
-
-# Per-operation guidance (optional)
-# Example:
-#   operations:
-#     apply:
-#       guidance:
-#         - Keep test summaries concise
-"""
-
-
-class FakeOpenSpec:
-    """`subprocess.run` stand-in for the openspec binary."""
-
-    def __init__(self) -> None:
-        self.calls: list[list[str]] = []
-        self.version = "1.15.0"
-        self.schema_valid = True
-        self.invalid_changes: set[str] = set()
-
-    def argv(self, first: str) -> list[list[str]]:
-        return [call for call in self.calls if call and call[0] == first]
-
-    def __call__(self, argv, cwd=None, **kwargs):  # noqa: ANN001, ANN003
-        args = list(argv[1:])
-        self.calls.append(args)
-        if args == ["--version"]:
-            return subprocess.CompletedProcess(argv, 0, self.version + "\n", "")
-        if args[0] == "init":
-            target = Path(args[1])
-            for rel in ("openspec/specs/.gitkeep", "openspec/changes/archive/.gitkeep"):
-                (target / rel).parent.mkdir(parents=True, exist_ok=True)
-                (target / rel).write_text("", encoding="utf-8")
-            (target / "openspec" / "config.yaml").write_text(INIT_CONFIG, encoding="utf-8")
-            if args[args.index("--tools") + 1] == "claude":
-                skill = target / ".claude" / "skills" / "openspec-apply-change" / "SKILL.md"
-                skill.parent.mkdir(parents=True)
-                skill.write_text("skill\n", encoding="utf-8")
-            return subprocess.CompletedProcess(argv, 0, "", "")
-        if args[:2] == ["schema", "validate"]:
-            payload = {"name": args[2], "valid": self.schema_valid, "issues": []}
-            if not self.schema_valid:
-                payload["issues"] = [{"level": "error", "path": "schema.yaml", "message": "broken"}]
-            return subprocess.CompletedProcess(argv, 0 if self.schema_valid else 1, json.dumps(payload), "")
-        if args[0] == "validate":
-            ok = args[1] not in self.invalid_changes
-            item = {
-                "id": args[1],
-                "valid": ok,
-                "issues": [] if ok else [{"level": "ERROR", "message": "bad"}],
-            }
-            return subprocess.CompletedProcess(argv, 0 if ok else 1, json.dumps({"items": [item]}), "")
-        raise AssertionError(f"unexpected openspec call: {args}")
-
-
-@pytest.fixture
-def fake(monkeypatch) -> FakeOpenSpec:  # type: ignore[no-untyped-def]
-    recorder = FakeOpenSpec()
-    monkeypatch.setattr(osc.shutil, "which", lambda name: "/usr/local/bin/openspec")
-    monkeypatch.setattr(osc.subprocess, "run", recorder)
-    return recorder
-
 
 # ---------------------------------------------------------------------------
 # fixtures: a finished, prepared run with two gate-passed changes and one gate-failed
@@ -841,7 +771,7 @@ def test_cli_handoff_payload_and_clean_repeat(tmp_path: Path, fake: FakeOpenSpec
     run = make_run(tmp_path)
     target = make_target(tmp_path)
     cli = CliRunner()
-    first = cli.invoke(app, ["handoff", str(run), "--into", str(target), "--json"])
+    first = cli.invoke(app, ["handoff", "export", str(run), "--into", str(target), "--json"])
     assert first.exit_code == 0, first.output
     payload = json.loads(first.output)
     assert payload["target"] == str(target.resolve()) and payload["runId"] == "run-run-a"
@@ -854,7 +784,7 @@ def test_cli_handoff_payload_and_clean_repeat(tmp_path: Path, fake: FakeOpenSpec
     assert sorted(c[1] for c in fake.argv("validate")) == ["derive-alpha", "derive-setup"]
     assert all("--strict" in c for c in fake.argv("validate"))
 
-    second = cli.invoke(app, ["handoff", str(run), "--into", str(target), "--json"])
+    second = cli.invoke(app, ["handoff", "export", str(run), "--into", str(target), "--json"])
     assert second.exit_code == 0, second.output
     again = json.loads(second.output)
     assert again["exported"] == [] and again["kept"] == ["derive-setup", "derive-alpha"]
@@ -867,7 +797,7 @@ def test_cli_gate_failure_keeps_files_and_exits_1(tmp_path: Path, fake: FakeOpen
     fake.schema_valid = False
     run = make_run(tmp_path, failed=False)
     target = make_target(tmp_path)
-    result = CliRunner().invoke(app, ["handoff", str(run), "--into", str(target), "--json"])
+    result = CliRunner().invoke(app, ["handoff", "export", str(run), "--into", str(target), "--json"])
     assert result.exit_code == 1, result.output
     gate = [f for f in json.loads(result.output)["findings"] if f["code"] == "E_GATE_FAILED"]
     assert sorted(f["element"] for f in gate) == ["derive-alpha", SCHEMA_NAME]
@@ -876,6 +806,72 @@ def test_cli_gate_failure_keeps_files_and_exits_1(tmp_path: Path, fake: FakeOpen
 
 def test_cli_refusal_exits_2(tmp_path: Path, fake: FakeOpenSpec) -> None:
     run = make_run(tmp_path)
-    result = CliRunner().invoke(app, ["handoff", str(run), "--into", str(tmp_path / "nope"), "--json"])
+    result = CliRunner().invoke(
+        app, ["handoff", "export", str(run), "--into", str(tmp_path / "nope"), "--json"]
+    )
     assert result.exit_code == 2
     assert json.loads(result.output)["findings"][0]["code"] == "E_HANDOFF_TARGET"
+
+
+# ---------------------------------------------------------------------------
+# the command group (add-handoff-reconciliation D12)
+
+
+def test_the_handoff_group_lists_export_and_check() -> None:
+    result = CliRunner().invoke(app, ["handoff", "--help"])
+    assert result.exit_code == 0
+    assert "export" in result.output and "check" in result.output
+
+
+def test_the_old_handoff_form_is_a_usage_error(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    target = make_target(tmp_path)
+    before_run, before_target = tree(run), tree(target)
+    result = CliRunner().invoke(app, ["handoff", str(run), "--into", str(target), "--json"])
+    assert result.exit_code == 2
+    assert tree(run) == before_run and tree(target) == before_target
+    assert fake.calls == []
+
+
+# ---------------------------------------------------------------------------
+# adoption (add-handoff-reconciliation D13): a port copied in by hand
+
+
+def test_derived_changes_already_in_the_target_are_adopted(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    import shutil
+
+    run = make_run(tmp_path, failed=False)
+    target = make_target(tmp_path)
+    changes = target / "openspec" / "changes"
+    shutil.copytree(run / "openspec" / "changes" / "derive-setup", changes / "derive-setup")
+    shutil.copytree(
+        run / "openspec" / "changes" / "derive-alpha", changes / "archive" / "2026-11-04-derive-alpha"
+    )
+    archived = changes / "archive" / "2026-11-04-derive-alpha"
+    before = {"setup": tree(changes / "derive-setup"), "alpha": tree(archived)}
+
+    outcome = run_handoff(run, target)
+    assert outcome.exit_code == 0, [f.render() for f in outcome.findings]
+    assert outcome.adopted == ["derive-setup", "derive-alpha"]
+    assert outcome.exported == [] and outcome.kept == []
+    for name, directory in (("setup", changes / "derive-setup"), ("alpha", archived)):
+        meta = (directory / ".openspec.yaml").read_text(encoding="utf-8")
+        assert meta == "schema: legacy-port\ncreated: 2026-11-04\n"
+        after = tree(directory)
+        assert {k: v for k, v in after.items() if k != ".openspec.yaml"} == {
+            k: v for k, v in before[name].items() if k != ".openspec.yaml"
+        }
+    record = load_record(run)
+    assert record is not None
+    assert [(e.changeId, e.adopted) for e in record.exports] == [
+        ("derive-setup", True),
+        ("derive-alpha", True),
+    ]
+    assert record.exports[0].files == tree(changes / "derive-setup")
+    assert record.history[-1].adopted == ["derive-setup", "derive-alpha"]
+    assert outcome.payload()["adopted"] == ["derive-setup", "derive-alpha"]
+
+    again = run_handoff(run, target)
+    assert again.adopted == [] and again.kept == ["derive-setup", "derive-alpha"]
+    assert all(target.resolve() not in p.resolve().parents or p.name in ("run.json",) for p in again.written)
+    assert tree(changes / "derive-setup") == record.exports[0].files

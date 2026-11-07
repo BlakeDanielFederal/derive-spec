@@ -30,6 +30,9 @@ class HandoffExport(BaseModel):
     changeId: str
     at: str
     files: dict[str, str] = Field(default_factory=dict)  # change-relative path → sha256
+    # found already in the target (copied in by hand) and adopted: only its
+    # .openspec.yaml schema line was written; the run copy is still the baseline
+    adopted: bool = False
 
 
 class HandoffEvent(BaseModel):
@@ -37,6 +40,7 @@ class HandoffEvent(BaseModel):
 
     at: str
     exported: list[str] = Field(default_factory=list)
+    adopted: list[str] = Field(default_factory=list)
     kept: list[str] = Field(default_factory=list)
     unexported: list[str] = Field(default_factory=list)
     tools: str = ""

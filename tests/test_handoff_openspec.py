@@ -95,7 +95,9 @@ def test_handoff_end_to_end(tmp_path: Path, monkeypatch) -> None:  # type: ignor
 
     target = tmp_path / "target"
     target.mkdir()
-    handed = cli.invoke(app, ["handoff", str(run), "--into", str(target), "--tools", "claude", "--json"])
+    handed = cli.invoke(
+        app, ["handoff", "export", str(run), "--into", str(target), "--tools", "claude", "--json"]
+    )
     assert handed.exit_code == 0, handed.output
     payload = json.loads(handed.output)
     exported = payload["exported"]
@@ -133,7 +135,160 @@ def test_handoff_end_to_end(tmp_path: Path, monkeypatch) -> None:  # type: ignor
     assert "RULE-NNN" not in rules and "acceptance" not in rules and "evidence" not in rules
     assert "legacy-port" not in ci["instruction"]
 
-    again = cli.invoke(app, ["handoff", str(run), "--into", str(target), "--json"])
+    again = cli.invoke(app, ["handoff", "export", str(run), "--into", str(target), "--json"])
     assert again.exit_code == 0, again.output
     repeat = json.loads(again.output)
     assert repeat["exported"] == [] and sorted(repeat["kept"]) == sorted(exported)
+
+
+# ---------------------------------------------------------------------------
+# reconciliation end to end (add-handoff-reconciliation)
+
+_SPEC_HEAD = (
+    "# Spec Delta\n\n## Purpose\nThe listed capability carries the derived behavior of the rebuilt "
+    "system, traced to cited legacy code.\n\n## ADDED Requirements\n\n"
+)
+
+
+def _requirement(name: str, then: str) -> str:
+    return (
+        f"### Requirement: {name}\nThe system SHALL {then}.\n\n"
+        f"#### Scenario: {name.split(' (')[0]}\n- **WHEN** payroll runs\n- **THEN** it {then}\n\n"
+    )
+
+
+def _rewrite(path: Path, old: str, new: str) -> None:
+    text = path.read_text(encoding="utf-8")
+    assert old in text, (path, old)
+    path.write_text(text.replace(old, new, 1), encoding="utf-8")
+
+
+def test_reconciliation_end_to_end(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from test_e2e_stub import FIXTURE, make_full_stub
+    from typer.testing import CliRunner
+
+    from derive_spec_v2.cli import app
+
+    stub = make_full_stub()
+    monkeypatch.setattr("derive_spec_v2.cli.get_runner", lambda cfg: stub)
+    cli = CliRunner()
+    run = tmp_path / "derived"
+    assert (
+        cli.invoke(app, ["run", str(FIXTURE), "--output", str(run), "--target-stack", "Go 1.23"]).exit_code
+        == 0
+    )
+    # the stub drafts one generic requirement per change; give each rule its keyed
+    # requirement, as ds2's real drafts do, before the run is prepared and frozen
+    changes = run / "openspec" / "changes"
+    (changes / "derive-tiny-cobol-setup" / "specs" / "platform" / "foundation" / "spec.md").write_text(
+        _SPEC_HEAD
+        + _requirement("Overtime multiplier (RULE-001)", "pays overtime at 1.5x")
+        + _requirement("Check records (RULE-004)", "creates a check record per employee"),
+        encoding="utf-8",
+    )
+    (changes / "derive-payroll-guards" / "specs" / "payroll" / "guards" / "spec.md").write_text(
+        _SPEC_HEAD
+        + _requirement("Deduction cap (RULE-002)", "caps deductions at 500")
+        + _requirement("Hours range (RULE-003)", "accepts hours from 1 to 80"),
+        encoding="utf-8",
+    )
+    assert cli.invoke(app, ["parity", "prepare", str(run), "--json"]).exit_code == 0
+    target = tmp_path / "target"
+    target.mkdir()
+    handed = cli.invoke(
+        app, ["handoff", "export", str(run), "--into", str(target), "--tools", "none", "--json"]
+    )
+    assert handed.exit_code == 0, handed.output
+
+    fresh = cli.invoke(app, ["handoff", "check", str(target), "--json"])
+    assert fresh.exit_code == 0, fresh.output
+    assert json.loads(fresh.output)["counts"]["untouched"] == 4
+
+    # a verdict recorded before the operator touches anything
+    pre = {"verdicts": [{"ruleId": "RULE-001", "change": "derive-tiny-cobol-setup", "verdict": "same"}]}
+    assert cli.invoke(app, ["parity", "record", "--stdin", str(target)], input=json.dumps(pre)).exit_code == 0
+
+    setup = target / "openspec" / "changes" / "derive-tiny-cobol-setup"
+    guards = target / "openspec" / "changes" / "derive-payroll-guards"
+    setup_spec = setup / "specs" / "platform" / "foundation" / "spec.md"
+    guards_spec = guards / "specs" / "payroll" / "guards" / "spec.md"
+    # correct RULE-001 (both files), deviate RULE-004 (spec only)
+    _rewrite(
+        setup / "tests" / "acceptance.md", "Then: Overtime multiplier is 1.5x applies", "Then: overtime is 2x"
+    )
+    _rewrite(setup_spec, "it pays overtime at 1.5x", "it pays overtime at 2x")
+    _rewrite(setup_spec, "it creates a check record per employee", "it creates one batched check record")
+    # refute RULE-003 (both removed), add a missed rule in place
+    text = guards_spec.read_text(encoding="utf-8")
+    guards_spec.write_text(text.split("### Requirement: Hours range")[0], encoding="utf-8")
+    acceptance = guards / "tests" / "acceptance.md"
+    text = acceptance.read_text(encoding="utf-8")
+    head, _, _ = text.partition("## RULE-003")
+    acceptance.write_text(
+        head
+        + "## derive-payroll-guards/h1 — Negative pay is rejected\n\nGiven: an employee\nWhen: net pay is "
+        "negative\nThen: the record is rejected\n\nEdge cases: none\nCitation: `PAYROLL.cbl:1-3`\n",
+        encoding="utf-8",
+    )
+    with guards_spec.open("a", encoding="utf-8") as handle:
+        handle.write("\n" + _requirement("Negative pay (derive-payroll-guards/h1)", "rejects negative pay"))
+    archived = subprocess.run(
+        ["openspec", "archive", "derive-payroll-guards", "--yes"],
+        cwd=target,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert archived.returncode == 0, archived.stdout + archived.stderr
+
+    checked = cli.invoke(app, ["handoff", "check", str(target), "--json"])
+    assert checked.exit_code == 1
+    report = json.loads(checked.output)
+    by_key = {
+        (c["change"], k["key"]): (c["location"], k["classification"], k["tier"])
+        for c in report["changes"]
+        for k in c["keys"]
+    }
+    assert by_key == {
+        ("derive-tiny-cobol-setup", "RULE-001"): ("active", "correction", "resolved"),
+        ("derive-tiny-cobol-setup", "RULE-004"): ("active", "deviation", "verified"),
+        ("derive-payroll-guards", "RULE-002"): ("archived", "untouched", "verified"),
+        ("derive-payroll-guards", "RULE-003"): ("archived", "refuted", None),
+        ("derive-payroll-guards", "derive-payroll-guards/h1"): ("archived", "added", "resolved"),
+    }
+    assert [f["code"] for f in report["findings"]] == ["W_HANDOFF_DEVIATION_UNBACKED"]
+
+    backed = cli.invoke(
+        app, ["packet", "set", str(target), "RULE-004", "change", "--note", "batched checks, same totals"]
+    )
+    assert backed.exit_code == 0, backed.output
+    clean = cli.invoke(app, ["handoff", "check", str(target), "--json"])
+    assert clean.exit_code == 0 and json.loads(clean.output)["findings"] == []
+
+    regenerated = cli.invoke(app, ["parity", "prepare", str(target), "--json"])
+    assert regenerated.exit_code == 0, regenerated.output
+    scenarios = json.loads((setup / "parity" / "scenarios.json").read_text(encoding="utf-8"))
+    assert scenarios["generatedFrom"] == "tests/acceptance.md"
+    assert next(s for s in scenarios["scenarios"] if s["key"] == "RULE-001")["expected"] == "overtime is 2x"
+
+    status = cli.invoke(app, ["parity", "status", str(target), "--json"])
+    assert status.exit_code == 1
+    stale = [f for f in json.loads(status.output)["findings"] if f["code"] == "W_PARITY_STALE"]
+    assert [f["element"] for f in stale] == ["RULE-001"]
+
+    home = tmp_path / "tracker"
+    assert cli.invoke(app, ["tracker", "init", str(FIXTURE), "--home", str(home)]).exit_code == 0
+    built = cli.invoke(app, ["tracker", "build", "--home", str(home), "--json"])
+    assert built.exit_code == 0, built.output
+    data = json.loads((home / "data" / "tracker.json").read_text(encoding="utf-8"))
+    (row,) = [r for r in data["runs"] if r["directory"] == "derived"]
+    assert row["reconciliation"] == {
+        "untouched": 1,
+        "correction": 1,
+        "deviation": 1,
+        "evidence-only": 0,
+        "omitted": 0,
+        "refuted": 1,
+        "added": 1,
+        "archived": 1,
+    }

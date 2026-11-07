@@ -1,6 +1,6 @@
 """Target handoff — deliver a finished run into the modern target repo.
 
-`ds2 handoff <run> --into <target>` initializes the target's openspec workspace
+`ds2 handoff export <run> --into <target>` initializes the target's openspec workspace
 (tools from the run's runner, profile pinned to ``core``), writes the port
 context and apply/archive guidance additively, installs the bundled
 ``legacy-port`` schema, copies every gate-passed change (re-pinned to that
@@ -105,6 +105,7 @@ class HandoffOutcome:
     target: Path
     run_id: str = ""
     exported: list[str] = field(default_factory=list)
+    adopted: list[str] = field(default_factory=list)
     kept: list[str] = field(default_factory=list)
     unexported: list[str] = field(default_factory=list)
     written: list[Path] = field(default_factory=list)
@@ -126,6 +127,7 @@ class HandoffOutcome:
             "target": str(self.target),
             "runId": self.run_id,
             "exported": self.exported,
+            "adopted": self.adopted,
             "kept": self.kept,
             "unexported": self.unexported,
             "written": [str(p) for p in self.written],
@@ -424,14 +426,17 @@ def install_schema(
 # changes (write-once)
 
 
-def _in_target(target: Path, change_id: str) -> bool:
+def _target_change_dir(target: Path, change_id: str) -> Path | None:
+    """The change's directory in the target, active or archived; None when absent."""
     changes = target / "openspec" / "changes"
     if (changes / change_id).exists():
-        return True
+        return changes / change_id
     archive = changes / "archive"
-    return archive.is_dir() and any(
-        (m := _ARCHIVED.match(entry.name)) and m.group(1) == change_id for entry in archive.iterdir()
-    )
+    if archive.is_dir():
+        for entry in sorted(archive.iterdir()):
+            if (m := _ARCHIVED.match(entry.name)) and m.group(1) == change_id:
+                return entry
+    return None
 
 
 def _pin_schema(text: str) -> str:
@@ -452,6 +457,24 @@ def _restamp(text: str, run_id: str, at: str) -> str:
     if text.startswith("<!--") and (end := text.find("-->")) != -1:
         return banner + text[end + 3 :]
     return banner + "\n\n" + text
+
+
+def adopt_change(change_dir: Path, change_id: str, at: str) -> tuple[HandoffExport, Path | None]:
+    """Adopt a derived change found already in the target (a port copied in by
+    hand): rewrite only the schema line of its .openspec.yaml, and record the
+    hashes of its files as they stand after that. Returns (export, written path)."""
+    meta = change_dir / ".openspec.yaml"
+    old = meta.read_text(encoding="utf-8") if meta.is_file() else ""
+    new = _pin_schema(old)
+    written = None
+    if new != old:
+        write_text_atomic(meta, new)
+        written = meta
+    hashes = {
+        path.relative_to(change_dir).as_posix(): sha256_hex(path.read_bytes())
+        for path in _tree_files(change_dir)
+    }
+    return HandoffExport(changeId=change_id, at=at, files=hashes, adopted=True), written
 
 
 def export_change(run: Path, target: Path, change_id: str, run_id: str, at: str) -> HandoffExport:
@@ -597,8 +620,9 @@ def run_handoff(run: Path, target: Path, *, tools: str | None = None) -> Handoff
     outcome.findings.extend(findings)
     outcome.kept_files.extend(f.element or "" for f in findings)
 
-    # -- changes: gate-passed ones once each; the rest reported
+    # -- changes: gate-passed ones once each (adopted when already there); the rest reported
     exports: list[HandoffExport] = []
+    recorded = set(record.exported_ids()) if record else set()
     for change in state.propose.changes:
         if change.status != "gate-passed":
             outcome.unexported.append(change.changeId)
@@ -611,8 +635,16 @@ def run_handoff(run: Path, target: Path, *, tools: str | None = None) -> Handoff
                 )
             )
             continue
-        if _in_target(target, change.changeId):
-            outcome.kept.append(change.changeId)
+        if (present := _target_change_dir(target, change.changeId)) is not None:
+            if change.changeId in recorded:
+                outcome.kept.append(change.changeId)
+                continue
+            # derived, but copied in before any handoff recorded it: adopt it
+            adopted, meta = adopt_change(present, change.changeId, at)
+            exports.append(adopted)
+            outcome.adopted.append(change.changeId)
+            if meta is not None:
+                outcome.written.append(meta)
             continue
         export = export_change(run, target, change.changeId, state.runId, at)
         exports.append(export)
@@ -648,6 +680,7 @@ def run_handoff(run: Path, target: Path, *, tools: str | None = None) -> Handoff
         HandoffEvent(
             at=at,
             exported=outcome.exported,
+            adopted=outcome.adopted,
             kept=outcome.kept,
             unexported=outcome.unexported,
             tools=outcome.tools,
@@ -698,6 +731,7 @@ __all__ = [
     "SCHEMA_VERSION",
     "TOOLS_BY_RUNNER",
     "HandoffOutcome",
+    "adopt_change",
     "check_openspec",
     "check_target",
     "default_tools",

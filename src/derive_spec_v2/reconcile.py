@@ -1,0 +1,647 @@
+"""Handoff reconciliation — what the operator did to each handed-off behavior.
+
+Zero runner calls, nothing written. A handed-off run's frozen change copies are
+the baseline; the linked target's `legacy-port` changes are the working copies.
+Both are read by the same readers (requirement blocks and acceptance entries,
+whitespace runs collapsed), paired by evidence key, and every key is classified
+by which file changed:
+
+    requirement and entry changed → correction     (legacy was misread)
+    requirement only              → deviation      (needs a `change` disposition)
+    entry only                    → evidence-only  (W_HANDOFF_SPEC_STALE)
+    both removed                  → refuted
+    requirement removed           → omitted        (needs a `skip` disposition)
+    new key / hand-written change → added
+    nothing changed               → untouched
+
+Entries that differ from the baseline have their citations checked against
+the legacy source (tier `resolved` or `asserted`); untouched derived entries
+keep tier `verified`. Parity, `packet set`, and the tracker read the same
+result, so the classification exists in one place.
+
+This module imports models only, so parity and the tracker can use it without
+an import cycle through the handoff package.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from derive_spec_v2.findings import Finding, error, warning
+from derive_spec_v2.models.disposition import DispositionEntry, latest_answers, load_store
+from derive_spec_v2.models.handoff import HandoffRecord, load_record, resolve_run_dir
+from derive_spec_v2.models.rules import RuleCard
+from derive_spec_v2.models.state import RunStateDoc
+from derive_spec_v2.state import STATE_DIRNAME, STATE_FILENAME
+from derive_spec_v2.textio import sha256_text
+
+PORT_SCHEMA = "legacy-port"
+ACCEPTANCE_REL = "tests/acceptance.md"
+CLASSES = ("untouched", "correction", "deviation", "evidence-only", "omitted", "refuted", "added")
+TIERS = ("verified", "resolved", "asserted")
+
+KEY_PATTERN = r"RULE-\d+|[a-z0-9][a-z0-9-]*/h\d+"
+_KEY_RE = re.compile(rf"^(?:{KEY_PATTERN})$")
+_HAND_KEY_RE = re.compile(r"^(?P<change>[a-z0-9][a-z0-9-]*)/h\d+$")
+_REQUIREMENT_RE = re.compile(r"^###\s+Requirement:\s*(?P<name>.+?)\s*$")
+_SUFFIX_RE = re.compile(r"\((?P<keys>[^()]*)\)\s*$")
+_ENTRY_RE = re.compile(r"^##\s+(?P<key>\S+)\s+[—–-]\s+(?P<name>.+?)\s*$")
+_LABELS = {
+    "given": "Given:",
+    "when": "When:",
+    "then": "Then:",
+    "edge": "Edge cases:",
+    "citation": "Citation:",
+}
+_RANGE_RE = re.compile(r"(?P<path>[^\s`,;]+?):(?P<start>\d+)(?:-(?P<end>\d+))?(?=[\s`,;]|$)")
+_ARCHIVED_RE = re.compile(r"^\d{4}-\d{2}-\d{2}-(?P<id>.+)$")
+# a thematic break ends a block: what follows it (a hand-added checklist, notes) is not the entry
+_BREAK_RE = re.compile(r"^\s*(?:-{3,}|\*{3,}|_{3,})\s*$")
+
+
+def _ends_block(line: str) -> bool:
+    return line.startswith("## ") or line.startswith("# ") or bool(_BREAK_RE.match(line))
+
+
+# ---------------------------------------------------------------------------
+# normalization and the scenario hash
+
+
+def normalize(text: str) -> str:
+    """Whitespace runs collapsed: re-wrapping a paragraph is not an edit."""
+    return " ".join(text.split())
+
+
+def _edge_text(edge: str) -> str:
+    text = normalize(edge)
+    return "" if text.lower() == "none" else text
+
+
+def _citation_text(citation: str) -> str:
+    return normalize(citation).strip("`").strip()
+
+
+def scenario_hash(given: str, when: str, then: str, edge_cases: str, citation: str) -> str:
+    """sha256 of a scenario's normalized Given/When/Then/edge cases/citation.
+
+    One normalization for both sources — a catalog rule and the acceptance entry
+    prepare rendered from it hash the same, so an untouched rule keeps its hash
+    across a handoff.
+    """
+    parts = [
+        normalize(given),
+        normalize(when),
+        normalize(then),
+        _edge_text(edge_cases),
+        _citation_text(citation),
+    ]
+    return sha256_text("\x1f".join(parts))
+
+
+def catalog_scenario(rule: RuleCard) -> dict[str, Any]:
+    """A rule card as a parity scenario (the shape scenarios.json carries)."""
+    edge = "; ".join(rule.edgeCases)
+    return {
+        "key": rule.ruleId or "",
+        "given": rule.given,
+        "act": rule.when,
+        "expected": rule.then,
+        "edgeCases": list(rule.edgeCases),
+        "citation": rule.source,
+        "hash": scenario_hash(rule.given, rule.when, rule.then, edge, rule.source),
+    }
+
+
+# ---------------------------------------------------------------------------
+# readers
+
+
+@dataclass(frozen=True)
+class Requirement:
+    name: str
+    keys: tuple[str, ...]
+    text: str  # the normalized block: heading through its scenarios
+    path: str = ""  # spec file, change-relative
+
+
+@dataclass(frozen=True)
+class Entry:
+    key: str
+    name: str
+    given: str
+    when: str
+    then: str
+    edge: str
+    citation: str
+    text: str  # the normalized entry: heading through its last line
+
+    @property
+    def hash(self) -> str:
+        return scenario_hash(self.given, self.when, self.then, self.edge, self.citation)
+
+    def scenario(self) -> dict[str, Any]:
+        edge = _edge_text(self.edge)
+        return {
+            "key": self.key,
+            "given": normalize(self.given),
+            "act": normalize(self.when),
+            "expected": normalize(self.then),
+            "edgeCases": [part.strip() for part in edge.split("; ") if part.strip()] if edge else [],
+            "citation": _citation_text(self.citation),
+            "hash": self.hash,
+        }
+
+
+def requirement_keys(name: str) -> tuple[str, ...]:
+    """The evidence keys a requirement's name ends with: `(RULE-017)` or `(RULE-017, RULE-039)`."""
+    match = _SUFFIX_RE.search(name)
+    if match is None:
+        return ()
+    return tuple(part.strip() for part in match.group("keys").split(",") if _KEY_RE.match(part.strip()))
+
+
+def read_requirements(text: str, path: str = "") -> list[Requirement]:
+    """Every `### Requirement:` block, through its scenarios, up to the next requirement or section."""
+    blocks: list[Requirement] = []
+    current: list[str] | None = None
+    name = ""
+
+    def close() -> None:
+        if current is not None:
+            blocks.append(
+                Requirement(
+                    name=name, keys=requirement_keys(name), text=normalize("\n".join(current)), path=path
+                )
+            )
+
+    for line in text.splitlines():
+        match = _REQUIREMENT_RE.match(line)
+        if match:
+            close()
+            name, current = match.group("name"), [line]
+        elif _ends_block(line):
+            close()
+            current = None
+        elif current is not None:
+            current.append(line)
+    close()
+    return blocks
+
+
+def read_entries(text: str) -> list[Entry]:
+    """Every `## <KEY> — <name>` acceptance entry with its five labeled fields."""
+    entries: list[Entry] = []
+    key = name = ""
+    lines: list[str] | None = None
+
+    def close() -> None:
+        if lines is None:
+            return
+        fields: dict[str, list[str]] = {label: [] for label in _LABELS}
+        current: str | None = None
+        for line in lines[1:]:
+            stripped = line.strip()
+            label = next((k for k, v in _LABELS.items() if stripped.startswith(v)), None)
+            if label is not None:
+                current = label
+                fields[label].append(stripped[len(_LABELS[label]) :])
+            elif current is not None and stripped:
+                fields[current].append(stripped)
+        entries.append(
+            Entry(
+                key=key,
+                name=name,
+                **{label: normalize(" ".join(parts)) for label, parts in fields.items()},
+                text=normalize("\n".join(lines)),
+            )
+        )
+
+    for line in text.splitlines():
+        if _ends_block(line):
+            close()
+            lines = None
+            match = _ENTRY_RE.match(line)
+            if match and _KEY_RE.match(match.group("key")):
+                key, name, lines = match.group("key"), match.group("name"), [line]
+        elif lines is not None:
+            lines.append(line)
+    close()
+    return entries
+
+
+@dataclass
+class ChangeText:
+    """One change directory as the readers see it."""
+
+    requirements: list[Requirement] = field(default_factory=list)
+    entries: list[Entry] = field(default_factory=list)
+    has_acceptance: bool = False
+
+    def requirement_texts(self, key: str) -> list[str]:
+        return sorted(req.text for req in self.requirements if key in req.keys)
+
+    def entry(self, key: str) -> Entry | None:
+        return next((entry for entry in self.entries if entry.key == key), None)
+
+    def keys(self) -> set[str]:
+        return {key for req in self.requirements for key in req.keys} | {entry.key for entry in self.entries}
+
+
+def read_change(change_dir: Path) -> ChangeText:
+    result = ChangeText()
+    specs = change_dir / "specs"
+    if specs.is_dir():
+        for spec in sorted(specs.rglob("spec.md")):
+            rel = spec.relative_to(change_dir).as_posix()
+            result.requirements.extend(read_requirements(spec.read_text(encoding="utf-8"), rel))
+    acceptance = change_dir / ACCEPTANCE_REL
+    if acceptance.is_file():
+        result.has_acceptance = True
+        result.entries = read_entries(acceptance.read_text(encoding="utf-8"))
+    return result
+
+
+# ---------------------------------------------------------------------------
+# key pairing
+
+
+def key_findings(change_id: str, change: ChangeText) -> list[Finding]:
+    """E_HANDOFF_KEY for every way a change's requirements and entries fail to pair.
+
+    A key may be carried by several requirements (ds2's drafts do this), and one
+    requirement may carry several keys; only a second entry for a key is a
+    duplicate.
+    """
+    findings: list[Finding] = []
+
+    def flag(key: str, message: str) -> None:
+        findings.append(error("E_HANDOFF_KEY", f"{change_id}: {message}", element=key or change_id))
+
+    for req in change.requirements:
+        if not req.keys:
+            flag("", f"requirement '{req.name}' carries no evidence key (`(RULE-NNN)` or `({change_id}/hN)`)")
+    seen: set[str] = set()
+    for entry in change.entries:
+        if entry.key in seen:
+            flag(entry.key, f"{entry.key} has more than one acceptance entry")
+        seen.add(entry.key)
+    for key in sorted(change.keys()):
+        hand = _HAND_KEY_RE.match(key)
+        if hand and hand.group("change") != change_id:
+            flag(key, f"hand key {key} belongs to {hand.group('change')}, not {change_id}")
+    for req in change.requirements:
+        for key in req.keys:
+            if key not in seen:
+                flag(key, f"requirement '{req.name}' has no acceptance entry for {key}")
+    return findings
+
+
+# ---------------------------------------------------------------------------
+# discovery: port changes in the target, the run/target pair
+
+
+@dataclass(frozen=True)
+class PortChangeDir:
+    change_id: str
+    location: str  # active | archived
+    directory: Path
+
+
+def change_schema(change_dir: Path) -> str:
+    path = change_dir / ".openspec.yaml"
+    if not path.is_file():
+        return ""
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.startswith("schema:"):
+            return line.split(":", 1)[1].strip().strip("'\"")
+    return ""
+
+
+def discover_port_changes(target: Path) -> list[PortChangeDir]:
+    """Every `legacy-port` change in the target, active or archived (`<date>-<id>`)."""
+    changes = target / "openspec" / "changes"
+    found: list[PortChangeDir] = []
+    if not changes.is_dir():
+        return found
+    for entry in sorted(changes.iterdir()):
+        if entry.is_dir() and entry.name != "archive" and not entry.name.startswith("."):
+            if change_schema(entry) == PORT_SCHEMA:
+                found.append(PortChangeDir(entry.name, "active", entry))
+    archive = changes / "archive"
+    if archive.is_dir():
+        for entry in sorted(archive.iterdir()):
+            match = _ARCHIVED_RE.match(entry.name)
+            if entry.is_dir() and match and change_schema(entry) == PORT_SCHEMA:
+                found.append(PortChangeDir(match.group("id"), "archived", entry))
+    return found
+
+
+@dataclass
+class Pair:
+    """A handed-off run and its target, resolved from either end."""
+
+    run_dir: Path
+    target: Path
+    state: RunStateDoc
+    record: HandoffRecord
+
+
+def resolve_pair(path: Path) -> tuple[Pair | None, list[Finding]]:
+    """A run holding a handoff record, or a target holding `.derive-spec/run.json`."""
+    path = Path(path).expanduser()
+    if (path / STATE_DIRNAME / STATE_FILENAME).is_file():
+        run_dir, target = path, None
+    else:
+        resolved, findings = resolve_run_dir(path)
+        if resolved is None:
+            return None, findings
+        if resolved == path:
+            return None, [
+                error(
+                    "E_CONFIG",
+                    f"{path} is neither a run directory nor a handed-off target (no .derive-spec/run.json)",
+                    where=str(path),
+                )
+            ]
+        run_dir, target = resolved, path
+    try:
+        state = RunStateDoc.model_validate_json(
+            (run_dir / STATE_DIRNAME / STATE_FILENAME).read_text(encoding="utf-8")
+        )
+        record = load_record(run_dir)
+    except (OSError, ValueError) as exc:
+        return None, [error("E_CONFIG", f"unreadable run state or handoff record: {exc}", where=str(run_dir))]
+    if record is None:
+        return None, [
+            error(
+                "E_CONFIG",
+                f"run {run_dir} has no handoff record; hand it off first: "
+                f"ds2 handoff export {run_dir} --into <target>",
+                where=str(run_dir),
+            )
+        ]
+    if target is None:
+        target = Path(record.target)
+        if not (target / "openspec").is_dir():
+            return None, [
+                error(
+                    "E_CONFIG",
+                    f"the handoff target {target} holds no openspec/ workspace (moved or deleted?); "
+                    f"run the check from the target's current location",
+                    where=str(run_dir),
+                )
+            ]
+    return Pair(run_dir=run_dir.resolve(), target=target.resolve(), state=state, record=record), []
+
+
+# ---------------------------------------------------------------------------
+# citations
+
+
+def unresolved_ranges(citation: str, root: Path, line_counts: dict[Path, int] | None = None) -> list[str]:
+    """The cited ranges that do not resolve: a relative path inside the legacy
+    source root, an existing file, `start ≤ end ≤` its line count. Empty = resolved."""
+    text = _citation_text(citation)
+    ranges = list(_RANGE_RE.finditer(text))
+    if not ranges:
+        return [text or "(no citation)"]
+    counts = line_counts if line_counts is not None else {}
+    root_resolved = root.resolve()
+    bad: list[str] = []
+    for match in ranges:
+        rel = match.group("path")
+        start = int(match.group("start"))
+        end = int(match.group("end") or start)
+        ok = not Path(rel).is_absolute()
+        if ok:
+            resolved = (root / rel).resolve()
+            ok = resolved.is_relative_to(root_resolved) and resolved.is_file()
+            if ok:
+                if resolved not in counts:
+                    counts[resolved] = len(
+                        resolved.read_text(encoding="utf-8", errors="replace").splitlines()
+                    )
+                ok = 1 <= start <= end <= counts[resolved]
+        if not ok:
+            bad.append(match.group(0))
+    return bad
+
+
+def cited_paths(citation: str) -> list[str]:
+    return sorted({Path(m.group("path")).as_posix() for m in _RANGE_RE.finditer(_citation_text(citation))})
+
+
+# ---------------------------------------------------------------------------
+# classification
+
+
+@dataclass
+class KeyResult:
+    key: str
+    classification: str | None  # one of CLASSES; None when the key cannot pair (E_HANDOFF_KEY)
+    tier: str | None  # verified | resolved | asserted; None for refuted or unpaired keys
+    entry: Entry | None  # the target's entry
+    derived: bool  # the run copy carries the key
+    in_parity: bool  # part of the parity set (has an entry; not refuted or skip-omitted)
+
+    @property
+    def scenario(self) -> dict[str, Any] | None:
+        return self.entry.scenario() if self.entry is not None else None
+
+    def payload(self) -> dict[str, Any]:
+        return {"key": self.key, "classification": self.classification, "tier": self.tier}
+
+
+@dataclass
+class PortChange:
+    change_id: str
+    location: str  # active | archived
+    origin: str  # exported | adopted | hand-written
+    directory: Path
+    keys: dict[str, KeyResult] = field(default_factory=dict)
+    findings: list[Finding] = field(default_factory=list)
+
+    def counts(self) -> dict[str, int]:
+        return {cls: sum(1 for k in self.keys.values() if k.classification == cls) for cls in CLASSES}
+
+    def parity_keys(self) -> dict[str, KeyResult]:
+        return {key: result for key, result in self.keys.items() if result.in_parity}
+
+    def payload(self) -> dict[str, Any]:
+        return {
+            "change": self.change_id,
+            "location": self.location,
+            "origin": self.origin,
+            "keys": [result.payload() for result in self.keys.values()],
+            "counts": self.counts(),
+        }
+
+
+@dataclass
+class Reconciliation:
+    pair: Pair
+    changes: list[PortChange] = field(default_factory=list)
+
+    @property
+    def findings(self) -> list[Finding]:
+        return [finding for change in self.changes for finding in change.findings]
+
+    def counts(self) -> dict[str, int]:
+        totals = dict.fromkeys(CLASSES, 0)
+        for change in self.changes:
+            for cls, count in change.counts().items():
+                totals[cls] += count
+        return totals
+
+    def archived(self) -> int:
+        return sum(1 for change in self.changes if change.location == "archived")
+
+    def classification(self, change_id: str, key: str) -> str | None:
+        for change in self.changes:
+            if change.change_id == change_id and key in change.keys:
+                return change.keys[key].classification
+        return None
+
+    def payload(self, change_id: str | None = None) -> dict[str, Any]:
+        changes = [c for c in self.changes if change_id is None or c.change_id == change_id]
+        totals = dict.fromkeys(CLASSES, 0)
+        for change in changes:
+            for cls, count in change.counts().items():
+                totals[cls] += count
+        return {
+            "run": str(self.pair.run_dir),
+            "runId": self.pair.state.runId,
+            "target": str(self.pair.target),
+            "changes": [change.payload() for change in changes],
+            "counts": totals,
+        }
+
+
+def _classify(key: str, base: ChangeText, current: ChangeText) -> str | None:
+    base_reqs, current_reqs = base.requirement_texts(key), current.requirement_texts(key)
+    base_entry, current_entry = base.entry(key), current.entry(key)
+    if not base_reqs and base_entry is None:
+        return "added"
+    if not current_reqs and current_entry is None:
+        return "refuted"
+    if current_entry is None:
+        return None  # a requirement whose evidence is gone: E_HANDOFF_KEY, not an intent
+    if not current_reqs and base_reqs:
+        return "omitted"
+    requirement_changed = base_reqs != current_reqs
+    entry_changed = base_entry is None or base_entry.text != current_entry.text
+    return {
+        (False, False): "untouched",
+        (True, True): "correction",
+        (True, False): "deviation",
+        (False, True): "evidence-only",
+    }[(requirement_changed, entry_changed)]
+
+
+def _reconcile_change(
+    port: PortChangeDir,
+    origin: str,
+    base: ChangeText,
+    legacy_root: Path,
+    answers: dict[str, DispositionEntry],
+    line_counts: dict[Path, int],
+) -> PortChange:
+    current = read_change(port.directory)
+    change = PortChange(
+        change_id=port.change_id, location=port.location, origin=origin, directory=port.directory
+    )
+    change.findings.extend(key_findings(port.change_id, current))
+    where = f"{port.change_id}: "
+    for key in sorted(base.keys() | current.keys()):
+        cls = _classify(key, base, current)
+        entry = current.entry(key)
+        base_entry = base.entry(key)
+        answer = answers.get(key)
+        tier: str | None = None
+        if cls not in (None, "refuted") and entry is not None:
+            if base_entry is not None and base_entry.text == entry.text:
+                tier = "verified"
+            else:
+                bad = unresolved_ranges(entry.citation, legacy_root, line_counts)
+                tier = "asserted" if bad else "resolved"
+                if bad:
+                    change.findings.append(
+                        warning(
+                            "W_CITATION_UNRESOLVED",
+                            f"{where}{key} cites {', '.join(bad)}, which does not resolve inside "
+                            f"the legacy source {legacy_root}",
+                            element=key,
+                        )
+                    )
+        if cls == "deviation" and (answer is None or answer.disposition != "change"):
+            change.findings.append(
+                warning(
+                    "W_HANDOFF_DEVIATION_UNBACKED",
+                    f"{where}{key}'s requirement changed but its evidence did not (a deviation); "
+                    f"record why: ds2 packet set <target> {key} change --note <why>",
+                    element=key,
+                )
+            )
+        elif cls == "omitted" and (answer is None or answer.disposition != "skip"):
+            change.findings.append(
+                warning(
+                    "W_HANDOFF_DEVIATION_UNBACKED",
+                    f"{where}{key}'s requirement was removed but its evidence kept (an omission); "
+                    f"record why: ds2 packet set <target> {key} skip --note <why>",
+                    element=key,
+                )
+            )
+        elif cls == "evidence-only":
+            change.findings.append(
+                warning(
+                    "W_HANDOFF_SPEC_STALE",
+                    f"{where}{key}'s acceptance entry was corrected but its requirement was not",
+                    element=key,
+                )
+            )
+        skip_omitted = cls == "omitted" and answer is not None and answer.disposition == "skip"
+        change.keys[key] = KeyResult(
+            key=key,
+            classification=cls,
+            tier=tier,
+            entry=entry,
+            derived=bool(base.requirement_texts(key)) or base_entry is not None,
+            in_parity=entry is not None and cls not in (None, "refuted") and not skip_omitted,
+        )
+    return change
+
+
+def reconcile(pair: Pair) -> Reconciliation:
+    """Classify every key of every port change in the target. Reads only."""
+    result = Reconciliation(pair=pair)
+    answers = latest_answers(load_store(pair.run_dir))
+    exports = {export.changeId: export for export in pair.record.exports}
+    legacy_root = Path(pair.state.source).expanduser()
+    line_counts: dict[Path, int] = {}
+    for port in discover_port_changes(pair.target):
+        export = exports.get(port.change_id)
+        if export is None:
+            origin, base = "hand-written", ChangeText()
+        else:
+            origin = "adopted" if export.adopted else "exported"
+            base = read_change(pair.run_dir / "openspec" / "changes" / port.change_id)
+        result.changes.append(_reconcile_change(port, origin, base, legacy_root, answers, line_counts))
+    return result
+
+
+# ---------------------------------------------------------------------------
+# verdict currency (parity status and the tracker share this rule)
+
+
+def verdict_is_current(
+    verdict_hash: str, current_hash: str, *, handed_off: bool, classification: str | None
+) -> bool:
+    """A verdict counts only for the scenario it witnessed. One recorded before
+    hashes existed counts only where nothing could have changed: a run never
+    handed off, or an `untouched` key."""
+    if verdict_hash:
+        return verdict_hash == current_hash
+    return not handed_off or classification == "untouched"

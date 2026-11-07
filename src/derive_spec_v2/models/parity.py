@@ -27,6 +27,9 @@ class ParityVerdict(BaseModel):
     expectedNote: str = ""  # the disposition note backing an expected_diff
     runId: str = ""  # the parity RUN (the harness run), not the ds2 run
     date: str = ""
+    # sha256 of the scenario the verdict witnessed (echoed by the harness, else the
+    # scenario current at record time); a mismatch with today's scenario is stale
+    scenarioHash: str = ""
 
 
 class ParityFile(BaseModel):

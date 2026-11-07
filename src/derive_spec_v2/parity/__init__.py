@@ -21,7 +21,7 @@ from derive_spec_v2.findings import Finding, error, warning
 from derive_spec_v2.group import GROUPINGS_FILENAME, partial_finding
 from derive_spec_v2.models.disposition import latest_answers, load_store
 from derive_spec_v2.models.grouping import GroupingsFile
-from derive_spec_v2.models.handoff import exported_change_ids
+from derive_spec_v2.models.handoff import exported_change_ids, is_handed_off
 from derive_spec_v2.models.parity import (
     VERDICTS,
     ParityVerdict,
@@ -32,6 +32,14 @@ from derive_spec_v2.models.parity import (
 from derive_spec_v2.models.rules import RuleCatalog
 from derive_spec_v2.models.state import RunStateDoc
 from derive_spec_v2.parity.templates import ADAPTERS, HARNESS_FILENAME, HARNESS_TEMPLATE
+from derive_spec_v2.reconcile import (
+    ACCEPTANCE_REL,
+    Reconciliation,
+    catalog_scenario,
+    reconcile,
+    resolve_pair,
+    verdict_is_current,
+)
 from derive_spec_v2.state import STATE_DIRNAME, STATE_FILENAME
 from derive_spec_v2.textio import write_text_atomic
 
@@ -50,6 +58,7 @@ class RunContext:
     state: RunStateDoc
     catalog: RuleCatalog
     groupings: GroupingsFile
+    target: Path | None = None  # set when a command was pointed at the handed-off target
 
 
 def load_run(output_dir: Path) -> tuple[RunContext | None, list[Finding]]:
@@ -84,22 +93,60 @@ def gate_passed_changes(ctx: RunContext) -> list[Any]:
 
 def _scenarios_payload(ctx: RunContext, change: Any) -> dict[str, Any]:
     by_id = {rule.ruleId: rule for rule in ctx.catalog.confirmed}
-    scenarios = []
-    for rule_id in change.ruleIds:
-        rule = by_id.get(rule_id)
-        if rule is None:
-            continue
-        scenarios.append(
-            {
-                "key": rule_id,
-                "given": rule.given,
-                "act": rule.when,
-                "expected": rule.then,
-                "edgeCases": rule.edgeCases,
-                "citation": rule.source,
-            }
-        )
+    scenarios = [catalog_scenario(by_id[rule_id]) for rule_id in change.ruleIds if rule_id in by_id]
     return {"change": change.changeId, "system": ctx.state.system, "scenarios": scenarios}
+
+
+# ---------------------------------------------------------------------------
+# the parity set: the catalog's scenarios, or — once handed off — the target's
+
+
+@dataclass
+class ParitySet:
+    """change id → key → scenario (with its hash) that parity checks.
+
+    A run never handed off checks its catalog's rules per gate-passed change. A
+    handed-off run checks the reconciled keys of the target's port changes, with
+    scenarios read from their acceptance entries: corrections reach parity,
+    refuted keys leave it, added keys join it.
+    """
+
+    scenarios: dict[str, dict[str, dict[str, Any]]]
+    reconciliation: Reconciliation | None = None
+
+    @property
+    def handed_off(self) -> bool:
+        return self.reconciliation is not None
+
+    def is_current(self, change_id: str, key: str, verdict: ParityVerdict) -> bool:
+        classification = self.reconciliation.classification(change_id, key) if self.reconciliation else None
+        return verdict_is_current(
+            verdict.scenarioHash,
+            self.scenarios[change_id][key]["hash"],
+            handed_off=self.handed_off,
+            classification=classification,
+        )
+
+
+def parity_set(ctx: RunContext) -> tuple[ParitySet | None, list[Finding]]:
+    if not is_handed_off(ctx.output_dir):
+        return ParitySet(
+            scenarios={
+                change.changeId: {s["key"]: s for s in _scenarios_payload(ctx, change)["scenarios"]}
+                for change in gate_passed_changes(ctx)
+            }
+        ), []
+    pair, findings = resolve_pair(ctx.target or ctx.output_dir)
+    if pair is None:
+        return None, findings
+    result = reconcile(pair)
+    return ParitySet(
+        scenarios={
+            change.change_id: {key: k.scenario for key, k in change.parity_keys().items() if k.scenario}
+            for change in result.changes
+        },
+        reconciliation=result,
+    ), []
 
 
 def _seed_payload(ctx: RunContext, change: Any) -> str:
@@ -341,6 +388,34 @@ def prepare(ctx: RunContext) -> PrepareResult:
     return result
 
 
+def prepare_target(ctx: RunContext) -> PrepareResult:
+    """Target mode: rewrite only each ACTIVE port change's parity/scenarios.json
+    from its acceptance entries (the reconciled keys), so a correction reaches
+    the harness. Acceptance files, seeds, specs, and archived changes stay as
+    they are."""
+    result = PrepareResult()
+    pset, findings = parity_set(ctx)
+    if pset is None or pset.reconciliation is None:
+        result.findings.extend(
+            findings or [error("E_CONFIG", "prepare <target> needs a handed-off run", where=str(ctx.target))]
+        )
+        return result
+    for change in pset.reconciliation.changes:
+        if change.location != "active":
+            result.kept.append(str(change.directory))
+            continue
+        payload = {
+            "change": change.change_id,
+            "system": ctx.state.system,
+            "generatedFrom": ACCEPTANCE_REL,
+            "scenarios": list(pset.scenarios[change.change_id].values()),
+        }
+        result.written.append(
+            _write(change.directory / PARITY_DIRNAME / "scenarios.json", json.dumps(payload, indent=1))
+        )
+    return result
+
+
 def _write(path: Path, text: str) -> Path:
     write_text_atomic(path, text)
     return path
@@ -361,10 +436,10 @@ def record_verdicts(ctx: RunContext, text: str) -> tuple[int, list[Finding]]:
     if not isinstance(entries, list):
         return 0, [error("E_PARITY_VOCAB", 'verdict input must be {"verdicts": [...]}')]
 
-    scenarios_by_change = {
-        change.changeId: {s["key"] for s in _scenarios_payload(ctx, change)["scenarios"]}
-        for change in gate_passed_changes(ctx)
-    }
+    pset, set_findings = parity_set(ctx)
+    if pset is None:
+        return 0, set_findings
+    scenarios_by_change = pset.scenarios
     dispositions = latest_answers(load_store(ctx.output_dir))
     records: list[ParityVerdict] = []
     for entry in entries:
@@ -402,6 +477,17 @@ def record_verdicts(ctx: RunContext, text: str) -> tuple[int, list[Finding]]:
                 )
                 continue
             expected_note = answer.note
+        current = scenarios_by_change[change_id][rule_id]["hash"]
+        echoed = str(entry.get("scenarioHash") or "")
+        if echoed and echoed != current:
+            findings.append(
+                warning(
+                    "W_PARITY_STALE",
+                    f"{change_id}: the verdict for {rule_id} witnessed a scenario that has since "
+                    "changed; it is recorded but does not count — re-run the harness",
+                    element=rule_id,
+                )
+            )
         records.append(
             ParityVerdict(
                 ruleId=rule_id,
@@ -410,6 +496,7 @@ def record_verdicts(ctx: RunContext, text: str) -> tuple[int, list[Finding]]:
                 expectedNote=expected_note,
                 runId=str(entry.get("runId", "")),
                 date=str(entry.get("date", "")),
+                scenarioHash=echoed or current,
             )
         )
     if records:
@@ -424,7 +511,10 @@ def record_verdicts(ctx: RunContext, text: str) -> tuple[int, list[Finding]]:
 def parity_status(ctx: RunContext) -> tuple[dict[str, Any] | None, list[Finding]]:
     """Per gate-passed change: covered/missing verdicts; the first implementable."""
     changes = gate_passed_changes(ctx)
-    if not changes:
+    pset, set_findings = parity_set(ctx)
+    if pset is None:
+        return None, set_findings
+    if not changes and not pset.scenarios:
         return {"changes": [], "next": None, "missing": 0}, []
     verdicts = latest_verdicts(load_parity(ctx.output_dir))
     graph, _findings = _dependency_graph(ctx, changes)
@@ -432,29 +522,47 @@ def parity_status(ctx: RunContext) -> tuple[dict[str, Any] | None, list[Finding]
     if cycle is not None:
         return None, [error("E_PLAN_CYCLE", f"dependency cycle among: {', '.join(cycle)}")]
     passed = {change.slug for change in changes}
+    bootstrap = {change.changeId for change in changes if change.bootstrap}
     per_change: list[dict[str, Any]] = []
     missing_findings: list[Finding] = []
     total_missing = 0
-    for change in changes:
-        scenarios = {s["key"] for s in _scenarios_payload(ctx, change)["scenarios"]}
-        covered = {rule_id for rule_id in scenarios if (change.changeId, rule_id) in verdicts}
-        missing = sorted(scenarios - covered)
+    for change_id, scenarios in pset.scenarios.items():
+        covered: set[str] = set()
+        stale: list[str] = []
+        for key in scenarios:
+            record = verdicts.get((change_id, key))
+            if record is None:
+                continue
+            if pset.is_current(change_id, key, record):
+                covered.add(key)
+            else:
+                stale.append(key)
+        missing = sorted(set(scenarios) - covered)
         total_missing += len(missing)
+        if stale:
+            missing_findings.append(
+                warning(
+                    "W_PARITY_STALE",
+                    f"{change_id}: {len(stale)} verdict(s) witnessed a scenario that has since changed",
+                    element=", ".join(sorted(stale)[:8]),
+                )
+            )
         if missing:
             missing_findings.append(
                 warning(
                     "W_PARITY_MISSING",
-                    f"{change.changeId}: {len(missing)} rule(s) without a parity verdict",
+                    f"{change_id}: {len(missing)} rule(s) without a current parity verdict",
                     element=", ".join(missing[:8]),
                 )
             )
         per_change.append(
             {
-                "change": change.changeId,
-                "bootstrap": change.bootstrap,
+                "change": change_id,
+                "bootstrap": change_id in bootstrap,
                 "rules": len(scenarios),
                 "covered": len(covered),
                 "missing": missing,
+                "stale": sorted(stale),
             }
         )
     # first implementable: first in index order whose deps are all gate-passed
@@ -475,10 +583,13 @@ def parity_status(ctx: RunContext) -> tuple[dict[str, Any] | None, list[Finding]
 __all__ = [
     "DEPENDS_FILENAME",
     "INDEX_FILENAME",
+    "ParitySet",
     "PrepareResult",
     "gate_passed_changes",
     "load_run",
+    "parity_set",
     "parity_status",
     "prepare",
+    "prepare_target",
     "record_verdicts",
 ]

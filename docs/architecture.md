@@ -37,7 +37,8 @@ flowchart TD
     PROP --> OUT["openspec/changes/&lt;id&gt;/{proposal,design,tasks,specs/}"]
     PROP --> REP[PIPELINE_REPORT.md]
     OUT --> PREP["ds2 parity prepare\nscenarios · seed · acceptance · INDEX"]
-    PREP --> HO["ds2 handoff --into &lt;target&gt;\nconfigured openspec workspace\nin the modern repo (legacy-port)"]
+    PREP --> HO["ds2 handoff export --into &lt;target&gt;\nconfigured openspec workspace\nin the modern repo (legacy-port)"]
+    HO --> CHK["ds2 handoff check\nclassify target edits against the frozen run copy"]
 ```
 
 ## Runner adapter layer
@@ -137,7 +138,7 @@ flowchart LR
     D --> P["add-parity-harness-and-implementation-order<br/>change 4 — APPLIED & ARCHIVED<br/>openspec/specs/parity-harness + implementation-order + package-tests"]
     P --> L["add-live-extraction-tracking<br/>change 5 — APPLIED & ARCHIVED<br/>openspec/specs/extraction-checkpoints (new) · extraction-tracker + tracker-inventory (merged deltas)"]
     L --> H["add-target-repo-handoff<br/>change 6 — APPLIED & ARCHIVED<br/>openspec/specs/target-handoff + legacy-port-schema (new) · parity-harness (merged delta)"]
-    H --> R["add-handoff-reconciliation<br/>change 7 — PROPOSED<br/>classify target edits · scenario-hashed verdicts · packet set"]
+    H --> R["add-handoff-reconciliation<br/>change 7 — APPLIED<br/>handoff check · scenario-hashed verdicts · packet set · adoption"]
 ```
 
 ### Live extraction tracking (applied — change 5)
@@ -174,7 +175,7 @@ flowchart LR
 
 A finished run used to end in an openspec workspace inside the run directory
 (`--tools none`, stock `spec-driven`, a `parity:` config key openspec drops), and
-every port began by hand-copying it into the modern repo. `ds2 handoff <run>
+every port began by hand-copying it into the modern repo. `ds2 handoff export <run>
 --into <target>` now delivers it, with zero runner calls:
 
 - **Export, then freeze.** Every gate-passed change is copied once into
@@ -240,6 +241,69 @@ flowchart LR
     GATE{"schema validate legacy-port\nvalidate --strict per export"}
     TC --> GATE
     GATE -- "fails" --> EG["E_GATE_FAILED · exit 1\nfiles kept"]
+```
+
+### Handoff reconciliation (applied — change 7)
+
+After handoff the operator fixes derived changes in place in the target. `ds2
+handoff check <run|target>` says what each fix was, with zero runner calls and
+nothing written; parity, `packet set`, and the tracker read the same result
+(`derive_spec_v2/reconcile.py`, which imports models only):
+
+- **One reader, both sides.** The run's frozen copy and the target copy are read
+  by the same readers — `### Requirement:` blocks and `## <KEY> — <name>`
+  acceptance entries, whitespace collapsed — so re-wrapping is never an edit.
+  Port changes are found by schema (`legacy-port`), active or
+  `archive/<date>-<id>`; a change not in `handoff.json` is hand-written (every
+  key `added`).
+- **Keys pair many-to-one.** A requirement carries one or more keys
+  (`(RULE-017, RULE-039)`); a key may span requirements; each key has exactly one
+  entry. `E_HANDOFF_KEY` for a requirement without a key, a second entry, a hand
+  key borrowed from another change, or a requirement whose evidence is gone.
+- **Intent from the file that changed** (grid below); deviations and omissions
+  need their `change`/`skip` disposition — `ds2 packet set` records one in one
+  command. Edited and added entries' citations are checked against the legacy
+  source: `resolved`, or `asserted` (`W_CITATION_UNRESOLVED`); untouched derived
+  entries stay `verified`.
+- **Parity follows the target.** For a handed-off run the parity set is the
+  reconciled keys with scenarios from the target's entries; `parity prepare
+  <target>` rewrites only active port changes' `scenarios.json`. Every scenario
+  carries a hash, the harness echoes it, `parity record` keeps the hash the
+  verdict witnessed, and a mismatch is `W_PARITY_STALE` — the verdict stops
+  counting. A pre-hash verdict counts only for an `untouched` key.
+- **Adoption.** `handoff export` adopts a derived change it finds already in the
+  target but not in the record (a port copied in by hand): only the
+  `.openspec.yaml` schema line is rewritten. `ds2 handoff` is a command group
+  (`export`, `check`).
+- **The tracker measures extraction.** Handed-off runs climb on reconciled keys
+  (refuted keys drop their files back, added keys cover their resolved
+  citations, only current verdicts verify); STATUS.md and `tracker.json` carry
+  per-run counts per classification and archived port changes; watch also polls
+  the record and the target's port change files. Decisions D1–D13 in the
+  change's design.md.
+
+```mermaid
+flowchart TB
+    subgraph BASE["run copy — frozen baseline"]
+        BR["requirement blocks\n… (KEY) / (KEY, KEY)"]
+        BE["acceptance entries\n## KEY — name"]
+    end
+    subgraph WORK["target copy — working copy (active or archived)"]
+        TR["requirement blocks"]
+        TE["acceptance entries"]
+    end
+    BR & TR --> RQ{"requirement\nchanged?"}
+    BE & TE --> EN{"entry\nchanged?"}
+    RQ & EN --> GRID["neither → untouched · both → correction\nrequirement only → deviation (needs change)\nentry only → evidence-only (W_HANDOFF_SPEC_STALE)\nboth removed → refuted · requirement removed → omitted (needs skip)\nnew key or hand-written change → added"]
+    GRID --> TIER["tiers: untouched entry → verified\nedited/added entry → citation check →\nresolved · asserted (W_CITATION_UNRESOLVED)"]
+    GRID --> PSET["parity set: reconciled keys,\nscenarios from target entries"]
+    PSET --> PREPT["parity prepare &lt;target&gt;\nscenarios.json + hash per scenario"]
+    PREPT --> HAR["harness echoes scenarioHash"]
+    HAR --> REC["parity record keeps the witnessed hash"]
+    REC --> CUR{"hash = today's\nscenario?"}
+    CUR -- "yes" --> COUNT["counts toward verified"]
+    CUR -- "no" --> STALE["W_PARITY_STALE · does not count"]
+    GRID --> TRK["tracker: per-run counts ·\nrefuted drop back · added cover their citations"]
 ```
 
 ### The parity stage (applied)

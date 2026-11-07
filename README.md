@@ -85,8 +85,10 @@ ds2 propose <output>    Stage C alone (--only <slug> for one group)
 ds2 status <output>     stage statuses, change gates, next command
 ds2 resume <output>    continue a stopped run (stage states + call journal replay)
 ds2 report <output>    re-render PIPELINE_REPORT.md
-ds2 handoff <run> --into <target> [--tools <ids>]
+ds2 handoff export <run> --into <target> [--tools <ids>]
                        export a finished, parity-prepared run into the target repo
+ds2 handoff check <run|target> [--change <id>]
+                       classify every edit in the target against the run (writes nothing)
 ds2 doctor             environment checks
 ```
 
@@ -173,6 +175,7 @@ uv run ds2 packet build derived-specs/<system>   # writes DISPOSITION_PACKET.md
 # answer it in markdown: tick one box per rule; change/skip need a note
 uv run ds2 packet ingest --stdin < derived-specs/<system>/DISPOSITION_PACKET.md <run-dir>
 uv run ds2 packet status <run-dir>               # calls needed / decided / open
+uv run ds2 packet set <run|target> <key> <keep|change|skip|not-sure> --note "<why>"   # one answer
 ```
 
 `skip` (with its recorded reason) leaves the change's requirements and lands in
@@ -213,7 +216,7 @@ workspace in the modern repo — zero runner calls, nothing you edit there is ev
 overwritten:
 
 ```bash
-uv run ds2 handoff derived-specs/<system> --into ../modern-repo   # --tools <ids>, --json
+uv run ds2 handoff export derived-specs/<system> --into ../modern-repo   # --tools <ids>, --json
 ```
 
 | Option | Meaning |
@@ -221,7 +224,7 @@ uv run ds2 handoff derived-specs/<system> --into ../modern-repo   # --tools <ids
 | `<run>` | the finished, parity-prepared run output directory |
 | `--into <target>` | an existing directory (the target repo; handoff never creates it) |
 | `--tools <ids>` | openspec `init --tools` ids; default from the run's runner (`claude`, `codex`, `gemini`, `github-copilot`; `none` for a custom runner) |
-| `--json` | machine-readable payload: target, run id, exported / kept / unexported change ids, written files, findings |
+| `--json` | machine-readable payload: target, run id, exported / adopted / kept / unexported change ids, written files, findings |
 
 It runs `openspec init` once (profile pinned to `core`), adds the port context and
 apply/archive guidance to `openspec/config.yaml` where absent, installs the
@@ -229,6 +232,9 @@ bundled `legacy-port` schema, copies every gate-passed change (pinned to
 `legacy-port`, its `tests/acceptance.md` re-stamped as editable legacy evidence),
 exports `openspec/INDEX.md`, `openspec/target-architecture.md`, and the parity
 harness, and writes a gitignored `.derive-spec/run.json` pointing back at the run.
+A derived change already in the target that the run never recorded — a port copied
+in by hand — is **adopted**: only its `.openspec.yaml` schema line is rewritten to
+`legacy-port`, and the run records it so reconciliation covers it.
 From the target, `ds2 parity status .` and `ds2 parity record --stdin .` act on the
 linked run. Exported changes are frozen in the run: re-running handoff exports only
 new change ids, and `--force` on a handed-off run is refused (`E_HANDOFF_FROZEN`).
@@ -238,6 +244,62 @@ gate failed (files kept), `2` refused (nothing written).
 Target-only work (CI, observability, a provider swap) stays on the default
 `spec-driven` schema; opt a hand-written port change in with
 `openspec new change <name> --schema legacy-port`.
+
+### Reconciling the target with its run
+
+Once exported, the target copy of each change is the working copy: fix a misread
+rule in place. `ds2 handoff check` reads the run's frozen copy and the target copy
+the same way (whitespace collapsed), pairs requirements with acceptance entries by
+evidence key — a requirement's name ends `(RULE-NNN)`, `(RULE-017, RULE-039)`, or a
+hand key `(<change-id>/hN)` — and classifies every key by which file changed. Zero
+runner calls; it writes nothing.
+
+```bash
+uv run ds2 handoff check ../modern-repo          # or the run directory; --change <id>, --json
+```
+
+| Option | Meaning |
+|---|---|
+| `<path>` | a handed-off run, or the target its `.derive-spec/run.json` links (same report either way) |
+| `--change <id>` | report one port change only |
+| `--json` | per change: id, location (`active`/`archived`), origin (`exported`/`adopted`/`hand-written`), each key's classification and tier; counts; findings |
+
+| You edited | Classification | Finding |
+|---|---|---|
+| nothing | `untouched` | — |
+| requirement and entry | `correction` (legacy was misread) | — |
+| requirement only | `deviation` (the port changes behavior on purpose) | `W_HANDOFF_DEVIATION_UNBACKED` until a `change` disposition is recorded |
+| entry only | `evidence-only` | `W_HANDOFF_SPEC_STALE` |
+| removed both | `refuted` (leaves parity) | — |
+| removed the requirement | `omitted` | `W_HANDOFF_DEVIATION_UNBACKED` until a `skip` disposition is recorded |
+| added `<change-id>/hN` (or wrote a port change by hand) | `added` | — |
+
+Untouched derived entries keep tier `verified`; an edited or added entry's
+`Citation:` ranges are checked against the legacy source — `resolved`, or
+`asserted` with `W_CITATION_UNRESOLVED`. A requirement whose evidence entry is gone
+is `E_HANDOFF_KEY`. Back a deviation or omission with one command:
+
+```bash
+uv run ds2 packet set ../modern-repo RULE-004 change --note "batched checks, same totals"
+```
+
+| Argument / option | Meaning |
+|---|---|
+| `<path>` | the run, or its handed-off target |
+| `<key>` | a rule id or a hand key (`<change-id>/hN`) |
+| `<disposition>` | `keep`, `change`, `skip`, or `not-sure` |
+| `--note <text>` | recorded word for word; required for `change` and `skip` |
+| `--json` | machine-readable payload: the recorded entry, or the findings |
+
+For a handed-off run, parity follows the target: `parity record` and `parity
+status` use the reconciled keys, scenarios come from the target's acceptance
+entries, and `ds2 parity prepare <target>` rewrites only each active port
+change's `parity/scenarios.json` from them (`--json` for the payload). Every
+scenario carries a hash the harness echoes onto its verdict; a verdict whose
+scenario has since changed is stale (`W_PARITY_STALE`) and stops counting —
+re-run the harness. `ds2 tracker build` shows each handed-off run's counts per
+classification and its port changes archived in the target, and `tracker watch`
+rebuilds when a target change file moves.
 
 ## Configuration (`derive-spec.yaml`, optional)
 

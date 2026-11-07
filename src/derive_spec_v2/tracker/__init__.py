@@ -24,10 +24,20 @@ from derive_spec_v2.findings import Finding, error, warning
 from derive_spec_v2.group import GROUPINGS_FILENAME
 from derive_spec_v2.models.disposition import latest_answers, load_store
 from derive_spec_v2.models.grouping import GroupingsFile
+from derive_spec_v2.models.handoff import is_handed_off
 from derive_spec_v2.models.parity import latest_verdicts, load_parity
 from derive_spec_v2.models.rules import RuleCatalog
 from derive_spec_v2.models.state import RunStateDoc
 from derive_spec_v2.packet import needs_call
+from derive_spec_v2.reconcile import (
+    KeyResult,
+    Reconciliation,
+    catalog_scenario,
+    cited_paths,
+    reconcile,
+    resolve_pair,
+    verdict_is_current,
+)
 from derive_spec_v2.state import JOURNAL_FILENAME, STATE_DIRNAME, STATE_FILENAME
 
 TOML_FILENAME = "tracker.toml"
@@ -182,6 +192,8 @@ class TrackerRun:
     last_write: str = ""  # newest checkpoint or state write, ISO UTC
     last_write_epoch: float = 0.0
     stalled_minutes: int | None = None  # set when stages are not done and the last write is old
+    # handed-off runs: keys per classification in the linked target, plus "archived"
+    reconciliation: dict[str, int] | None = None
 
     @property
     def done(self) -> bool:
@@ -208,7 +220,9 @@ class TrackerItem:
     rules: dict[str, list[str]] = field(default_factory=dict)  # sighted/confirmed/…/verified → rule ids
     flaggedRuleIds: list[str] = field(default_factory=list)  # rules needing a product call
     dispositions: dict[str, str] = field(default_factory=dict)  # ruleId → recorded disposition
-    parityVerdicts: dict[str, str] = field(default_factory=dict)  # ruleId → recorded verdict
+    parityVerdicts: dict[str, str] = field(default_factory=dict)  # ruleId → current parity verdict
+    keyTiers: dict[str, str] = field(default_factory=dict)  # covering key → verified/resolved/asserted
+    refutedKeys: list[str] = field(default_factory=list)  # keys refuted in the linked target
     changed_at: str = ""  # newest touching run's ISO date, for sign-off staleness
 
 
@@ -364,9 +378,47 @@ def _touch(item: TrackerItem, run: TrackerRun, rung: str, rule_id: str = "") -> 
         item.changed_at = run.created[:10]
 
 
+def _reconciliation(run: TrackerRun, health: list[Finding]) -> Reconciliation | None:
+    """The linked target's reconciliation for a handed-off run (None otherwise)."""
+    if not is_handed_off(run.directory):
+        return None
+    pair, findings = resolve_pair(run.directory)
+    if pair is None:
+        code = findings[0].code if findings else "?"
+        health.append(
+            warning(
+                "W_TRACKER_RUN_SKIPPED",
+                f"{run.directory.name}: its handoff target was not joined ({code}); "
+                "counted from the run alone",
+            )
+        )
+        return None
+    return reconcile(pair)
+
+
 def join_run(items: list[TrackerItem], run: TrackerRun, health: list[Finding], anomalies: list[str]) -> None:
-    """The mechanical joins for one run; unknown references become anomalies."""
+    """The mechanical joins for one run; unknown references become anomalies.
+
+    A handed-off run climbs on the reconciled keys of its target: refuted keys stop
+    covering their files, added keys cover the files their resolved citations name,
+    and only verdicts that witnessed today's scenario count.
+    """
     by_path = {item.path: item for item in items}
+    rec = _reconciliation(run, health)
+    parity_keys: dict[str, tuple[str, KeyResult]] = {}  # key → (change id, result)
+    refuted: set[str] = set()
+    if rec is not None:
+        present: set[str] = set()
+        for port in rec.changes:
+            for key, result in port.keys.items():
+                if result.classification == "refuted":
+                    refuted.add(key)
+                elif result.classification is not None:
+                    present.add(key)
+                if result.in_parity:
+                    parity_keys[key] = (port.change_id, result)
+        refuted -= present  # moved to another change is not refuted
+        run.reconciliation = rec.counts() | {"archived": rec.archived()}
 
     def resolve(path: str, rung: str, rule_id: str = "") -> None:
         item = by_path.get(path)
@@ -410,6 +462,11 @@ def join_run(items: list[TrackerItem], run: TrackerRun, health: list[Finding], a
                     resolve(citation, "confirmed")  # no id: ids exist only at completion
                     continue
                 rule_id = rule.ruleId or ""
+                if rule_id in refuted:
+                    item = by_path.get(citation)
+                    if item is not None and rule_id not in item.refutedKeys:
+                        item.refutedKeys.append(rule_id)
+                    continue  # the operator refuted it: the file drops back to mined
                 confirmed[rule_id] = citation
                 resolve(citation, "confirmed", rule_id)
     run.last_call = _newest_call(run.directory)
@@ -434,10 +491,17 @@ def join_run(items: list[TrackerItem], run: TrackerRun, health: list[Finding], a
         )
     except (OSError, ValueError):
         state = None
-    if state is not None:
+    current_hashes: dict[tuple[str, str], str] = {}  # (change, rule) → today's scenario hash
+    if rec is not None:
+        proposed_ids = {key for key in parity_keys if key in confirmed}
+    elif state is not None:
+        by_id = {rule.ruleId: rule for rule in catalog.confirmed} if catalog is not None else {}
         for change in state.propose.changes:
             if change.status == "gate-passed":
                 proposed_ids.update(change.ruleIds)
+                for rule_id in change.ruleIds:
+                    if rule_id in by_id:
+                        current_hashes[(change.changeId, rule_id)] = catalog_scenario(by_id[rule_id])["hash"]
 
     answers = latest_answers(load_store(run.directory))
     flagged_rules = (
@@ -453,10 +517,27 @@ def join_run(items: list[TrackerItem], run: TrackerRun, health: list[Finding], a
         item = by_path.get(citation)
         if item is not None and rid not in item.flaggedRuleIds:
             item.flaggedRuleIds.append(rid)
-    verdicts = {
-        rule_id: record.verdict
-        for (change_id, rule_id), record in latest_verdicts(load_parity(run.directory)).items()
-    }
+    # only verdicts that witnessed today's scenario count
+    verdicts: dict[str, str] = {}
+    for (change_id, rule_id), record in latest_verdicts(load_parity(run.directory)).items():
+        if rec is not None:
+            joined = parity_keys.get(rule_id)
+            if joined is None or joined[0] != change_id or joined[1].scenario is None:
+                continue
+            result = joined[1]
+            current = verdict_is_current(
+                record.scenarioHash,
+                result.scenario["hash"],
+                handed_off=True,
+                classification=result.classification,
+            )
+        else:
+            today = current_hashes.get((change_id, rule_id))
+            current = today is None or verdict_is_current(
+                record.scenarioHash, today, handed_off=False, classification=None
+            )
+        if current:
+            verdicts[rule_id] = record.verdict
     for rule_id, citation in confirmed.items():
         answer = answers.get(rule_id)
         if answer is not None:
@@ -471,6 +552,22 @@ def join_run(items: list[TrackerItem], run: TrackerRun, health: list[Finding], a
             resolve(citation, "grouped", rule_id)
         if rule_id in proposed_ids:
             resolve(citation, "proposed", rule_id)
+            item = by_path.get(citation)
+            joined = parity_keys.get(rule_id)
+            if item is not None and joined is not None and joined[1].tier:
+                item.keyTiers[rule_id] = joined[1].tier
+
+    # added keys (in place, or in a hand-written port change) cover what their resolved citations name
+    for key, (_change_id, result) in sorted(parity_keys.items()):
+        if result.derived or result.tier != "resolved" or result.entry is None:
+            continue
+        for rel in cited_paths(result.entry.citation):
+            resolve(rel, "proposed", key)
+            item = by_path.get(rel)
+            if item is not None:
+                item.keyTiers[key] = result.tier
+                if key in verdicts:
+                    item.parityVerdicts[key] = verdicts[key]
 
 
 def build_rollup(

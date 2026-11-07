@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from derive_spec_v2.findings import render_findings
+from derive_spec_v2.reconcile import CLASSES
 from derive_spec_v2.textio import one_line, write_text_atomic
 from derive_spec_v2.tracker import RUNGS, UNASSIGNED, TrackerResult
 
@@ -105,6 +106,27 @@ def _live_runs_section(result: TrackerResult) -> list[str]:
     return lines
 
 
+def _reconciliation_section(result: TrackerResult) -> list[str]:
+    """Per handed-off run: what the operator did to each derived behavior in the
+    target — corrected, refuted, and added counts are the extraction's own
+    precision and recall signal."""
+    lines = [
+        "## Reconciliation",
+        "",
+        "| Run | " + " | ".join(CLASSES) + " | Archived in target |",
+        "|---|" + "---|" * (len(CLASSES) + 1),
+    ]
+    handed_off = [run for run in result.runs if run.included and run.reconciliation is not None]
+    for run in handed_off:
+        counts = run.reconciliation or {}
+        cells = " | ".join(str(counts.get(cls, 0)) for cls in CLASSES)
+        lines.append(f"| `{run.directory.name}` | {cells} | {counts.get('archived', 0)} |")
+    if not handed_off:
+        lines = ["## Reconciliation", "", "No handed-off runs."]
+    lines.append("")
+    return lines
+
+
 def _health_section(result: TrackerResult) -> list[str]:
     lines = ["## Health", ""]
     if result.health:
@@ -137,6 +159,7 @@ def render_status(result: TrackerResult, run_ids: list[str]) -> str:
     ]
     lines += _feature_table(result)
     lines += _live_runs_section(result)
+    lines += _reconciliation_section(result)
     lines += _runs_table(result)
     lines += _health_section(result)
     lines += _anomalies_section(result)
@@ -161,8 +184,15 @@ def render_feature_page(result: TrackerResult, feature: str, run_ids: list[str])
         "|---|---|---|---|---|",
     ]
     for item in members:
-        rules = ", ".join(sorted({rid for ids in item.rules.values() for rid in ids})) or "—"
-        lines.append(f"| `{item.path}` | {item.kind} | {item.loc} | {item.rung} | {rules} |")
+        rules = ", ".join(
+            f"{rid} ({item.keyTiers[rid]})"
+            if rid in item.keyTiers and item.keyTiers[rid] != "verified"
+            else rid
+            for rid in sorted({rid for ids in item.rules.values() for rid in ids})
+        )
+        if item.refutedKeys:
+            rules = ", ".join(filter(None, [rules, *(f"~~{k}~~ refuted" for k in sorted(item.refutedKeys))]))
+        lines.append(f"| `{item.path}` | {item.kind} | {item.loc} | {item.rung} | {rules or '—'} |")
     lines.append("")
     failures = [
         (item.path, rule_id)
@@ -202,6 +232,7 @@ def render_tracker_json(result: TrackerResult, run_ids: list[str]) -> str:
                 "lastCall": run.last_call,
                 "lastWrite": run.last_write,
                 "stalledMinutes": run.stalled_minutes,
+                "reconciliation": run.reconciliation,
             }
             for run in result.runs
         ],
@@ -230,6 +261,8 @@ def render_tracker_json(result: TrackerResult, run_ids: list[str]) -> str:
                 "flaggedRuleIds": i.flaggedRuleIds,
                 "dispositions": i.dispositions,
                 "parityVerdicts": i.parityVerdicts,
+                "keyTiers": i.keyTiers,
+                "refutedKeys": i.refutedKeys,
                 "changedAt": i.changed_at,
             }
             for i in result.items

@@ -2,8 +2,9 @@
 
 Polling, not filesystem events: every ``interval`` seconds the signal files of
 every discovered run (catalog, groupings, state, journal, disposition and parity
-stores) and the set of run directories are compared by modification time and
-size; any change triggers a rebuild. A view is rewritten only when its content
+stores, the handoff record, and — for a handed-off run — every file of the linked
+target's port changes) and the set of run directories are compared by
+modification time and size; any change triggers a rebuild. A view is rewritten only when its content
 differs beyond the banner stamp, one delta line is printed per rebuild, and a
 torn read keeps the previous views and retries at the next poll. The loop ends
 on interrupt, after a single pass with ``once``, or — with ``until_done`` — after
@@ -21,7 +22,9 @@ from derive_spec_v2.extract.pipeline import ANALYSIS_SUBDIR, RULES_RESULT_FILENA
 from derive_spec_v2.findings import Finding
 from derive_spec_v2.group import GROUPINGS_FILENAME
 from derive_spec_v2.models.disposition import DISPOSITIONS_FILENAME
+from derive_spec_v2.models.handoff import HANDOFF_FILENAME, HandoffRecord
 from derive_spec_v2.models.parity import PARITY_FILENAME
+from derive_spec_v2.reconcile import CLASSES, discover_port_changes
 from derive_spec_v2.state import JOURNAL_FILENAME, STATE_DIRNAME, STATE_FILENAME
 from derive_spec_v2.tracker import (
     DEFAULT_STALL_MINUTES,
@@ -44,7 +47,28 @@ SIGNAL_FILES: tuple[tuple[str, str], ...] = (
     (STATE_DIRNAME, JOURNAL_FILENAME),
     (STATE_DIRNAME, DISPOSITIONS_FILENAME),
     (STATE_DIRNAME, PARITY_FILENAME),
+    (STATE_DIRNAME, HANDOFF_FILENAME),
 )
+
+
+def _target_signals(directory: Path, signature: Signature) -> None:
+    """mtime + size of every file of the linked target's port changes (active
+    and archived), so an in-place fix in the target triggers a rebuild."""
+    record_file = directory / STATE_DIRNAME / HANDOFF_FILENAME
+    try:
+        record = HandoffRecord.model_validate_json(record_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    target = Path(record.target)
+    for port in discover_port_changes(target):
+        for path in sorted(port.directory.rglob("*")):
+            try:
+                stat = path.stat()
+            except OSError:
+                continue
+            if path.is_file():
+                rel = path.relative_to(port.directory.parent).as_posix()
+                signature[f"{directory.name}/target/{port.location}/{rel}"] = (stat.st_mtime, stat.st_size)
 
 
 def signal_signature(parent: Path) -> Signature:
@@ -64,6 +88,7 @@ def signal_signature(parent: Path) -> Signature:
             except OSError:
                 continue
             signature[f"{directory.name}/{sub}/{name}"] = (stat.st_mtime, stat.st_size)
+        _target_signals(directory, signature)
     return signature
 
 
@@ -97,6 +122,15 @@ def delta_line(before: TrackerResult | None, after: TrackerResult) -> str:
         previous = previous_runs.get(run.directory.name)
         if previous is None or run.phase != previous.phase or _stages(run) != _stages(previous):
             parts.append(f"{run.directory.name}: {run.phase} [{_stages(run)}]")
+        if run.reconciliation is not None:
+            then = (previous.reconciliation if previous else None) or {}
+            moved = [
+                f"{run.reconciliation.get(name, 0) - then.get(name, 0):+d} {name}"
+                for name in (*CLASSES, "archived")
+                if run.reconciliation.get(name, 0) != then.get(name, 0)
+            ]
+            if moved:
+                parts.append(f"{run.directory.name}: " + ", ".join(moved))
     return "; ".join(parts) or "no count changes"
 
 

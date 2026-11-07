@@ -292,6 +292,54 @@ def parse_packet(text: str, known_ids: set[str]) -> tuple[list[DispositionEntry]
     return entries, findings
 
 
+# ---------------------------------------------------------------------------
+# set: one disposition, one command
+
+
+def set_disposition(
+    output_dir: Path, key: str, disposition: str, note: str = "", *, target: Path | None = None
+) -> tuple[DispositionEntry | None, list[Finding]]:
+    """Validate one answer as ingest would and append it (provenance `set`).
+
+    Known keys are the run's catalog ids and, for a handed-off run, every key of
+    the target's port changes — so a hand-added `<change-id>/hN` key can carry
+    its disposition too.
+    """
+    from derive_spec_v2.models.disposition import VOCABULARY, append_entries
+    from derive_spec_v2.models.handoff import is_handed_off
+    from derive_spec_v2.reconcile import reconcile, resolve_pair
+
+    try:
+        catalog = load_catalog(output_dir)
+    except (OSError, ValueError) as exc:
+        return None, [error("E_CONFIG", f"no readable catalog: {exc}", where=str(output_dir))]
+    if (partial := partial_finding(catalog, output_dir)) is not None:
+        return None, [partial]
+    known = {rule.ruleId or "" for rule in catalog.confirmed}
+    if is_handed_off(output_dir):
+        pair, findings = resolve_pair(target or output_dir)
+        if pair is None:
+            return None, findings
+        known |= {key for change in reconcile(pair).changes for key in change.keys}
+    if key not in known:
+        return None, [
+            error("E_PACKET_UNKNOWN", f"{key} is not in this run's catalog or reconciled keys", element=key)
+        ]
+    if disposition not in VOCABULARY:
+        return None, [
+            error(
+                "E_PACKET_VOCAB",
+                f"'{disposition}' is not one of {', '.join(VOCABULARY)}",
+                element=key,
+            )
+        ]
+    if disposition in ("change", "skip") and not note.strip():
+        return None, [error("E_PACKET_NOTE_REQUIRED", f"{key}: {disposition} requires --note", element=key)]
+    entry = DispositionEntry(ruleId=key, disposition=disposition, note=note, at=now_iso(), provenance="set")
+    append_entries(output_dir, [entry])
+    return entry, []
+
+
 def packet_status(output_dir: Path) -> tuple[dict[str, Any] | None, list[Finding]]:
     """Per group: calls needed / decided / open; plus stale store ids."""
     try:

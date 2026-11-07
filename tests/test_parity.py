@@ -12,6 +12,7 @@ from derive_spec_v2.findings import CODES
 from derive_spec_v2.models.disposition import store_path
 from derive_spec_v2.models.parity import parity_path
 from derive_spec_v2.parity import load_run, parity_status, prepare, record_verdicts
+from derive_spec_v2.reconcile import scenario_hash
 from derive_spec_v2.textio import write_text_atomic
 
 
@@ -135,6 +136,7 @@ def test_prepare_generates_scenarios_seed_acceptance(tmp_path: Path) -> None:
             "expected": "t",
             "edgeCases": [],
             "citation": "modA/core.py:1-2",
+            "hash": scenario_hash("g", "w", "t", "", "modA/core.py:1-2"),
         }
     ]
     seed = (change_dir / "parity" / "seed.sql").read_text(encoding="utf-8")
@@ -249,12 +251,8 @@ def test_record_validates_and_stores(tmp_path: Path) -> None:
     assert any(f.code == "E_PARITY_VOCAB" for f in findings)
 
 
-def test_the_generated_harness_output_records_as_is(tmp_path: Path, monkeypatch, capsys) -> None:
-    """The harness ds2 writes, with its seams stubbed, emits verdicts parity record accepts."""
-    run, ctx = setup(tmp_path)
-    prepare(ctx)
-    harness = run / ".derive-spec" / "parity" / "harness.py"
-    change_dir = run / "openspec" / "changes" / "derive-setup"
+def run_harness(harness: Path, change_dir: Path, monkeypatch, capsys) -> str:  # noqa: ANN001
+    """The generated harness over one change, its seams stubbed (every scenario `same`)."""
     monkeypatch.setattr("sys.argv", ["harness.py", str(change_dir)])
     namespace: dict = {"__name__": "parity_harness"}
     exec(compile(harness.read_text(encoding="utf-8"), str(harness), "exec"), namespace)
@@ -262,11 +260,48 @@ def test_the_generated_harness_output_records_as_is(tmp_path: Path, monkeypatch,
     namespace["snapshot"] = lambda adapter: [("Employee", 1)]
     namespace["reduce_state"] = lambda rows, objects: rows
     namespace["main"]()
-    output = capsys.readouterr().out
+    return capsys.readouterr().out
 
-    assert all(v["change"] == "derive-setup" for v in json.loads(output)["verdicts"])
+
+def test_the_generated_harness_output_records_as_is(tmp_path: Path, monkeypatch, capsys) -> None:
+    """The harness ds2 writes, with its seams stubbed, emits verdicts parity record accepts."""
+    run, ctx = setup(tmp_path)
+    prepare(ctx)
+    harness = run / ".derive-spec" / "parity" / "harness.py"
+    change_dir = run / "openspec" / "changes" / "derive-setup"
+    output = run_harness(harness, change_dir, monkeypatch, capsys)
+
+    scenario = json.loads((change_dir / "parity" / "scenarios.json").read_text(encoding="utf-8"))[
+        "scenarios"
+    ][0]
+    verdicts = json.loads(output)["verdicts"]
+    assert [(v["change"], v["scenarioHash"]) for v in verdicts] == [("derive-setup", scenario["hash"])]
     recorded, findings = record_verdicts(ctx, output)
     assert recorded == 1 and not findings, [f.render() for f in findings]
+    store = json.loads(parity_path(run).read_text(encoding="utf-8"))
+    assert store["records"][0]["scenarioHash"] == scenario["hash"]
+
+
+def test_a_verdict_without_a_hash_is_stamped_with_the_current_one(tmp_path: Path) -> None:
+    run, ctx = setup(tmp_path)
+    prepare(ctx)
+    recorded, findings = record_verdicts(ctx, _verdicts(run, "derive-setup"))
+    assert recorded == 1 and not findings
+    store = json.loads(parity_path(run).read_text(encoding="utf-8"))
+    assert store["records"][0]["scenarioHash"] == scenario_hash("g", "w", "t", "", "modA/core.py:1-2")
+
+
+def test_a_store_written_before_hashes_still_loads(tmp_path: Path) -> None:
+    run, ctx = setup(tmp_path)
+    prepare(ctx)
+    old = {
+        "records": [{"ruleId": "RULE-001", "change": "derive-setup", "verdict": "same", "date": "2026-11-04"}]
+    }
+    write_text_atomic(parity_path(run), json.dumps(old))
+    status, findings = parity_status(ctx)
+    assert status is not None
+    setup_change = next(c for c in status["changes"] if c["change"] == "derive-setup")
+    assert setup_change["covered"] == 1 and setup_change["stale"] == []  # never handed off: hashless counts
 
 
 def test_expected_diff_needs_a_change_disposition(tmp_path: Path) -> None:

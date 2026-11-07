@@ -49,5 +49,10 @@ def test_handoff_codes_are_registered() -> None:
         "E_OPENSPEC_VERSION",
         "W_HANDOFF_UNEXPORTED",
         "W_HANDOFF_KEPT",
+        "E_HANDOFF_KEY",
+        "W_HANDOFF_DEVIATION_UNBACKED",
+        "W_HANDOFF_SPEC_STALE",
+        "W_CITATION_UNRESOLVED",
+        "W_PARITY_STALE",
     ):
         assert CODES.get(code), code

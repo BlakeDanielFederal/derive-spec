@@ -27,6 +27,7 @@ class DispositionEntry(BaseModel):
     note: str = ""
     at: str = ""
     packet: str = ""  # sha256 of the ingested packet text (provenance)
+    provenance: str = ""  # "set" for a one-shot `ds2 packet set`; empty for an ingested packet
 
 
 class DispositionsFile(BaseModel):
