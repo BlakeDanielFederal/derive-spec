@@ -30,14 +30,24 @@ contradicting ways, so a carried answer has to be confirmed by a person, never a
 - **The match is recorded:** run B keeps the match table in `.derive-spec/carry.json`, so
   later packet builds, `packet status`, and the tracker use it without the flag. An ingested
   answer to a carried item records the A rules it was carried from. (D2, D7)
+- **A carry after propose names the drafts to redo:** if run B's changes were already drafted,
+  `packet build --carry-from` and the ingest warn `W_CARRY_AFTER_PROPOSE`. The warning names
+  each affected group with its re-draft command, `ds2 propose <run-B> --only <slug> --force`,
+  which costs runner calls, or says the group is frozen when run B was handed off. Nothing is
+  redrafted automatically. (D11)
 - **Carried items are calls:** a B rule with carried answers or judgments is listed on its own
   in the packet, even when clean. It counts toward calls needed in `packet status`, in
   `W_PACKET_OPEN`, and in the tracker. (D8)
+- **Retire a run by hand** (modified `extraction-tracker`): a `[[retired]]` entry in
+  tracker.toml (run directory and reason) takes a superseded run off the ladder. The runs table
+  shows it as retired, and a retired entry naming no run is `W_TRACKER_STALE_RETIRED`. Nothing
+  is retired automatically, because run B may be only a `--pattern` slice of run A. (D12)
 - **Tracker fix** (modified `extraction-tracker`, `tracker-inventory`, `disposition-packets`):
   per-item rule ids, dispositions, verdicts, and tiers are qualified by their run
   (`<run-dir>:RULE-NNN`). Today two sibling runs' `RULE-001`, which are different rules, merge
   into one. (D9)
-- New findings: `E_CARRY_SOURCE_CHANGED`, `W_CARRY_UNMATCHED`, `W_CARRY_TARGET_UNREAD`.
+- New findings: `E_CARRY_SOURCE_CHANGED`, `W_CARRY_UNMATCHED`, `W_CARRY_TARGET_UNREAD`,
+  `W_CARRY_AFTER_PROPOSE`, `W_TRACKER_STALE_RETIRED`.
 
 **Out of scope:**
 - Parity verdicts. They witnessed run A's port code, and run B gets a fresh target with a new
@@ -47,8 +57,9 @@ contradicting ways, so a carried answer has to be confirmed by a person, never a
 - Handing run B into run A's target, or moving run A's port work to run B. Run B gets a
   fresh target.
 - Any runner call. Matching is citation arithmetic, and a person confirms the meaning.
-- Retiring run A from the tracker once run B exists. Both stay included (see design Open
-  Questions).
+- Strengthening the same-code check with content hashes. It stays path and size, and every
+  carried item is confirmed by a person.
+- An adjustable overlap threshold. It is fixed at 0.5 and recorded in each match table.
 
 ## Capabilities
 
@@ -62,7 +73,8 @@ contradicting ways, so a carried answer has to be confirmed by a person, never a
 
 - `disposition-packets`: a clean rule enters the packet individually when it carries answers
   or judgments from a prior run, and the tracker's calls-needed column counts carried items.
-- `extraction-tracker`: item records carry run-qualified rule ids, so sibling runs never merge.
+- `extraction-tracker`: item records carry run-qualified rule ids, so sibling runs never merge;
+  tracker.toml can retire a run by hand, and the health lint flags a retired entry naming no run.
 - `tracker-inventory`: grouped, proposed, and verified join through the run-qualified rule id.
 
 ## Impact
@@ -76,7 +88,8 @@ contradicting ways, so a carried answer has to be confirmed by a person, never a
   "needs a call" rule now covers labels and carried items.
 - The tracker qualifies rule ids by run in item records, feature pages, and `data/tracker.json`.
   Views change shape: ids read `<run-dir>:RULE-NNN`.
-- Three new findings codes. No new dependency and no runner call.
+- Five new findings codes. No new dependency, and no runner call in the carry itself.
+- tracker.toml gains an optional `[[retired]]` list (run, reason). Existing files stay valid.
 - Tests: matching on fixtures modelled on the Flask data (a split, a merge, contradicting
   readings at one citation), refusal on a changed source, packet build/ingest round trip,
   judgments from a handed-off run A, the tracker collision, and a CLI end-to-end over two runs.

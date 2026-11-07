@@ -70,7 +70,7 @@ When ingest records an answer for a run B rule listed in the recorded match tabl
 - **THEN** run B's store gains a `change` entry for RULE-031 whose `carriedFrom` names run A's id and RULE-026
 
 ### Requirement: The match table is recorded
-A carry SHALL write run B's `.derive-spec/carry.json` with the source run's path, run id, and fingerprint and, per matched run B rule, its run A keys with their overlap, reading, answer, and judgment, plus every unmatched run A answer. A later `packet build` without `--carry-from` SHALL reuse it; a new `--carry-from` SHALL replace it.
+A carry SHALL write run B's `.derive-spec/carry.json` with the source run's path, run id, and fingerprint, the overlap threshold used, and, per matched run B rule, its run A keys with their overlap, reading, answer, and judgment, plus every unmatched run A answer. A later `packet build` without `--carry-from` SHALL reuse it; a new `--carry-from` SHALL replace it.
 
 #### Scenario: A rebuild keeps the carry
 - **WHEN** `ds2 packet build <run-B> --carry-from <run-A>` ran once and `ds2 packet build <run-B>` runs again
@@ -100,6 +100,13 @@ When run A has a handoff record but its target cannot be read, the carry SHALL w
 #### Scenario: A moved target does not block the answers
 - **WHEN** run A's handoff target was deleted
 - **THEN** the packet build warns `W_CARRY_TARGET_UNREAD` and run A's answers are still carried
+
+### Requirement: A carry after propose names the drafts to redo
+When run B's changes have already been drafted, `packet build --carry-from` and the ingest of carried answers SHALL warn `W_CARRY_AFTER_PROPOSE` naming each group whose rules carry answers and its re-draft command `ds2 propose <run-B> --only <slug> --force`, or stating that the group's change is frozen when run B was handed off; no draft SHALL be rewritten by the carry or the ingest.
+
+#### Scenario: Drafts that predate the answers are named
+- **WHEN** run B's propose stage is done and a carry pre-fills answers for rules in group `article-comments`
+- **THEN** the packet build warns `W_CARRY_AFTER_PROPOSE` naming `article-comments` and `ds2 propose <run-B> --only article-comments --force`, and run B's change files keep their sha256
 
 ### Requirement: Verdicts are not carried
 A carry SHALL NOT copy any parity verdict into run B.

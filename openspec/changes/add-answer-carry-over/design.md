@@ -54,7 +54,9 @@ guard").
 `source` plus `alsoCited`) are compared with each run B rule's ranges. A pair's score is the
 best Jaccard overlap of line ranges in the same file: shared lines divided by the lines the
 two ranges span together. A score of 0.5 or more is a match, and any score above 0 is
-"nearby", used only to name the nearest rule in an unmatched report.
+"nearby", used only to name the nearest rule in an unmatched report. The threshold is fixed
+(decided 2026-11-06) and recorded in each match table, so a later tuning can tell old tables
+apart.
 
 Alternatives considered:
 - Names or the dedupe key. Rejected: 0 of 96 matched.
@@ -146,10 +148,32 @@ Alternatives considered:
 gets a fresh target with a new implementation, and a verdict witnessed run A's code. The
 deviations behind `expected_diff` travel as their `change` answers.
 
+**D11 — A carry after propose warns; it never redrafts.**
+- propose reads answers only while it drafts. When run B's changes already exist, `packet
+  build --carry-from` and the ingest of carried answers warn `W_CARRY_AFTER_PROPOSE` per
+  affected group, naming `ds2 propose <run-B> --only <slug> --force`.
+- Re-drafting costs runner calls, so the person chooses which groups are worth it. When
+  run B is handed off, its changes are frozen, so the warning says so instead.
+
+Alternatives considered:
+- Refuse after propose. Rejected: the answers still back `expected_diff` verdicts and feed
+  the tracker.
+- Re-propose automatically. Rejected: it spends tokens without asking.
+
+**D12 — Runs are retired by hand.** tracker.toml gains `[[retired]]` entries (run directory
+and reason). A retired run is still discovered, appears in the runs table as retired, and
+contributes nothing to rungs, rollups, or reconciliation counts. `W_TRACKER_STALE_RETIRED`
+lints an entry that names no run, like the stale-exclusion lint.
+
+Alternative considered: retire run A automatically when run B's `carry.json` names it.
+Rejected: run B may be a `--pattern` slice, and run A's other files would lose their
+coverage silently.
+
 ## Compatibility
 
 - **Additive:** `carry.json` (only written with `--carry-from`), `DispositionEntry.carriedFrom`
-  (optional; older stores load), and `packet build --carry-from`.
+  (optional; older stores load), `packet build --carry-from`, and tracker.toml's optional
+  `[[retired]]` list (existing files stay valid).
 - A run without a match table behaves exactly as before: no carried items, same counts.
 - **Not additive:** the tracker's item records, feature pages, and `data/tracker.json` change
   rule ids to `<run-dir>:<key>`. Generated views only; no hand-edited input changes.
@@ -161,11 +185,13 @@ deviations behind `expected_diff` travel as their `change` answers.
 - **[The fingerprint compares path and size, not content]** An edit that keeps a file's
   size would pass the guard while shifting meaning (rarely lines). → Every carried item
   still shows both readings, and a person confirms. A content-hash fingerprint can come with
-  the drift change.
+  the drift change. Accepted on purpose (decided 2026-11-06): requiring content hashes would
+  stop any existing run, including the Flask run, from carrying.
 - **[Overlapping citations pile several rules onto one item]** → Agreement pre-fills, and
   conflicts stay open and visible. The item lists every source rule, so nothing hides.
 - **[A re-derived run demotes files in the tracker until its port verifies them]** → This
-  is accurate for a fresh target. How to retire a predecessor run is an open question.
+  is accurate for a fresh target. When run B replaces run A, the person retires run A in
+  tracker.toml (D12).
 - **[Many carried items make a long packet]** → The Flask run had 20 answers. `--group`
   still scopes the packet, and agreed items need only a glance.
 
@@ -174,9 +200,3 @@ deviations behind `expected_diff` travel as their `change` answers.
 None. Apply after the change 7 series. Rollback removes the flag, the stored table, the
 carried items, and the qualified tracker ids; `carriedFrom` stays in stores as an ignored
 field.
-
-## Open Questions
-
-- Whether the tracker should drop a run superseded by a carry (its `carry.json` names the
-  predecessor) from the ladder. Deferrable: both runs stay included and qualified ids keep
-  them apart.

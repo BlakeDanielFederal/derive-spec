@@ -2,8 +2,8 @@
 
 ## 1. Findings, model, and matching
 
-- [ ] 1.1 Register `E_CARRY_SOURCE_CHANGED`, `W_CARRY_UNMATCHED`, and `W_CARRY_TARGET_UNREAD` in the findings registry, verified by the registry test that every emitted code is registered
-- [ ] 1.2 Add the `CarryPlan` model stored at `<run>/.derive-spec/carry.json` (source run path, id, fingerprint; per run B rule its run A keys with overlap, reading, answer, judgment; unmatched run A answers) and the optional `DispositionEntry.carriedFrom`, verified by a round-trip test and by loading a dispositions store written before the field existed (D2, D7)
+- [ ] 1.1 Register `E_CARRY_SOURCE_CHANGED`, `W_CARRY_UNMATCHED`, `W_CARRY_TARGET_UNREAD`, `W_CARRY_AFTER_PROPOSE`, and `W_TRACKER_STALE_RETIRED` in the findings registry, verified by the registry test that every emitted code is registered
+- [ ] 1.2 Add the `CarryPlan` model stored at `<run>/.derive-spec/carry.json` (source run path, id, fingerprint, the overlap threshold used; per run B rule its run A keys with overlap, reading, answer, judgment; unmatched run A answers) and the optional `DispositionEntry.carriedFrom`, verified by a round-trip test and by loading a dispositions store written before the field existed (D2, D7)
 - [ ] 1.3 Implement citation ranges and overlap: parse a rule's `source` and `alsoCited` into same-file line ranges, score a pair by the best Jaccard overlap, match at ≥ 0.5 and call any overlap above 0 nearby, verified by unit tests for a renamed rule at the same lines, distant lines in one file, a different file, a match found only through `alsoCited`, and the 0.5 boundary (D1)
 - [ ] 1.4 Run `uv run pytest -q` and `uv run ruff check && uv run ruff format --check`; all green
 
@@ -20,19 +20,21 @@
 - [ ] 3.1 Define one needs-a-call predicate (a label, or a rule in the stored match table) and use it for packet item selection, `packet status`, and `W_PACKET_OPEN`, verified by tests: a carried clean rule is listed on its own and left out of its group's bulk question, `packet status` counts it as a call, and `propose` warns `W_PACKET_OPEN` for an unconfirmed carry (D8)
 - [ ] 3.2 Render carried items: the label "carried from run <run-id>", each run A key's name, Given/When/Then reading, and answer beside run B's own card, judgment flags, and the pre-fill rule (tick only when all carried dispositions agree; notes only for exactly one distinct note), verified by tests for a single carry, conflicting answers, a split, agreeing dispositions with differing notes (ticked, empty notes, ingest refuses until a note is written), and a rebuild without `--carry-from` reusing the stored table (D3, D5)
 - [ ] 3.3 Record `carriedFrom` (run A's id and keys, from the stored table) on ingested entries for rules in the match table, whether the person kept or changed the carried answer, and write nothing to the store before ingest, verified by tests that ingest a pre-filled packet, ingest one with a changed answer, and check the store is untouched after a carry alone (D7)
-- [ ] 3.4 Add `ds2 packet build <run> --carry-from <run-A>` (payload: carried items, agreed, conflicting, flagged, unmatched; exit 2 on refusal, 1 with warnings, 0 clean) and carried counts in the `packet status` payload, verified by CLI tests and `--help`
-- [ ] 3.5 Run `uv run pytest -q` and `uv run ruff check && uv run ruff format --check`; all green
+- [ ] 3.4 Warn `W_CARRY_AFTER_PROPOSE` from `packet build --carry-from` and from the ingest of carried answers when run B's changes are already drafted, naming each affected group with `ds2 propose <run-B> --only <slug> --force`, or stating the change is frozen when run B was handed off; rewrite no draft, verified by tests over a proposed run B (change files keep their sha256) and a handed-off run B (D11)
+- [ ] 3.5 Add `ds2 packet build <run> --carry-from <run-A>` (payload: carried items, agreed, conflicting, flagged, unmatched; exit 2 on refusal, 1 with warnings, 0 clean) and carried counts in the `packet status` payload, verified by CLI tests and `--help`
+- [ ] 3.6 Run `uv run pytest -q` and `uv run ruff check && uv run ruff format --check`; all green
 
 ## 4. The tracker
 
 - [ ] 4.1 Qualify every per-item rule id by its run as `<run-dir>:<key>` in `rules`, `dispositions`, `parityVerdicts`, `keyTiers`, `flaggedRuleIds`, and `refutedKeys`, with rollups counting qualified ids and `verified` requiring each qualified proposed id's current passing verdict, verified by a test with two sibling runs whose different RULE-001s cite one file (kept apart, the disposition on one only, the file not verified by the other run's verdict) and by the existing tracker tests updated to the qualified shape (D9)
-- [ ] 4.2 Count carried items toward `callsNeeded` from each run's stored match table, verified by a rollup test where an unconfirmed carry counts one call needed and none decided (D8)
-- [ ] 4.3 Run `uv run pytest -q` (including the rebuild-differs-only-in-stamp test) and `uv run ruff check && uv run ruff format --check`; all green
+- [ ] 4.2 Read tracker.toml's optional `[[retired]]` entries (run, reason): a retired run is still discovered, shown in the runs table and `data/tracker.json` as retired with its reason, and contributes nothing to rungs, rollups, or reconciliation counts; `W_TRACKER_STALE_RETIRED` names an entry matching no discovered run, verified by tests for a retired predecessor whose verified file drops to the successor's rung, a stale entry, and an existing tracker.toml without the list (D12)
+- [ ] 4.3 Count carried items toward `callsNeeded` from each run's stored match table, verified by a rollup test where an unconfirmed carry counts one call needed and none decided (D8)
+- [ ] 4.4 Run `uv run pytest -q` (including the rebuild-differs-only-in-stamp test) and `uv run ruff check && uv run ruff format --check`; all green
 
 ## 5. End to end and docs
 
 - [ ] 5.1 Add a CLI end-to-end over two fixture runs of one estate (run A answered by packet and `packet set`, handed off with a refuted key; run B with different ids and names at overlapping citations): `packet build --carry-from`, ingest, `packet status`, and `tracker build`, asserting the pre-fills, the conflict, the refutation flag, `W_CARRY_UNMATCHED`, `carriedFrom` in the store, and the qualified tracker ids
-- [ ] 5.2 Document the carry in the README (when to run it, the command and options, what a carried item shows, what is not carried) and add the carry flow as a Mermaid diagram to `docs/architecture.md`, verified by rendering the diagram without errors and by `ds2 packet build --help` matching the documented options
+- [ ] 5.2 Document the carry in the README (when to run it, the command and options, what a carried item shows, what is not carried, re-drafting after propose, retiring a superseded run) and add the carry flow as a Mermaid diagram to `docs/architecture.md`, verified by rendering the diagram without errors and by `ds2 packet build --help` matching the documented options
 - [ ] 5.3 Run `uv run pytest -q`, `uv run pytest -m openspec -q`, `uv run ruff check && uv run ruff format --check`, and `openspec validate add-answer-carry-over --strict`; all green
 
 ## Workflow follow-up
