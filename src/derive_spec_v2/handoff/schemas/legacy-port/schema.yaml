@@ -349,9 +349,19 @@ apply:
        acceptance entry cites (relative to `legacyRoot` in
        `.derive-spec/run.json`). Never modify the legacy source.
     2. Implement the requirements in the target stack.
-    3. Run the parity harness from the repository root:
+    3. Fill in the parity seams in `.derive-spec/parity/adapters/`: an
+       action in `act.py` for every key of this change, `align.py` and
+       `read_db.py` to seed and read each system, an entry in
+       `deliberate.py` for each key with a `change` disposition, and one in
+       `checks.py` for each difference the port accepts. Never edit
+       `.derive-spec/parity/harness.py`.
+    4. Run the parity harness from the repository root. Under
+       `parity.interface: http`, first set `DS2_PARITY_LEGACY_URL` and
+       `DS2_PARITY_MODERN_URL` to the two systems' base URLs:
        `python .derive-spec/parity/harness.py openspec/changes/<change-id>`
-    4. Pipe its output to `ds2 parity record --stdin .` and fix every
+       Exit 2 is a setup error and prints no verdicts: fix what it names
+       and run it again.
+    5. Pipe its output to `ds2 parity record --stdin .` and fix every
        rejected or `failed` verdict.
-    5. Ticked tasks do not close the change; `ds2 parity status .` does.
+    6. Ticked tasks do not close the change; `ds2 parity status .` does.
        The change is done when it reports no missing verdict for it.

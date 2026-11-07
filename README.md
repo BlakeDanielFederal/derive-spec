@@ -404,10 +404,12 @@ Compared with `spec-driven`, it adds:
 - a `proposal` instruction that explains the keys and sends work with no legacy
   counterpart to `spec-driven`;
 - an apply step that requires `parity` as well as `tasks` and closes on parity,
-  not on ticked tasks: read the cited legacy range, implement, run
-  `python .derive-spec/parity/harness.py openspec/changes/<change-id>`, pipe the
-  output to `ds2 parity record --stdin .`, and finish when `ds2 parity status .`
-  reports no missing verdict.
+  not on ticked tasks: read the cited legacy range, implement, fill in the parity
+  adapters (never the harness), set the two URL variables under the `http`
+  interface, run `python .derive-spec/parity/harness.py openspec/changes/<change-id>`
+  (exit 2 is a setup error with nothing to record), pipe the output to
+  `ds2 parity record --stdin .`, and finish when `ds2 parity status .` reports no
+  missing verdict.
 
 The `proposal.md`, `design.md` and `tasks.md` templates are `spec-driven`'s,
 unchanged.
@@ -451,7 +453,7 @@ relative to the target root.
 | `.derive-spec/parity/` | `parity prepare`; export writes absent files from the run and upgrades an untouched set | `harness.py` for the declared interface and the `adapters/` stubs, from fixed templates |
 | `openspec/schemas/legacy-port/` | `handoff export` | the bundled schema |
 | `openspec/target-architecture.md` | `handoff export` | the `--target-architecture` file's text, as the run's `state.json` captured it at run start (absent without one) |
-| `openspec/config.yaml` | `openspec init`, then `handoff export` | `schema: spec-driven`; a `context` naming the system, the run id, the target stack (or that it is still open), the architecture file, the key convention, `legacyRoot`, and the parity closure rule; `operations.apply.guidance` (INDEX order, the harness, `parity record`) and `operations.archive.guidance` (archive once `parity status` reports nothing missing) |
+| `openspec/config.yaml` | `openspec init`, then `handoff export` | `schema: spec-driven`; a `context` naming the system, the run id, the target stack (or that it is still open), the architecture file, the key convention, `legacyRoot`, and the parity closure rule; `operations.apply.guidance` (INDEX order, the harness, `parity record`, filling the adapters, the URL variables and exit 2) and `operations.archive.guidance` (archive once `parity status` reports nothing missing) |
 | `.derive-spec/run.json` | `handoff export` | the run path, the run id, and `legacyRoot` (the run's source); gitignored |
 
 Of the other files in the target, the schema's instructions name only

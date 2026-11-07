@@ -59,6 +59,11 @@ def test_the_port_text_is_in_the_instructions() -> None:
     assert "ds2 parity status ." in apply
     assert "Ticked tasks do not close the change" in apply
     assert "Never modify the legacy source" in apply
+    # change 9's harness: seams to fill, the URL variables, exit 2, the harness is never edited
+    assert ".derive-spec/parity/adapters/" in apply and "deliberate.py" in apply and "checks.py" in apply
+    assert "DS2_PARITY_LEGACY_URL" in apply and "DS2_PARITY_MODERN_URL" in apply
+    assert "Exit 2 is a setup error" in apply
+    assert "Never edit\n   `.derive-spec/parity/harness.py`." in apply
 
 
 def test_spec_template_names_the_key() -> None:

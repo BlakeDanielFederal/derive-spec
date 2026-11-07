@@ -80,6 +80,11 @@ APPLY_GUIDANCE = [
     "python .derive-spec/parity/harness.py openspec/changes/<change-id>",
     "Pipe the harness output to ds2 parity record --stdin . and fix every rejected or failed "
     "verdict before moving on.",
+    "Before running the harness, fill in .derive-spec/parity/adapters/: an action in act.py for "
+    "every key, align.py and read_db.py to seed and read each system, deliberate.py for each key "
+    "with a change disposition, checks.py for each accepted difference. Never edit harness.py.",
+    "Under parity.interface: http, set DS2_PARITY_LEGACY_URL and DS2_PARITY_MODERN_URL first. "
+    "Harness exit 2 is a setup error with no verdicts: fix what it names, then run it again.",
 ]
 ARCHIVE_GUIDANCE = [
     "Archive a legacy-port change only when ds2 parity status . reports no missing verdict for it.",
