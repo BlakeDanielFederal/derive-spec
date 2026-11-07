@@ -138,7 +138,7 @@ flowchart LR
     D --> P["add-parity-harness-and-implementation-order<br/>change 4 — APPLIED & ARCHIVED<br/>openspec/specs/parity-harness + implementation-order + package-tests"]
     P --> L["add-live-extraction-tracking<br/>change 5 — APPLIED & ARCHIVED<br/>openspec/specs/extraction-checkpoints (new) · extraction-tracker + tracker-inventory (merged deltas)"]
     L --> H["add-target-repo-handoff<br/>change 6 — APPLIED & ARCHIVED<br/>openspec/specs/target-handoff + legacy-port-schema (new) · parity-harness (merged delta)"]
-    H --> R["add-handoff-reconciliation<br/>change 7 — APPLIED<br/>handoff check · scenario-hashed verdicts · packet set · adoption"]
+    H --> R["add-handoff-reconciliation<br/>change 7 — APPLIED & ARCHIVED<br/>openspec/specs/handoff-reconciliation (new) · target-handoff + parity-harness + disposition-packets + extraction-tracker + package-tests (merged deltas)"]
 ```
 
 ### Live extraction tracking (applied — change 5)
@@ -280,7 +280,7 @@ nothing written; parity, `packet set`, and the tracker read the same result
   citations, only current verdicts verify); STATUS.md and `tracker.json` carry
   per-run counts per classification and archived port changes; watch also polls
   the record and the target's port change files. Decisions D1–D13 in the
-  change's design.md.
+  archived change's design.md.
 
 ```mermaid
 flowchart TB
