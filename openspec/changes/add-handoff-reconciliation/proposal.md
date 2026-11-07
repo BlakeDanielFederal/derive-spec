@@ -25,10 +25,16 @@ nor say how often the extraction was wrong.
   without their disposition, stale specs, key errors, and citations that do not resolve inside
   the legacy source root are findings. It writes nothing and makes no runner call. (D1, D2,
   D3, D6, D7, D8, D11)
+- **`ds2 handoff` becomes a group** (modified `target-handoff`): `ds2 handoff export <run>
+  --into <target>` is today's command, renamed with its options unchanged, beside the new
+  `ds2 handoff check`; the bare `ds2 handoff <run> --into <target>` becomes a usage error.
+  (D12)
 - **Parity follows the target** (modified `parity-harness`): for a handed-off run, `parity
   record` and `parity status` use the reconciled keys of the target's port changes, with
-  scenarios read from their acceptance entries; each verdict records the hash of the scenario
-  it witnessed, and a verdict whose scenario has since changed is stale (`W_PARITY_STALE`);
+  scenarios read from their acceptance entries; `parity prepare` stamps every scenario with
+  its hash and the generated harness echoes it, so each verdict records the hash of the
+  scenario it witnessed, and a verdict whose scenario has since changed is stale
+  (`W_PARITY_STALE`);
   `ds2 parity prepare <target>` regenerates only each active port change's
   `parity/scenarios.json` from its acceptance file. (D4, D5)
 - **One-shot dispositions** (modified `disposition-packets`): `ds2 packet set <run|target>
@@ -55,6 +61,10 @@ nor say how often the extraction was wrong.
   record of what extraction produced.
 - Detecting drift in the legacy source after handoff.
 - Stores, multiple targets, multiple machines.
+- `ds2 run --handoff <target>` (decided 2026-11-06: handoff stays a separate, deliberate step,
+  since it freezes the run).
+- Wiring the generated harness's `act`/`snapshot`/`reduce_state` to `adapters/*.py`: the
+  harness still has to be edited to run, as before this change.
 
 ## Capabilities
 
@@ -66,9 +76,11 @@ nor say how often the extraction was wrong.
 
 ### Modified Capabilities
 
-- `parity-harness`: a handed-off run's parity set is its reconciled keys; verdicts carry their
-  scenario's hash and go stale when it changes; prepare over a target regenerates scenario
-  files from acceptance entries.
+- `parity-harness`: a handed-off run's parity set is its reconciled keys; scenario files and
+  harness output carry scenario hashes, verdicts keep the hash they witnessed and go stale
+  when it changes; prepare over a target regenerates scenario files from acceptance entries.
+- `target-handoff`: the export command moves under the `ds2 handoff` group as `export`, and
+  the refusal of a second, unlinked target is stated.
 - `disposition-packets`: a one-shot `packet set` records a single disposition, including for
   hand-added keys.
 - `extraction-tracker`: `verified` counts only current verdicts; handed-off runs climb on
@@ -80,6 +92,8 @@ nor say how often the extraction was wrong.
 
 - Depends on `add-target-repo-handoff` (the handoff record, the pointer, the `legacy-port`
   schema's key and evidence conventions); apply it first.
+- CLI: `ds2 handoff` turns into a group (`export`, `check`); the README, docs, and handoff
+  tests move to `ds2 handoff export`.
 - New reconciliation module (readers for requirement blocks and acceptance entries, key
   pairing, classification, citation check); the `handoff check` command; parity run loading
   gains the reconciled key set and scenario hashes; prepare gains a target mode; a packet

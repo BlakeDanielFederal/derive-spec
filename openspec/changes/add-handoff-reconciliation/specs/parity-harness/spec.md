@@ -18,11 +18,26 @@ For a run with a handoff record, `ds2 parity record` and `ds2 parity status` SHA
 - **THEN** `ds2 parity status <target>` reports that change with both keys missing
 
 ### Requirement: Verdicts carry their scenario's hash
-`ds2 parity record` SHALL store, with each verdict, the sha256 of the normalized scenario — its Given, When, Then, edge cases, and citation — that the verdict was recorded against.
+`ds2 parity record` SHALL store, with each verdict, the sha256 of the normalized scenario — its Given, When, Then, edge cases, and citation — that the verdict witnessed: the `scenarioHash` the verdict carries when present, otherwise the hash of the key's current scenario. When a carried hash differs from the current scenario's hash, `ds2 parity record` SHALL still store the verdict and SHALL warn `W_PARITY_STALE` naming the key.
 
 #### Scenario: A recorded verdict names its scenario
-- **WHEN** a `same` verdict for RULE-001 is recorded
+- **WHEN** a `same` verdict for RULE-001 carrying no `scenarioHash` is recorded
 - **THEN** its record in `.derive-spec/parity.json` carries a `scenarioHash` equal to the hash of RULE-001's current scenario
+
+#### Scenario: A verdict keeps the hash it witnessed
+- **WHEN** the harness emits a verdict for RULE-001, the operator then corrects RULE-001's `Then:` line, and the harness output is recorded with `ds2 parity record --stdin <target>`
+- **THEN** the record carries the hash the harness echoed, not the corrected scenario's, and the command warns `W_PARITY_STALE` naming RULE-001
+
+### Requirement: Scenario files and the harness carry scenario hashes
+`ds2 parity prepare`, over a run or a target, SHALL write each scenario's hash as `hash` in `parity/scenarios.json`, computed by the same normalization for scenarios built from the catalog and from acceptance entries; the generated harness SHALL copy each scenario's `hash` onto its verdict as `scenarioHash`, beside the scenario file's `change`.
+
+#### Scenario: An untouched rule hashes the same on both sides
+- **WHEN** `ds2 parity prepare <run>` writes RULE-001's scenario and, after handoff, `ds2 parity prepare <target>` rewrites it from the untouched acceptance entry
+- **THEN** both `parity/scenarios.json` files carry the same `hash` for RULE-001
+
+#### Scenario: Harness output records unchanged
+- **WHEN** the generated harness, with its seams filled, runs over a prepared change and its output is piped to `ds2 parity record --stdin`
+- **THEN** every verdict carries the change id and its scenario's `hash` as `scenarioHash`, and all are recorded with no finding
 
 ### Requirement: Edited scenarios make verdicts stale
 `ds2 parity status` SHALL treat a key whose latest verdict's hash differs from its current scenario's hash as having no current verdict and SHALL warn `W_PARITY_STALE` naming it, exiting 1. A verdict recorded without a hash SHALL count as current only when its key is classified `untouched` or the run has no handoff record.

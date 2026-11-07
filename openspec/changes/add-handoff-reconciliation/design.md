@@ -60,18 +60,26 @@ correction changes the text, which is exactly when the key must stay stable.
 **D4 — For a handed-off run, the target's acceptance entries are the parity source.** The
 parity set is the reconciled keys of the target's port changes; scenarios come from their
 acceptance entries. `ds2 parity prepare <target>` regenerates each active port change's
-`parity/scenarios.json` from them, so the harness input format is unchanged. In a target,
+`parity/scenarios.json` from them, so the harness input format only gains a per-scenario
+`hash` (D5), which harness copies written earlier ignore. In a target,
 acceptance files can therefore no longer be swapped for framework tests (modified
 `package-tests`). Alternatives: (a) keep the catalog as the source. Rejected — corrections
 would never reach parity. (b) Have the harness read acceptance markdown directly. Rejected —
 the harness is a write-once file the operator may have edited, and changing its input would
 break filled-in copies.
 
-**D5 — Verdicts carry a scenario hash; a mismatch is stale.** `parity record` stores the
-sha256 of the normalized scenario (Given, When, Then, edge cases, citation) a verdict
-witnessed; `parity status` treats a mismatch as no current verdict (`W_PARITY_STALE`).
-Alternative: invalidate every verdict of a change on any edit to it. Rejected — fixing one
-entry's typo would re-open every rule of the change.
+**D5 — Verdicts carry the hash of the scenario they witnessed; a mismatch is stale.**
+`parity prepare` (run and target mode, one normalization over Given, When, Then, edge cases,
+citation) stamps each scenario in `parity/scenarios.json` with its sha256 as `hash`; the
+generated harness copies it onto each verdict as `scenarioHash`, beside `change`; `parity
+record` stores that echoed hash — or, for a verdict without one (a harness copy written
+before this change), the hash of the key's current scenario — and warns `W_PARITY_STALE` at
+once when an echoed hash is not the current one; `parity status` treats a mismatch as no
+current verdict (`W_PARITY_STALE`). Alternatives: (a) invalidate every verdict of a change on
+any edit to it. Rejected — fixing one entry's typo would re-open every rule of the change.
+(b) Hash only at record time. Rejected — an entry edited between the harness run and
+`parity record` would be stamped with evidence the harness never ran, the exact case the
+goal rules out.
 
 **D6 — Trust tiers from a zero-call citation check.** Untouched derived entries keep
 `verified` (two readers and a referee already judged them). Corrected, evidence-only, and
@@ -115,9 +123,23 @@ no entry is `E_HANDOFF_KEY`: a behavior the new system promises with nothing rec
 legacy does. Alternative: treat it as a refutation of the evidence. Rejected — there is no
 sound parity scenario left, and silently dropping the key from parity would hide that.
 
+**D12 — `handoff` becomes a command group.** `ds2 handoff export <run> --into <target>` is
+today's command, renamed with its options unchanged; `ds2 handoff check <run|target>` is new;
+the bare `ds2 handoff <run> --into <target>` is a usage error. Alternatives: (a) a top-level
+`ds2 reconcile`. Rejected — it splits the verbs of one link across unrelated names. (b) A group
+whose callback still accepts the old form. Rejected — a positional before the subcommand is
+ambiguous (a run directory named `check`) and group options parse before subcommands, so the
+old form would work only sometimes. The rename breaks the old invocation; accepted for one
+operator, with the README and docs updated in this change.
+
 ## Compatibility
 
-- Additive. Runs without a handoff record behave exactly as before: parity rebuilds from the
+- `ds2 handoff <run> --into <target>` becomes `ds2 handoff export <run> --into <target>`
+  (D12): not additive, and the only break in this change.
+- `parity/scenarios.json` gains a per-scenario `hash` and the harness template echoes it as
+  `scenarioHash`: additive. Harness copies written earlier are write-once and keep their
+  text; their verdicts are stamped with the current scenario's hash at record time.
+- Otherwise additive. Runs without a handoff record behave exactly as before: parity rebuilds from the
   catalog, status and record are unchanged, the tracker joins as today.
 - `ParityVerdict.scenarioHash` is optional; existing stores load. A verdict without a hash
   counts as current only when its key is `untouched` or the run was never handed off.
@@ -147,4 +169,5 @@ fields.
 ## Open Questions
 
 - Whether a paid `ds2 handoff referee <key>` should later promote a `resolved` entry to
-  `verified` by reusing the referee prompt. Deferrable: the tier field already has room for it.
+  `verified` by reusing the referee prompt. Decided 2026-11-06: deferred until after this
+  change; the tier field already has room for it.
