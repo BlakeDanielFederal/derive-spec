@@ -62,8 +62,10 @@ uv run ds2 run /path/to/legacy-repo --pattern 'billing/*'
 ```
 
 An existing output directory is never silently overwritten: `--resume` continues
-a stopped run (or use `ds2 resume <output>`), `--force` starts it over — refused
-once the run has been handed off.
+a stopped run (or use `ds2 resume <output>`), `--force` starts it over — it deletes
+the run's state and call journal, so every call is paid again, and it is refused
+once the run has been handed off. To re-draft one change, use `propose --redraft`
+(see [Steering a run](#steering-a-run-with-dispositions-optional)).
 
 Output lands in `./derived-specs/<source-name>/` (override with `--output`):
 
@@ -204,7 +206,7 @@ unjudged — the packet loop records a person's answer and the outputs follow it
 uv run ds2 packet build derived-specs/<system>   # writes DISPOSITION_PACKET.md (--group <slug> for one)
 # answer it in markdown: tick one box per rule; change/skip need a note
 uv run ds2 packet ingest --stdin < derived-specs/<system>/DISPOSITION_PACKET.md <run-dir>
-uv run ds2 packet status <run-dir>               # calls needed / decided / open
+uv run ds2 packet status <run-dir>               # calls needed / decided / open (carried rules count)
 uv run ds2 packet set <run|target> <key> <keep|change|skip|not-sure> --note "<why>"   # one answer
 ```
 
