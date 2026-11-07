@@ -321,9 +321,121 @@ new change ids, and `--force` on a handed-off run is refused (`E_HANDOFF_FROZEN`
 Needs openspec 1.15.0 or newer. Exit codes: `0` clean, `1` the target's openspec
 gate failed (files kept), `2` refused (nothing written).
 
-Target-only work (CI, observability, a provider swap) stays on the default
-`spec-driven` schema; opt a hand-written port change in with
-`openspec new change <name> --schema legacy-port`.
+### The legacy-port schema
+
+`legacy-port` is the openspec workflow schema port changes use. It ships with ds2
+in `src/derive_spec_v2/handoff/schemas/legacy-port/` (`schema.yaml` and
+`templates/`) and is forked from openspec 1.15.0's `spec-driven` schema (MIT; see
+NOTICE). Handoff installs it at `<target>/openspec/schemas/legacy-port/` and pins
+each exported change to it in `.openspec.yaml`. Propose still drafts under
+`spec-driven` in the run; only the exported copies are re-pinned. The target
+config's default stays `schema: spec-driven`, so target-only work (CI,
+observability, a provider swap) stays on it; opt a hand-written port change in
+with `openspec new change <name> --schema legacy-port`.
+
+Compared with `spec-driven`, it adds:
+
+- a `parity` artifact, `tests/acceptance.md`: one entry per behavior, headed
+  `## <KEY> — <name>`, with `Given:`, `When:`, `Then:`, `Edge cases:` and
+  `Citation:` lines. The citation is a `path:start-end` range relative to the
+  legacy source root (`legacyRoot` in `.derive-spec/run.json`);
+- port rules in the `specs` instruction and the `spec.md` template: every
+  requirement name ends with its evidence key, `(RULE-NNN)` or `(<change-id>/hN)`,
+  and each key has one acceptance entry. The entry is the evidence (what legacy
+  does); the requirement is the contract (what the new system SHALL do);
+- a `proposal` instruction that explains the keys and sends work with no legacy
+  counterpart to `spec-driven`;
+- an apply step that requires `parity` as well as `tasks` and closes on parity,
+  not on ticked tasks: read the cited legacy range, implement, run
+  `python .derive-spec/parity/harness.py openspec/changes/<change-id>`, pipe the
+  output to `ds2 parity record --stdin .`, and finish when `ds2 parity status .`
+  reports no missing verdict.
+
+The `proposal.md`, `design.md` and `tasks.md` templates are `spec-driven`'s,
+unchanged.
+
+| Artifact | Output | Requires | Template |
+|---|---|---|---|
+| `proposal` | `proposal.md` | — | `proposal.md` |
+| `specs` | `specs/**/*.md` | `proposal` | `spec.md` |
+| `design` | `design.md` | `proposal` | `design.md` |
+| `parity` | `tests/acceptance.md` | `specs` | `acceptance.md` |
+| `tasks` | `tasks.md` | `specs`, `design` | `tasks.md` |
+| apply | tracks `tasks.md` | `tasks`, `parity` | — |
+
+**Where each part comes from.** A change's rules are its group's `ruleIds` in
+`analysis/GROUPINGS.json`, minus rules answered `skip` before propose. A rule
+card is that rule's entry under `confirmed` in `analysis/rules_result.json`.
+Propose drafts the four `spec-driven` artifacts through the runner. Each prompt
+embeds openspec's `spec-driven` instruction and template for the artifact, the
+fenced rule cards (`ruleId`, `name`, `category`, `priority`, `source`,
+`given`/`when`/`then`, `parameters`, `edgeCases`, `suspectedDefect`,
+`confidence`, `smeQuestion`), and the artifacts it depends on as already
+written. For the bootstrap change, the
+proposal, design and tasks prompts also carry `--target-stack` and
+`--target-architecture` (binding). Without them, those prompts say to stay
+target-agnostic and leave the stack choice as an open question in `design.md`.
+`parity prepare` and `handoff export` write everything else, with no runner call.
+Change files are relative to `openspec/changes/<change-id>/`; the rest are
+relative to the target root.
+
+| File | Written by | Built from |
+|---|---|---|
+| `.openspec.yaml` | `openspec new change`, during propose | `schema: spec-driven` and `created` |
+| `proposal.md` | propose | the group's `name`, `rationale` and `capability`; the rule cards; rules answered `skip` in `.derive-spec/dispositions.json`, listed as out of scope with their notes |
+| `specs/<capability>/spec.md` | propose | one requirement per rule card, its name carrying `(RULE-NNN)`, scenarios from given/when/then; `proposal.md` |
+| `design.md` | propose | the rule cards and `proposal.md`; `change` answers as Decisions, `not-sure` answers as Open Questions; each `suspectedDefect` and each below-High rule's `smeQuestion` as Open Questions; a `Rule Details` section (rule id → requirement → citation) |
+| `tasks.md` | propose | the rule cards, the spec and `design.md`; for the bootstrap change with `--target-stack`, concrete scaffold steps |
+| `tests/acceptance.md` | `parity prepare` | per rule: `name`, `given`, `when`, `then`, `edgeCases` (`none` when empty), and `source` as the citation; the change's INDEX position and dependencies |
+| `parity/scenarios.json` | `parity prepare` | the same fields as `key`, `given`, `act` (WHEN), `expected` (THEN), `edgeCases`, `citation`, plus a `hash` over them |
+| `parity/seed.sql` | `parity prepare` | each `dataObjects` entry whose `consumedBy` names one of the change's rules: a commented `INSERT` skeleton from its name, source and fields |
+| `openspec/INDEX.md` | `parity prepare`; copied by export | the dependency order: every change depends on the bootstrap change, plus edges from `analysis/depends.json` |
+| `.derive-spec/parity/` | `parity prepare`; copied by export | `harness.py` and the `adapters/` files, from fixed templates |
+| `openspec/schemas/legacy-port/` | `handoff export` | the bundled schema |
+| `openspec/target-architecture.md` | `handoff export` | the `--target-architecture` file's text, as the run's `state.json` captured it at run start (absent without one) |
+| `openspec/config.yaml` | `openspec init`, then `handoff export` | `schema: spec-driven`; a `context` naming the system, the run id, the target stack (or that it is still open), the architecture file, the key convention, `legacyRoot`, and the parity closure rule; `operations.apply.guidance` (INDEX order, the harness, `parity record`) and `operations.archive.guidance` (archive once `parity status` reports nothing missing) |
+| `.derive-spec/run.json` | `handoff export` | the run path, the run id, and `legacyRoot` (the run's source); gitignored |
+
+Of the other files in the target, the schema's instructions name only
+`.derive-spec/run.json` and `.derive-spec/parity/harness.py`; the harness reads
+the change's `parity/scenarios.json` and `parity/seed.sql`. `openspec/INDEX.md`
+and `openspec/target-architecture.md` are named by the target config, not the
+schema.
+
+**On export.** Each change is copied whole, and two files change. In
+`.openspec.yaml`, the schema line becomes `legacy-port`; other keys such as
+`created` stay. In `tests/acceptance.md`, the `DO NOT EDIT` banner from
+`parity prepare` is replaced by one that names the run id and export time and
+says an entry is edited only to correct what legacy does. An adopted change
+gets only the schema line, so its acceptance file keeps the banner it had. The
+run's copy is not touched; it is the baseline `handoff check` compares against.
+In the target config, `schema` and `context` are written only where absent
+(`W_HANDOFF_KEPT` otherwise), missing guidance entries are appended, and `rules:`
+is never written, so port rules reach `legacy-port` changes only, through the
+schema. The schema copy is replaced while every file in it matches what handoff
+last wrote; an edit to any of its files keeps the whole copy (`W_HANDOFF_KEPT`).
+
+**After export.**
+
+| File | You edit it to | `ds2 handoff check` reads it as |
+|---|---|---|
+| `tests/acceptance.md` | correct what legacy does (and the requirement with it), add a hand entry `## <change-id>/hN — <name>` with its requirement, or remove an entry and its requirement for a behavior legacy does not have | legacy evidence; an edited or added entry's citation is checked against the legacy source |
+| `specs/**/spec.md` | change a requirement on purpose (record `change`) or drop one (record `skip`) with `ds2 packet set` | the contract |
+| `tasks.md` | tick tasks as you go | not read; ticked tasks do not close a change |
+| `proposal.md`, `design.md` | whatever the port needs | not read |
+| `parity/seed.sql` | fill in the values (its header says `DO NOT EDIT except values`) | not read |
+| `parity/scenarios.json` | nothing: `ds2 parity prepare <target>` rewrites it from the acceptance entries | not read |
+| `.derive-spec/parity/` | fill in the seams (see [Parity](#parity-and-implementation-order-after-propose)) | not read |
+| `openspec/INDEX.md`, `openspec/config.yaml`, `openspec/schemas/legacy-port/` | anything; a later export keeps an edited copy | not read |
+
+`handoff check` finds port changes by `schema: legacy-port` in `.openspec.yaml`,
+active or archived. ds2's drafts do not always keep one key per requirement:
+a requirement may carry `(RULE-017, RULE-039)` and a key may span requirements,
+and check accepts both. A requirement whose name ends with no key is
+`E_HANDOFF_KEY`. A change opted in by hand has no run copy, so all its
+keys are `added`. For such a change, `ds2 parity prepare <target>` writes
+`parity/scenarios.json` from its entries but writes no `seed.sql`; the generated
+harness reads both, so write one yourself.
 
 ### Reconciling the target with its run
 
