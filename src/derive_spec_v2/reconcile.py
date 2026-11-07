@@ -430,6 +430,16 @@ def unresolved_ranges(citation: str, root: Path, line_counts: dict[Path, int] | 
     return bad
 
 
+def citation_ranges(citation: str) -> list[tuple[str, int, int]]:
+    """Every ``path:start[-end]`` range in a citation, as (posix path, start, end)."""
+    ranges = []
+    for match in _RANGE_RE.finditer(_citation_text(citation)):
+        start = int(match.group("start"))
+        end = int(match.group("end") or start)
+        ranges.append((Path(match.group("path")).as_posix(), min(start, end), max(start, end)))
+    return ranges
+
+
 def cited_paths(citation: str) -> list[str]:
     return sorted({Path(m.group("path")).as_posix() for m in _RANGE_RE.finditer(_citation_text(citation))})
 

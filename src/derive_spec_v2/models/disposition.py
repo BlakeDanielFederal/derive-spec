@@ -21,6 +21,13 @@ DISPOSITIONS_FILENAME = "dispositions.json"
 VOCABULARY = ("keep", "change", "skip", "not-sure")
 
 
+class CarriedFrom(BaseModel):
+    """The prior run's answers this one was given beside (packet carry-over)."""
+
+    run: str  # the prior run's id
+    keys: list[str] = Field(default_factory=list)
+
+
 class DispositionEntry(BaseModel):
     ruleId: str
     disposition: Literal["keep", "change", "skip", "not-sure"]
@@ -28,6 +35,7 @@ class DispositionEntry(BaseModel):
     at: str = ""
     packet: str = ""  # sha256 of the ingested packet text (provenance)
     provenance: str = ""  # "set" for a one-shot `ds2 packet set`; empty for an ingested packet
+    carriedFrom: CarriedFrom | None = None  # set when the packet item carried a prior run's answers
 
 
 class DispositionsFile(BaseModel):

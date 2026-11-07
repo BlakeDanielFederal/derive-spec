@@ -13,6 +13,7 @@ from derive_spec_v2.tracker import (
     TOML_FILENAME,
     Exclusion,
     Feature,
+    Retired,
     Signoff,
     TrackerConfig,
     build_inventory,
@@ -284,8 +285,8 @@ def test_ladder_climbs_across_runs(tmp_path: Path) -> None:
     result = build_rollup(config, runs)
     core = next(i for i in result.items if i.path == "modA/core.py")
     assert core.rung == "proposed"
-    assert core.rules["confirmed"] == ["RULE-001"]
-    assert core.rules["proposed"] == ["RULE-001"]
+    assert core.rules["confirmed"] == ["slice-a:RULE-001"]  # rule ids are qualified by their run
+    assert core.rules["proposed"] == ["slice-a:RULE-001"]
     assert sorted(core.mined_by) == ["slice-a", "slice-b"]
     util = next(i for i in result.items if i.path == "modA/util.py")
     assert util.rung == "discovered"  # in the walk, never mined
@@ -483,8 +484,8 @@ def test_tracker_disposition_columns(tmp_path: Path) -> None:
     alpha = next(r for r in result.rollups if r.feature == "Alpha")
     assert alpha.callsNeeded == 1 and alpha.decided == 1
     core = next(i for i in result.items if i.path == "modA/core.py")
-    assert core.flaggedRuleIds == ["RULE-001"]
-    assert core.dispositions == {"RULE-001": "keep"}
+    assert core.flaggedRuleIds == ["slice-a:RULE-001"]
+    assert core.dispositions == {"slice-a:RULE-001": "keep"}
     written = write_views(tmp_path / "home", result)
     status = next(p for p in written if p.name == STATUS_FILENAME).read_text(encoding="utf-8")
     assert "| Alpha |" in status and " | 1 | 1 | 0 |" in status  # Calls | Decided | Parity columns render
@@ -576,7 +577,7 @@ def test_parity_verdicts_verify_a_file_and_failures_are_listed(tmp_path: Path) -
     result = build_rollup(config_for(estate), discover_runs(tmp_path / "runs"))
     by_path = {i.path: i for i in result.items}
     assert by_path["modA/core.py"].rung == "verified"
-    assert by_path["modA/core.py"].rules["verified"] == ["RULE-001"]
+    assert by_path["modA/core.py"].rules["verified"] == ["done:RULE-001"]
     assert by_path["shared/legacy.cbl"].rung == "proposed"  # a failed verdict never advances
     alpha = next(r for r in result.rollups if r.feature == "Alpha")
     assert alpha.parityDecided == 1 and alpha.files_per_rung["verified"] == 1
@@ -670,3 +671,119 @@ def test_live_runs_section_follows_the_checkpoint_and_journal(tmp_path: Path) ->
     data = json.loads((tmp_path / "home" / DATA_DIRNAME / TRACKER_JSON_FILENAME).read_text(encoding="utf-8"))
     assert data["runs"][0]["progress"]["phase"] == "p0-panel" and data["runs"][0]["partial"] is True
     assert data["runs"][0]["lastCall"]["label"] == "p0:login-gate:j1"
+
+
+# ---------------------------------------------------------------------------
+# sibling runs, retired runs, carried calls (add-answer-carry-over)
+
+
+def _two_siblings(tmp_path: Path) -> Path:
+    """run-a and run-b each confirm a DIFFERENT rule numbered RULE-001 citing modA/core.py;
+    run-a's has a verdict and a disposition, run-b's has neither."""
+    root = make_estate(tmp_path)
+    for name, source in (("run-a", "modA/core.py:1-2"), ("run-b", "modA/core.py:5-6")):
+        make_run(
+            tmp_path,
+            name,
+            mined=["modA/core.py"],
+            confirmed=[{"ruleId": "RULE-001", "source": source}],
+            groups=[{"name": "g", "ruleIds": ["RULE-001"]}],
+            passed_changes=[["RULE-001"]],
+            verdicts={"RULE-001": "same"} if name == "run-a" else None,
+        )
+    from derive_spec_v2.models.disposition import DispositionEntry, append_entries
+
+    append_entries(tmp_path / "run-a", [DispositionEntry(ruleId="RULE-001", disposition="keep")])
+    return root
+
+
+def test_sibling_runs_rule_ids_never_merge(tmp_path: Path) -> None:
+    root = _two_siblings(tmp_path)
+    result = build_rollup(config_for(root), discover_runs(tmp_path))
+    core = next(i for i in result.items if i.path == "modA/core.py")
+    assert core.rules["proposed"] == ["run-a:RULE-001", "run-b:RULE-001"]
+    assert core.dispositions == {"run-a:RULE-001": "keep"}
+    assert core.parityVerdicts == {"run-a:RULE-001": "same"}
+    assert core.rung == "proposed"  # run-b's RULE-001 has no verdict of its own
+    alpha = next(r for r in result.rollups if r.feature == "Alpha")
+    assert alpha.rules == 2 and alpha.parityDecided == 1
+
+
+def test_a_retired_run_leaves_the_ladder(tmp_path: Path) -> None:
+    root = _two_siblings(tmp_path)
+    retire_b = config_for(root, retired=[Retired(run="run-b", reason="a slice we dropped")])
+    result = build_rollup(retire_b, discover_runs(tmp_path))
+    core = next(i for i in result.items if i.path == "modA/core.py")
+    assert core.rung == "verified" and core.rules["proposed"] == [
+        "run-a:RULE-001"
+    ]  # run-b contributes nothing
+    run_b = next(r for r in result.runs if r.directory.name == "run-b")
+    assert (run_b.included, run_b.retired, run_b.reason) == (False, True, "retired: a slice we dropped")
+    assert not [f for f in result.health if f.code == "W_TRACKER_RUN_SKIPPED"]  # retiring is a decision
+
+    retire_a = config_for(root, retired=[Retired(run="run-a", reason="superseded by run-b")])
+    result = build_rollup(retire_a, discover_runs(tmp_path))
+    core = next(i for i in result.items if i.path == "modA/core.py")
+    assert core.rung == "proposed" and core.rules["proposed"] == ["run-b:RULE-001"]
+    home = tmp_path / "tracker"
+    write_views(home, result)
+    assert "| `run-a` |" in (home / STATUS_FILENAME).read_text(encoding="utf-8")
+    assert "no — retired: superseded by run-b" in (home / STATUS_FILENAME).read_text(encoding="utf-8")
+    data = json.loads((home / DATA_DIRNAME / TRACKER_JSON_FILENAME).read_text(encoding="utf-8"))
+    run_a = next(r for r in data["runs"] if r["directory"] == "run-a")
+    assert run_a["retired"] is True and run_a["included"] is False
+
+
+def test_a_stale_retired_entry_is_linted(tmp_path: Path) -> None:
+    root = _two_siblings(tmp_path)
+    cfg = config_for(root, retired=[Retired(run="run-gone", reason="old")])
+    lint = health_findings(build_rollup(cfg, discover_runs(tmp_path)))
+    assert [f.element for f in lint if f.code == "W_TRACKER_STALE_RETIRED"] == ["run-gone"]
+
+
+def test_tracker_toml_reads_retired_runs_and_files_without_them(tmp_path: Path) -> None:
+    toml = tmp_path / TOML_FILENAME
+    toml.write_text(
+        '[source]\nroot = "/tmp/estate"\n\n[[features]]\nname = "Alpha"\nselection = ["modA/*"]\n\n'
+        '[[retired]]\nrun = "run-a"\nreason = "superseded"\n',
+        encoding="utf-8",
+    )
+    config, findings = read_tracker_toml(toml)
+    assert config is not None and findings == []
+    assert [(r.run, r.reason) for r in config.retired] == [("run-a", "superseded")]
+    toml.write_text('[source]\nroot = "/tmp/estate"\n\n[[features]]\nname = "A"\nselection = ["a/*"]\n')
+    config, findings = read_tracker_toml(toml)
+    assert config is not None and config.retired == []
+
+
+def test_a_carried_rule_counts_as_a_call(tmp_path: Path) -> None:
+    from derive_spec_v2.models.carry import CarriedSource, CarryItem, CarryPlan, write_carry
+
+    root = make_estate(tmp_path)
+    run = make_run(
+        tmp_path,
+        "run-b",
+        mined=["modA/core.py"],
+        confirmed=[{"ruleId": "RULE-001", "source": "modA/core.py:1-2"}],  # clean: no label
+        groups=[{"name": "g", "ruleIds": ["RULE-001"]}],
+    )
+    before = build_rollup(config_for(root), discover_runs(tmp_path))
+    assert next(r for r in before.rollups if r.feature == "Alpha").callsNeeded == 0
+    write_carry(
+        run,
+        CarryPlan(
+            fromRun="/runs/a",
+            fromRunId="run-run-a",
+            fingerprint="f",
+            items=[
+                CarryItem(
+                    ruleId="RULE-001",
+                    sources=[CarriedSource(key="RULE-009", overlap=1.0, disposition="keep")],
+                )
+            ],
+        ),
+    )
+    result = build_rollup(config_for(root), discover_runs(tmp_path))
+    alpha = next(r for r in result.rollups if r.feature == "Alpha")
+    assert (alpha.callsNeeded, alpha.decided) == (1, 0)
+    assert next(i for i in result.items if i.path == "modA/core.py").flaggedRuleIds == ["run-b:RULE-001"]

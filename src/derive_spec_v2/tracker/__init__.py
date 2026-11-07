@@ -22,6 +22,7 @@ from derive_spec_v2.extract.pipeline import ANALYSIS_SUBDIR, MODULES_FILENAME, R
 from derive_spec_v2.extract.shards import SKIP_DIRS, SOURCE_EXT, count_lines, matcher
 from derive_spec_v2.findings import Finding, error, warning
 from derive_spec_v2.group import GROUPINGS_FILENAME
+from derive_spec_v2.models.carry import carried_rule_ids
 from derive_spec_v2.models.disposition import latest_answers, load_store
 from derive_spec_v2.models.grouping import GroupingsFile
 from derive_spec_v2.models.handoff import is_handed_off
@@ -115,11 +116,18 @@ class Signoff:
 
 
 @dataclass
+class Retired:
+    run: str  # a run directory name beside the tracker home
+    reason: str = ""
+
+
+@dataclass
 class TrackerConfig:
     source_root: Path
     features: list[Feature] = field(default_factory=list)
     exclusions: list[Exclusion] = field(default_factory=list)
     signoffs: list[Signoff] = field(default_factory=list)
+    retired: list[Retired] = field(default_factory=list)
 
 
 def read_tracker_toml(path: Path) -> tuple[TrackerConfig | None, list[Finding]]:
@@ -160,6 +168,11 @@ def read_tracker_toml(path: Path) -> tuple[TrackerConfig | None, list[Finding]]:
         for s in data.get("signoffs", [])
         if isinstance(s, dict) and str(s.get("feature", "")).strip()
     ]
+    retired = [
+        Retired(run=str(r.get("run", "")).strip(), reason=str(r.get("reason", "")))
+        for r in data.get("retired", [])
+        if isinstance(r, dict) and str(r.get("run", "")).strip()
+    ]
     if findings:
         return None, findings
     return (
@@ -168,6 +181,7 @@ def read_tracker_toml(path: Path) -> tuple[TrackerConfig | None, list[Finding]]:
             features=features,
             exclusions=exclusions,
             signoffs=signoffs,
+            retired=retired,
         ),
         [],
     )
@@ -185,6 +199,7 @@ class TrackerRun:
     created: str
     included: bool = True
     reason: str = ""
+    retired: bool = False  # taken off the ladder by hand (tracker.toml [[retired]])
     stages: dict[str, str] = field(default_factory=dict)  # extract/group/propose → status
     partial: bool = False  # the catalog on disk is a mid-run checkpoint
     progress: dict[str, Any] | None = None  # the checkpoint's progress block (minedFiles as a count)
@@ -404,6 +419,12 @@ def join_run(items: list[TrackerItem], run: TrackerRun, health: list[Finding], a
     and only verdicts that witnessed today's scenario count.
     """
     by_path = {item.path: item for item in items}
+
+    def q(key: str) -> str:
+        """A rule id as items record it: qualified by its run, so two sibling runs'
+        RULE-001 — different rules — never merge."""
+        return f"{run.directory.name}:{key}"
+
     rec = _reconciliation(run, health)
     parity_keys: dict[str, tuple[str, KeyResult]] = {}  # key → (change id, result)
     refuted: set[str] = set()
@@ -428,7 +449,7 @@ def join_run(items: list[TrackerItem], run: TrackerRun, health: list[Finding], a
                 "which the inventory walk does not discover"
             )
             return
-        _touch(item, run, rung, rule_id)
+        _touch(item, run, rung, q(rule_id) if rule_id else "")
 
     analysis = run.directory / ANALYSIS_SUBDIR
     for shard in _read_json(analysis / MODULES_FILENAME, health, run) or []:
@@ -464,8 +485,8 @@ def join_run(items: list[TrackerItem], run: TrackerRun, health: list[Finding], a
                 rule_id = rule.ruleId or ""
                 if rule_id in refuted:
                     item = by_path.get(citation)
-                    if item is not None and rule_id not in item.refutedKeys:
-                        item.refutedKeys.append(rule_id)
+                    if item is not None and q(rule_id) not in item.refutedKeys:
+                        item.refutedKeys.append(q(rule_id))
                     continue  # the operator refuted it: the file drops back to mined
                 confirmed[rule_id] = citation
                 resolve(citation, "confirmed", rule_id)
@@ -504,8 +525,9 @@ def join_run(items: list[TrackerItem], run: TrackerRun, health: list[Finding], a
                         current_hashes[(change.changeId, rule_id)] = catalog_scenario(by_id[rule_id])["hash"]
 
     answers = latest_answers(load_store(run.directory))
+    carried = carried_rule_ids(run.directory)  # read once: rules carrying a prior run's answers
     flagged_rules = (
-        [rule for rule in catalog.confirmed if needs_call(rule, catalog.coverage)]
+        [rule for rule in catalog.confirmed if needs_call(rule, catalog.coverage, carried)]
         if catalog is not None and not catalog.partial
         else []
     )
@@ -515,8 +537,8 @@ def join_run(items: list[TrackerItem], run: TrackerRun, health: list[Finding], a
         if citation is None:
             continue
         item = by_path.get(citation)
-        if item is not None and rid not in item.flaggedRuleIds:
-            item.flaggedRuleIds.append(rid)
+        if item is not None and q(rid) not in item.flaggedRuleIds:
+            item.flaggedRuleIds.append(q(rid))
     # only verdicts that witnessed today's scenario count
     verdicts: dict[str, str] = {}
     for (change_id, rule_id), record in latest_verdicts(load_parity(run.directory)).items():
@@ -543,11 +565,11 @@ def join_run(items: list[TrackerItem], run: TrackerRun, health: list[Finding], a
         if answer is not None:
             item = by_path.get(citation)
             if item is not None:
-                item.dispositions[rule_id] = answer.disposition
+                item.dispositions[q(rule_id)] = answer.disposition
         if rule_id in verdicts:
             item = by_path.get(citation)
             if item is not None:
-                item.parityVerdicts[rule_id] = verdicts[rule_id]
+                item.parityVerdicts[q(rule_id)] = verdicts[rule_id]
         if rule_id in grouped_ids:
             resolve(citation, "grouped", rule_id)
         if rule_id in proposed_ids:
@@ -555,7 +577,7 @@ def join_run(items: list[TrackerItem], run: TrackerRun, health: list[Finding], a
             item = by_path.get(citation)
             joined = parity_keys.get(rule_id)
             if item is not None and joined is not None and joined[1].tier:
-                item.keyTiers[rule_id] = joined[1].tier
+                item.keyTiers[q(rule_id)] = joined[1].tier
 
     # added keys (in place, or in a hand-written port change) cover what their resolved citations name
     for key, (_change_id, result) in sorted(parity_keys.items()):
@@ -565,9 +587,9 @@ def join_run(items: list[TrackerItem], run: TrackerRun, health: list[Finding], a
             resolve(rel, "proposed", key)
             item = by_path.get(rel)
             if item is not None:
-                item.keyTiers[key] = result.tier
+                item.keyTiers[q(key)] = result.tier
                 if key in verdicts:
-                    item.parityVerdicts[key] = verdicts[key]
+                    item.parityVerdicts[q(key)] = verdicts[key]
 
 
 def build_rollup(
@@ -579,6 +601,13 @@ def build_rollup(
 ) -> TrackerResult:
     """Inventory + all run joins + per-feature rollups (+ the stall check)."""
     source_name = config.source_root.name
+    retired = {entry.run: entry.reason for entry in config.retired}
+    for run in runs:
+        if run.directory.name in retired:
+            run.included, run.retired = False, True
+            run.reason = "retired" + (
+                f": {retired[run.directory.name]}" if retired[run.directory.name] else ""
+            )
     for run in runs:
         if run.included and run.system != source_name:
             run.included = False
@@ -588,7 +617,8 @@ def build_rollup(
     anomalies: list[str] = []
     for run in runs:
         if not run.included:
-            health.append(warning("W_TRACKER_RUN_SKIPPED", f"{run.directory.name}: {run.reason}"))
+            if not run.retired:  # a retired run is a decision, not a problem
+                health.append(warning("W_TRACKER_RUN_SKIPPED", f"{run.directory.name}: {run.reason}"))
             continue
         join_run(items, run, health, anomalies)
 
@@ -687,6 +717,16 @@ def health_findings(result: TrackerResult) -> list[Finding]:
         findings.append(
             warning("W_TRACKER_UNASSIGNED", f"… and {len(unassigned) - 20} more unassigned items")
         )
+    discovered = {run.directory.name for run in result.runs}
+    for entry in result.config.retired:
+        if entry.run not in discovered:
+            findings.append(
+                warning(
+                    "W_TRACKER_STALE_RETIRED",
+                    f"tracker.toml retires '{entry.run}', but no such run sits beside the tracker home",
+                    element=entry.run,
+                )
+            )
     for signoff in result.config.signoffs:
         dates = {i.changed_at for i in items if signoff.feature in i.features and i.changed_at}
         newest = max(dates, default="")
@@ -745,6 +785,12 @@ def render_tracker_toml(source_root: Path, features: list[Feature]) -> str:
         "# [[signoffs]]",
         '# feature = "' + (features[0].name if features else "feature") + '"',
         '# when = "2026-01-01"',
+        "",
+        "# Retired runs leave the ladder (still listed, marked retired) — e.g. a run a",
+        "# re-derivation replaced. Retire by run directory name.",
+        "# [[retired]]",
+        '# run = "my-system-2026-11-01"',
+        '# reason = "superseded by my-system-2026-11-06"',
         "",
     ]
     return "\n".join(lines)

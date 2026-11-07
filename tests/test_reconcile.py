@@ -764,12 +764,12 @@ def test_a_stale_verdict_does_not_verify(tmp_path: Path, fake: FakeOpenSpec) -> 
     assert _record(target, [_verdict("RULE-001"), _verdict("RULE-002", "derive-alpha")]).exit_code == 0
     items = _items(tmp_path, config)
     assert items["modA/core.py"].rung == "verified"
-    assert items["modA/core.py"].keyTiers == {"RULE-001": "verified"}
+    assert items["modA/core.py"].keyTiers == {"run-a:RULE-001": "verified"}
     _correct_rule_001(target)
     items = _items(tmp_path, config)
     assert items["modA/core.py"].rung == "proposed"
     assert items["modA/core.py"].parityVerdicts == {}
-    assert items["modA/core.py"].keyTiers == {"RULE-001": "resolved"}
+    assert items["modA/core.py"].keyTiers == {"run-a:RULE-001": "resolved"}
     assert items["modA/util.py"].rung == "verified"
 
 
@@ -807,7 +807,7 @@ def test_a_refuted_sole_rule_drops_its_file_back(tmp_path: Path, fake: FakeOpenS
     acc.write_text(acc.read_text(encoding="utf-8").split("## RULE-001")[0], encoding="utf-8")
     items = _items(tmp_path, config)
     assert items["modA/core.py"].rung == "mined"
-    assert items["modA/core.py"].refutedKeys == ["RULE-001"]
+    assert items["modA/core.py"].refutedKeys == ["run-a:RULE-001"]
     assert items["modA/util.py"].rung == "proposed"
 
 
@@ -822,7 +822,7 @@ def test_an_added_key_covers_an_uncovered_file(tmp_path: Path, fake: FakeOpenSpe
         acc.read_text(encoding="utf-8") + "\n" + _entry(key, citation="modA/other.py:3-9"), encoding="utf-8"
     )
     other = _items(tmp_path, config)["modA/other.py"]
-    assert other.rung == "proposed" and other.keyTiers == {key: "resolved"}
+    assert other.rung == "proposed" and other.keyTiers == {f"run-a:{key}": "resolved"}
     assert _record(target, [_verdict(key)]).exit_code == 0
     assert _items(tmp_path, config)["modA/other.py"].rung == "verified"
 

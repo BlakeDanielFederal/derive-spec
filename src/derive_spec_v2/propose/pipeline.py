@@ -12,6 +12,7 @@ gate-failed and the run continues.
 from __future__ import annotations
 
 import json
+import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -24,7 +25,7 @@ from derive_spec_v2.models.disposition import DispositionEntry, latest_answers, 
 from derive_spec_v2.models.grouping import Grouping, GroupingsFile
 from derive_spec_v2.models.rules import RuleCard
 from derive_spec_v2.models.state import ChangeStatus, RunStateDoc, StageStatus, TargetInput
-from derive_spec_v2.packet import needs_call
+from derive_spec_v2.packet import carried_ids, needs_call
 from derive_spec_v2.prompts import render, untrusted_block
 from derive_spec_v2.propose import openspec_cli as osc
 from derive_spec_v2.propose.mapping import (
@@ -68,6 +69,16 @@ def load_groupings(output_dir: Path) -> GroupingsFile:
 
 def change_id_for(group: Grouping) -> str:
     return f"derive-{group.slug}"
+
+
+def reset_change(output_dir: Path, state: RunStateDoc, slug: str) -> str:
+    """Forget one drafted change so the next ``run_propose(only=slug)`` drafts it
+    again from the current dispositions: its directory and its state entry go;
+    the journal stays, so every call whose prompt is unchanged replays free."""
+    change_id = f"derive-{slug}"
+    shutil.rmtree(output_dir / "openspec" / "changes" / change_id, ignore_errors=True)
+    state.propose.changes = [c for c in state.propose.changes if c.changeId != change_id]
+    return change_id
 
 
 def _target_block(group: Grouping, target: TargetInput | None, artifact: str) -> str:
@@ -218,6 +229,7 @@ def run_propose(
         return out
 
     answers = latest_answers(load_store(output_dir))  # optional steering; empty by default
+    carried = carried_ids(output_dir)  # rules carrying a prior run's answers need a call too
 
     for group in groupings.groups:  # bootstrap group is stored first
         if only and group.slug != only:
@@ -226,7 +238,9 @@ def run_propose(
         # W_PACKET_OPEN records what nobody decided — a warning, never a gate
         group_rules = [rules_by_id[rid] for rid in group.ruleIds if rid in rules_by_id]
         undecided = [
-            r for r in group_rules if needs_call(r, catalog.coverage) and (r.ruleId or "") not in answers
+            r
+            for r in group_rules
+            if needs_call(r, catalog.coverage, carried) and (r.ruleId or "") not in answers
         ]
         if undecided:
             out.findings.append(

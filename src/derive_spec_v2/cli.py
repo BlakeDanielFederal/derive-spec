@@ -496,19 +496,47 @@ app.add_typer(packet_app, name="packet")
 def packet_build(
     output: Path = typer.Argument(..., help="run output directory"),
     group: str | None = typer.Option(None, "--group", help="limit the packet to one group slug"),
+    carry_from: Path | None = typer.Option(
+        None,
+        "--carry-from",
+        help="a prior run of the same legacy code: offer its answers back, matched by citation",
+    ),
     json_output: bool = JsonOpt,
 ) -> None:
     """Generate the disposition packet for a grouped run (after group, before propose)."""
-    from derive_spec_v2.packet import PACKET_FILENAME, build_packet
+    from derive_spec_v2.models.carry import load_carry, write_carry
+    from derive_spec_v2.packet import PACKET_FILENAME, build_packet, prefill
+    from derive_spec_v2.packet.carry import after_propose_findings, build_carry
     from derive_spec_v2.textio import write_text_atomic
 
+    carry_findings: list[Finding] = []
+    if carry_from is not None:
+        plan, carry_findings = build_carry(Path(carry_from).expanduser(), output)
+        if plan is None:
+            _emit({"output": str(output)}, carry_findings, as_json=json_output, exit_code=2)
+            return
+        write_carry(output, plan)
+        carry_findings += after_propose_findings(output, {i.ruleId for i in plan.items if i.answers()})
     markdown, findings = build_packet(output, group)
     if markdown is None:
-        _emit({"output": str(output)}, findings, as_json=json_output, exit_code=2)
+        _emit({"output": str(output)}, carry_findings + findings, as_json=json_output, exit_code=2)
         return
     path = output / PACKET_FILENAME
     write_text_atomic(path, markdown)
-    _emit({"packet": str(path), "groups": None if group else "all"}, findings, as_json=json_output)
+    payload: dict = {"packet": str(path), "groups": None if group else "all"}
+    plan = load_carry(output)
+    if plan is not None:
+        payload["carry"] = {
+            "from": plan.fromRun,
+            "fromRunId": plan.fromRunId,
+            "items": len(plan.items),
+            "agreed": sum(1 for item in plan.items if prefill(item)[0]),
+            "conflicting": sum(1 for item in plan.items if len({s.disposition for s in item.answers()}) > 1),
+            "flagged": sum(1 for item in plan.items if any(s.judgment for s in item.sources)),
+            "unmatched": len(plan.unmatched),
+        }
+    all_findings = carry_findings + findings
+    _emit(payload, all_findings, as_json=json_output, exit_code=1 if all_findings else 0)
 
 
 @packet_app.command("ingest")
@@ -522,7 +550,7 @@ def packet_ingest(
 
     from derive_spec_v2.group import load_catalog
     from derive_spec_v2.models.disposition import append_entries
-    from derive_spec_v2.packet import parse_packet
+    from derive_spec_v2.packet import attach_carried_from, parse_packet
 
     try:
         known = {rule.ruleId or "" for rule in load_catalog(output).confirmed}
@@ -536,13 +564,17 @@ def packet_ingest(
         return
     text = sys.stdin.read()
     entries, findings = parse_packet(text, known)
+    stamped = attach_carried_from(output, entries)  # lineage from the stored match table, not packet text
     if entries:
         append_entries(output, entries)
+    from derive_spec_v2.packet.carry import after_propose_findings
+
+    late = after_propose_findings(output, {entry.ruleId for entry in stamped})
     _emit(
         {"recorded": len(entries), "rejected": len(findings)},
-        findings,
+        findings + late,
         as_json=json_output,
-        exit_code=2 if findings else 0,
+        exit_code=2 if findings else (1 if late else 0),
     )
 
 
@@ -894,9 +926,36 @@ def propose(
     config: Path | None = ConfigOpt,
     resume: bool = typer.Option(False, "--resume"),
     force: bool = typer.Option(False, "--force"),
+    redraft: bool = typer.Option(
+        False,
+        "--redraft",
+        help="with --only: discard that group's drafted change and draft it again from the current "
+        "dispositions (unchanged calls replay from the journal)",
+    ),
     json_output: bool = JsonOpt,
 ) -> None:
     """Stage C alone: OpenSpec proposal packages (bootstrap change first)."""
+    if redraft:
+        if not only:
+            _emit(
+                {},
+                [error("E_CONFIG", "--redraft re-drafts one change: pass --only <slug>")],
+                as_json=json_output,
+                exit_code=2,
+            )
+        if is_handed_off(Path(output).expanduser()):
+            _emit(
+                {},
+                [
+                    error(
+                        "E_HANDOFF_FROZEN",
+                        f"{output} was handed off; its changes are the handoff baseline, never redrafted",
+                    )
+                ],
+                as_json=json_output,
+                exit_code=2,
+            )
+        resume = True
     cfg, _src, out, journal, budgets, state, findings = _prepare(
         source=None,
         output=Path(output),
@@ -909,8 +968,10 @@ def propose(
         force=force,
     )
     runner_obj = _runner_for(cfg)
-    from derive_spec_v2.propose.pipeline import run_propose
+    from derive_spec_v2.propose.pipeline import reset_change, run_propose
 
+    if redraft and only:
+        reset_change(out, state, only)
     try:
         outcome = run_propose(
             source=Path(state.source),
@@ -1003,7 +1064,9 @@ def _next_command(state: RunStateDoc, out: Path) -> str:
         return f"ds2 propose {out}"
     failed = [c.changeId for c in state.propose.changes if c.status == "gate-failed"]
     if failed:
-        return f"ds2 propose {out} --only {failed[0].removeprefix('derive-')}  # repair a failed gate"
+        return (
+            f"ds2 propose {out} --only {failed[0].removeprefix('derive-')} --resume  # repair a failed gate"
+        )
     return "done — apply changes with the openspec apply flow"
 
 

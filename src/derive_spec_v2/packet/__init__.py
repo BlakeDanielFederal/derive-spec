@@ -14,7 +14,9 @@ from typing import Any
 from derive_spec_v2.extract.pipeline import ANALYSIS_SUBDIR
 from derive_spec_v2.findings import Finding, error
 from derive_spec_v2.group import GROUPINGS_FILENAME, load_catalog, partial_finding
+from derive_spec_v2.models.carry import CarryItem, CarryPlan, load_carry
 from derive_spec_v2.models.disposition import (
+    CarriedFrom,
     DispositionEntry,
     latest_answers,
     load_store,
@@ -23,7 +25,7 @@ from derive_spec_v2.models.disposition import (
 )
 from derive_spec_v2.models.grouping import GroupingsFile
 from derive_spec_v2.models.rules import RuleCard
-from derive_spec_v2.textio import sha256_text
+from derive_spec_v2.textio import one_line, sha256_text
 
 PACKET_FILENAME = "DISPOSITION_PACKET.md"
 
@@ -50,7 +52,7 @@ _BULK_OPTIONS = ("keep all", "not-sure all")
 # deterministic flagging
 
 
-def labels_for(rule: RuleCard, coverage: Any) -> list[str]:
+def labels_for(rule: RuleCard, coverage: Any, carried_from: str | None = None) -> list[str]:
     """Why a rule needs a person — derived, never invented."""
     labels: list[str] = []
     if rule.suspectedDefect:
@@ -60,27 +62,97 @@ def labels_for(rule: RuleCard, coverage: Any) -> list[str]:
         labels.append(f"confirm as described — SME question: {question}")
     if rule.priority == "P0" and rule.name in (coverage.p0Unjudged if coverage else []):
         labels.append("the P0 panel did not judge this rule")
+    if carried_from:
+        labels.append(f"carried from run {carried_from}")
     return labels
 
 
-def needs_call(rule: RuleCard, coverage: Any) -> bool:
-    return bool(labels_for(rule, coverage))
+def needs_call(rule: RuleCard, coverage: Any, carried: set[str] | frozenset[str] = frozenset()) -> bool:
+    """The one rule for "a person must decide this": a label, or answers or
+    judgments carried onto it from a prior run (``carry.json``). Item selection,
+    ``packet status``, ``W_PACKET_OPEN``, and the tracker's calls column all use it."""
+    return bool(labels_for(rule, coverage)) or (rule.ruleId or "") in carried
+
+
+def carried_ids(output_dir: Path) -> set[str]:
+    plan = load_carry(output_dir)
+    return set(plan.by_rule()) if plan else set()
+
+
+# ---------------------------------------------------------------------------
+# carried items (a prior run's answers, offered back for confirmation)
+
+_JUDGMENT_TEXT = {
+    "refuted": "the prior run's operator refuted the rule at these lines",
+    "correction": "the prior run's operator corrected the rule at these lines",
+    "evidence-only": "the prior run's operator corrected the evidence at these lines, not the requirement",
+    "added": "this run found what the prior run's operator added by hand",
+}
+
+
+def _safe(value: object, limit: int = 300) -> str:
+    """Untrusted carried text, one line, unable to open or close a packet marker."""
+    return one_line(value, limit).replace("<!--", "<!-").replace("-->", "->")
+
+
+def prefill(item: CarryItem) -> tuple[str, str]:
+    """(disposition to tick, note to pre-fill) — a tick only when every carried
+    answer agrees; a note only when exactly one distinct note was recorded."""
+    answers = item.answers()
+    dispositions = {source.disposition for source in answers}
+    if len(dispositions) != 1:
+        return "", ""
+    notes = {source.note for source in answers}
+    return dispositions.pop() or "", notes.pop() if len(notes) == 1 else ""
+
+
+def _carried_lines(rule: RuleCard, item: CarryItem, from_run: str) -> list[str]:
+    lines = [f"Carried from run {from_run} — the same lines, read again; the readings may differ:"]
+    for source in item.sources:
+        parts = [f"  - {source.key}"]
+        if source.name:
+            parts.append(f"“{_safe(source.name, 120)}”")
+        if source.disposition:
+            note = f": {_safe(source.note, 300)}" if source.note else ""
+            parts.append(f"— answered **{source.disposition}**{note}")
+        lines.append(" ".join(parts))
+        if source.given or source.when or source.then:
+            lines.append(
+                f"    reading: Given {_safe(source.given, 160)} · When {_safe(source.when, 160)} · "
+                f"Then {_safe(source.then, 160)} (`{_safe(source.citation, 80)}`)"
+            )
+        if source.judgment:
+            lines.append(f"    flag: {_JUDGMENT_TEXT.get(source.judgment, source.judgment)}")
+    lines.append(
+        f"This run reads: Given {_safe(rule.given, 160)} · When {_safe(rule.when, 160)} · "
+        f"Then {_safe(rule.then, 160)}"
+    )
+    return lines
 
 
 # ---------------------------------------------------------------------------
 # packet build
 
 
-def _item_block(rule: RuleCard, labels: list[str], answer: DispositionEntry | None) -> str:
+def _item_block(
+    rule: RuleCard,
+    labels: list[str],
+    answer: DispositionEntry | None,
+    carried: CarryItem | None = None,
+    from_run: str = "",
+) -> str:
     checked = answer.disposition if answer else ""
-    boxes = "\n".join(f"- [{'x' if checked == option else ' '}] {option}" for option in _OPTIONS)
     note = (answer.note if answer else "").rstrip()
+    if answer is None and carried is not None:
+        checked, note = prefill(carried)  # recorded answers always win over carried ones
+    boxes = "\n".join(f"- [{'x' if checked == option else ' '}] {option}" for option in _OPTIONS)
     return "\n".join(
         [
             f"<!-- ds2:item:{rule.ruleId} begin -->",
             f"### {rule.ruleId} — {rule.name}",
             f"{rule.category} | {rule.priority} | `{rule.source}` | confidence {rule.confidence}",
             *(f"- Needs a person: **{label}**" for label in labels),
+            *(_carried_lines(rule, carried, from_run) if carried is not None else []),
             boxes,
             "Notes (word for word):",
             f"<!-- ds2:notes:{rule.ruleId} begin -->",
@@ -118,7 +190,8 @@ def _bulk_block(slug: str, clean: list[RuleCard], answer: DispositionEntry | Non
 
 
 def build_packet(output_dir: Path, group_slug: str | None = None) -> tuple[str | None, list[Finding]]:
-    """The generated packet for a run (all groups, or one). Requires GROUPINGS.json."""
+    """The generated packet for a run (all groups, or one). Requires GROUPINGS.json.
+    Rules carrying a prior run's answers (``carry.json``) are listed on their own."""
     try:
         catalog = load_catalog(output_dir)
         groupings = GroupingsFile.model_validate_json(
@@ -130,6 +203,8 @@ def build_packet(output_dir: Path, group_slug: str | None = None) -> tuple[str |
         return None, [partial]
 
     answers = latest_answers(load_store(output_dir))
+    plan: CarryPlan | None = load_carry(output_dir)
+    carried = plan.by_rule() if plan else {}
     groups = groupings.groups
     if group_slug is not None:
         groups = [g for g in groups if g.slug == group_slug]
@@ -155,15 +230,23 @@ def build_packet(output_dir: Path, group_slug: str | None = None) -> tuple[str |
     flagged_total = 0
     for group in groups:
         rules = [by_id[rid] for rid in group.ruleIds if rid in by_id]
-        flagged = [r for r in rules if needs_call(r, catalog.coverage)]
+        flagged = [r for r in rules if needs_call(r, catalog.coverage, set(carried))]
         clean = [r for r in rules if r not in flagged]
         lines += [f"## Group: {group.name} ({group.slug}) — capability `{group.capability}`", ""]
         if not rules:
             lines += ["(no rules)", ""]
             continue
         for rule in flagged:
+            item = carried.get(rule.ruleId or "")
+            from_run = plan.fromRunId if plan and item else None
             lines += [
-                _item_block(rule, labels_for(rule, catalog.coverage), answers.get(rule.ruleId or "")),
+                _item_block(
+                    rule,
+                    labels_for(rule, catalog.coverage, from_run),
+                    answers.get(rule.ruleId or ""),
+                    item,
+                    from_run or "",
+                ),
                 "",
             ]
             flagged_total += 1
@@ -354,9 +437,12 @@ def packet_status(output_dir: Path) -> tuple[dict[str, Any] | None, list[Finding
     answers = latest_answers(load_store(output_dir))
     known = {rule.ruleId or "" for rule in catalog.confirmed}
     by_id = {rule.ruleId: rule for rule in catalog.confirmed}
+    carried = carried_ids(output_dir)
     groups: list[dict[str, Any]] = []
     for group in groupings.groups:
-        flagged = [rid for rid in group.ruleIds if rid in by_id and needs_call(by_id[rid], catalog.coverage)]
+        flagged = [
+            rid for rid in group.ruleIds if rid in by_id and needs_call(by_id[rid], catalog.coverage, carried)
+        ]
         decided = [rid for rid in flagged if rid in answers]
         groups.append(
             {
@@ -371,4 +457,25 @@ def packet_status(output_dir: Path) -> tuple[dict[str, Any] | None, list[Finding
         "stale": stale_ids(load_store(output_dir), known),
         "totalCallsNeeded": sum(g["callsNeeded"] for g in groups),
         "totalDecided": sum(g["decided"] for g in groups),
+        "carried": {
+            "items": len(carried),
+            "decided": len([rid for rid in carried if rid in answers]),
+            "open": len([rid for rid in carried if rid not in answers]),
+        },
     }, []
+
+
+def attach_carried_from(output_dir: Path, entries: list[DispositionEntry]) -> list[DispositionEntry]:
+    """Stamp ingested answers for carried rules with the prior run's keys — from
+    the stored match table, never from packet text; kept or changed alike."""
+    plan = load_carry(output_dir)
+    if plan is None:
+        return []
+    by_rule = plan.by_rule()
+    stamped = []
+    for entry in entries:
+        item = by_rule.get(entry.ruleId)
+        if item is not None:
+            entry.carriedFrom = CarriedFrom(run=plan.fromRunId, keys=[source.key for source in item.sources])
+            stamped.append(entry)
+    return stamped

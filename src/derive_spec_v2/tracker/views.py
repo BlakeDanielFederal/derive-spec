@@ -225,6 +225,7 @@ def render_tracker_json(result: TrackerResult, run_ids: list[str]) -> str:
                 "runId": run.run_id,
                 "created": run.created,
                 "included": run.included,
+                "retired": run.retired,
                 "reason": run.reason,
                 "stages": run.stages,
                 "partial": run.partial,

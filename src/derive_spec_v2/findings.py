@@ -53,6 +53,9 @@ CODES: dict[str, str] = {
     # handoff reconciliation (change 7)
     "E_HANDOFF_KEY": "a port change's evidence keys do not pair: a requirement without a key, a key "
     "with two entries, a hand key borrowed from another change, or a requirement key with no entry",
+    # answer carry-over (change 8)
+    "E_CARRY_SOURCE_CHANGED": "the two runs read different legacy code (source fingerprints differ); "
+    "answers carry only between runs of the same code",
     # warnings — recorded, never fatal
     "W_SOURCE_CHANGED": "the source tree changed since the run started",
     "W_CONFIG_CHANGED": "the configuration changed since the run started",
@@ -79,6 +82,12 @@ CODES: dict[str, str] = {
     "W_CITATION_UNRESOLVED": "an edited or added acceptance entry cites a range that does not resolve "
     "inside the legacy source root",
     "W_PARITY_STALE": "a parity verdict witnessed a scenario that has since changed; it no longer counts",
+    "W_CARRY_UNMATCHED": "a prior run's answer matched no rule of the new run (no citation overlap)",
+    "W_CARRY_TARGET_UNREAD": "the prior run's handoff target could not be read; its judgments were not "
+    "carried (answers were)",
+    "W_CARRY_AFTER_PROPOSE": "carried answers arrived after the group's change was drafted; re-draft it "
+    "to apply them",
+    "W_TRACKER_STALE_RETIRED": "tracker.toml retires a run directory that no longer exists",
 }
 
 

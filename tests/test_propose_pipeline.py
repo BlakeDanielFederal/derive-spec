@@ -391,3 +391,105 @@ def test_propose_warns_packet_open(tmp_path: Path) -> None:
     assert outcome.changes[0].status == "gate-passed"  # the warning never gates
     opened = [f for f in outcome.findings if f.code == "W_PACKET_OPEN"]
     assert opened and "RULE-002" in opened[0].element
+
+
+def test_propose_warns_packet_open_for_an_unconfirmed_carry(tmp_path: Path) -> None:
+    """A clean rule carrying a prior run's answer is a call until the packet is ingested."""
+    from derive_spec_v2.models.carry import CarriedSource, CarryItem, CarryPlan, write_carry
+
+    output, state = setup_workspace(tmp_path)  # clean rules: no labels, no store
+    plan = CarryPlan(
+        fromRun="/runs/a",
+        fromRunId="run-a",
+        fingerprint="f",
+        items=[
+            CarryItem(
+                ruleId="RULE-001", sources=[CarriedSource(key="RULE-009", overlap=1.0, disposition="keep")]
+            )
+        ],
+    )
+    write_carry(output, plan)
+    outcome = run_propose(
+        source=Path(state.source),
+        output_dir=output,
+        cfg=Config(),
+        runner=make_stub(),
+        journal=Journal(tmp_path / "journal.jsonl"),
+        budgets=Budgets(BudgetsConfig()),
+        state=state,
+    )
+    opened = [f for f in outcome.findings if f.code == "W_PACKET_OPEN"]
+    assert opened and opened[0].element == "RULE-001"
+
+
+def _two_groups(output: Path) -> None:
+    """Regroup the workspace: setup (RULE-001, bootstrap) and pricing (RULE-002)."""
+    groups = [
+        Grouping(
+            name="Initial setup and scaffolding",
+            slug="shop-setup",
+            rationale="core records",
+            capability="platform/foundation",
+            ruleIds=["RULE-001"],
+            bootstrap=True,
+        ),
+        Grouping(
+            name="Pricing",
+            slug="pricing",
+            rationale="pricing",
+            capability="order-management/pricing",
+            ruleIds=["RULE-002"],
+        ),
+    ]
+    groupings = GroupingsFile(groups=groups, verification=PartitionCheck(ok=True))
+    (output / "analysis" / GROUPINGS_FILENAME).write_text(
+        groupings.model_dump_json(by_alias=True), encoding="utf-8"
+    )
+
+
+def _tree(root: Path) -> dict[str, bytes]:
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}
+
+
+def test_redraft_replays_and_takes_in_a_late_answer(tmp_path: Path) -> None:
+    """`propose --only <slug> --redraft`: a late skip reaches the change; nothing else moves."""
+    from derive_spec_v2.models.disposition import DispositionEntry, append_entries
+    from derive_spec_v2.propose.pipeline import reset_change
+
+    output, state = setup_workspace(tmp_path)
+    _two_groups(output)
+    journal = Journal(tmp_path / "journal.jsonl")
+
+    def propose(stub: StubRunner, only: str | None = None):  # noqa: ANN202
+        return run_propose(
+            source=Path(state.source),
+            output_dir=output,
+            cfg=Config(),
+            runner=stub,
+            journal=journal,
+            budgets=Budgets(BudgetsConfig()),
+            state=state,
+            only=only,
+        )
+
+    first = propose(make_stub())
+    assert [c.status for c in first.changes] == ["gate-passed", "gate-passed"]
+    setup_tree = _tree(output / "openspec" / "changes" / "derive-shop-setup")
+
+    # a re-draft with nothing new replays every call from the journal
+    reset_change(output, state, "pricing")
+    replay_stub = make_stub()
+    again = propose(replay_stub, only="pricing")
+    assert again.changes[0].status == "gate-passed" and replay_stub.calls == []
+
+    # a late skip: the re-drafted proposal names it out of scope; the setup change never moves
+    append_entries(
+        output, [DispositionEntry(ruleId="RULE-002", disposition="skip", note="the new system drops it")]
+    )
+    reset_change(output, state, "pricing")
+    late_stub = make_stub()
+    redrafted = propose(late_stub, only="pricing")
+    assert redrafted.changes[0].status == "gate-passed", redrafted.changes[0].issues
+    prompts = {c.template: c.prompt for c in late_stub.calls}
+    assert "OUT OF SCOPE" in prompts["proposal"] and "the new system drops it" in prompts["proposal"]
+    assert _tree(output / "openspec" / "changes" / "derive-shop-setup") == setup_tree

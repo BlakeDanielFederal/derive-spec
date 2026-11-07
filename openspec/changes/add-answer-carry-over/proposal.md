@@ -32,9 +32,16 @@ contradicting ways, so a carried answer has to be confirmed by a person, never a
   answer to a carried item records the A rules it was carried from. (D2, D7)
 - **A carry after propose names the drafts to redo:** if run B's changes were already drafted,
   `packet build --carry-from` and the ingest warn `W_CARRY_AFTER_PROPOSE`. The warning names
-  each affected group with its re-draft command, `ds2 propose <run-B> --only <slug> --force`,
+  each affected group with its re-draft command, `ds2 propose <run-B> --only <slug> --redraft`,
   which costs runner calls, or says the group is frozen when run B was handed off. Nothing is
   redrafted automatically. (D11)
+- **Re-drafting one change** (modified `disposition-packets`): `ds2 propose <run> --only <slug>
+  --redraft` removes that change and drafts it again from the current answers. Calls whose
+  prompts didn't change replay from the journal. A handed-off run is refused. Until now no
+  command could do this: `--force` wipes the whole run's journal and state, and gate-passed
+  changes were never redrafted. This also serves an ordinary packet answered after propose.
+  `ds2 status`'s failed-gate hint, which named a command ds2 refuses, now names
+  `--only <slug> --resume`. (D13)
 - **Carried items are calls:** a B rule with carried answers or judgments is listed on its own
   in the packet, even when clean. It counts toward calls needed in `packet status`, in
   `W_PACKET_OPEN`, and in the tracker. (D8)
@@ -72,7 +79,8 @@ contradicting ways, so a carried answer has to be confirmed by a person, never a
 ### Modified Capabilities
 
 - `disposition-packets`: a clean rule enters the packet individually when it carries answers
-  or judgments from a prior run, and the tracker's calls-needed column counts carried items.
+  or judgments from a prior run; the tracker's calls-needed column counts carried items; and
+  `propose --only <slug> --redraft` drafts answers recorded after propose into that change.
 - `extraction-tracker`: item records carry run-qualified rule ids, so sibling runs never merge;
   tracker.toml can retire a run by hand, and the health lint flags a retired entry naming no run.
 - `tracker-inventory`: grouped, proposed, and verified join through the run-qualified rule id.

@@ -139,7 +139,7 @@ flowchart LR
     P --> L["add-live-extraction-tracking<br/>change 5 — APPLIED & ARCHIVED<br/>openspec/specs/extraction-checkpoints (new) · extraction-tracker + tracker-inventory (merged deltas)"]
     L --> H["add-target-repo-handoff<br/>change 6 — APPLIED & ARCHIVED<br/>openspec/specs/target-handoff + legacy-port-schema (new) · parity-harness (merged delta)"]
     H --> R["add-handoff-reconciliation<br/>change 7 — APPLIED & ARCHIVED<br/>openspec/specs/handoff-reconciliation (new) · target-handoff + parity-harness + disposition-packets + extraction-tracker + package-tests (merged deltas)"]
-    R --> C["add-answer-carry-over<br/>change 8 — PROPOSED<br/>carry answers to a re-derived run by citation · run-qualified tracker ids"]
+    R --> C["add-answer-carry-over<br/>change 8 — APPLIED<br/>carry answers to a re-derived run by citation · propose --redraft · run-qualified tracker ids · retired runs"]
 ```
 
 ### Live extraction tracking (applied — change 5)
@@ -305,6 +305,55 @@ flowchart TB
     CUR -- "yes" --> COUNT["counts toward verified"]
     CUR -- "no" --> STALE["W_PARITY_STALE · does not count"]
     GRID --> TRK["tracker: per-run counts ·\nrefuted drop back · added cover their citations"]
+```
+
+### Answer carry-over (applied — change 8)
+
+A re-derived run of the same legacy code gets the old run's answers back, with
+zero runner calls. Rule ids are positions and names never repeat across
+extractions (0 of 96 on the Flask RealWorld data), but citations do (54 of 96).
+So `ds2 packet build <run-B> --carry-from <run-A>` matches rules by citation.
+
+- **Match:** two rules match when they cite the same file and their line ranges
+  (each rule's citation plus its other sightings) overlap by at least half the
+  lines they span together. The 0.5 threshold is fixed and recorded.
+- **Store:** the match table goes in run B's `.derive-spec/carry.json`, so later
+  packet builds, ingest, `packet status`, and the tracker read it.
+- **Pre-fill:** carried answers come back as packet items, pre-filled only where
+  they agree, with both runs' readings side by side. Nothing counts until ingest,
+  which stamps `carriedFrom`.
+- **Flags:** a handed-off run A's refuted, corrected, and hand-added rules become
+  flags. Verdicts stay with run A's port.
+- **Guard:** the carry is refused when the source fingerprints differ
+  (`E_CARRY_SOURCE_CHANGED`).
+- **Redraft:** `ds2 propose <run> --only <slug> --redraft` drafts one change
+  again from the current answers, replaying unchanged calls.
+- **Tracker:** it names rules `<run-dir>:RULE-NNN` and can retire a run by hand
+  (`[[retired]]`).
+
+Decisions D1–D13 are in the change's design.md.
+
+```mermaid
+flowchart LR
+    subgraph A["run A (frozen or not)"]
+        AC[("catalog: rules + citations")]
+        AD[("dispositions.json")]
+        AT["handoff target\n(refuted / corrected / added)"]
+    end
+    subgraph B["run B (same source fingerprint)"]
+        BC[("catalog: new ids, new names")]
+        CJ[(".derive-spec/carry.json\nmatch table")]
+        PK["DISPOSITION_PACKET.md\ncarried items: both readings"]
+        BD[("dispositions.json\n+ carriedFrom")]
+    end
+    AC & AD & AT --> M{"same file,\nline overlap >= 0.5"}
+    BC --> M
+    M -- "matched" --> CJ
+    M -- "no home" --> U["W_CARRY_UNMATCHED"]
+    CJ --> PK
+    PK -- "a person confirms\n(agreement pre-ticked)" --> BD
+    BD --> PR["propose drafts with them\n(or propose --only slug --redraft)"]
+    CJ -. "carried = a call" .-> TR["packet status · W_PACKET_OPEN · tracker callsNeeded"]
 ```
 
 ### The parity stage (applied)

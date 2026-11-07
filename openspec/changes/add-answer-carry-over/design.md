@@ -151,7 +151,7 @@ deviations behind `expected_diff` travel as their `change` answers.
 **D11 — A carry after propose warns; it never redrafts.**
 - propose reads answers only while it drafts. When run B's changes already exist, `packet
   build --carry-from` and the ingest of carried answers warn `W_CARRY_AFTER_PROPOSE` per
-  affected group, naming `ds2 propose <run-B> --only <slug> --force`.
+  affected group, naming `ds2 propose <run-B> --only <slug> --redraft` (D13).
 - Re-drafting costs runner calls, so the person chooses which groups are worth it. When
   run B is handed off, its changes are frozen, so the warning says so instead.
 
@@ -169,11 +169,35 @@ Alternative considered: retire run A automatically when run B's `carry.json` nam
 Rejected: run B may be a `--pattern` slice, and run A's other files would lose their
 coverage silently.
 
+**D13 — `propose --redraft` re-drafts one change.**
+
+Found while applying: no command re-drafted a single change.
+- `--force` on a stage command deletes the run's `state.json` and `journal.jsonl`, so every
+  cached call is lost.
+- Even then, existing change files count as done artifacts.
+- `--resume` returns early for a gate-passed change.
+
+`ds2 propose <run> --only <slug> --redraft` works like `--resume`, but first deletes that
+group's change directory and its entry in the run state, then drafts the change again. The
+journal replays every call whose prompt is unchanged, and calls whose prompts now include
+the new answers run fresh. It requires `--only`, and a handed-off run is refused with
+`E_HANDOFF_FROZEN`, because its changes are the handoff baseline.
+
+Alternatives considered:
+- Make `--resume` re-draft when answers changed. Rejected: it silently re-opens gate-passed
+  work on every resume.
+- Teach `--force` to keep the journal. Rejected: it changes what "start over" means for
+  every stage.
+
+The same reading showed that `ds2 status`'s failed-gate hint named
+`ds2 propose <run> --only <slug>`, which `_prepare` refuses on an existing run. It now names
+`--resume`, which does re-run a gate-failed change.
+
 ## Compatibility
 
 - **Additive:** `carry.json` (only written with `--carry-from`), `DispositionEntry.carriedFrom`
-  (optional; older stores load), `packet build --carry-from`, and tracker.toml's optional
-  `[[retired]]` list (existing files stay valid).
+  (optional; older stores load), `packet build --carry-from`, `propose --redraft`, and
+  tracker.toml's optional `[[retired]]` list (existing files stay valid).
 - A run without a match table behaves exactly as before: no carried items, same counts.
 - **Not additive:** the tracker's item records, feature pages, and `data/tracker.json` change
   rule ids to `<run-dir>:<key>`. Generated views only; no hand-edited input changes.

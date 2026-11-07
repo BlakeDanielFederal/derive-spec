@@ -1,5 +1,18 @@
 # Spec Delta
 
+## ADDED Requirements
+
+### Requirement: Answers recorded after propose can be drafted in
+`ds2 propose <run> --only <slug> --redraft` SHALL remove that group's change directory and its recorded change state and draft the change again from the current dispositions, replaying unchanged runner calls from the journal; it SHALL refuse with exit 2, changing nothing, without `--only`, and with `E_HANDOFF_FROZEN` for a handed-off run.
+
+#### Scenario: A late answer reaches the draft
+- **WHEN** a gate-passed change's rule RULE-003 gets a `skip` answer after propose, and `ds2 propose <run> --only payroll-guards --redraft` runs
+- **THEN** the re-drafted change's proposal names RULE-003 out of scope, the run's other change directories keep their sha256, and calls whose prompts did not change replay from the journal
+
+#### Scenario: A frozen run is not redrafted
+- **WHEN** `ds2 propose <run> --only payroll-guards --redraft` runs over a handed-off run
+- **THEN** it exits 2 with `E_HANDOFF_FROZEN` and every change file keeps its sha256
+
 ## MODIFIED Requirements
 
 ### Requirement: Item selection and labels are deterministic

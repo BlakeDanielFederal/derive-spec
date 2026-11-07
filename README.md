@@ -102,7 +102,7 @@ it stays target-agnostic and records the stack choice as an open question.
 ds2 run <source>        the full pipeline (extract → group → propose → report)
 ds2 extract <source>    Stage A alone
 ds2 group <output>      Stage B alone
-ds2 propose <output>    Stage C alone (--only <slug> for one group)
+ds2 propose <output>    Stage C alone (--only <slug> for one group; add --redraft to draft it again)
 ds2 status <output>     stage statuses, change gates, next command
 ds2 resume <output>     continue a stopped run (stage states + call journal replay)
 ds2 report <output>     re-render PIPELINE_REPORT.md
@@ -164,10 +164,13 @@ referee cites it; `verified`: every confirming rule in a gate-passed change has
 a current `same`/`meets`/`expected_diff` parity verdict — one that witnessed the
 scenario as it stands; a `failed` verdict never advances a file and is listed on
 the feature page). A handed-off run climbs on its target's reconciled keys
-instead (see [Reconciling the target](#reconciling-the-target-with-its-run)). `tracker.toml` is the only
+instead (see [Reconciling the target](#reconciling-the-target-with-its-run)). Items name rules by run
+(`run-a:RULE-001`), so sibling runs of one estate never merge their ids. `tracker.toml` is the only
 hand-edited file: feature slices (selection globs), exclusions with reasons,
-and per-feature sign-offs. All other files are generated with do-not-edit
-banners.
+per-feature sign-offs, and retired runs — a `[[retired]]` entry (`run`, `reason`)
+takes a run off the ladder, for example one a re-derivation replaced; it stays
+listed as retired, and `W_TRACKER_STALE_RETIRED` flags an entry naming no run.
+All other files are generated with do-not-edit banners.
 
 **Watching extraction live.** The extract stage checkpoints its catalog after
 every barrier — `analysis/rules_result.json` with `partial: true`, no rule ids,
@@ -211,6 +214,46 @@ rewriting the requirement; `not-sure` becomes a spec-affecting Open Question.
 Unanswered rules stay keep-by-default and `W_PACKET_OPEN` records what nobody
 decided — never a gate. Zero runner calls; the answers are yours, recorded word
 for word in `<run>/.derive-spec/dispositions.json` (append-only, latest wins).
+
+Answers recorded after propose don't reach drafts that already exist. Re-draft one
+change with them — unchanged calls replay free from the journal; only the calls whose
+prompts now carry the new answers cost tokens (a handed-off run is refused):
+
+```bash
+uv run ds2 propose derived-specs/<system> --only <slug> --redraft
+```
+
+### Carrying answers to a re-derived run
+
+A new run of the same legacy code starts with no answers, and its rule ids can't
+be matched to the old run's: `RULE-NNN` is only a position, and a second
+extraction never reuses a rule's name. Citations do repeat, so carry matches by
+them — two rules match when they cite the same file and their line ranges overlap
+by at least half of the lines they span together:
+
+```bash
+uv run ds2 packet build derived-specs/<system>-v2 --carry-from derived-specs/<system>
+```
+
+| Option | Meaning |
+|---|---|
+| `--carry-from <run>` | a prior, complete run of the same code; refused (`E_CARRY_SOURCE_CHANGED`) when the source fingerprints differ |
+| `--group <slug>` | scope the packet to one group (the carry still covers the run) |
+| `--json` | the packet path and carry counts: items, agreed, conflicting, flagged, unmatched |
+
+Run it after `group` and before `propose`, as with any packet. Each carried rule is
+its own packet item, even when clean: it names every prior rule matched to it, with
+that rule's reading and answer, beside the new reading. A box is pre-ticked only
+when the carried answers agree (and the note pre-filled only when there's exactly
+one); conflicts stay open. A prior run that was handed off adds flags: rules its
+operator refuted or corrected in the target, and hand-added rules this run found
+again. Nothing counts until you ingest the packet; an ingested answer records the
+prior rules it was carried from. Answers that find no rule are reported
+(`W_CARRY_UNMATCHED`, naming the nearest rule), and a carry into a run already
+proposed names each group's `--redraft` command (`W_CARRY_AFTER_PROPOSE`). Parity
+verdicts are not carried: they witnessed the old port's code. The match table
+lives in `<run>/.derive-spec/carry.json`, so later packet builds reuse it without
+the flag.
 
 ## Parity and implementation order (after propose)
 
