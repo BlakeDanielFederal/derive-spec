@@ -172,6 +172,9 @@ verdict set piped into `parity record` looks complete.
     (variable names, never values).
 - A later prepare without the flag reads it. With no declaration, the interface is `state` and
   no key is written, so a default prepare never locks a workspace.
+- Over a target, prepare writes the target's config only when `--interface` is given, and then
+  only the interface key and the two variable names. Today's `prepare_target` never writes it,
+  and the Go port's config keeps its own text (restored by request on 2026-11-06).
 - A flag that contradicts the recorded value is `E_CONFIG` (exit 2), checked before anything is
   written.
 - The variable names are fixed and baked into the generated harness. The config records them so
@@ -190,19 +193,28 @@ Alternatives considered:
   `adapters/` are ignored.
 - When every present file in the set is a shipped digest, prepare (run or target) and handoff
   export replace the harness and the present stubs with the current templates.
-- Otherwise they keep every file in the set and warn `W_PARITY_HARNESS_KEPT`, naming each
-  edited file and saying that moving them aside installs the new templates.
+- Otherwise they keep every file in the set. They warn `W_PARITY_HARNESS_KEPT`, naming each
+  edited file and saying that moving them aside installs the new templates, only when a newer
+  harness exists and is not installed. A set whose harness is already current is kept silently:
+  for prepare, the current template for the workspace's interface; for handoff, byte-identical
+  to the run's harness. Filling in adapters is the normal use, not an edit to warn about;
+  without this, every prepare after a team fills its adapters would exit 1 (D10).
 - Absent adapter files are written in both cases, as today.
 - A test recomputes the digests of the current templates and asserts they are registered, so
   the next template edit can't forget to register itself.
 
 Applied to the real data, the Flask run and the Go target are both kept with the warning,
 because their adapters point at the rig. That is the safe outcome: replacing only the harness
-would call the new seam signatures on the old adapters.
+would call the new seam signatures on the old adapters. Every prepare over them then exits 1
+until their adapters are ported to the new seams or moved aside. That was accepted on
+2026-11-07: the warning is true, and no opt-out key is added for workspaces that run their own
+rig.
 
 Alternatives considered:
 - Replace file by file. Rejected for the reason just given.
 - Stay strictly write-once. Rejected (decided 2026-11-07).
+- A `parity.harness: own` key that silences the warning, or exempting the warning from exit 1.
+  Rejected (decided 2026-11-07): only the two test workspaces run their own rig.
 
 **D9 — Parity config keys are written as text.**
 - With no `parity` block, prepare appends the whole block at the end of the file.
@@ -243,6 +255,8 @@ Alternative considered: keep exit 0 with warnings. Rejected: scripts would miss 
   - `ds2 parity prepare` exits 1 on any warning, including the existing `W_PARITY_MISSING` for
     an authored edge naming an unknown slug.
   - A `parity` block that exists but lacks keys now gains them (D9).
+  - The Flask run and the Go target keep their harness sets, so every prepare over them warns
+    and exits 1 (D8).
 - **Unchanged:** stores, verdicts, the `parity record` input shape, `parity status`, the tracker,
   and `handoff`'s exit codes (the new warning appears in its findings, with exit 0).
 

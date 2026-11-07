@@ -38,13 +38,14 @@ became a 422, a 404, a uniform 401). The generated harness also has three bugs:
   and 2 on a setup error, in which case it prints no verdicts. (D6)
 - **The interface is declared once:** `ds2 parity prepare <run|target> --interface http`
   records `parity.interface` and the base-URL environment variable names in that workspace's
-  `openspec/config.yaml`. Later prepares read it, and a flag that contradicts the config is
+  `openspec/config.yaml` (a target's config is written only then). Later prepares read it, and a flag that contradicts the config is
   refused with `E_CONFIG`. With no declaration, parity stays database-only. (D7)
 - **An unedited harness is upgraded:** prepare (over a run or a target) and `handoff export`
   replace the harness and its stub adapters only while every one of them is still a template
-  ds2 shipped. Otherwise they keep them all and warn `W_PARITY_HARNESS_KEPT`, naming the edited
-  files. The Flask run and the Go target fall in that second case: the port team filled their
-  adapters to point at its own rig. (D8)
+  ds2 shipped. Otherwise they keep them all, and warn `W_PARITY_HARNESS_KEPT` naming the edited
+  files when a newer harness is not installed; adapters filled under the current harness raise
+  no warning. The Flask run and the Go target fall in the warned case: the port team filled
+  their adapters to point at its own rig. (D8)
 - **Config keys are written as text** (modified `parity-harness`): missing `parity` keys are
   appended without re-dumping the file, so comments survive. This also matches the existing
   scenario "gains only the missing parity keys", which the code does not do today: it adds

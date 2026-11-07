@@ -99,15 +99,19 @@ The harness SHALL print verdicts as `{"verdicts": [...]}` on stdout and a summar
 - **THEN** the harness exits 2 naming the seed adapter, and stdout is empty
 
 ### Requirement: An unedited harness set is upgraded
-`ds2 parity prepare` SHALL replace the harness and each stub adapter when the harness and every adapter on disk is byte-identical to a template ds2 has shipped. Otherwise it SHALL keep them all and warn `W_PARITY_HARNESS_KEPT` naming each edited file. Adapter files that are absent SHALL be written in both cases.
+`ds2 parity prepare` SHALL replace the harness and each stub adapter when the harness and every adapter on disk is byte-identical to a template ds2 has shipped. Otherwise it SHALL keep them all, and SHALL warn `W_PARITY_HARNESS_KEPT` naming each edited file unless the harness is already the current template for the workspace's interface. Absent adapter files SHALL be written in every case.
 
 #### Scenario: A stub harness from an earlier ds2 is upgraded
 - **WHEN** a run holds the harness and adapters exactly as an earlier ds2 wrote them, and `ds2 parity prepare <run> --interface http` runs
 - **THEN** the harness and the stub adapters are replaced with the HTTP templates and listed as written
 
-#### Scenario: Filled adapters keep their harness
-- **WHEN** a run holds a shipped harness and an `adapters/act.py` the port team filled in
+#### Scenario: Filled adapters keep an older harness
+- **WHEN** a run holds the harness an earlier ds2 shipped and an `adapters/act.py` the port team filled in
 - **THEN** the harness and every adapter keep their sha256, absent adapter files are written, and the command warns `W_PARITY_HARNESS_KEPT` naming `adapters/act.py`
+
+#### Scenario: Filled adapters under the current harness raise no warning
+- **WHEN** a run holds the current HTTP harness, its config declares `http`, and the port team filled in every adapter
+- **THEN** every file keeps its sha256, they are listed as kept, and the command reports no `W_PARITY_HARNESS_KEPT`
 
 ### Requirement: Prepare exits 1 when it warns
 `ds2 parity prepare` SHALL exit 1 when it reports any warning and no error, 2 on an error, and 0 otherwise.
@@ -133,10 +137,11 @@ never be overwritten.
 ### Requirement: Parity status warns what is missing
 `ds2 parity status` SHALL report, per gate-passed change, rules with and without
 verdicts, SHALL warn `W_PARITY_MISSING` for rules without (exiting 1 when any), and
-SHALL name the first implementable change. The workspace `openspec/config.yaml` SHALL
-gain each missing parity key (harness path, run command, connection profiles,
-per-package selection rule, and a declared interface with its base-URL variable names)
-as appended text; existing keys, edits, and comments are kept.
+SHALL name the first implementable change. A run's `openspec/config.yaml` SHALL gain
+each missing parity key (harness path, run command, connection profiles, per-package
+selection rule, and a declared interface with its base-URL variable names) as appended
+text, keeping existing keys, edits, and comments. A target's config SHALL gain only a
+declared interface and its variable names.
 
 #### Scenario: A fresh prepare reports everything missing
 - **WHEN** `parity status` runs after `parity prepare` with no verdicts recorded
@@ -151,11 +156,15 @@ as appended text; existing keys, edits, and comments are kept.
 - **THEN** the comment line is unchanged and the block gains `interface: http`
 
 ### Requirement: Prepare over a target regenerates scenario files
-`ds2 parity prepare <target>` SHALL rewrite only `parity/scenarios.json` of each active `legacy-port` change in the target, from its acceptance entries, recording `tests/acceptance.md` as the source and each scenario's hash. It SHALL apply the harness upgrade rule to the target's `.derive-spec/parity/`, and SHALL leave acceptance files, seeds, specs, and archived changes untouched.
+`ds2 parity prepare <target>` SHALL rewrite only `parity/scenarios.json` of each active `legacy-port` change in the target, from its acceptance entries, recording `tests/acceptance.md` as the source and each scenario's hash. It SHALL apply the harness upgrade rule to the target's `.derive-spec/parity/`, SHALL write the target's `openspec/config.yaml` only when `--interface` is given, and SHALL leave acceptance files, seeds, specs, and archived changes untouched.
 
 #### Scenario: A correction reaches the harness input
 - **WHEN** the operator corrects RULE-001's `Then:` line and runs `ds2 parity prepare <target>`
 - **THEN** the change's `parity/scenarios.json` carries the corrected expectation and the new hash, and its `parity/seed.sql` and `tests/acceptance.md` keep their sha256
+
+#### Scenario: A target's config keeps its own text
+- **WHEN** `ds2 parity prepare <target>` runs without `--interface` over a target whose config has no `parity` block
+- **THEN** the target's `openspec/config.yaml` keeps its sha256
 
 #### Scenario: A target's stub harness is upgraded
 - **WHEN** a target holds the harness and adapters exactly as handoff exported them, and `ds2 parity prepare <target> --interface http` runs
