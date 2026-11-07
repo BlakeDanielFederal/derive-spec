@@ -10,7 +10,7 @@ and trust tiers assigned, deterministically and with zero runner calls.
 ## ADDED Requirements
 
 ### Requirement: Port changes are discovered in the target
-`ds2 handoff check` SHALL examine every directory under the target's `openspec/changes/` and `openspec/changes/archive/` whose `.openspec.yaml` names `legacy-port`, matching an archived `<date>-<change-id>` directory to its change id. A change listed in the run's handoff record is exported; any other is hand-written. Changes on other schemas SHALL be ignored.
+`ds2 handoff check` SHALL examine every directory under the target's `openspec/changes/` and `openspec/changes/archive/` whose `.openspec.yaml` names `legacy-port`, matching an archived `<date>-<change-id>` directory to its change id. A change listed in the run's handoff record is exported, or adopted when the record marks it adopted; any other is hand-written. Changes on other schemas SHALL be ignored.
 
 #### Scenario: An archived change is still checked
 - **WHEN** an exported change was archived in the target with `openspec archive <change-id> --yes`
@@ -35,7 +35,14 @@ The run's frozen copy and the target copy SHALL be read by the same reading of r
 - **THEN** its key is classified `untouched`
 
 ### Requirement: Keys pair requirements with evidence
-A requirement's key SHALL be the parenthesized suffix of its name and an acceptance entry's key the `<KEY>` of its `## <KEY> — <name>` heading. Within a change, a requirement without a key, a key on two requirements or two entries, a hand key not prefixed by its own change id, or a requirement whose key has no entry SHALL each be an `E_HANDOFF_KEY` finding naming the change and key.
+A requirement's keys SHALL be the comma-separated keys of the parenthesized suffix of its name — `(RULE-017)` or `(RULE-017, RULE-039)` — and an acceptance entry's key the `<KEY>` of its `## <KEY> — <name>` heading. A key MAY be carried by several requirements of a change and SHALL have exactly one entry.
+
+#### Scenario: Shared and spanning keys pair cleanly
+- **WHEN** a change holds the requirement `Only the author can update an article (RULE-017, RULE-039)` and two requirements suffixed `(RULE-023)`, and its acceptance file holds one entry each for RULE-017, RULE-023, and RULE-039
+- **THEN** `ds2 handoff check` reports no `E_HANDOFF_KEY` for that change
+
+### Requirement: Key errors are reported
+Within a change, a requirement without a key, a key with two entries, a hand key not prefixed by its own change id, or a requirement key with no entry SHALL each be an `E_HANDOFF_KEY` finding naming the change and key.
 
 #### Scenario: A requirement without a key is an error
 - **WHEN** a target change holds a requirement named `Favorites count` with no parenthesized key
@@ -46,7 +53,7 @@ A requirement's key SHALL be the parenthesized suffix of its name and an accepta
 - **THEN** `ds2 handoff check` reports `E_HANDOFF_KEY` naming both change ids
 
 ### Requirement: Edits are classified by which file changed
-For each key present in both the run copy and the target copy of an exported change, the check SHALL classify: neither file changed → `untouched`; requirement and entry changed → `correction`; only the requirement changed → `deviation`; only the entry changed → `evidence-only`, reported as `W_HANDOFF_SPEC_STALE`.
+A key's requirement side SHALL be every requirement block that carries it; it changed when any of those blocks changed, or a block carrying it was added or removed. For each key present in both the run copy and the target copy of an exported or adopted change, the check SHALL classify: neither file changed → `untouched`; requirement and entry changed → `correction`; only the requirement changed → `deviation`; only the entry changed → `evidence-only`, reported as `W_HANDOFF_SPEC_STALE`.
 
 #### Scenario: A correction edits both files
 - **WHEN** the operator changes RULE-001's `Then:` line and its requirement's scenario
@@ -68,7 +75,7 @@ A key classified `deviation` SHALL be reported `W_HANDOFF_DEVIATION_UNBACKED` un
 - **THEN** a repeated check classifies RULE-003 `deviation` with no finding
 
 ### Requirement: Removals are refutations or omissions
-A key whose requirement and entry were both removed SHALL be classified `refuted`. A key whose requirement was removed while its entry remains SHALL be classified `omitted` and reported `W_HANDOFF_DEVIATION_UNBACKED` unless a latest `skip` disposition is recorded for it.
+A key that no requirement carries any more and whose entry was removed SHALL be classified `refuted`. A key that no requirement carries any more while its entry remains SHALL be classified `omitted` and reported `W_HANDOFF_DEVIATION_UNBACKED` unless a latest `skip` disposition is recorded for it.
 
 #### Scenario: A refuted rule leaves both files
 - **WHEN** the operator deletes RULE-012's requirement and its acceptance entry
@@ -97,7 +104,7 @@ Every `Citation:` range of an entry classified `correction`, `evidence-only`, or
 - **THEN** the entry's tier is `asserted` and `W_CITATION_UNRESOLVED` names the key
 
 ### Requirement: The check payload
-`ds2 handoff check [--change <change-id>] --json` SHALL print, per port change, its id, location (`active` or `archived`), origin (`exported` or `hand-written`), and per key its classification and tier, plus counts per classification and the findings. It SHALL write nothing and exit 0 with no finding, 1 with findings, and 2 on setup errors.
+`ds2 handoff check [--change <change-id>] --json` SHALL print, per port change, its id, location (`active` or `archived`), origin (`exported`, `adopted`, or `hand-written`), and per key its classification and tier, plus counts per classification and the findings. It SHALL write nothing and exit 0 with no finding, 1 with findings, and 2 on setup errors.
 
 #### Scenario: An untouched target is clean
 - **WHEN** `ds2 handoff check` runs right after a handoff

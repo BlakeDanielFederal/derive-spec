@@ -18,7 +18,7 @@ nor say how often the extraction was wrong.
 - **`ds2 handoff check <run|target>`** (new capability `handoff-reconciliation`): finds every
   `legacy-port` change in the target, active or archived; compares each exported change with
   its frozen run copy, reading both the same way; pairs requirements with acceptance entries
-  by their evidence key; and classifies every key from which file changed — untouched,
+  by their evidence keys (a requirement may carry several, and a key may span requirements); and classifies every key from which file changed — untouched,
   correction (both), deviation (spec only), evidence fixed but spec stale (acceptance only),
   refuted (both removed), omitted (requirement removed, evidence kept), or added (a
   `<change-id>/h<N>` key, or any key of a hand-written port change). Deviations and omissions
@@ -28,7 +28,9 @@ nor say how often the extraction was wrong.
 - **`ds2 handoff` becomes a group** (modified `target-handoff`): `ds2 handoff export <run>
   --into <target>` is today's command, renamed with its options unchanged, beside the new
   `ds2 handoff check`; the bare `ds2 handoff <run> --into <target>` becomes a usage error.
-  (D12)
+  (D12) Export also **adopts** gate-passed changes it finds already in the target but not in
+  its record — a port copied in by hand — re-pinning their `.openspec.yaml` to `legacy-port`
+  and recording them, so reconciliation covers them too. (D13)
 - **Parity follows the target** (modified `parity-harness`): for a handed-off run, `parity
   record` and `parity status` use the reconciled keys of the target's port changes, with
   scenarios read from their acceptance entries; `parity prepare` stamps every scenario with
@@ -79,8 +81,9 @@ nor say how often the extraction was wrong.
 - `parity-harness`: a handed-off run's parity set is its reconciled keys; scenario files and
   harness output carry scenario hashes, verdicts keep the hash they witnessed and go stale
   when it changes; prepare over a target regenerates scenario files from acceptance entries.
-- `target-handoff`: the export command moves under the `ds2 handoff` group as `export`, and
-  the refusal of a second, unlinked target is stated.
+- `target-handoff`: the export command moves under the `ds2 handoff` group as `export`;
+  derived changes already in the target are adopted; the refusal of a second, unlinked
+  target is stated.
 - `disposition-packets`: a one-shot `packet set` records a single disposition, including for
   hand-added keys.
 - `extraction-tracker`: `verified` counts only current verdicts; handed-off runs climb on

@@ -4,7 +4,7 @@
 
 - [ ] 1.1 Register `E_HANDOFF_KEY`, `W_HANDOFF_DEVIATION_UNBACKED`, `W_HANDOFF_SPEC_STALE`, `W_CITATION_UNRESOLVED`, and `W_PARITY_STALE` in the findings registry, verified by the registry test that every emitted code is registered
 - [ ] 1.2 Implement one reader for requirement blocks (`### Requirement:` through its scenarios) and one for acceptance entries (`## <KEY> — <name>` with Given/When/Then/Edge cases/Citation), both collapsing whitespace runs, verified by unit tests over a prepare-generated `tests/acceptance.md` and a ds2-drafted spec, including a re-wrapped paragraph that reads identically (D1)
-- [ ] 1.3 Pair requirements with entries by key (name suffix `(KEY)`, heading `<KEY>`), reporting `E_HANDOFF_KEY` for a missing key, a duplicate, a hand key not prefixed by its own change id, and a requirement without an entry, verified by one test per case (D3, D11)
+- [ ] 1.3 Pair requirements with entries by key (name suffix `(KEY)` or `(KEY, KEY)`, heading `<KEY>`; a key may span several requirements, one entry per key), reporting `E_HANDOFF_KEY` for a requirement without a key, a key on two entries, a hand key not prefixed by its own change id, and a requirement key without an entry, verified by one test per case plus a clean change with a two-key requirement and a key on two requirements (D3, D11)
 - [ ] 1.4 Run `uv run pytest -q` and `uv run ruff check && uv run ruff format --check`; all green
 
 ## 2. Discovery, classification, citations, and the check
@@ -13,8 +13,9 @@
 - [ ] 2.2 Classify each key against the frozen run copy — `untouched`, `correction`, `deviation`, `evidence-only` (`W_HANDOFF_SPEC_STALE`), `refuted`, `omitted`, `added` — with `W_HANDOFF_DEVIATION_UNBACKED` for a deviation without a latest `change` disposition or an omission without a latest `skip`, verified by one fixture edit per class, with and without the backing disposition (D2)
 - [ ] 2.3 Check citations of `correction`, `evidence-only`, and `added` entries with zero runner calls (relative path inside the run state's legacy source root, existing file, `start ≤ end ≤` line count), assigning `verified` / `resolved` / `asserted` and reporting `W_CITATION_UNRESOLVED`, verified by tests including a range past end of file and a `../` escape (D6)
 - [ ] 2.4 Turn `ds2 handoff` into a command group: move today's command to `ds2 handoff export <run> --into <target> [--tools <ids>] [--json]` with unchanged behavior, make the bare `ds2 handoff <run> --into <target>` a usage error (exit 2, nothing written), and move every caller (tests, README, docs, messages naming the old form), verified by the existing handoff CLI tests running against `handoff export`, `ds2 handoff --help` listing `export` and `check`, and a test that the old form exits 2 leaving run and target unchanged (D12)
-- [ ] 2.5 Add `ds2 handoff check <run|target> [--change <id>] [--json]` printing per change id, location, origin, per-key classification and tier, counts, and findings; writing nothing; exiting 0/1/2, verified by CLI tests including a fresh handoff that is clean with every tree's sha256 unchanged (D8)
-- [ ] 2.6 Run `uv run pytest -q` and `uv run ruff check && uv run ruff format --check`; all green
+- [ ] 2.5 Adopt present-but-unrecorded gate-passed changes in `handoff export` (active or archived): rewrite only the `.openspec.yaml` schema line to `legacy-port`, record them with `adopted: true` and the sha256 of each file as found, and list them under `adopted` in the payload, verified by a test over a target holding one active and one archived unrecorded change (every other file byte-identical, `created` kept) and a repeated handoff that lists both as kept (D13)
+- [ ] 2.6 Add `ds2 handoff check <run|target> [--change <id>] [--json]` printing per change id, location, origin, per-key classification and tier, counts, and findings; writing nothing; exiting 0/1/2, verified by CLI tests including a fresh handoff that is clean with every tree's sha256 unchanged (D8)
+- [ ] 2.7 Run `uv run pytest -q` and `uv run ruff check && uv run ruff format --check`; all green
 
 ## 3. Parity over the target
 

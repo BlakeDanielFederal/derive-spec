@@ -50,8 +50,12 @@ Requirement removed, entry kept: omitted (needs a `skip` disposition). Alternati
 need runner calls. (b) Ask the operator to declare intent per edit. Rejected — the file they
 edited already says it, and a correction must touch the entry anyway.
 
-**D3 — Keys live in names and headings; hand keys are change-scoped.** A requirement's key is
-the parenthesized suffix of its name; an entry's key is the `<KEY>` of its heading.
+**D3 — Keys live in names and headings; hand keys are change-scoped.** A requirement's keys
+are the comma-separated keys of the parenthesized suffix of its name; an entry's key is the
+`<KEY>` of its heading. Keys pair many-to-one: ds2's own drafts give one requirement two keys
+(`(RULE-017, RULE-039)`) and spread one key over two requirements (checked on the Flask
+RealWorld run: 69 requirements, 4 with two keys, keys repeated across requirements), so only
+a second entry for a key is an error, never a second requirement.
 Hand-added keys are `<change-id>/h<N>`, allocated by the author with no coordination.
 Alternatives: (a) a run-wide counter (`RULE-H001`). Rejected — it needs a ds2 call at
 authoring time and buys nothing for one operator. (b) Key by requirement text. Rejected — a
@@ -132,10 +136,26 @@ ambiguous (a run directory named `check`) and group options parse before subcomm
 old form would work only sometimes. The rename breaks the old invocation; accepted for one
 operator, with the README and docs updated in this change.
 
+**D13 — Handoff adopts derived changes it finds already in the target.** A gate-passed change
+present in the target (active or archived) but absent from the record is adopted: its
+`.openspec.yaml` schema line becomes `legacy-port`, and the record lists it as adopted with
+the hashes of its files as found; nothing else in it is written, so its acceptance banner
+stays as found. Reconciliation then treats it like an export, with the run copy as baseline.
+Alternatives: (a) keep it untouched, as `add-target-repo-handoff` did. Rejected — a port
+started by hand before handoff existed (the Go RealWorld port: nine changes, eight archived)
+would be linked with an empty parity set, so `parity record` would refuse its verdicts.
+(b) Re-export over it. Rejected — it overwrites the operator's work. (c) A separate
+`handoff adopt` verb. Rejected — export already sees which changes are present and
+unrecorded, and a second verb is a step that is easy to skip.
+
 ## Compatibility
 
 - `ds2 handoff <run> --into <target>` becomes `ds2 handoff export <run> --into <target>`
   (D12): not additive, and the only break in this change.
+- A gate-passed change already in the target but not in the record is now adopted (its
+  `.openspec.yaml` re-pinned) where `add-target-repo-handoff` left it untouched; it affects
+  only targets holding derived changes copied in by hand. `HandoffExport` gains an optional
+  `adopted` flag: older records load.
 - `parity/scenarios.json` gains a per-scenario `hash` and the harness template echoes it as
   `scenarioHash`: additive. Harness copies written earlier are write-once and keep their
   text; their verdicts are stamped with the current scenario's hash at record time.
@@ -157,6 +177,9 @@ operator, with the README and docs updated in this change.
   openspec's parser for correctness.
 - [Large targets make watch polling heavier] → signals use modification time and size of
   port change files only; target-only changes are not polled.
+- [A requirement shared by two keys: correcting one key edits the other's requirement too, so
+  the other reads as a `deviation`] → the warning names that key; the operator splits the
+  requirement (one key each) or records the disposition. Classification stays mechanical.
 - [A deleted acceptance file makes every requirement an `E_HANDOFF_KEY`] → intended: the
   evidence is the parity source, and its loss must be loud.
 
