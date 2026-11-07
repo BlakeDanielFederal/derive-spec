@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: The parity interface is declared once
-`ds2 parity prepare <run|target> --interface http|state` SHALL record the interface as `parity.interface` in that workspace's `openspec/config.yaml`, with the names of the environment variables that hold the two base URLs for `http`, and SHALL generate the harness for it. A later prepare without the flag SHALL use the recorded interface. A workspace that declares none SHALL be `state`, and SHALL NOT gain an `interface` key.
+`ds2 parity prepare <run|target> --interface http|state` SHALL record the interface as `parity.interface` in that workspace's `openspec/config.yaml`, with the names of the environment variables that hold the two base URLs for `http`, and SHALL generate the harness for it. A later prepare without the flag SHALL use the recorded interface. A run that declares none SHALL be `state`; a target that declares none SHALL use its run's declaration. Without the flag, no `interface` key SHALL be written.
 
 #### Scenario: Declaring HTTP
 - **WHEN** `ds2 parity prepare <run> --interface http` runs over a run whose config has no `parity` block
@@ -16,6 +16,10 @@
 #### Scenario: No declaration stays database-only
 - **WHEN** `ds2 parity prepare <run>` runs over a run whose config names no interface
 - **THEN** the harness is the database-only harness and the config gains no `interface` key
+
+#### Scenario: A target follows its run's declaration
+- **WHEN** the run declares `http`, its target's config names no interface, and `ds2 parity prepare <target>` runs without `--interface`
+- **THEN** the target's harness is the HTTP harness and the target's `openspec/config.yaml` keeps its sha256
 
 ### Requirement: A contradicting interface flag is refused
 When `--interface` names a different interface than the workspace config records, `ds2 parity prepare` SHALL exit 2 with `E_CONFIG` naming both values and SHALL write nothing.

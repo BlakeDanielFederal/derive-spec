@@ -1,0 +1,10 @@
+"""Parity adapter — the align seam. Fill in; ds2 never overwrites this file.
+
+Apply the change's seed.sql to both systems and align identifiers so the same
+logical row carries the same key on both sides (the reserved-id range in the
+seed header is yours to allocate).
+"""
+
+
+def align(seed_sql, legacy_profile, modern_profile):  # noqa: ANN001
+    raise NotImplementedError("seed and align both systems")

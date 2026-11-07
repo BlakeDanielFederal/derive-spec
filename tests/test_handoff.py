@@ -572,7 +572,7 @@ def test_the_architecture_is_written_only_when_absent(tmp_path: Path, fake: Fake
     assert (target / "openspec" / "target-architecture.md").read_text(encoding="utf-8") == "# ours\n"
 
 
-def test_the_harness_is_exported_write_once(tmp_path: Path, fake: FakeOpenSpec) -> None:
+def test_the_harness_is_exported_and_filled_adapters_survive(tmp_path: Path, fake: FakeOpenSpec) -> None:
     run = make_run(tmp_path)
     target = make_target(tmp_path)
     outcome = run_handoff(run, target)
@@ -580,14 +580,66 @@ def test_the_harness_is_exported_write_once(tmp_path: Path, fake: FakeOpenSpec) 
     assert (harness / "harness.py").read_bytes() == (
         run / ".derive-spec" / "parity" / "harness.py"
     ).read_bytes()
-    assert sorted(p.name for p in (harness / "adapters").iterdir()) == ["act.py", "align.py", "read_db.py"]
+    assert sorted(p.name for p in (harness / "adapters").iterdir()) == [
+        "act.py",
+        "align.py",
+        "checks.py",
+        "deliberate.py",
+        "normalize.py",
+        "read_db.py",
+    ]
     assert harness / "harness.py" in outcome.written
 
+    # filled in under the current harness: kept, and nothing to warn about
     adapter = harness / "adapters" / "act.py"
-    adapter.write_text("def perform(scenario):\n    client.post(scenario)\n", encoding="utf-8")
+    adapter.write_text("def perform(client, side, scenario):\n    return [client.call('GET', '/')]\n")
     outcome = run_handoff(run, target)
-    assert adapter.read_text(encoding="utf-8").endswith("client.post(scenario)\n")
+    assert adapter.read_text(encoding="utf-8").endswith("client.call('GET', '/')]\n")
     assert ".derive-spec/parity/adapters/act.py" in outcome.kept_files
+    assert not [f for f in outcome.findings if f.code == "W_PARITY_HARNESS_KEPT"]
+
+
+def test_filled_adapters_under_an_older_harness_are_kept_with_a_warning(
+    tmp_path: Path, fake: FakeOpenSpec
+) -> None:
+    run = make_run(tmp_path)
+    target = make_target(tmp_path)
+    run_handoff(run, target)
+    harness = target / ".derive-spec" / "parity"
+    old = Path(__file__).parent / "fixtures" / "parity-harness-2b73a71"
+    (harness / "harness.py").write_bytes((old / "harness.py.txt").read_bytes())  # an earlier ds2's
+    (harness / "adapters" / "act.py").write_text("def perform(scenario):\n    ...\n", encoding="utf-8")
+    before = tree(harness)
+    outcome = run_handoff(run, target)
+    assert tree(harness) == before
+    (warning,) = [f for f in outcome.findings if f.code == "W_PARITY_HARNESS_KEPT"]
+    assert "adapters/act.py was edited" in warning.message
+    assert outcome.exit_code == 0  # a warning never changes handoff's exit
+
+
+def test_an_unedited_exported_harness_follows_the_run(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    run_home = run / ".derive-spec" / "parity"
+    old = Path(__file__).parent / "fixtures" / "parity-harness-2b73a71"
+    for name in ("checks.py", "deliberate.py", "normalize.py"):
+        (run_home / "adapters" / name).unlink()  # a run an earlier ds2 prepared
+    for source in old.rglob("*.py.txt"):
+        (run_home / source.relative_to(old).as_posix()[: -len(".txt")]).write_bytes(source.read_bytes())
+    target = make_target(tmp_path)
+    run_handoff(run, target)  # the target holds that set exactly as exported
+    (run / "openspec" / "config.yaml").write_text("schema: spec-driven\n", encoding="utf-8")
+    ctx, findings = load_run(run)
+    assert ctx is not None, findings
+    prepare(ctx, "http")  # the run is re-prepared for HTTP after the first handoff
+    outcome = run_handoff(run, target)
+    target_home = target / ".derive-spec" / "parity"
+    assert tree(target_home) == tree(run_home)
+    record = load_record(run)
+    assert record is not None
+    for rel in ("harness.py", "adapters/act.py", "adapters/align.py", "adapters/read_db.py"):
+        assert target_home / rel in outcome.written, rel
+        assert record.files[f".derive-spec/parity/{rel}"] == tree(run_home)[rel], rel
+    assert not [f for f in outcome.findings if f.code == "W_PARITY_HARNESS_KEPT"]
 
 
 # ---------------------------------------------------------------------------

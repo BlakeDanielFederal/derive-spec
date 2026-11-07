@@ -5,14 +5,16 @@
 context and apply/archive guidance additively, installs the bundled
 ``legacy-port`` schema, copies every gate-passed change (re-pinned to that
 schema, its acceptance banner re-stamped as editable evidence), exports the
-index, the target architecture, and the parity harness write-once, records
+index and the target architecture, upgrades an untouched parity harness set
+(writing absent files from the run), records
 the handoff in the run, points the target back at the run, and gates the
 export on openspec's own validators. Zero runner calls.
 
 Nothing an operator edited in the target is ever overwritten: change
 directories are write-once, config keys and guidance are added only where
-absent, and the index and schema are replaced only while they still match
-what the last handoff wrote.
+absent, the index and schema are replaced only while they still match
+what the last handoff wrote, and the harness set only while every file in it is
+a template ds2 shipped.
 """
 
 from __future__ import annotations
@@ -40,10 +42,20 @@ from derive_spec_v2.models.handoff import (
     record_path,
 )
 from derive_spec_v2.models.state import RunStateDoc
-from derive_spec_v2.parity import INDEX_FILENAME, PARITY_DIRNAME, RunContext, gate_passed_changes, load_run
+from derive_spec_v2.parity import (
+    INDEX_FILENAME,
+    PARITY_DIRNAME,
+    RunContext,
+    gate_passed_changes,
+    install_harness,
+    load_run,
+    resolve_interface,
+)
+from derive_spec_v2.parity.templates import SHIPPED_DIGESTS
 from derive_spec_v2.propose import openspec_cli as osc
 from derive_spec_v2.state import STATE_DIRNAME
 from derive_spec_v2.textio import sha256_hex, write_text_atomic
+from derive_spec_v2.yamltext import TOP_LEVEL_KEY, block_end, child_indent, child_line, empty_value, indent_of
 
 SCHEMA_NAME = "legacy-port"
 SCHEMA_VERSION = 1
@@ -266,15 +278,12 @@ def _dump(key: str, value: object) -> str:
     return yaml.dump({key: value}, Dumper=_LiteralDumper, sort_keys=False, allow_unicode=True, width=1000)
 
 
-_TOP_LEVEL_KEY = re.compile(r"^([A-Za-z_][\w-]*)\s*:")
-
-
 def _set_block(text: str, key: str, block: str) -> str:
     """Replace the top-level ``key`` block, or append it, leaving every other
     line (init's comment examples included) as it was."""
     lines = text.splitlines(keepends=True)
     start = next(
-        (i for i, ln in enumerate(lines) if (m := _TOP_LEVEL_KEY.match(ln)) and m.group(1) == key), None
+        (i for i, ln in enumerate(lines) if (m := TOP_LEVEL_KEY.match(ln)) and m.group(1) == key), None
     )
     if start is None:
         prefix = text if not text or text.endswith("\n") else text + "\n"
@@ -290,50 +299,6 @@ def _set_block(text: str, key: str, block: str) -> str:
     while end > start + 1 and (not lines[end - 1].strip() or lines[end - 1].lstrip().startswith("#")):
         end -= 1  # comments and blanks before the next key stay with it
     return "".join(lines[:start]) + block + "".join(lines[end:])
-
-
-def _indent(line: str) -> int:
-    return len(line) - len(line.lstrip(" "))
-
-
-def _content(line: str) -> bool:
-    stripped = line.strip()
-    return bool(stripped) and not stripped.startswith("#")
-
-
-def _block_end(lines: list[str], start: int, indent: int) -> int:
-    """One past the last content line of the block whose key sits at ``lines[start]``
-    (indent ``indent``); an indentless list (``- item`` at the key's indent) belongs to it."""
-    last = start
-    for j in range(start + 1, len(lines)):
-        if not _content(lines[j]):
-            continue
-        ind = _indent(lines[j])
-        if ind < indent or (ind == indent and not lines[j].lstrip().startswith("- ")):
-            break
-        last = j
-    return last + 1
-
-
-def _child(lines: list[str], start: int, end: int, key: str) -> int | None:
-    """The line of ``key:`` among the direct children of the block lines[start+1:end]."""
-    indent = None
-    for i in range(start + 1, end):
-        if not _content(lines[i]):
-            continue
-        indent = _indent(lines[i]) if indent is None else indent
-        if _indent(lines[i]) == indent and re.match(rf"^\s*{re.escape(key)}\s*:", lines[i]):
-            return i
-    return None
-
-
-def _child_indent(lines: list[str], start: int, end: int, default: int) -> int:
-    return next((_indent(lines[i]) for i in range(start + 1, end) if _content(lines[i])), default)
-
-
-def _empty_value(line: str) -> bool:
-    value = line.split(":", 1)[1].strip()
-    return not value or value.startswith("#")
 
 
 def _list_items(items: list[str], indent: int) -> list[str]:
@@ -353,37 +318,37 @@ def _append_guidance_text(text: str, missing: dict[str, list[str]]) -> str | Non
             (
                 i
                 for i, ln in enumerate(lines)
-                if (m := _TOP_LEVEL_KEY.match(ln)) and m.group(1) == "operations"
+                if (m := TOP_LEVEL_KEY.match(ln)) and m.group(1) == "operations"
             ),
             None,
         )
-        if top is None or not _empty_value(lines[top]):
+        if top is None or not empty_value(lines[top]):
             return None
-        top_end = _block_end(lines, top, 0)
-        op = _child(lines, top, top_end, op_id)
+        top_end = block_end(lines, top, 0)
+        op = child_line(lines, top, top_end, op_id)
         if op is None:
-            indent = _child_indent(lines, top, top_end, 2)
+            indent = child_indent(lines, top, top_end, 2)
             block = [f"{' ' * indent}{op_id}:\n", f"{' ' * (indent + 2)}guidance:\n"]
             lines[top_end:top_end] = block + _list_items(items, indent + 2)
             continue
-        if not _empty_value(lines[op]):
+        if not empty_value(lines[op]):
             return None
-        op_end = _block_end(lines, op, _indent(lines[op]))
-        guidance = _child(lines, op, op_end, "guidance")
+        op_end = block_end(lines, op, indent_of(lines[op]))
+        guidance = child_line(lines, op, op_end, "guidance")
         if guidance is None:
-            indent = _child_indent(lines, op, op_end, _indent(lines[op]) + 2)
+            indent = child_indent(lines, op, op_end, indent_of(lines[op]) + 2)
             lines[op_end:op_end] = [f"{' ' * indent}guidance:\n", *_list_items(items, indent)]
             continue
-        if not _empty_value(lines[guidance]):
+        if not empty_value(lines[guidance]):
             return None
-        guidance_end = _block_end(lines, guidance, _indent(lines[guidance]))
+        guidance_end = block_end(lines, guidance, indent_of(lines[guidance]))
         indent = next(
             (
-                _indent(lines[i])
+                indent_of(lines[i])
                 for i in range(guidance + 1, guidance_end)
                 if lines[i].lstrip().startswith("- ")
             ),
-            _indent(lines[guidance]) + 2,
+            indent_of(lines[guidance]) + 2,
         )
         lines[guidance_end:guidance_end] = _list_items(items, indent)
     return "".join(lines)
@@ -760,7 +725,7 @@ def run_handoff(run: Path, target: Path, *, tools: str | None = None) -> Handoff
         outcome.exported.append(change.changeId)
         outcome.written.extend(_change_dir(target, change.changeId) / rel for rel in export.files)
 
-    # -- index (replaced while unedited), architecture and harness (write-once)
+    # -- index (replaced while unedited), architecture (write-once), the harness set
     index = run / "openspec" / INDEX_FILENAME
     if index.is_file():
         rel = f"openspec/{INDEX_FILENAME}"
@@ -772,11 +737,28 @@ def run_handoff(run: Path, target: Path, *, tools: str | None = None) -> Handoff
             sha := _export_once(target, rel, state.target.architectureMd.encode("utf-8"), outcome)
         ) is not None:
             files_record[rel] = sha
+    # the harness set follows the upgrade rule (replaced while untouched, for the target's
+    # interface); absent files come from the run, other run files stay write-once
     harness_home = run / STATE_DIRNAME / PARITY_DIRNAME
-    for path in _tree_files(harness_home):
-        rel = f"{STATE_DIRNAME}/{PARITY_DIRNAME}/{path.relative_to(harness_home).as_posix()}"
-        if (sha := _export_once(target, rel, path.read_bytes(), outcome)) is not None:
-            files_record[rel] = sha
+    prefix = f"{STATE_DIRNAME}/{PARITY_DIRNAME}"
+    run_files = {
+        path.relative_to(harness_home).as_posix(): path.read_bytes() for path in _tree_files(harness_home)
+    }
+    interface, interface_findings = resolve_interface(target, None, inherit_from=run)
+    outcome.findings.extend(interface_findings)
+    if interface is not None:
+        harness = install_harness(target / prefix, interface, absent_from=run_files)
+        outcome.written.extend(harness.written)
+        outcome.kept_files.extend(
+            f"{prefix}/{path.relative_to(target / prefix).as_posix()}" for path in harness.kept
+        )
+        outcome.findings.extend(harness.findings)
+        files_record.update({f"{prefix}/{rel}": sha for rel, sha in harness.hashes.items()})
+    for rel, data in run_files.items():
+        if rel in SHIPPED_DIGESTS:
+            continue  # part of the set, handled above
+        if (sha := _export_once(target, f"{prefix}/{rel}", data, outcome)) is not None:
+            files_record[f"{prefix}/{rel}"] = sha
 
     # -- the link: the run's record (extended, never truncated) and the pointer
     record = record or HandoffRecord(runId=state.runId, target=str(target))

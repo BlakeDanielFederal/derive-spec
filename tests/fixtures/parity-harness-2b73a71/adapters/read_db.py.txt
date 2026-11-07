@@ -1,0 +1,14 @@
+"""Parity adapter — the database seam. Fill in; ds2 never overwrites this file.
+
+Two functions: read(objects) -> rows of the seeded objects, and reduce(rows,
+seed_sql) -> a comparable state (lists of tuples are fine). Profiles come from
+the workspace openspec/config.yaml — env-var references, never secrets here.
+"""
+
+
+def read(objects):  # noqa: ANN001
+    raise NotImplementedError("read the seeded objects from one system")
+
+
+def reduce(rows, seed_sql):  # noqa: ANN001
+    raise NotImplementedError("reduce a snapshot to comparable state")

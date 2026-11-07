@@ -87,7 +87,7 @@ derived-specs/<system>/
 ├── .derive-spec/
 │   ├── state.json, journal.jsonl     # stage state + call journal (resume)
 │   ├── dispositions.json, parity.json  # recorded answers and verdicts (append-only)
-│   ├── parity/                       # harness + adapter templates (write-once)
+│   ├── parity/                       # the harness + adapter seams (upgraded while untouched)
 │   └── handoff.json                  # what was handed off; its presence freezes the run
 ├── DISPOSITION_PACKET.md       # when you build one
 └── PIPELINE_REPORT.md          # the human record of the run
@@ -264,30 +264,88 @@ the implementing project needs to witness behavior — deterministically, zero
 runner calls:
 
 ```bash
-uv run ds2 parity prepare derived-specs/<system>   # harness + adapters (write-once),
+uv run ds2 parity prepare derived-specs/<system>   # the harness + adapter seams,
                                                    # per-change parity/scenarios.json + seed.sql,
                                                    # tests/acceptance.md, openspec/INDEX.md
-# implement against the acceptance checklists, then run the harness:
-python .derive-spec/parity/harness.py openspec/changes/<change-id>   # emits verdicts JSON
-uv run ds2 parity record --stdin < <verdicts.json> derived-specs/<system>
+uv run ds2 parity prepare derived-specs/<system> --interface http   # compare responses too
+# fill in the adapters, implement against the acceptance checklists, then run the harness:
+export DS2_PARITY_LEGACY_URL=http://localhost:5000 DS2_PARITY_MODERN_URL=http://localhost:8080
+python .derive-spec/parity/harness.py openspec/changes/<change-id> > verdicts.json
+uv run ds2 parity record --stdin derived-specs/<system> < verdicts.json
 uv run ds2 parity status derived-specs/<system>     # coverage per change + next implementable
 ```
 
-The harness loop is generated; its three seams — `act`, `snapshot`,
-`reduce_state` — raise `NotImplementedError` until you fill them in. They are
-not yet wired to the `adapters/*.py` templates beside it, so edit the harness to
-call your adapters (or implement the seams in place). Each verdict it emits
-carries its change id and the hash of the scenario it ran; `parity record`
-rejects malformed or unknown verdicts (exit 2) and warns when a verdict's
-scenario has changed since (exit 1).
+**What is compared.** By default (`--interface state`) the harness compares both
+systems' database state. `--interface http` also compares the responses each
+action returns; a rule that rejects a request changes no rows, so only a response
+can witness it. The declaration is recorded once as `parity.interface` in the
+workspace's `openspec/config.yaml` (with the two URL variable names for `http`).
+Later prepares read it; a flag that contradicts it is refused (`E_CONFIG`, exit 2,
+nothing written). With no declaration nothing is recorded, so the choice stays
+open. A handed-off target that declares nothing uses its run's declaration.
+
+**The loop.** For each scenario the harness puts both systems at the change's
+seed, performs the action on the legacy system and then on the modernized one,
+reads both states, normalizes, and compares, so no scenario inherits another's
+changes. The harness is generated and never edited. The seams in
+`.derive-spec/parity/adapters/` are yours:
+
+| File | What you write |
+|---|---|
+| `act.py` | `perform(client, side, scenario) -> list`: the action. Under `http`, return every response the rule is about; an empty list is a setup error |
+| `align.py` | `align(side, seed_sql)`: put one system at the seed (clear the objects, apply `parity/seed.sql`, reset id sequences) |
+| `read_db.py` | `read(side, seed_sql) -> {object: [row, ...]}`: at least the seeded objects, rows as dicts keyed by column |
+| `checks.py` | `CHECKS = {key: fn(legacy, modern) -> (ok, reason)}`: per-rule checks |
+| `deliberate.py` | `DIFFS = {key: fn(legacy, modern) -> (ok, note)}`: deliberate differences |
+| `normalize.py` | `VOLATILE_KEYS = {...}`: extra keys whose values change from run to run |
+
+`side` is `legacy` or `modernized`. `legacy` and `modern` are each system's raw
+outcome, `{"responses": [...], "state": {...}}`. Under `http`, `client` is bound
+to that system: `client.call(method, path, json=None, body=None, headers=None)`
+returns `(status, body)` (the body parsed when it is JSON), `client.last_headers`
+holds the last answer's headers, and each system's cookies are cleared before
+every scenario. Under `state`, `client` is `None` and the return value is
+ignored. The harness needs Python 3 and nothing else; reaching the databases is
+the adapters' job. A helper module beside them in `adapters/` can be imported.
+
+**A difference needs a reason.** Each scenario's verdict, in order:
+
+1. a `DIFFS` entry: `expected_diff` when it confirms each system shows its own
+   declared behavior, else `failed`. `parity record` still requires a recorded
+   `change` disposition for an `expected_diff`;
+2. a `CHECKS` entry that rejects: `failed`, even when the outcomes match;
+3. outcomes equal after normalization: `same`;
+4. a difference the rule's check accepts: `meets`;
+5. any other difference: `failed`, naming the first one, state before responses
+   (for example `responses[0].status: legacy 403, modernized 200`).
+
+Before comparing, values under `created_at`, `updated_at`, `createdAt` or
+`updatedAt` (any case) become `<ts>`, bcrypt hashes keep only their cost
+(`$2b$<cost 12>$<bcrypt>`), JWT-shaped strings become `<jwt>`, and values under a
+`VOLATILE_KEYS` key become `<volatile>`. Checks see the raw values, so a check can
+fail what normalization made equal.
+
+**Running it.** `python .derive-spec/parity/harness.py <change-dir> [--scenario KEY]
+[--run-id ID]` prints `{"verdicts": [...]}` on stdout, each verdict carrying its
+change id, the hash of the scenario it ran, and a `reason`, plus a one-line
+summary per key on stderr. It exits `0` when no verdict failed and `1` when one
+did. It exits `2` on a setup error (an unfilled seam, a missing or unreachable
+base URL, an unreadable scenario or seed file, an adapter that raised), and then
+prints nothing on stdout. `parity record` rejects malformed or unknown verdicts
+(exit 2) and warns when a verdict's scenario has changed since (exit 1).
+
+**Upgrades.** Prepare replaces the harness and the stub adapters only while every
+one of them is still a text ds2 shipped. Once you fill in an adapter, the whole
+set is kept. If a newer harness exists and is not installed, prepare warns
+`W_PARITY_HARNESS_KEPT` naming the edited files: move the set aside, prepare
+again, and port your adapters to the new seams. Filled adapters under the current
+harness raise no warning. `ds2 parity prepare` exits `1` on any warning and `2`
+on an error.
 
 The bootstrap change leads the INDEX by construction; authored edges may be added
-in an optional `analysis/depends.json` (`{"slug": ["other-slug"]}`). Verdicts are
-`same` / `meets` / `expected_diff` / `failed` — an `expected_diff` requires a
-recorded `change` disposition on that rule (its note is the expected difference);
-outcomes are database state, never HTTP codes or message text. Execution stays
-with the project's runtime: ds2 generates, records, and reports; the adapters are
-yours.
+in an optional `analysis/depends.json` (`{"slug": ["other-slug"]}`). Execution
+stays with the project's runtime: ds2 generates, records, and reports, and never
+runs the harness or touches a database.
 
 ## Handing off to the target repo
 
@@ -311,7 +369,7 @@ apply/archive guidance to `openspec/config.yaml` where absent, installs the
 bundled `legacy-port` schema, copies every gate-passed change (pinned to
 `legacy-port`, its `tests/acceptance.md` re-stamped as editable legacy evidence),
 exports `openspec/INDEX.md`, `openspec/target-architecture.md`, and the parity
-harness, and writes a gitignored `.derive-spec/run.json` pointing back at the run.
+harness set (an untouched set in the target is upgraded), and writes a gitignored `.derive-spec/run.json` pointing back at the run.
 A derived change already in the target that the run never recorded — a port copied
 in by hand — is **adopted**: only its `.openspec.yaml` schema line is rewritten to
 `legacy-port`, and the run records it so reconciliation covers it.
@@ -390,7 +448,7 @@ relative to the target root.
 | `parity/scenarios.json` | `parity prepare` | the same fields as `key`, `given`, `act` (WHEN), `expected` (THEN), `edgeCases`, `citation`, plus a `hash` over them |
 | `parity/seed.sql` | `parity prepare` | each `dataObjects` entry whose `consumedBy` names one of the change's rules: a commented `INSERT` skeleton from its name, source and fields |
 | `openspec/INDEX.md` | `parity prepare`; copied by export | the dependency order: every change depends on the bootstrap change, plus edges from `analysis/depends.json` |
-| `.derive-spec/parity/` | `parity prepare`; copied by export | `harness.py` and the `adapters/` files, from fixed templates |
+| `.derive-spec/parity/` | `parity prepare`; export writes absent files from the run and upgrades an untouched set | `harness.py` for the declared interface and the `adapters/` stubs, from fixed templates |
 | `openspec/schemas/legacy-port/` | `handoff export` | the bundled schema |
 | `openspec/target-architecture.md` | `handoff export` | the `--target-architecture` file's text, as the run's `state.json` captured it at run start (absent without one) |
 | `openspec/config.yaml` | `openspec init`, then `handoff export` | `schema: spec-driven`; a `context` naming the system, the run id, the target stack (or that it is still open), the architecture file, the key convention, `legacyRoot`, and the parity closure rule; `operations.apply.guidance` (INDEX order, the harness, `parity record`) and `operations.archive.guidance` (archive once `parity status` reports nothing missing) |
@@ -414,6 +472,11 @@ In the target config, `schema` and `context` are written only where absent
 is never written, so port rules reach `legacy-port` changes only, through the
 schema. The schema copy is replaced while every file in it matches what handoff
 last wrote; an edit to any of its files keeps the whole copy (`W_HANDOFF_KEPT`).
+The harness set follows the parity upgrade rule: replaced with the templates for
+the target's interface while every file is one ds2 shipped, else kept
+(`W_PARITY_HARNESS_KEPT` when a newer harness is not installed). `ds2 parity
+prepare <target> --interface ...` is the only thing that adds `parity` keys to
+the target's config.
 
 **After export.**
 

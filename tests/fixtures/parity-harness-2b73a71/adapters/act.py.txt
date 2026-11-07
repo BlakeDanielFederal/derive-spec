@@ -1,0 +1,9 @@
+"""Parity adapter — the action seam. Fill in; ds2 never overwrites this file.
+
+One function: perform(scenario) -> None. The scenario carries key, given, act
+(the rule's WHEN), expected (its THEN) and the citation that grounds it.
+"""
+
+
+def perform(scenario):  # noqa: ANN001
+    raise NotImplementedError("perform the scenario's action on the target system")

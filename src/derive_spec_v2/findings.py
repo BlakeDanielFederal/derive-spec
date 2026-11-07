@@ -82,6 +82,8 @@ CODES: dict[str, str] = {
     "W_CITATION_UNRESOLVED": "an edited or added acceptance entry cites a range that does not resolve "
     "inside the legacy source root",
     "W_PARITY_STALE": "a parity verdict witnessed a scenario that has since changed; it no longer counts",
+    "W_PARITY_HARNESS_KEPT": "the parity harness set was edited (a filled adapter or the harness itself) "
+    "and a newer harness is not installed; all its files were kept",
     "W_CARRY_UNMATCHED": "a prior run's answer matched no rule of the new run (no citation overlap)",
     "W_CARRY_TARGET_UNREAD": "the prior run's handoff target could not be read; its judgments were not "
     "carried (answers were)",

@@ -170,8 +170,11 @@ verdict set piped into `parity record` looks complete.
   - `parity.interface: http`;
   - `parity.legacyUrl: DS2_PARITY_LEGACY_URL` and `parity.modernUrl: DS2_PARITY_MODERN_URL`
     (variable names, never values).
-- A later prepare without the flag reads it. With no declaration, the interface is `state` and
-  no key is written, so a default prepare never locks a workspace.
+- A later prepare without the flag reads it. With no declaration, a run's interface is `state`
+  and no key is written, so a default prepare never locks a workspace.
+- A target with no declaration of its own uses its run's. Handoff copies the run's harness into
+  a fresh target, so without this a target of an `http` run would flip back to `state` on its
+  next prepare (found while applying, 2026-11-07).
 - Over a target, prepare writes the target's config only when `--interface` is given, and then
   only the interface key and the two variable names. Today's `prepare_target` never writes it,
   and the Go port's config keeps its own text (restored by request on 2026-11-06).
@@ -192,12 +195,14 @@ Alternatives considered:
 - The set is `harness.py` plus the adapter files that carry a shipped name. Other files in
   `adapters/` are ignored.
 - When every present file in the set is a shipped digest, prepare (run or target) and handoff
-  export replace the harness and the present stubs with the current templates.
+  export replace the harness and the present stubs with the current templates for the
+  workspace's interface (for a target: its own declaration, else the run's). Handoff no longer
+  copies the run's bytes over an existing set; only absent files come from the run.
 - Otherwise they keep every file in the set. They warn `W_PARITY_HARNESS_KEPT`, naming each
   edited file and saying that moving them aside installs the new templates, only when a newer
-  harness exists and is not installed. A set whose harness is already current is kept silently:
-  for prepare, the current template for the workspace's interface; for handoff, byte-identical
-  to the run's harness. Filling in adapters is the normal use, not an edit to warn about;
+  harness exists and is not installed. A set whose harness is already the current template for
+  the workspace's interface is kept silently, by prepare and handoff alike. Filling in adapters
+  is the normal use, not an edit to warn about;
   without this, every prepare after a team fills its adapters would exit 1 (D10).
 - Absent adapter files are written in both cases, as today.
 - A test recomputes the digests of the current templates and asserts they are registered, so

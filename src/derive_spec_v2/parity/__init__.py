@@ -31,7 +31,15 @@ from derive_spec_v2.models.parity import (
 )
 from derive_spec_v2.models.rules import RuleCatalog
 from derive_spec_v2.models.state import RunStateDoc
-from derive_spec_v2.parity.templates import ADAPTERS, HARNESS_FILENAME, HARNESS_TEMPLATE
+from derive_spec_v2.parity.templates import (
+    DEFAULT_INTERFACE,
+    HARNESS_FILENAME,
+    INTERFACES,
+    SHIPPED_DIGESTS,
+    URL_VARIABLES,
+    digest,
+    harness_files,
+)
 from derive_spec_v2.reconcile import (
     ACCEPTANCE_REL,
     Reconciliation,
@@ -42,6 +50,7 @@ from derive_spec_v2.reconcile import (
 )
 from derive_spec_v2.state import STATE_DIRNAME, STATE_FILENAME
 from derive_spec_v2.textio import write_text_atomic
+from derive_spec_v2.yamltext import insert_scalar_keys
 
 DEPENDS_FILENAME = "depends.json"
 INDEX_FILENAME = "INDEX.md"
@@ -283,25 +292,177 @@ def _index_payload(ctx: RunContext, tiers: list[list[str]], banner: str) -> str:
     return "\n".join(lines)
 
 
-def _config_keys(ctx: RunContext) -> None:
-    """Append parity keys to the workspace openspec/config.yaml only when absent."""
-    config_path = ctx.output_dir / "openspec" / "config.yaml"
-    if not config_path.is_file():
-        return
+# ---------------------------------------------------------------------------
+# the interface and the workspace config
+
+
+BASE_CONFIG_KEYS = {
+    "harness": ".derive-spec/parity/harness.py",
+    "run": "python .derive-spec/parity/harness.py openspec/changes/<change-id>",
+    "profiles": "env-referenced connection profiles (never secrets in files)",
+    "selection": "your change's own parity/ directory (scenarios.json, seed.sql)",
+    "verdicts": "feed the harness output to: ds2 parity record --stdin <run-output>",
+}
+
+
+def config_path(workspace: Path) -> Path:
+    """The workspace's openspec config (``config.yml`` only when it is the one present)."""
+    yml = workspace / "openspec" / "config.yml"
+    yaml_path = workspace / "openspec" / "config.yaml"
+    return yml if yml.is_file() and not yaml_path.is_file() else yaml_path
+
+
+def _load_config(path: Path) -> dict[str, Any] | None:
     try:
-        data = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def recorded_interface(workspace: Path) -> tuple[str | None, list[Finding]]:
+    """The interface the workspace config declares (``parity.interface``), or None."""
+    data = _load_config(config_path(workspace)) or {}
+    block = data.get("parity")
+    value = block.get("interface") if isinstance(block, dict) else None
+    if value is None:
+        return None, []
+    if value not in INTERFACES:
+        return None, [
+            error(
+                "E_CONFIG",
+                f"parity.interface is '{value}'; it must be one of {', '.join(INTERFACES)}",
+                where=str(config_path(workspace)),
+            )
+        ]
+    return str(value), []
+
+
+def resolve_interface(
+    workspace: Path, flag: str | None, *, inherit_from: Path | None = None
+) -> tuple[str | None, list[Finding]]:
+    """The interface to generate for: the flag, else the workspace's declaration, else
+    (for a target) its run's, else ``state``. A flag that contradicts the workspace's
+    own declaration is E_CONFIG — nothing may be written then."""
+    own, findings = recorded_interface(workspace)
+    if findings:
+        return None, findings
+    if flag is not None and flag not in INTERFACES:
+        return None, [error("E_CONFIG", f"--interface must be one of {', '.join(INTERFACES)}, not '{flag}'")]
+    if flag is not None and own is not None and flag != own:
+        return None, [
+            error(
+                "E_CONFIG",
+                f"--interface {flag} contradicts parity.interface: {own} in {config_path(workspace)}; "
+                "edit the config to change the declaration",
+                where=str(config_path(workspace)),
+            )
+        ]
+    if flag or own:
+        return flag or own, []
+    if inherit_from is not None:
+        inherited, inherited_findings = recorded_interface(inherit_from)
+        if inherited_findings:
+            return None, inherited_findings
+        if inherited:
+            return inherited, []
+    return DEFAULT_INTERFACE, []
+
+
+def _interface_keys(interface: str) -> dict[str, str]:
+    keys = {"interface": interface}
+    if interface == "http":
+        keys.update(URL_VARIABLES)
+    return keys
+
+
+def write_parity_config(workspace: Path, wanted: dict[str, str]) -> Path | None:
+    """Add the missing ``wanted`` parity keys to the workspace config as text, so every
+    existing line (comments included) stays; fall back to a re-dump only when the
+    text edit does not parse to exactly the merge. Returns the path when written."""
+    path = config_path(workspace)
+    if not path.is_file() or not wanted:
+        return None
+    text = path.read_text(encoding="utf-8")
+    data = _load_config(path)
+    if data is None:
+        return None
+    block = data.get("parity")
+    if block is not None and not isinstance(block, dict):
+        return None  # a scalar parity value is the operator's; never overwritten
+    missing = {key: value for key, value in wanted.items() if key not in (block or {})}
+    if not missing:
+        return None
+    expected = {**data, "parity": {**(block or {}), **missing}}
+    edited = insert_scalar_keys(text, "parity", missing)
+    try:
+        ok = edited is not None and yaml.safe_load(edited) == expected
     except yaml.YAMLError:
-        return
-    if not isinstance(data, dict) or "parity" in data:
-        return  # never overwrite an edited config
-    data["parity"] = {
-        "harness": ".derive-spec/parity/harness.py",
-        "run": "python .derive-spec/parity/harness.py openspec/changes/<change-id>",
-        "profiles": "env-referenced connection profiles (never secrets in files)",
-        "selection": "your change's own parity/ directory (scenarios.json, seed.sql)",
-        "verdicts": "feed the harness output to: ds2 parity record --stdin <run-output>",
-    }
-    write_text_atomic(config_path, yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=100))
+        ok = False
+    if not ok:
+        edited = yaml.safe_dump(expected, sort_keys=False, allow_unicode=True, width=100)
+    write_text_atomic(path, edited)
+    return path
+
+
+# ---------------------------------------------------------------------------
+# the harness set: replaced while every file is a template ds2 shipped
+
+
+@dataclass
+class HarnessSetOutcome:
+    written: list[Path] = field(default_factory=list)
+    kept: list[Path] = field(default_factory=list)
+    findings: list[Finding] = field(default_factory=list)
+    hashes: dict[str, str] = field(default_factory=dict)  # home-relative path -> sha256 written
+
+
+def edited_harness_files(home: Path) -> list[str]:
+    """The set's files (harness + shipped adapter names) whose text ds2 never shipped."""
+    edited = []
+    for rel, shipped in SHIPPED_DIGESTS.items():
+        path = home / rel
+        if path.is_file() and digest(path.read_bytes()) not in shipped:
+            edited.append(rel)
+    return sorted(edited)
+
+
+def install_harness(
+    home: Path, interface: str, *, absent_from: dict[str, bytes] | None = None
+) -> HarnessSetOutcome:
+    """Upgrade an untouched set to the current templates for ``interface``; keep an
+    edited one whole (warning only when a newer harness is not installed); write
+    absent files — from ``absent_from`` when given (handoff copies the run's), else
+    from the templates."""
+    outcome = HarnessSetOutcome()
+    templates = {rel: text.encode("utf-8") for rel, text in harness_files(interface).items()}
+    edited = edited_harness_files(home)
+    harness_path = home / HARNESS_FILENAME
+    harness_current = harness_path.is_file() and harness_path.read_bytes() == templates[HARNESS_FILENAME]
+    for rel, template in templates.items():
+        path = home / rel
+        if not path.is_file():
+            data = (absent_from or {}).get(rel, template)
+        elif not edited and path.read_bytes() != template:
+            data = template
+        else:
+            outcome.kept.append(path)
+            continue
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        outcome.written.append(path)
+        outcome.hashes[rel] = digest(data)
+    if edited and not harness_current:
+        outcome.findings.append(
+            warning(
+                "W_PARITY_HARNESS_KEPT",
+                f"kept the parity harness set: {', '.join(edited)} "
+                f"{'was' if len(edited) == 1 else 'were'} edited, and a newer harness is not installed; "
+                f"move the set aside and prepare again to install the {interface} templates",
+                where=str(home),
+            )
+        )
+    return outcome
 
 
 # ---------------------------------------------------------------------------
@@ -313,10 +474,22 @@ class PrepareResult:
     written: list[Path] = field(default_factory=list)
     kept: list[str] = field(default_factory=list)
     findings: list[Finding] = field(default_factory=list)
+    interface: str | None = None
 
 
-def prepare(ctx: RunContext) -> PrepareResult:
+def _absorb(result: PrepareResult, harness: HarnessSetOutcome) -> None:
+    result.written.extend(harness.written)
+    result.kept.extend(str(path) for path in harness.kept)
+    result.findings.extend(harness.findings)
+
+
+def prepare(ctx: RunContext, interface: str | None = None) -> PrepareResult:
     result = PrepareResult()
+    chosen, findings = resolve_interface(ctx.output_dir, interface)
+    if chosen is None:
+        result.findings.extend(findings)
+        return result  # a contradicting flag writes nothing
+    result.interface = chosen
     changes = gate_passed_changes(ctx)
     graph, graph_findings = _dependency_graph(ctx, changes)
     result.findings.extend(graph_findings)
@@ -331,22 +504,8 @@ def prepare(ctx: RunContext) -> PrepareResult:
     run_id = ctx.state.runId
     banner = f"<!-- generated by ds2 parity prepare — DO NOT EDIT\n     at: {now}\n     run: {run_id} -->"
 
-    # workspace-central harness + adapters (write-once; a project fills them in)
-    parity_home = ctx.output_dir / STATE_DIRNAME / PARITY_DIRNAME
-    harness_path = parity_home / HARNESS_FILENAME
-    if harness_path.is_file():
-        result.kept.append(str(harness_path))
-    else:
-        write_text_atomic(harness_path, HARNESS_TEMPLATE)
-        result.written.append(harness_path)
-    adapters_dir = parity_home / "adapters"
-    for name, text in ADAPTERS.items():
-        adapter_path = adapters_dir / name
-        if adapter_path.is_file():
-            result.kept.append(str(adapter_path))
-        else:
-            write_text_atomic(adapter_path, text)
-            result.written.append(adapter_path)
+    # the workspace-central harness set: upgraded while untouched, else kept whole
+    _absorb(result, install_harness(ctx.output_dir / STATE_DIRNAME / PARITY_DIRNAME, chosen))
 
     # per-change skeletons, numbered by the generated order
     number_by_slug = {
@@ -384,16 +543,26 @@ def prepare(ctx: RunContext) -> PrepareResult:
     index_path = ctx.output_dir / "openspec" / INDEX_FILENAME
     write_text_atomic(index_path, _index_payload(ctx, tiers, banner))
     result.written.append(index_path)
-    _config_keys(ctx)
+    declared = interface or recorded_interface(ctx.output_dir)[0]
+    wanted = {**BASE_CONFIG_KEYS, **(_interface_keys(declared) if declared else {})}
+    if (config := write_parity_config(ctx.output_dir, wanted)) is not None:
+        result.written.append(config)
     return result
 
 
-def prepare_target(ctx: RunContext) -> PrepareResult:
+def prepare_target(ctx: RunContext, interface: str | None = None) -> PrepareResult:
     """Target mode: rewrite only each ACTIVE port change's parity/scenarios.json
     from its acceptance entries (the reconciled keys), so a correction reaches
-    the harness. Acceptance files, seeds, specs, and archived changes stay as
-    they are."""
+    the harness; upgrade the target's untouched harness set. Acceptance files,
+    seeds, specs, and archived changes stay as they are, and the target's config
+    is written only to record an ``--interface`` declaration."""
     result = PrepareResult()
+    assert ctx.target is not None
+    chosen, findings = resolve_interface(ctx.target, interface, inherit_from=ctx.output_dir)
+    if chosen is None:
+        result.findings.extend(findings)
+        return result
+    result.interface = chosen
     pset, findings = parity_set(ctx)
     if pset is None or pset.reconciliation is None:
         result.findings.extend(
@@ -413,6 +582,9 @@ def prepare_target(ctx: RunContext) -> PrepareResult:
         result.written.append(
             _write(change.directory / PARITY_DIRNAME / "scenarios.json", json.dumps(payload, indent=1))
         )
+    _absorb(result, install_harness(ctx.target / STATE_DIRNAME / PARITY_DIRNAME, chosen))
+    if interface is not None and (config := write_parity_config(ctx.target, _interface_keys(interface))):
+        result.written.append(config)
     return result
 
 

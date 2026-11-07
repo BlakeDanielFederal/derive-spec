@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
+import sys
 from pathlib import Path
 
 from typer.testing import CliRunner
@@ -251,20 +253,29 @@ def test_record_validates_and_stores(tmp_path: Path) -> None:
     assert any(f.code == "E_PARITY_VOCAB" for f in findings)
 
 
+SAME_ADAPTERS = {
+    "act.py": "def perform(client, side, scenario):\n    return []\n",
+    "align.py": "def align(side, seed_sql):\n    return None\n",
+    "read_db.py": 'def read(side, seed_sql):\n    return {"Employee": [{"id": 1}]}\n',
+}
+
+
 def run_harness(harness: Path, change_dir: Path, monkeypatch, capsys) -> str:  # noqa: ANN001
-    """The generated harness over one change, its seams stubbed (every scenario `same`)."""
-    monkeypatch.setattr("sys.argv", ["harness.py", str(change_dir)])
-    namespace: dict = {"__name__": "parity_harness"}
-    exec(compile(harness.read_text(encoding="utf-8"), str(harness), "exec"), namespace)
-    namespace["act"] = lambda adapter, scenario: None
-    namespace["snapshot"] = lambda adapter: [("Employee", 1)]
-    namespace["reduce_state"] = lambda rows, objects: rows
-    namespace["main"]()
+    """The generated harness over one change, its adapter seams filled in so every
+    scenario is `same`; returns what it printed on stdout."""
+    for name, text in SAME_ADAPTERS.items():
+        (harness.parent / "adapters" / name).write_text(text, encoding="utf-8")
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    spec = importlib.util.spec_from_file_location("parity_harness", harness)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert module.main([str(change_dir)]) == 0
     return capsys.readouterr().out
 
 
 def test_the_generated_harness_output_records_as_is(tmp_path: Path, monkeypatch, capsys) -> None:
-    """The harness ds2 writes, with its seams stubbed, emits verdicts parity record accepts."""
+    """The harness ds2 writes, with its adapters filled in, emits verdicts parity record accepts."""
     run, ctx = setup(tmp_path)
     prepare(ctx)
     harness = run / ".derive-spec" / "parity" / "harness.py"

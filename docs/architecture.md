@@ -140,7 +140,7 @@ flowchart LR
     L --> H["add-target-repo-handoff<br/>change 6 — APPLIED & ARCHIVED<br/>openspec/specs/target-handoff + legacy-port-schema (new) · parity-harness (merged delta)"]
     H --> R["add-handoff-reconciliation<br/>change 7 — APPLIED & ARCHIVED<br/>openspec/specs/handoff-reconciliation (new) · target-handoff + parity-harness + disposition-packets + extraction-tracker + package-tests (merged deltas)"]
     R --> C["add-answer-carry-over<br/>change 8 — APPLIED & ARCHIVED<br/>openspec/specs/answer-carry-over (new) · disposition-packets + extraction-tracker + tracker-inventory (merged deltas)"]
-    C --> HP["add-http-response-parity<br/>change 9 — PROPOSED<br/>responses as outcomes (--interface http) · strict verdict rule · harness re-seeds per scenario · unedited harness upgraded"]
+    C --> HP["add-http-response-parity<br/>change 9 — APPLIED<br/>responses as outcomes (--interface http) · strict verdict rule · harness re-seeds per scenario · unedited harness upgraded · live-checked on the Go rig"]
 ```
 
 ### Live extraction tracking (applied — change 5)
@@ -229,12 +229,12 @@ flowchart LR
         TS["openspec/schemas/legacy-port/\nproposal → specs → design → parity → tasks"]
         TC["openspec/changes/&lt;id&gt;/\nschema: legacy-port · working copy"]
         TI["openspec/INDEX.md\ntarget-architecture.md"]
-        TH[".derive-spec/parity/\nwrite-once"]
+        TH[".derive-spec/parity/\nupgraded while untouched"]
         PTR[(".derive-spec/run.json\ngitignored pointer")]
     end
     RC -- "copy once · re-pin schema ·\nre-stamp acceptance banner" --> TC
     RI -- "replace while unedited" --> TI
-    RH -- "write-once" --> TH
+    RH -- "absent files · untouched set upgraded" --> TH
     TC -. "baseline hashes" .-> HJ
     HJ -. "--force refused:\nE_HANDOFF_FROZEN" .-> RC
     PTR -- "ds2 parity status · record --stdin ." --> LED
@@ -360,7 +360,7 @@ flowchart LR
 ### The parity stage (applied)
 
 After propose, deterministic and zero-runner-call: `ds2 parity prepare` writes the
-workspace harness + write-once adapter seams, per gate-passed change a
+workspace harness (for the declared interface) + six adapter seams, per gate-passed change a
 `parity/scenarios.json` (one scenario per rule: act from WHEN, expected from THEN),
 a `parity/seed.sql` from the data objects the change's rules consume, and a
 `tests/acceptance.md` checklist (language-agnostic — v2 is target-agnostic by
@@ -373,6 +373,52 @@ the expected difference). `parity status` reports coverage per change
 logins, align — stays with the project's runtime through the adapter seams. The
 tracker joins verdicts onto items (per-item `parityVerdicts`, per-feature
 `parityDecided` column).
+
+### The parity harness (applied — change 9)
+
+`ds2 parity prepare --interface http|state` declares what the harness compares
+(`parity.interface` in the workspace config; a target that declares nothing uses
+its run's). The generated harness (`parity/templates.py`, stdlib only) calls six
+adapter seams, re-seeds both systems before every scenario, acts on legacy then
+modernized, and applies one verdict rule: a difference needs a reason.
+
+```mermaid
+flowchart TD
+    H["python harness.py &lt;change-dir&gt;<br/>[--scenario KEY] [--run-id ID]"] --> IN["parity/scenarios.json + seed.sql<br/>adapters/: act · align · read_db · checks · deliberate · normalize"]
+    IN -- "http" --> CL["one client per side<br/>DS2_PARITY_LEGACY_URL · DS2_PARITY_MODERN_URL · probed"]
+    IN -- "state" --> AL
+    CL --> AL
+    AL["align(legacy, seed) · align(modernized, seed)"] --> AC["perform(client, legacy, scenario) → perform(client, modernized, scenario)<br/>cookies cleared · responses kept under http"]
+    AC --> RD["read(legacy) · read(modernized)<br/>raw outcome per side: {responses, state}"]
+    RD --> D1{"DIFFS[key]?"}
+    D1 -- "yes" --> ED["expected_diff when it passes<br/>else failed"]
+    D1 -- "no" --> C1{"CHECKS[key] rejects?"}
+    C1 -- "yes" --> F1["failed: the check's reason"]
+    C1 -- "no" --> N{"equal after normalizing?<br/>&lt;ts&gt; · bcrypt cost · &lt;jwt&gt; · VOLATILE_KEYS"}
+    N -- "yes" --> SAME["same"]
+    N -- "no, a check accepted" --> MEETS["meets"]
+    N -- "no, no check" --> F2["failed: first difference<br/>state before responses"]
+    SAME & MEETS & ED & F1 & F2 --> NEXT{"more scenarios?"}
+    NEXT -- "yes: re-seed" --> AL
+    NEXT -- "no" --> OUT["stdout: {verdicts} · stderr: summary<br/>exit 0 none failed · 1 some failed"]
+    IN -. "setup error: unfilled seam · missing or unreachable URL ·<br/>unreadable file · adapter raised" .-> E2["exit 2 · stdout empty"]
+```
+
+The set (harness + the shipped adapter names) is upgraded only while untouched;
+`SHIPPED_DIGESTS` lists every text ds2 ever wrote there (never remove an entry).
+Prepare (run or target) and `handoff export` share `install_harness`.
+
+```mermaid
+flowchart LR
+    P["parity prepare (run or target)<br/>handoff export"] --> Q{"every file in the set<br/>(harness + shipped adapter names)<br/>a text ds2 shipped?"}
+    Q -- "yes" --> UP["replace with the current templates<br/>for the workspace's interface"]
+    Q -- "no" --> K["keep the whole set"]
+    K --> W{"harness = current template<br/>for the interface?"}
+    W -- "yes" --> OK["no warning<br/>(filled adapters are normal use)"]
+    W -- "no" --> WARN["W_PARITY_HARNESS_KEPT<br/>prepare exits 1 · handoff exit unchanged"]
+    P --> ABS["absent files written<br/>(handoff: from the run)"]
+    I["interface: --interface flag › own config ›<br/>run's config (target only) › state"] -.-> Q
+```
 
 ### The extraction tracker (applied)
 

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime
+from enum import StrEnum
 from pathlib import Path
 
 import typer
@@ -338,28 +339,46 @@ parity_app = typer.Typer(help="Parity skeletons, recorded verdicts, and the impl
 app.add_typer(parity_app, name="parity")
 
 
+class ParityInterface(StrEnum):
+    state = "state"
+    http = "http"
+
+
 @parity_app.command("prepare")
 def parity_prepare(
     output: Path = typer.Argument(..., help="run output directory, or a handed-off target"),
+    interface: ParityInterface | None = typer.Option(
+        None,
+        "--interface",
+        help="declare what the harness compares: state (the database) or http (responses and the "
+        "database); recorded in the workspace's openspec/config.yaml. Default: the recorded "
+        "declaration, else the run's (for a target), else state",
+    ),
     json_output: bool = JsonOpt,
 ) -> None:
     """Generate harness, adapters, per-change skeletons, and the INDEX (zero runner calls).
 
     Over a handed-off target: rewrite only each active port change's
-    parity/scenarios.json from its acceptance entries."""
+    parity/scenarios.json from its acceptance entries. An untouched harness set is
+    upgraded; an edited one is kept. Exit 0 clean, 1 warnings, 2 errors."""
     from derive_spec_v2.parity import prepare, prepare_target
 
     ctx, findings = _load_parity_run(output)
     if ctx is None:
         _emit({"output": str(output)}, findings, as_json=json_output, exit_code=2)
         return
-    result = prepare_target(ctx) if ctx.target is not None else prepare(ctx)
+    declared = interface.value if interface is not None else None
+    result = prepare_target(ctx, declared) if ctx.target is not None else prepare(ctx, declared)
     payload = {
+        "interface": result.interface,
         "written": [str(p) for p in result.written],
         "kept": result.kept,
         "findings": [f.to_dict() for f in result.findings],
     }
-    exit_code = 2 if any(f.level == "error" for f in result.findings) else 0
+    if any(f.level == "error" for f in result.findings):
+        exit_code = 2
+    else:
+        exit_code = 1 if result.findings else 0
     _emit(payload, result.findings, as_json=json_output, exit_code=exit_code)
 
 
