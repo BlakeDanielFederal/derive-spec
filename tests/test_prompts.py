@@ -42,7 +42,8 @@ from derive_spec_v2.textio import sha256_text
 PLACEHOLDER = re.compile(r"\{\{(\w+)\}\}")
 TEMPLATES = sorted(p.name for p in files("derive_spec_v2.prompts").iterdir() if p.name.endswith(".md"))
 
-# sha256 of render(name, **fixture_values(name)) with the render of 627eef8 (before D3).
+# sha256 of render(name, **fixture_values(name)) with the render of 627eef8 (before D3);
+# untrusted.md re-pinned once for D4's generic-fence wording (task 3.5).
 # A template edit changes every call key of that template: update a hash only on purpose.
 RENDERED_BEFORE = {
     "artifact_design.md": "dbc8473f393fec07f1918d4b8493af2dfde3f5c468425f4165e92037b7c5ea24",
@@ -59,7 +60,7 @@ RENDERED_BEFORE = {
     "p0_fidelity.md": "6664b03671476ef3686629374bbd7302fa75286df23f9802aa5b3e33803ae105",
     "referee.md": "b852a04a9f3b8d7ae591517353b0916e99654281f7bb996bc4d69f24bde19e99",
     "repair_schema.md": "55501c9bae21ee7527b54e372386ee93f7f304fab9bffa9600471ac5b789fae1",
-    "untrusted.md": "af4050089d50453e44c4aa1e215c6eb3a4763f4a489a71fb26265bb87c2264d4",
+    "untrusted.md": "d8f10a6bdbba36e758846111dfef727fa7bf5f2225f0514cb2810e88a6383df8",
 }
 
 
@@ -255,12 +256,14 @@ ORDINARY_RULES = [
         "Late fee is 5 percent", source="src/fees.py:3-9", edgeCases=["zero balance"], parameters="5%"
     ),
 ]
+# Re-pinned once for task 3.5 (untrusted.md names every fence); the rule card embeds no
+# untrusted block and keeps its pre-change hash.
 PROMPTS_BEFORE = {
-    "extractor": "6c8ab510d125a5ccee09adfbd7f81e2daccfa880ebd3024968ab94993a537eca",
-    "lens-round-1": "38d972ccbcb4958085a130744b10cfcb635ac35699b537f797f844b002d8abd4",
-    "data-objects-empty": "21b2752c32a98c151262b4b0be41753993a2556902ec509aca24b1ee04d5932b",
-    "referee": "315b4f31898507efcedd37beee642f620e1d3676a918d97028d5d0756460e69d",
-    "p0": "95f508c98591629c752a323735589fe9a8f04df3db82789663b184c8043b66fd",
+    "extractor": "859146a7bfd580b91bec82fda31bbc5dbf947a5c716dc868a4da66e0c3eb79eb",
+    "lens-round-1": "ae06ba0d16d4b907bc838477312ffff4d217af48cb0f7c1a0e0634a059956c44",
+    "data-objects-empty": "e704674eb8339adb63a42909c40e5e4c11769bd6d39319a5d8d8421cf01d56a4",
+    "referee": "7fbd66770dcc8b966ec3693c4ea8f988bf3a12e1b676dab7b43f9f6044e51652",
+    "p0": "ea13a9abe42948210cf2fce38493003038b78c768f66ab3cb5f77ccdf907579f",
     "rule-card": "ca59a1ef673e05920d9eba9022487a172f59096c942281181826f7b618a1649a",
 }
 
@@ -288,5 +291,16 @@ def test_ordinary_prompts_are_byte_identical_to_before(kind: str) -> None:
 def test_an_ordinary_extractor_call_keeps_its_journal_key() -> None:
     call = extractor_call(ORDINARY_SHARD, SOURCE, Config())
     assert (
-        call.call_hash("claude", None) == "269fb7cd357c815c4ac94d086241f4ae35c1ca66fc2760c6f33541797076997c"
+        call.call_hash("claude", None) == "9017296075ce9eab8321d1a8d99049776e29561d9ff0321a1ce02b40a1168732"
     )
+
+
+def test_every_prompt_names_any_fence_as_data() -> None:
+    # 3.5 (D4): the discipline every prompt embeds covers RULE, CATALOG, ... fences by their form
+    block = prompts.untrusted_block()
+    assert "<<<NAME" in block and "NAME>>>" in block and "whatever the NAME" in " ".join(block.split())
+    embedding = [name for name in TEMPLATES if "{{untrusted}}" in prompts.raw(name)]
+    assert len(embedding) >= 12
+    for name in embedding:
+        values = {**fixture_values(name), "untrusted": block}
+        assert "whatever the NAME" in " ".join(prompts.render(name, **values).split()), name

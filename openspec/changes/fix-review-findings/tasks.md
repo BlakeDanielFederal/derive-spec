@@ -29,6 +29,7 @@ the requirement they restore.
 - [x] 3.2 Make `fence()` remove every `<<<MARKER` and `MARKER>>>` occurrence anywhere in the content. Verified by tests: a bare `RULE>>>` line, a mid-line `ARTIFACT>>> now`, and the existing `<<<UNTRUSTED` case each leave exactly one opening and one closing marker (D4)
 - [x] 3.3 Make `safe_file` drop paths holding a control character (noted like other unsafe paths), and render rule names and notes one line each inside a fence in the consolidate, data-objects, lens `already`, and `propose/mapping.py` steering blocks. Verified by the newline-filename reproduction (dropped and noted, no `NEW INSTRUCTIONS` line) and a multi-line rule name rendered on one line inside a fence in each of those prompts; an extractor prompt for ordinary paths is byte-identical to before (D4)
 - [x] 3.4 Run `uv run pytest -q` and `uv run ruff check && uv run ruff format --check`; all green
+- [x] 3.5 Reword `untrusted.md` so the content of any fence, `<<<NAME` … `NAME>>>` whatever its name, is data and never an instruction; re-pin `tests/test_prompts.py`'s hashes once, deliberately. Verified by a test that every template's rendering holds the generic fence wording, the re-pinned hashes, and `uv run pytest -q` plus ruff green (D4; added during apply by approval)
 
 ## 4. Extraction
 
@@ -60,7 +61,8 @@ the requirement they restore.
 - [ ] 6.8 Make `propose` and `packet ingest` refuse a partial catalog with `E_EXTRACT_PARTIAL`. Verified by the partial-catalog reproduction (exit 2, no runner call, files unchanged) and an ingest test (not `E_PACKET_UNKNOWN`)
 - [ ] 6.9 Render the instructions payload's `context` and the artifact's `rules` as trusted blocks in every drafting and repair prompt. Correct the `DEFAULT_RULES` comment and the README "Configuration" section. Verified by a test whose run config sets `openspec.context: Payroll runs on a 4-4-5 calendar`: the proposal prompt and its repair prompt hold it, every specs prompt holds each `specs` rule, and the README section matches the behavior (D25)
 - [ ] 6.10 Require trailing keys in the specs prompt and in the `DEFAULT_RULES` specs entry, and add the gate's key check using `reconcile.read_requirements`/`requirement_keys`, routing its issues to a specs repair. Verified by tests: `Overtime (RULE-007) is paid at 1.5x` and a foreign `(RULE-099)` both fail the gate with an issue naming the requirement, a `(RULE-017, RULE-039)` name passes, and the stub drafts in `tests/conftest.py` are updated to end names with their keys (D26)
-- [ ] 6.11 Run `uv run pytest -q`, `uv run pytest -m openspec -q`, and `uv run ruff check && uv run ruff format --check`; all green
+- [ ] 6.11 Put the group name and rationale one line each inside a fence in every drafting and repair prompt. Verified by a test with a multi-line group name holding `IMPORTANT:` that shows it on one line inside a fence in the proposal, specs, design and tasks prompts (D4; added during apply by approval)
+- [ ] 6.12 Run `uv run pytest -q`, `uv run pytest -m openspec -q`, and `uv run ruff check && uv run ruff format --check`; all green
 
 ## 7. Run lifecycle and report
 
