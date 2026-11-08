@@ -50,8 +50,8 @@ only the current state that shapes how they are fixed.
 
 **Goals:**
 - Every finding gets a test that fails before its fix and passes after.
-- No journaled extract or group call is re-spent because of this change, except the prompts D4
-  fences. Drafting prompts change by design (D25, D26).
+- No finished stage is re-run because of this change. Every prompt changes once (D4's
+  untrusted-data rewording), so a run resumed mid-stage spends that stage's calls once.
 - Every new failure mode is a registered finding with the 0/1/2 exit convention.
 
 **Non-Goals:**
@@ -101,13 +101,15 @@ then substitutes in one pass and stops scanning the output.
   already notes dropped paths per shard, and ordinary paths render as before.
 - Rule names and notes in the consolidate, data-objects, lens `already`, and disposition-steering
   blocks go through `one_line()` inside a fence.
-- **Rejected:** fencing the extractor's file list. It would change every extractor prompt (and
-  key) for no gain once unsafe paths are dropped.
-- **Compatibility:**
-  - An extractor prompt for ordinary paths is unchanged.
-  - The consolidate, data-objects, and lens-round prompts change, so their calls are re-spent
-    only by a run resumed inside those phases.
-  - The disposition-steering prompts change only for runs that have dispositions.
+- The group name and rationale enter drafting prompts one line each inside a fence. They come
+  from the grouping reply. (Added during apply, 2026-11-08, by approval.)
+- `untrusted.md` names every fence as data (`<<<NAME` … `NAME>>>`, any name), not only
+  `UNTRUSTED`. The prompts fence mined text as RULE, CATALOG, ARCHITECTURE, DISPOSITIONS, and
+  others. (Added during apply, 2026-11-08, by approval.)
+- **Rejected:** fencing the extractor's file list. It adds nothing once unsafe paths are dropped.
+- **Compatibility:** the `untrusted.md` rewording changes every prompt, and so every call key.
+  Finished stages never re-run; a run resumed mid-stage spends that stage's calls once. The prompt
+  hash pins in `tests/test_prompts.py` are re-pinned once, deliberately.
 
 ### D5: Result shapes require their top-level fields
 The top-level list fields become required: `rules` on `ExtractorResult`, `verdicts` on
@@ -162,9 +164,10 @@ A read-only call adds `--tools Read,Grep,Glob --safe-mode --strict-mcp-config` a
 - **Compatibility:** argv is not in the key.
 
 ### D9: Repairs from the second on carry their attempt number
-Grouping and gate-repair call inputs gain `"attempt": n` only when n ≥ 2. A grouping call and its
-first repair keep their inputs exactly, and so their keys. Drafting keys change anyway (D25, D26).
-- **Rejected:** numbering every attempt. Every journaled first grouping repair would be re-spent.
+Grouping and gate-repair call inputs gain `"attempt": n` only when n ≥ 2, so the first draft and
+first repair keep today's inputs. Their keys still change once, with every prompt (D4).
+- **Rejected:** numbering every attempt. It is no better, and the inputs would differ for no
+  reason.
 
 ### D10: Propose keys use the change-relative path
 The drafting inputs' `output` becomes the change-relative path, so a copied or moved run replays
@@ -361,6 +364,22 @@ record's hashes are taken after the re-stamp. No other line is written.
   banner is not an entry.
 - **Rejected:** re-stamping on every export. It would break "Exported changes are write-once" for
   changes the operator owns.
+
+### D29: Fingerprints stay comparable across the sort
+The sorted walk changes the `manifestSha` of any tree whose filesystem lists sibling directories
+out of name order. The local ncr-dev run is one: `9a128f…` was recorded, and the sorted walk gives
+`c69d34…`. The Flask runs very likely change too.
+- **Record both:** `snapshot_source` hashes one walk two ways. `manifestSha` is the sorted walk
+  (canonical). `SourceSnapshot.legacyManifestSha`, an additive field, is the filesystem's listing
+  order, exactly what runs before this change recorded. It is kept only when it differs.
+- **Match either:** two snapshots are the same source when either recorded value of one equals
+  either recorded value of the other (`SourceSnapshot.same_source`). The carry guard
+  (`E_CARRY_SOURCE_CHANGED`) and extract's `W_SOURCE_CHANGED` check both use it, so a pre-change
+  run still carries into, and resumes over, the unchanged tree.
+- **Compatibility:** a copy of a tree that lists its directories differently still fails to match
+  a pre-change run, as it did before. Only runs recorded after the change match across copies.
+- **Rejected:** re-recording old runs' snapshots. The run state of a handed-off run is frozen, and
+  the carry guard reads run A as it was recorded.
 
 ## Risks / Trade-offs
 

@@ -21,6 +21,8 @@ from derive_spec_v2.reconcile import (
     KeyResult,
     Reconciliation,
     catalog_scenario,
+    citation_ranges,
+    cited_paths,
     key_findings,
     read_entries,
     read_requirements,
@@ -466,6 +468,61 @@ def test_citation_ranges_are_checked_one_by_one(tmp_path: Path) -> None:
     assert unresolved_ranges("somewhere in the code", root) == ["somewhere in the code"]
 
 
+def test_a_citation_path_with_spaces_resolves(tmp_path: Path) -> None:
+    root = tmp_path / "src"
+    (root / "Order Entry").mkdir(parents=True)
+    (root / "Order Entry" / "Pricing (v2).bas").write_text("x = 1\n" * 12, encoding="utf-8")
+    (root / "Main.bas").write_text("y = 2\n" * 3, encoding="utf-8")
+    assert unresolved_ranges("`Order Entry/Pricing (v2).bas:3-9`", root) == []
+    assert unresolved_ranges("Order Entry/Pricing (v2).bas:3-9, Main.bas:1-2", root) == []
+    assert unresolved_ranges("Order Entry/Pricing (v2).bas:3-20", root) == [
+        "Order Entry/Pricing (v2).bas:3-20"
+    ]
+    assert unresolved_ranges("foo.py", root) == ["foo.py"]  # no range: never resolved
+    assert citation_ranges("`Order Entry/Pricing (v2).bas:3-9`, `Main.bas:2`", root) == [
+        ("Order Entry/Pricing (v2).bas", 3, 9),
+        ("Main.bas", 2, 2),
+    ]
+    assert cited_paths("Order Entry/Pricing (v2).bas:3-9", root) == ["Order Entry/Pricing (v2).bas"]
+    # no root to look in (or no such file): the last word, as before paths could hold spaces
+    assert citation_ranges("Order Entry/Pricing (v2).bas:3-9") == [("(v2).bas", 3, 9)]
+    assert cited_paths("Order Entry/Pricing (v2).bas:3-9", tmp_path / "elsewhere") == ["(v2).bas"]
+
+
+def test_prose_before_a_citation_is_not_its_path(tmp_path: Path) -> None:
+    root = tmp_path / "src"
+    root.mkdir()
+    for name in ("a.py", "b.py"):
+        (root / name).write_text("x\n" * 8, encoding="utf-8")
+    assert unresolved_ranges("see a.py:1-3", root) == []
+    assert citation_ranges("see a.py:1-3", root) == [("a.py", 1, 3)]
+    assert unresolved_ranges("a.py:1-3 and b.py:5-6", root) == []
+    assert citation_ranges("a.py:1-3 and b.py:5-6", root) == [("a.py", 1, 3), ("b.py", 5, 6)]
+    assert cited_paths("a.py:1-3 and b.py:5-6", root) == ["a.py", "b.py"]
+    # without a root the last word is the path: the same answers
+    assert citation_ranges("see a.py:1-3") == [("a.py", 1, 3)]
+    assert citation_ranges("a.py:1-3 and b.py:5-6") == [("a.py", 1, 3), ("b.py", 5, 6)]
+    # a missing file is reported as the range it names, without the prose
+    assert unresolved_ranges("see missing.py:1-2", root) == ["missing.py:1-2"]
+    assert unresolved_ranges("see a.py:7-12", root) == ["a.py:7-12"]
+
+
+def test_a_hand_entry_citing_through_prose_and_spaces_resolves(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run, target = handed_off(tmp_path)
+    (tmp_path / "legacy-src" / "modA" / "Pricing (v2).py").write_text("p\n" * 12, encoding="utf-8")
+    key = "derive-setup/h1"
+    spec = spec_file(target)
+    spec.write_text(spec.read_text(encoding="utf-8") + "\n" + _req(f"Missed ({key})"), encoding="utf-8")
+    acc = acceptance_file(target)
+    acc.write_text(
+        acc.read_text(encoding="utf-8") + "\n" + _entry(key, citation="see modA/Pricing (v2).py:3-9"),
+        encoding="utf-8",
+    )
+    rec = check(target)
+    assert (result_for(rec, key).classification, result_for(rec, key).tier) == ("added", "resolved")
+    assert codes_for(rec) == []
+
+
 # ---------------------------------------------------------------------------
 # 2.6 the check command
 
@@ -825,6 +882,21 @@ def test_an_added_key_covers_an_uncovered_file(tmp_path: Path, fake: FakeOpenSpe
     assert other.rung == "proposed" and other.keyTiers == {f"run-a:{key}": "resolved"}
     assert _record(target, [_verdict(key)]).exit_code == 0
     assert _items(tmp_path, config)["modA/other.py"].rung == "verified"
+
+
+def test_an_added_key_citing_a_path_with_spaces_covers_that_file(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run, target, config = tracked(tmp_path)
+    (tmp_path / "legacy-src" / "modA" / "Pricing (v2).py").write_text("p\n" * 12, encoding="utf-8")
+    key = "derive-setup/h1"
+    spec = spec_file(target)
+    spec.write_text(spec.read_text(encoding="utf-8") + "\n" + _req(f"Missed ({key})"), encoding="utf-8")
+    acc = acceptance_file(target)
+    acc.write_text(
+        acc.read_text(encoding="utf-8") + "\n" + _entry(key, citation="see modA/Pricing (v2).py:3-9"),
+        encoding="utf-8",
+    )
+    pricing = _items(tmp_path, config)["modA/Pricing (v2).py"]
+    assert pricing.rung == "proposed" and pricing.keyTiers == {f"run-a:{key}": "resolved"}
 
 
 def test_the_views_carry_reconciliation_counts(tmp_path: Path, fake: FakeOpenSpec) -> None:

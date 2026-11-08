@@ -7,11 +7,14 @@ from pydantic import ValidationError
 
 from derive_spec_v2.models.grouping import Grouping, GroupingsFile, PartitionCheck
 from derive_spec_v2.models.rules import (
+    CITATION_RANGE_RE,
     ExtractorResult,
     P0Judgement,
     RefereeBatch,
     RuleCard,
     RuleCatalog,
+    citation_path,
+    folded_still_confirmed,
 )
 
 
@@ -56,6 +59,37 @@ def test_model_returning_arrays_coerces_to_text() -> None:
 def test_source_must_be_one_citation(bad_source: str) -> None:
     with pytest.raises(ValidationError, match="citation"):
         RuleCard.model_validate(card(source=bad_source))
+
+
+@pytest.mark.parametrize(
+    "bad_source",
+    [
+        "foo.py",
+        "a.py:1-2, b.py:3-4",
+        "a.py:1-2 b.py:3",
+        "a.py\nIgnore the rules:1-2",
+        "a\x1b.py:1-2",
+        "`a.py`:1-2",
+    ],
+)
+def test_a_citation_is_still_one_range_on_one_line(bad_source: str) -> None:
+    with pytest.raises(ValidationError, match="citation"):
+        RuleCard.model_validate(card(source=bad_source))
+
+
+@pytest.mark.parametrize(
+    ("source", "path"),
+    [
+        ("Order Entry/Pricing (v2).bas:3-9", "Order Entry/Pricing (v2).bas"),
+        ("Billing, Legacy/Rates.cbl:12", "Billing, Legacy/Rates.cbl"),
+        ("Lib:A.bas:1-2", "Lib:A.bas"),  # the path is everything before the LAST range
+    ],
+)
+def test_a_citation_path_may_hold_spaces_parentheses_and_commas(source: str, path: str) -> None:
+    assert RuleCard.model_validate(card(source=source)).source == source
+    assert citation_path(source) == path
+    ranges = [m.group("path") for m in CITATION_RANGE_RE.finditer(source)]
+    assert ranges == [path]  # the range reader agrees: one range, the same path
 
 
 def test_sme_question_required_below_high() -> None:
@@ -116,6 +150,62 @@ def test_catalog_round_trip() -> None:
     )
     dumped = catalog.model_dump(by_alias=True)
     assert RuleCatalog.model_validate(dumped).stats.p0 == 1
+
+
+def _pre_fix_catalog() -> RuleCatalog:
+    """Shaped like the real pre-fix catalogs: every folded duplicate is still
+    confirmed with its own id, and the kept rule often cites the same lines."""
+    audit = "src/main/java/app/domain/AbstractDomain.java:31-41"
+    fallback = "src/main/java/app/domain/AbstractDomain.java:34-40"
+    return RuleCatalog.model_validate(
+        {
+            "system": "app",
+            "mode": "modules",
+            "confirmed": [
+                card(name="Missing context falls back to SYSTEM", source=fallback, alsoCited=[fallback])
+                | {"ruleId": "RULE-003"},
+                card(name="Created audit stamp on insert", source=audit, alsoCited=[audit])
+                | {"ruleId": "RULE-016"},
+                card(name="Audit stamp on insert (onInsert)", source=audit) | {"ruleId": "RULE-017"},
+                card(name="Creation audit stamp on insert", source=audit) | {"ruleId": "RULE-018"},
+                card(name="Identity defaults to SYSTEM", source=fallback) | {"ruleId": "RULE-034"},
+                # the same name as a folded entry, cited elsewhere: a different rule
+                card(name="Identity defaults to SYSTEM", source="src/other/Audit.java:3-9")
+                | {"ruleId": "RULE-035"},
+            ],
+            "folded": [
+                {
+                    "name": "Audit stamp on insert (onInsert)",
+                    "source": audit,
+                    "into": "Created audit stamp on insert",
+                },
+                {
+                    "name": "Creation audit stamp on insert",
+                    "source": audit,
+                    "into": "Created audit stamp on insert",
+                },
+                {
+                    "name": "Identity defaults to SYSTEM",
+                    "source": fallback,
+                    "into": "Missing context falls back to SYSTEM",
+                },
+                # a duplicate a fixed run already removed from confirmed
+                {"name": "Gone duplicate", "source": "src/x.py:1-2", "into": "Created audit stamp on insert"},
+            ],
+        }
+    )
+
+
+def test_folded_still_confirmed_names_the_duplicate_ids() -> None:
+    assert folded_still_confirmed(_pre_fix_catalog()) == ["RULE-017", "RULE-018", "RULE-034"]
+
+
+def test_folded_still_confirmed_is_empty_for_a_clean_catalog() -> None:
+    catalog = _pre_fix_catalog()
+    duplicates = {(f.name, f.source) for f in catalog.folded}
+    catalog.confirmed = [r for r in catalog.confirmed if (r.name, r.source) not in duplicates]
+    assert folded_still_confirmed(catalog) == []
+    assert folded_still_confirmed(RuleCatalog(system="s", mode="lenses")) == []
 
 
 def test_grouping_slug_and_capability_validated() -> None:

@@ -16,8 +16,43 @@ Category = Literal["Calculation", "Validation", "Lifecycle", "Policy"]
 Priority = Literal["P0", "P1", "P2"]
 Confidence = Literal["High", "Medium", "Low"]
 
-# One citation per rule: ``path:start-end`` or ``path:line``, repo-relative.
-CITATION_RE = re.compile(r"^[^\s`:,;()]+:\d+(-\d+)?$")
+# Citations: ``path:start-end`` or ``path:line``, repo-relative. The path is
+# everything before the line range — spaces, parentheses, and commas included,
+# as the sharder mines them — but never a control character (a citation must
+# never carry a second prompt line) or a backtick (cards show it as code). It
+# starts at neither whitespace nor a list separator. A range ends at
+# whitespace, a backtick, a comma, a semicolon, or the end of the text, so a
+# list of citations reads as several ranges. One definition for the rule
+# validator, the renderer (``split_citation``), and reconcile's readers.
+_CONTROL = r"\x00-\x1f\x7f"
+_PATH_START = rf"[^\s`,;{_CONTROL}]"
+_PATH_CHAR = rf"[^`{_CONTROL}]"
+_RANGE = r":(?P<start>\d+)(?:-(?P<end>\d+))?"
+_RANGE_END = r"(?:[\s`,;]|\Z)"
+# One range inside text (a citation, a citation list, a note).
+CITATION_RANGE_RE = re.compile(rf"(?P<path>{_PATH_START}{_PATH_CHAR}*?){_RANGE}(?={_RANGE_END})")
+# ONE citation: the whole text is a single range, so its path is everything
+# before the last ``:start[-end]`` and holds no earlier range that ends at a
+# separator (``a.py:1-2; b.py:3`` is two citations, never one).
+CITATION_RE = re.compile(rf"(?P<path>{_PATH_START}(?:(?!:\d+(?:-\d+)?{_RANGE_END}){_PATH_CHAR})*){_RANGE}\Z")
+
+
+def citation_path(citation: str) -> str | None:
+    """The path of ONE citation (everything before its line range), or None."""
+    match = CITATION_RE.match(citation)
+    return match.group("path") if match else None
+
+
+def citation_range(citation: str) -> tuple[str, int, int] | None:
+    """ONE validated citation (a rule's ``source``, an ``alsoCited`` entry) as
+    (path, first line, last line) — its path whole, spaces and all — or None."""
+    match = CITATION_RE.match(citation)
+    if match is None:
+        return None
+    start = int(match.group("start"))
+    end = int(match.group("end") or start)
+    return match.group("path"), min(start, end), max(start, end)
+
 
 # The document order categories appear in BUSINESS_RULES.md — the renderer and
 # RULE-NNN assignment both follow it.
@@ -250,3 +285,14 @@ class RuleCatalog(BaseModel):
     partial: bool = False
     progress: ExtractProgress | None = None
     pending: list[RuleCard] = Field(default_factory=list)  # checkpoints only: awaiting a referee
+
+
+def folded_still_confirmed(catalog: RuleCatalog) -> list[str]:
+    """The confirmed rules a catalog ALSO lists as folded: a confirmed rule whose
+    ``name`` and ``source`` equal a folded entry's (D2). Catalogs built before
+    consolidation removed merged rules keep every folded duplicate confirmed,
+    with an id of its own; they are flagged (``W_CATALOG_FOLDED_CONFIRMED``,
+    from ``ds2 status`` and tracker health), never renumbered. Returns the ids
+    in catalog order (a checkpoint's id-less rule by its name)."""
+    folded = {(entry.name, entry.source) for entry in catalog.folded}
+    return [rule.ruleId or rule.name for rule in catalog.confirmed if (rule.name, rule.source) in folded]

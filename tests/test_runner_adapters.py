@@ -137,6 +137,27 @@ def test_run_keyed_journal_replay(tmp_path: Path, journal, budgets) -> None:
     payload2, _ = run_keyed(stub, call, journal=journal, budgets=budgets)
     assert len(stub.calls) == 1
     assert isinstance(payload2, ExtractorResult)
+    # this invocation journaled it: the replay is not a second call of the run
+    assert budgets.calls == 1 and budgets.run_calls == 1
+
+
+def test_a_replay_counts_in_the_run_totals_never_against_a_budget(tmp_path: Path) -> None:
+    def costly(call):  # noqa: ANN001, ANN202 - one repair, then a reply, at $0.5 each
+        return RunnerResult(0, "nope" if len(stub.calls) == 1 else '{"rules": []}', "", 0.0, cost_usd=0.5)
+
+    stub = StubRunner({"t": costly})
+    call = make_call(tmp_path, template="t", schema_model=ExtractorResult)
+    run_keyed(stub, call, journal=Journal(tmp_path / "j.jsonl"), budgets=Budgets(BudgetsConfig()))
+    assert len(stub.calls) == 2
+
+    resumed = Journal(tmp_path / "j.jsonl")  # a later invocation
+    budgets = Budgets(BudgetsConfig(max_calls=1))
+    for _ in range(2):  # the same key replayed twice counts once
+        payload, _ = run_keyed(stub, call, journal=resumed, budgets=budgets)
+        assert isinstance(payload, ExtractorResult)
+    assert len(stub.calls) == 2  # nothing spawned
+    assert (budgets.calls, budgets.cost_usd) == (0, 0.0) and budgets.can_spawn(1)
+    assert (budgets.replayed_calls, budgets.run_calls, budgets.run_cost_usd) == (2, 2, 1.0)
 
 
 def test_run_keyed_repairs_then_succeeds(tmp_path: Path, journal, budgets) -> None:

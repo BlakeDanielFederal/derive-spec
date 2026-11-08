@@ -74,15 +74,11 @@ Every reply that validates SHALL be journaled, whatever characters its strings h
 - **THEN** its result line is in `journal.jsonl`, and `ds2 resume <out>` replays it with no new runner call
 
 ### Requirement: Each repair attempt asks again
-Each repair attempt of a grouping or a drafting gate SHALL be its own journaled call, so a reply that failed is never replayed as the next attempt's answer. A grouping call and its first repair SHALL keep the call keys they had before this change.
+Each repair attempt of a grouping or a drafting gate SHALL be its own journaled call, so a reply that failed is never replayed as the next attempt's answer.
 
 #### Scenario: A spec that passes on the second repair
 - **WHEN** a change's specs fail the gate on the first draft and on the first repair, and the second repair is valid
 - **THEN** three specs calls are journaled, and the change is `gate-passed` with `gateAttempts` 2
-
-#### Scenario: A grouping journal written before the change
-- **WHEN** `ds2 group <out> --resume` runs over a run whose grouping call and first repair were journaled before this change
-- **THEN** those calls replay with no new runner call
 
 ### Requirement: A moved run replays its calls
 Drafting call keys SHALL NOT depend on where the run directory lives. A run that is copied or moved SHALL replay its journaled drafting calls.

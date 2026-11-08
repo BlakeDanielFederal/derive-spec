@@ -24,7 +24,15 @@ class StageStatus(StrEnum):
 class SourceSnapshot(BaseModel):
     files: int = 0
     loc: int = 0
-    manifestSha: str = ""
+    manifestSha: str = ""  # directories walked in name order
+    # the same files in the filesystem's listing order — what runs fingerprinted
+    # before the sorted walk recorded as manifestSha; kept only when it differs (D29)
+    legacyManifestSha: str = ""
+
+    def same_source(self, other: SourceSnapshot) -> bool:
+        """Either recorded fingerprint of one equals either of the other's (D29)."""
+        mine = {self.manifestSha, self.legacyManifestSha} - {""}
+        return bool(mine & ({other.manifestSha, other.legacyManifestSha} - {""}))
 
 
 class TargetInput(BaseModel):

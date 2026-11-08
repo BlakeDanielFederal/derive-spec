@@ -90,8 +90,12 @@ LENSES: tuple[tuple[str, str], ...] = (
 def snapshot_source(source: Path) -> SourceSnapshot:
     """Cheap staleness manifest: repo-relative path + size for every source
     file, hashed; LOC summed. Content hashing is deliberately out — a resume
-    compares shape, not bytes."""
-    entries: list[str] = []
+    compares shape, not bytes. The fingerprint walks directories in name order,
+    so two copies of one tree that list their directories differently
+    fingerprint the same (an already-sorted walk hashes as it always did). The
+    filesystem's own listing order — what runs before the sort recorded — is
+    kept beside it when it differs, so those runs stay comparable (D29)."""
+    listed: list[tuple[str, str]] = []  # (repo-relative path, entry), in listing order
     files = 0
     loc = 0
     for root, dirs, names in os.walk(source):
@@ -106,8 +110,20 @@ def snapshot_source(source: Path) -> SourceSnapshot:
                 continue
             files += 1
             loc += count_lines(str(path)) or 0
-            entries.append(f"{path.relative_to(source).as_posix()}:{size}")
-    return SourceSnapshot(files=files, loc=loc, manifestSha=sha256_text("\n".join(entries)))
+            rel = path.relative_to(source).as_posix()
+            listed.append((rel, f"{rel}:{size}"))
+    walked = sha256_text("\n".join(entry for _rel, entry in listed))
+    ordered = sha256_text("\n".join(entry for _rel, entry in sorted(listed, key=_sorted_walk_key)))
+    return SourceSnapshot(
+        files=files, loc=loc, manifestSha=ordered, legacyManifestSha="" if walked == ordered else walked
+    )
+
+
+def _sorted_walk_key(item: tuple[str, str]) -> tuple[tuple[int, str], ...]:
+    """Where a top-down walk in name order meets a file: a directory's own files
+    (by name) come before its subdirectories (by name)."""
+    *dirs, name = item[0].split("/")
+    return (*((1, d) for d in dirs), (0, name))
 
 
 # ---------------------------------------------------------------------------
@@ -345,8 +361,8 @@ class _Live:
             p0Judged=self.p0_judged,
             p0Total=self.p0_total,
             minedFiles=list(self.mined),
-            calls=self.budgets.calls,
-            costUsd=round(self.budgets.cost_usd, 4),
+            calls=self.budgets.run_calls,  # replayed calls included (resume)
+            costUsd=round(self.budgets.run_cost_usd, 4),
             updatedAt=_now(),
         )
 
@@ -375,19 +391,29 @@ def run_extract(
     out = ExtractOutcome()
     analysis = output_dir / ANALYSIS_SUBDIR
     analysis.mkdir(parents=True, exist_ok=True)
+    if state.extract.status is not StageStatus.DONE:
+        # a fresh or unfinished extraction: an earlier run's cards (ids) and modules
+        # file never sit beside this run's checkpoints — cards exist only at completion
+        for stale in (BUSINESS_RULES_FILENAME, DATA_OBJECTS_FILENAME, MODULES_FILENAME):
+            (analysis / stale).unlink(missing_ok=True)
 
     snapshot = snapshot_source(source)
     out.snapshot = snapshot
-    if state.sourceSnapshot.manifestSha and state.sourceSnapshot.manifestSha != snapshot.manifestSha:
+    started = state.sourceSnapshot.manifestSha
+    if not started:
+        state.sourceSnapshot = snapshot  # the run-start fingerprint: kept for the run's life
+    elif not state.sourceSnapshot.same_source(snapshot):
+        # compared on every invocation, never re-recorded: a resume replays answers
+        # about the tree the run started on, so the warning holds until a new run
         out.findings.append(
             warning(
                 "W_SOURCE_CHANGED",
-                "the source tree changed since this run started; verdicts may be stale "
-                "(re-run extract to refresh)",
+                f"the source tree changed since this run started (fingerprint {started[:12]}… → "
+                f"{snapshot.manifestSha[:12]}…); verdicts may be stale — a new run (another "
+                "--output, or --force) mines the current tree",
                 where=str(source),
             )
         )
-    state.sourceSnapshot = snapshot
 
     topology = _load_topology(analysis)
     try:
@@ -437,7 +463,7 @@ def run_extract(
     _catalog_data_objects(live, source, cfg, runner, journal)
 
     final = catalog.to_catalog()
-    final.stats.calls = budgets.calls
+    final.stats.calls = budgets.run_calls
     final.progress = live.progress("done")  # the mined list outlives the run: the tracker joins it
     out.catalog = final
     write_text_atomic(analysis / RULES_RESULT_FILENAME, final.model_dump_json(indent=1, by_alias=True))

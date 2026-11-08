@@ -12,14 +12,13 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from derive_spec_v2.models.rules import CATEGORIES, RuleCatalog
+from derive_spec_v2.models.rules import CATEGORIES, CITATION_RANGE_RE, RuleCatalog
 from derive_spec_v2.textio import block, one_line, write_text_atomic
 
 BUSINESS_RULES_FILENAME = "BUSINESS_RULES.md"
 DATA_OBJECTS_FILENAME = "DATA_OBJECTS.md"
 
 RULE_HEADING_RE = re.compile(r"^### RULE-\d{3}: ", re.MULTILINE)
-_CITATION = re.compile(r"^\s*`?([^\s`:,;()]+):(\d+)(?:\s*[-–]\s*(\d+))?")
 
 
 def split_citation(value: object) -> tuple[str, str]:
@@ -27,10 +26,13 @@ def split_citation(value: object) -> tuple[str, str]:
     (a second file, a note) comes back separately so later tools can rely on
     the citation alone."""
     text = " ".join(str(value if value is not None else "").split())
-    match = _CITATION.match(text)
+    # the citation reader shared with the rule validator and reconcile
+    match = CITATION_RANGE_RE.match(text, 1 if text.startswith("`") else 0)
     if not match:
         return one_line(text, 200), ""
-    primary = f"{match.group(1)}:{match.group(2)}" + (f"-{match.group(3)}" if match.group(3) else "")
+    primary = f"{match.group('path')}:{match.group('start')}" + (
+        f"-{match.group('end')}" if match.group("end") else ""
+    )
     rest = re.sub(r"\s*;\s*also\s+", "; ", text[match.end() :], flags=re.I)  # consolidated citations
     rest = re.sub(r"^[\s;,.\-–—`]*(?:also\s+)?", "", rest, flags=re.I)
     return one_line(primary, 200), one_line(rest.strip(" \t;,.-–—`"), 300)

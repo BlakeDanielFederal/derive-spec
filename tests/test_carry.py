@@ -8,7 +8,7 @@ from pathlib import Path
 
 from conftest import FakeOpenSpec
 from test_handoff import make_run, make_target, tree
-from test_reconcile import _add_hand_key, acceptance_file, edit, spec_file
+from test_reconcile import _add_hand_key, _entry, _req, acceptance_file, edit, spec_file
 from typer.testing import CliRunner
 
 from derive_spec_v2.cli import app
@@ -289,6 +289,40 @@ def test_changed_code_is_refused(tmp_path: Path) -> None:
     assert not carry_path(run_b).exists()
 
 
+def _snapshot_into(run: Path, snapshot: dict) -> None:
+    state_file = run / ".derive-spec" / "state.json"
+    state = json.loads(state_file.read_text(encoding="utf-8"))
+    state["sourceSnapshot"] = snapshot
+    write_text_atomic(state_file, json.dumps(state))
+
+
+def test_a_run_fingerprinted_before_the_sort_carries_into_one_after_it(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """Run A recorded only the listing-order sha (as flask-realworld did); run B,
+    of the same unchanged tree, records the sorted sha and keeps the listing one."""
+    from test_extract_pipeline import _tree, reverse_listing
+
+    from derive_spec_v2.extract.pipeline import snapshot_source
+
+    tree = _tree(tmp_path / "legacy", ["alpha", "beta", "gamma"])
+    reverse_listing(monkeypatch)
+    now = snapshot_source(tree)
+    assert now.legacyManifestSha and now.legacyManifestSha != now.manifestSha
+    run_a = make_estate_run(tmp_path, "run-a", RUN_A_RULES, fingerprint=now.legacyManifestSha)
+    run_b = make_estate_run(tmp_path, "run-b", RUN_B_RULES)
+    _snapshot_into(run_b, now.model_dump())
+    answer(run_a, "RULE-017", "change", "keep 404 for non-owners")
+    plan, findings = build_carry(run_a, run_b)
+    assert plan is not None and "E_CARRY_SOURCE_CHANGED" not in [f.code for f in findings]
+    plan, findings = build_carry(run_b, run_a)  # either direction
+    assert plan is not None and "E_CARRY_SOURCE_CHANGED" not in [f.code for f in findings]
+
+    (tree / "beta" / "m.py").write_text("beta = 2  # edited\n", encoding="utf-8")
+    changed = snapshot_source(tree)
+    _snapshot_into(run_b, changed.model_dump())
+    plan, findings = build_carry(run_a, run_b)
+    assert plan is None and [f.code for f in findings] == ["E_CARRY_SOURCE_CHANGED"]
+
+
 def test_a_partial_catalog_is_refused(tmp_path: Path) -> None:
     run_a = make_estate_run(tmp_path, "run-a", RUN_A_RULES)
     run_b = make_estate_run(tmp_path, "run-b", RUN_B_RULES, partial=True)
@@ -387,6 +421,35 @@ def test_judgments_travel_as_flags(tmp_path: Path, fake: FakeOpenSpec) -> None:
     }
     hand = plan.by_rule()["RULE-012"].sources[0]
     assert hand.citation == "modA/core.py:2-4" and hand.name == "behavior"
+
+
+def test_a_catalog_citation_with_spaces_is_one_path() -> None:
+    rule = card("RULE-001", "Discount", "Order Entry/Pricing (v2).bas:3-9", also=["Main Menu/Start.bas:1-2"])
+    assert rule_ranges(rule) == [("Order Entry/Pricing (v2).bas", 3, 9), ("Main Menu/Start.bas", 1, 2)]
+
+
+def test_a_hand_key_is_located_in_the_prior_runs_legacy_source(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    """A hand entry's free-text citation resolves against run A's legacy root:
+    prose before the path is dropped, and a path with spaces stays whole."""
+    run_a, target = handed_off_prior(tmp_path)
+    pricing = tmp_path / "legacy-src" / "Order Entry" / "Pricing (v2).bas"
+    pricing.parent.mkdir(parents=True)
+    pricing.write_text("p\n" * 12, encoding="utf-8")
+    spec = spec_file(target)
+    spec.write_text(
+        spec.read_text(encoding="utf-8") + "\n" + _req("Pricing (derive-setup/h2)"), encoding="utf-8"
+    )
+    acceptance = acceptance_file(target)
+    acceptance.write_text(
+        acceptance.read_text(encoding="utf-8")
+        + "\n"
+        + _entry("derive-setup/h2", citation="see Order Entry/Pricing (v2).bas:3-9"),
+        encoding="utf-8",
+    )
+    rules = [*ESTATE_B_RULES, card("RULE-013", "Pricing, re-read", "Order Entry/Pricing (v2).bas:3-9")]
+    plan, findings = build_carry(run_a, make_estate_run(tmp_path, "run-b", rules))
+    assert plan is not None and findings == []
+    assert [(s.key, s.judgment) for s in plan.by_rule()["RULE-013"].sources] == [("derive-setup/h2", "added")]
 
 
 def test_an_unreadable_target_still_carries_the_answers(tmp_path: Path, fake: FakeOpenSpec) -> None:

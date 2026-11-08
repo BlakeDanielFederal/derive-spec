@@ -33,7 +33,7 @@ from typing import Any
 from derive_spec_v2.findings import Finding, error, warning
 from derive_spec_v2.models.disposition import DispositionEntry, latest_answers, load_store
 from derive_spec_v2.models.handoff import HandoffRecord, load_record, resolve_run_dir
-from derive_spec_v2.models.rules import RuleCard
+from derive_spec_v2.models.rules import CITATION_RANGE_RE, RuleCard
 from derive_spec_v2.models.state import RunStateDoc
 from derive_spec_v2.state import STATE_DIRNAME, STATE_FILENAME
 from derive_spec_v2.textio import sha256_text
@@ -56,7 +56,6 @@ _LABELS = {
     "edge": "Edge cases:",
     "citation": "Citation:",
 }
-_RANGE_RE = re.compile(r"(?P<path>[^\s`,;]+?):(?P<start>\d+)(?:-(?P<end>\d+))?(?=[\s`,;]|$)")
 _ARCHIVED_RE = re.compile(r"^\d{4}-\d{2}-\d{2}-(?P<id>.+)$")
 # a thematic break ends a block: what follows it (a hand-added checklist, notes) is not the entry
 _BREAK_RE = re.compile(r"^\s*(?:-{3,}|\*{3,}|_{3,})\s*$")
@@ -401,47 +400,71 @@ def resolve_pair(path: Path) -> tuple[Pair | None, list[Finding]]:
 # citations
 
 
+def _legacy_file(root: Path, rel: str) -> Path | None:
+    """The file ``rel`` names inside the legacy root, or None (absolute, outside, missing)."""
+    if Path(rel).is_absolute():
+        return None
+    resolved = (root / rel).resolve()
+    return resolved if resolved.is_relative_to(root.resolve()) and resolved.is_file() else None
+
+
+def _free_ranges(citation: str, root: Path | None) -> list[tuple[str, int, int, str]]:
+    """Every range of a free-text citation (an acceptance entry's `Citation:` line)
+    as (path, start, end, the range as written after the path).
+
+    The shared reader captures everything since the previous range, so prose may
+    lead a path (`see a.py:1-3`, `a.py:1-3 and b.py:5-6`) and a path may hold
+    spaces (`Order Entry/Pricing (v2).bas:3-9`). With a legacy root, the capture
+    whole, then with its leading words dropped one at a time, until a candidate
+    names a file there; otherwise (no root, or no such file) its last word — the
+    reading from before paths could hold spaces. A catalog citation is one
+    validated citation and needs none of this (``models.rules.citation_range``)."""
+    found = []
+    for match in CITATION_RANGE_RE.finditer(_citation_text(citation)):
+        words = match.group("path").split()
+        rel = words[-1]
+        if root is not None:
+            candidates = (" ".join(words[i:]) for i in range(len(words)))
+            rel = next((c for c in candidates if _legacy_file(root, c) is not None), rel)
+        written = match.group(0)[len(match.group("path")) :]
+        found.append(
+            (rel, int(match.group("start")), int(match.group("end") or match.group("start")), written)
+        )
+    return found
+
+
 def unresolved_ranges(citation: str, root: Path, line_counts: dict[Path, int] | None = None) -> list[str]:
     """The cited ranges that do not resolve: a relative path inside the legacy
-    source root, an existing file, `start ≤ end ≤` its line count. Empty = resolved."""
-    text = _citation_text(citation)
-    ranges = list(_RANGE_RE.finditer(text))
+    source root, an existing file, `start ≤ end ≤` its line count. Empty = resolved.
+    Each is reported as the path it was read as plus its range."""
+    ranges = _free_ranges(citation, root)
     if not ranges:
-        return [text or "(no citation)"]
+        return [_citation_text(citation) or "(no citation)"]
     counts = line_counts if line_counts is not None else {}
-    root_resolved = root.resolve()
     bad: list[str] = []
-    for match in ranges:
-        rel = match.group("path")
-        start = int(match.group("start"))
-        end = int(match.group("end") or start)
-        ok = not Path(rel).is_absolute()
-        if ok:
-            resolved = (root / rel).resolve()
-            ok = resolved.is_relative_to(root_resolved) and resolved.is_file()
-            if ok:
-                if resolved not in counts:
-                    counts[resolved] = len(
-                        resolved.read_text(encoding="utf-8", errors="replace").splitlines()
-                    )
-                ok = 1 <= start <= end <= counts[resolved]
+    for rel, start, end, written in ranges:
+        resolved = _legacy_file(root, rel)
+        ok = resolved is not None
+        if resolved is not None:
+            if resolved not in counts:
+                counts[resolved] = len(resolved.read_text(encoding="utf-8", errors="replace").splitlines())
+            ok = 1 <= start <= end <= counts[resolved]
         if not ok:
-            bad.append(match.group(0))
+            bad.append(f"{rel}{written}")
     return bad
 
 
-def citation_ranges(citation: str) -> list[tuple[str, int, int]]:
-    """Every ``path:start[-end]`` range in a citation, as (posix path, start, end)."""
-    ranges = []
-    for match in _RANGE_RE.finditer(_citation_text(citation)):
-        start = int(match.group("start"))
-        end = int(match.group("end") or start)
-        ranges.append((Path(match.group("path")).as_posix(), min(start, end), max(start, end)))
-    return ranges
+def citation_ranges(citation: str, root: Path | None = None) -> list[tuple[str, int, int]]:
+    """Every ``path:start[-end]`` range in a free-text citation, as (posix path,
+    start, end); paths resolve against ``root`` when it is known."""
+    return [
+        (Path(rel).as_posix(), min(start, end), max(start, end))
+        for rel, start, end, _written in _free_ranges(citation, root)
+    ]
 
 
-def cited_paths(citation: str) -> list[str]:
-    return sorted({Path(m.group("path")).as_posix() for m in _RANGE_RE.finditer(_citation_text(citation))})
+def cited_paths(citation: str, root: Path | None = None) -> list[str]:
+    return sorted({Path(rel).as_posix() for rel, _start, _end, _written in _free_ranges(citation, root)})
 
 
 # ---------------------------------------------------------------------------

@@ -23,6 +23,7 @@ from derive_spec_v2.models.rules import (
     RuleCard,
     RuleCatalog,
     UnverifiedRule,
+    citation_path,
 )
 from derive_spec_v2.textio import normalize_ws
 
@@ -66,7 +67,8 @@ class Catalog:
 
     @staticmethod
     def dedupe_key(rule: RuleCard, source: str | None = None) -> tuple[str, str]:
-        source_file = (source or rule.source).split(":")[0]
+        citation = source or rule.source
+        source_file = citation_path(citation) or citation.split(":")[0]
         return (source_file, normalize_ws(rule.name))
 
     def absorb(self, rules: list[RuleCard], injection_suspects: list[str] | None = None) -> list[RuleCard]:
@@ -142,9 +144,12 @@ class Catalog:
         """Merge duplicates describing the SAME behavior in different places.
         Kept rule absorbs citations, highest priority, lowest confidence, and
         every defect/SME question of the group. Out-of-range groups are skipped
-        whole. Returns how many rules were folded."""
+        whole. A merged rule leaves ``confirmed`` (by identity), so the P0 panel,
+        data objects, ids, and rendering never see it (D2). Returns how many
+        rules were folded."""
         folded_count = 0
         merged_ids: set[int] = set()
+        merged: list[RuleCard] = []
         for group in groups:
             keep_index = group.keep - 1  # prompts number from 1
             merge_indexes = [m - 1 for m in group.merge]
@@ -180,8 +185,11 @@ class Catalog:
                         else duplicate.smeQuestion
                     )
                 self.folded.append(FoldedRule(name=duplicate.name, source=duplicate.source, into=keep.name))
+                merged.append(duplicate)
                 folded_count += 1
             merged_ids.add(keep_index)
+        gone = {id(rule) for rule in merged}  # identity: an equal rule elsewhere stays
+        self.confirmed = [rule for rule in self.confirmed if id(rule) not in gone]
         return folded_count
 
     # -- P0 panel ---------------------------------------------------------

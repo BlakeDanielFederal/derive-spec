@@ -27,7 +27,7 @@ from derive_spec_v2.models.carry import (
 from derive_spec_v2.models.disposition import latest_answers, load_store
 from derive_spec_v2.models.grouping import GroupingsFile
 from derive_spec_v2.models.handoff import is_handed_off
-from derive_spec_v2.models.rules import RuleCard, RuleCatalog
+from derive_spec_v2.models.rules import RuleCard, RuleCatalog, citation_range
 from derive_spec_v2.models.state import RunStateDoc
 from derive_spec_v2.reconcile import citation_ranges, reconcile, resolve_pair
 from derive_spec_v2.state import STATE_DIRNAME, STATE_FILENAME
@@ -36,10 +36,12 @@ Range = tuple[str, int, int]
 
 
 def rule_ranges(rule: RuleCard) -> list[Range]:
-    """A rule's citation and the citations of its other sightings."""
-    ranges = citation_ranges(rule.source)
-    for other in rule.alsoCited:
-        ranges += citation_ranges(other)
+    """A rule's citation and the citations of its other sightings: each one
+    validated citation, its path whole (free text only if it is not one)."""
+    ranges: list[Range] = []
+    for citation in (rule.source, *rule.alsoCited):
+        one = citation_range(citation)
+        ranges += [(Path(one[0]).as_posix(), one[1], one[2])] if one else citation_ranges(citation)
     return ranges
 
 
@@ -112,6 +114,7 @@ def _judged_sources(prior: Path, catalog: RuleCatalog, findings: list[Finding]) 
         )
         return sources
     by_id = {rule.ruleId: rule for rule in catalog.confirmed}
+    legacy_root = Path(pair.state.source).expanduser()  # where hand entries' citations resolve
     for change in reconcile(pair).changes:
         for key, result in change.keys.items():
             if result.classification in ("refuted", "correction", "evidence-only") and key in by_id:
@@ -130,7 +133,7 @@ def _judged_sources(prior: Path, catalog: RuleCatalog, findings: list[Finding]) 
                 entry = result.entry
                 sources[key] = _Source(
                     key=key,
-                    ranges=citation_ranges(entry.citation),
+                    ranges=citation_ranges(entry.citation, legacy_root),
                     name=entry.name,
                     given=entry.given,
                     when=entry.when,
@@ -154,7 +157,8 @@ def build_carry(prior: Path, run: Path) -> tuple[CarryPlan | None, list[Finding]
         return None, findings
     before = prior_state.sourceSnapshot.manifestSha
     after = state.sourceSnapshot.manifestSha
-    if not before or before != after:
+    # either recorded fingerprint may match: one run may predate the sorted walk (D29)
+    if not before or not prior_state.sourceSnapshot.same_source(state.sourceSnapshot):
         return None, [
             error(
                 "E_CARRY_SOURCE_CHANGED",

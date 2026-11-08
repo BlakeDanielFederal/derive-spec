@@ -28,6 +28,11 @@ class Budgets:
         self._halt_cause: object | None = None
         self.calls = 0
         self.cost_usd = 0.0
+        # calls replayed from the journal: part of the run's totals, never of a
+        # budget (budgets limit new spending); counted once per key
+        self.replayed_calls = 0
+        self.replayed_cost_usd = 0.0
+        self._replayed: set[str] = set()
 
     @property
     def remaining_calls(self) -> int:
@@ -50,6 +55,26 @@ class Budgets:
             self.calls += calls
             if cost_usd is not None:
                 self.cost_usd += cost_usd
+
+    def count_replay(self, key: str, calls: int, cost_usd: float) -> None:
+        """A call an earlier invocation journaled, replayed by this one."""
+        with self._lock:
+            if key in self._replayed:
+                return
+            self._replayed.add(key)
+            self.replayed_calls += calls
+            self.replayed_cost_usd += cost_usd
+
+    @property
+    def run_calls(self) -> int:
+        """Every call of the run so far: this invocation's spawns plus replays."""
+        with self._lock:
+            return self.calls + self.replayed_calls
+
+    @property
+    def run_cost_usd(self) -> float:
+        with self._lock:
+            return self.cost_usd + self.replayed_cost_usd
 
     def halt(self, reason: str, *, cause: object | None = None) -> None:
         """Stop every further spawn: the runner cannot reach its model.

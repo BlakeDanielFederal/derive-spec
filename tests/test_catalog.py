@@ -29,6 +29,34 @@ def test_dedupe_keys_differ_by_file() -> None:
     assert catalog.absorb([sample_card("Same name", source="src/b.py:1-2")])  # different file: new
 
 
+def test_dedupe_file_is_everything_before_the_last_range() -> None:
+    catalog = Catalog("shop", "modules")
+    assert catalog.dedupe_key(sample_card("R", source="Order Entry/Pricing (v2).bas:3-9"))[0] == (
+        "Order Entry/Pricing (v2).bas"
+    )
+    # two files whose names share the part before a colon are two files
+    assert catalog.absorb([sample_card("Same name", source="Lib:A.bas:1-2")])
+    assert catalog.absorb([sample_card("Same name", source="Lib:B.bas:1-2")])
+
+
+def test_wrong_citation_corrected_to_a_path_with_spaces() -> None:
+    catalog = Catalog("shop", "modules")
+    rule = sample_card("Discount", source="Main.bas:1-2")
+    fresh = catalog.absorb([rule])
+    catalog.fold_verdicts(
+        fresh,
+        [
+            RefereeVerdict(
+                ruleRef="Main.bas:1-2 | Discount",
+                verdict="wrong-citation",
+                reason="the discount is computed in the pricing module",
+                correctedSource="Order Entry/Pricing (v2).bas:3-9",
+            )
+        ],
+    )
+    assert [r.source for r in catalog.confirmed] == ["Order Entry/Pricing (v2).bas:3-9"]
+
+
 def test_refuted_key_never_resurfaces() -> None:
     catalog = Catalog("shop", "modules")
     rule = sample_card("Guard", source="src/guard.py:1-5")
@@ -128,6 +156,21 @@ def test_consolidation_absorbs_duplicates() -> None:
     assert keep.suspectedDefect and "rounds down wrongly" in keep.suspectedDefect
     assert keep.smeQuestion and "Which formula?" in keep.smeQuestion
     assert len(catalog.folded) == 1 and catalog.folded[0].into == "Order total"
+
+
+def test_consolidation_removes_merged_rules_from_confirmed_by_identity() -> None:
+    catalog = Catalog("shop", "modules")
+    keep = sample_card("Order total", source="src/a.py:1-10")
+    dup = sample_card("Order total again", source="src/b.py:1-10")
+    twin = dup.model_copy()  # equal to the duplicate, but a different rule: it stays
+    catalog.confirmed = [keep, dup, twin]
+    folded = catalog.apply_consolidation([keep, dup], [ConsolidateGroup(keep=1, merge=[2])])
+    assert folded == 1
+    assert [id(rule) for rule in catalog.confirmed] == [id(keep), id(twin)]
+    assert [(f.name, f.into) for f in catalog.folded] == [("Order total again", "Order total")]
+    # ids and the final catalog never see the merged rule
+    final = catalog.to_catalog()
+    assert final.stats.confirmed == 2 and final.stats.folded == 1
 
 
 def test_consolidation_rejects_out_of_range_groups() -> None:

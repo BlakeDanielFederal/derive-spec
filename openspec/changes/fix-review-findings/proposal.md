@@ -30,7 +30,10 @@ the next real run.
 **Prompts** (new `prompt-rendering`):
 - A substituted value containing `{{` no longer crashes rendering. (D3)
 - A fence strips every opening and closing marker from its content, anywhere in the text. (D4)
-- Mined file paths and rule names enter prompts on one line and inside a fence. (D4)
+- Mined file paths and rule names enter prompts on one line and inside a fence, as do the group
+  name and rationale in drafting prompts. (D4)
+- The untrusted-data instruction every prompt carries names every fence as data, not only
+  `UNTRUSTED` blocks. (D4)
 
 **Extraction** (new `rule-extraction`; restores `extraction-checkpoints`):
 - Merged duplicates leave the confirmed list. (D2)
@@ -191,10 +194,10 @@ reports `E_GROUP_PARTITION`, which is registered but never emitted today. (D20)
   - `handoff/__init__.py`;
   - `findings.py` (new codes `W_CATALOG_FOLDED_CONFIRMED` and `E_RUNNER_TIMEOUT`).
 - **Journals:**
-  - Extract and group call keys stay as they are (D3, D5, D9), except for the consolidate,
-    data-objects, and lens-round prompts that now fence rule names (D4).
-  - Every drafting prompt changes (D25, D26). A redraft, or a resumed propose, over a run started
-    before this change spends its drafting calls once. Finished stages never re-run.
+  - Every prompt changes once, because the untrusted-data instruction they all embed is reworded
+    (D4), and drafting prompts change again (D25, D26). Finished stages never re-run. A run
+    started before this change and resumed mid-stage spends that stage's calls once. No run is
+    mid-stage today.
   - Journaled payloads hold every field, so D5's required fields replay cleanly.
 - **Compatibility:**
   - `--force` now preserves the old outputs under `.derive-spec/previous/` (D11).

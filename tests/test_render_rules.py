@@ -111,6 +111,22 @@ def test_split_citation() -> None:
     assert primary.startswith("src/a.py") or primary == "src/a.py 1 to 9"  # unparsable stays one line
 
 
+def test_split_citation_takes_a_path_with_spaces_whole() -> None:
+    assert split_citation("Order Entry/Pricing (v2).bas:3-9") == ("Order Entry/Pricing (v2).bas:3-9", "")
+    primary, rest = split_citation("Order Entry/Pricing (v2).bas:3-9; also Main Menu.bas:1-2")
+    assert (primary, rest) == ("Order Entry/Pricing (v2).bas:3-9", "Main Menu.bas:1-2")
+
+
+def test_a_card_shows_a_citation_with_spaces() -> None:
+    rule = sample_card("Discount", source="Order Entry/Pricing (v2).bas:3-9")
+    rule.ruleId = "RULE-001"
+    rule.alsoCited = ["Order Entry/Pricing (v1).bas:1-2"]
+    doc = render_business_rules(RuleCatalog(system="shop", mode="lenses", confirmed=[rule]))
+    assert "**Source:** `Order Entry/Pricing (v2).bas:3-9`" in doc
+    assert "**Also cited:** Order Entry/Pricing (v1).bas:1-2" in doc
+    assert "| `Order Entry/Pricing (v2).bas:3-9` |" in doc
+
+
 def test_data_objects_doc() -> None:
     doc = render_data_objects(make_catalog())
     assert "# Data Objects — shop" in doc

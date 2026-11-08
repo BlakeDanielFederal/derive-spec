@@ -32,14 +32,14 @@ the requirement they restore.
 
 ## 4. Extraction
 
-- [ ] 4.1 Make `apply_consolidation` remove each merged rule from `confirmed` by identity. Verified by the 13-rule reproduction (12 confirmed, 1 folded, 12 `### RULE-NNN:` cards) and a folded P0 rule that gets no panel call (D2)
-- [ ] 4.2 Add the shared folded-still-confirmed check (folded `name` + `source` matching a confirmed rule) in `models/rules.py`, returning the matching ids. Verified by unit tests over a fixture catalog shaped like the real ones (D2)
-- [ ] 4.3 Make the citation pattern accept any path before the last `:start[-end]` (spaces, parentheses, commas), aligning `render._CITATION` and reconcile's citation parsing to the same rule. Verified by `Order Entry/Pricing (v2).bas:3-9` validating, rendering, and resolving in `unresolved_ranges`, while `foo.py` with no range is still rejected
-- [ ] 4.4 Sort directories and entries in `snapshot_source`. Verified by a test that builds one tree twice in different creation orders and patches `os.walk` order; the `manifestSha` values are equal
-- [ ] 4.5 Keep the run-start `sourceSnapshot` and warn `W_SOURCE_CHANGED` on every extract invocation while the tree differs. Verified by a test of two resumes after a source edit: both warn, and `state.json` keeps the start sha
-- [ ] 4.6 Count replayed calls and their journaled cost into `progress.calls`, `progress.costUsd`, and `stats.calls`, separately from the budget counters. Verified by the outage-then-resume reproduction (8 + 2 calls give `progress.calls` 10, with cost summed from the results)
-- [ ] 4.7 Remove an earlier `BUSINESS_RULES.md`, `DATA_OBJECTS.md`, and modules file at extract start, before the first checkpoint. Restores `extraction-checkpoints` "Ids and rendered cards exist only at completion"; verified by a test that seeds stale files and checks they are gone at the first checkpoint
-- [ ] 4.8 Run `uv run pytest -q` and `uv run ruff check && uv run ruff format --check`; all green
+- [x] 4.1 Make `apply_consolidation` remove each merged rule from `confirmed` by identity. Verified by the 13-rule reproduction (12 confirmed, 1 folded, 12 `### RULE-NNN:` cards) and a folded P0 rule that gets no panel call (D2)
+- [x] 4.2 Add the shared folded-still-confirmed check (folded `name` + `source` matching a confirmed rule) in `models/rules.py`, returning the matching ids. Verified by unit tests over a fixture catalog shaped like the real ones (D2)
+- [x] 4.3 Make the citation pattern accept any path before the last `:start[-end]` (spaces, parentheses, commas), aligning `render._CITATION` and reconcile's citation parsing to the same rule. Verified by `Order Entry/Pricing (v2).bas:3-9` validating, rendering, and resolving in `unresolved_ranges`, while `foo.py` with no range is still rejected
+- [x] 4.4 Sort directories and entries in `snapshot_source`. Verified by a test that builds one tree twice in different creation orders and patches `os.walk` order; the `manifestSha` values are equal
+- [x] 4.5 Keep the run-start `sourceSnapshot` and warn `W_SOURCE_CHANGED` on every extract invocation while the tree differs. Verified by a test of two resumes after a source edit: both warn, and `state.json` keeps the start sha
+- [x] 4.6 Count replayed calls and their journaled cost into `progress.calls`, `progress.costUsd`, and `stats.calls`, separately from the budget counters. Verified by the outage-then-resume reproduction (8 + 2 calls give `progress.calls` 10, with cost summed from the results)
+- [x] 4.7 Remove an earlier `BUSINESS_RULES.md`, `DATA_OBJECTS.md`, and modules file at extract start, before the first checkpoint. Restores `extraction-checkpoints` "Ids and rendered cards exist only at completion"; verified by a test that seeds stale files and checks they are gone at the first checkpoint
+- [x] 4.8 Run `uv run pytest -q` and `uv run ruff check && uv run ruff format --check`; all green
 
 ## 5. Grouping
 

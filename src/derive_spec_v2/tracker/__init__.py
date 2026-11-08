@@ -580,10 +580,11 @@ def join_run(items: list[TrackerItem], run: TrackerRun, health: list[Finding], a
                 item.keyTiers[q(rule_id)] = joined[1].tier
 
     # added keys (in place, or in a hand-written port change) cover what their resolved citations name
+    legacy_root = Path(rec.pair.state.source).expanduser() if rec is not None else None
     for key, (_change_id, result) in sorted(parity_keys.items()):
         if result.derived or result.tier != "resolved" or result.entry is None:
             continue
-        for rel in cited_paths(result.entry.citation):
+        for rel in cited_paths(result.entry.citation, legacy_root):
             resolve(rel, "proposed", key)
             item = by_path.get(rel)
             if item is not None:

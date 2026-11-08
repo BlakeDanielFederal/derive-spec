@@ -35,12 +35,21 @@ def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
 
+def _spent(record: dict[str, Any]) -> tuple[int, float]:
+    """A result line's (attempts, cost_usd); a hand-edited value never blocks a resume."""
+    try:
+        return int(record.get("attempts") or 1), float(record.get("cost_usd") or 0.0)
+    except (TypeError, ValueError):
+        return 1, 0.0
+
+
 class Journal:
     """Append-only record of runner calls; keyed replay for resume."""
 
     def __init__(self, path: Path) -> None:
         self.path = path
         self._results: dict[str, Any] = {}
+        self._prior: dict[str, tuple[int, float]] = {}  # results earlier invocations journaled
         self._exists = path.exists()
         if self._exists:
             with open(path, encoding="utf-8") as handle:
@@ -53,7 +62,9 @@ class Journal:
                     except ValueError:
                         continue  # a torn last line never blocks a resume
                     if record.get("type") == "result":
-                        self._results[record.get("key", "")] = record.get("payload")
+                        key = record.get("key", "")
+                        self._results[key] = record.get("payload")
+                        self._prior[key] = _spent(record)
 
     def lookup(self, key: str) -> Any:
         """The payload for a completed call, or None if it never completed.
@@ -64,6 +75,11 @@ class Journal:
 
     def completed(self, key: str) -> bool:
         return key in self._results
+
+    def prior_result(self, key: str) -> tuple[int, float] | None:
+        """(attempts, cost_usd) of a result an EARLIER invocation journaled — what a
+        replay adds to the run's totals — or None (absent, or journaled by this one)."""
+        return self._prior.get(key)
 
     def append(self, record: dict[str, Any]) -> None:
         record = {**record, "at": _now()}

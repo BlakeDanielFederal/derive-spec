@@ -19,6 +19,7 @@ from derive_spec_v2.cli import app
 from derive_spec_v2.config import BudgetsConfig, Config
 from derive_spec_v2.extract.pipeline import run_extract
 from derive_spec_v2.models.rules import RuleCatalog
+from derive_spec_v2.models.state import StageStatus
 from derive_spec_v2.state import Journal, StateStore
 from derive_spec_v2.textio import write_text_atomic
 
@@ -41,6 +42,7 @@ def _observing(scripts: dict, out_dir: Path, seen: list[dict]) -> dict:
                     "checkpoint": snapshot,
                     "status": state.extract.status.value if state else None,
                     "rendered": (out_dir / "analysis" / "BUSINESS_RULES.md").is_file(),
+                    "analysis": sorted(p.name for p in (out_dir / "analysis").glob("*") if p.is_file()),
                 }
             )
             return handler(call)
@@ -185,6 +187,58 @@ def test_checkpoints_at_barriers_without_ids_then_final_with_ids(tmp_path: Path)
     assert outcome.catalog is not None and state.extract.status.value == "done"
     # every checkpoint a call saw was a complete JSON document (atomic writes)
     assert all(s["checkpoint"] is None or "system" in s["checkpoint"] for s in seen)
+
+
+STALE = ("BUSINESS_RULES.md", "DATA_OBJECTS.md", "extract-rules.modules.json")
+
+
+def _seed_stale(out_dir: Path) -> None:
+    """An earlier run's finished outputs: cards with ids and a modules file."""
+    for name in STALE:
+        write_text_atomic(out_dir / "analysis" / name, "### RULE-001: GHOST RULE FROM A DEAD RUN\n")
+
+
+def test_a_fresh_extraction_removes_an_earlier_runs_cards_before_its_first_checkpoint(tmp_path: Path) -> None:
+    out_dir = tmp_path / "out"
+    _seed_stale(out_dir)
+    seen: list[dict] = []
+    cards = [card_payload("Overtime multiplier", "PAYROLL.cbl:50-58")]
+    run_extract(
+        source=COBOL,
+        output_dir=out_dir,
+        cfg=Config(),
+        runner=StubRunner(_observing(scripts_for(cards), out_dir, seen)),
+        journal=Journal(tmp_path / "journal.jsonl"),
+        budgets=Budgets(BudgetsConfig()),
+        state=make_state(),
+    )
+    # the first lens call runs before the first checkpoint; the referee sees it
+    for template in ("extract_lens", "referee"):
+        observed = next(s for s in seen if s["template"] == template)
+        assert not set(STALE) & set(observed["analysis"]), observed
+    assert next(s for s in seen if s["template"] == "referee")["checkpoint"]["partial"] is True
+    business = (out_dir / "analysis" / "BUSINESS_RULES.md").read_text(encoding="utf-8")
+    assert "GHOST RULE" not in business and "Overtime multiplier" in business
+    assert not (out_dir / "analysis" / "extract-rules.modules.json").exists()  # lens mode writes none
+
+
+def test_re_extracting_a_done_stage_keeps_its_cards_until_completion(tmp_path: Path) -> None:
+    out_dir = tmp_path / "out"
+    _seed_stale(out_dir)
+    seen: list[dict] = []
+    state = make_state()
+    state.extract.status = StageStatus.DONE
+    run_extract(
+        source=COBOL,
+        output_dir=out_dir,
+        cfg=Config(),
+        runner=StubRunner(_observing(scripts_for([card_payload("R", "PAYROLL.cbl:1-2")]), out_dir, seen)),
+        journal=Journal(tmp_path / "journal.jsonl"),
+        budgets=Budgets(BudgetsConfig()),
+        state=state,
+    )
+    first = next(s for s in seen if s["template"] == "extract_lens")
+    assert set(STALE) <= set(first["analysis"])
 
 
 def test_module_mode_checkpoints_mined_files_per_completed_shard(tmp_path: Path) -> None:

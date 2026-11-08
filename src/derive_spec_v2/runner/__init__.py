@@ -58,6 +58,8 @@ class _JournalLike(Protocol):
 
     def lookup(self, key: str) -> Any: ...
 
+    def prior_result(self, key: str) -> tuple[int, float] | None: ...
+
     def append_call(self, key: str, **meta: Any) -> None: ...
 
     def append_result(self, key: str, payload: Any, **meta: Any) -> None: ...
@@ -103,6 +105,9 @@ def run_keyed(
     """
     key = call.call_hash(runner.name, runner.default_model)
     if journal.completed(key):
+        prior = journal.prior_result(key)
+        if prior is not None:  # an earlier invocation's call: the run's totals, not a budget
+            budgets.count_replay(key, *prior)
         replayed, findings = validate_payload(journal.lookup(key), call.schema_model, element=call.label)
         return replayed, findings
 
