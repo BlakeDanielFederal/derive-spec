@@ -7,9 +7,9 @@ the requirement they restore.
 
 ## 1. Registry and test scaffolding
 
-- [ ] 1.1 Register `W_CATALOG_FOLDED_CONFIRMED` and `E_RUNNER_TIMEOUT` in `findings.py:CODES`, verified by the registry test that every emitted code is registered
-- [ ] 1.2 Replace the `StubRunner` default reply `{}` in `tests/conftest.py` with a minimal valid reply per result schema, so D5's required fields do not break unrelated tests. Verified by the default suite staying green before any D5 change
-- [ ] 1.3 Run `uv run pytest -q` and `uv run ruff check && uv run ruff format --check`; all green
+- [x] 1.1 Register `W_CATALOG_FOLDED_CONFIRMED` and `E_RUNNER_TIMEOUT` in `findings.py:CODES`, verified by the registry test that every emitted code is registered
+- [x] 1.2 Replace the `StubRunner` default reply `{}` in `tests/conftest.py` with a minimal valid reply per result schema, so D5's required fields do not break unrelated tests. Verified by the default suite staying green before any D5 change
+- [x] 1.3 Run `uv run pytest -q` and `uv run ruff check && uv run ruff format --check`; all green
 
 ## 2. Runner calls
 

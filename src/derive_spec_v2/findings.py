@@ -26,6 +26,8 @@ CODES: dict[str, str] = {
     "E_RETRY_EXHAUSTED": "a call exhausted its repair retries",
     "E_RUNNER_UNAVAILABLE": "the runner could not reach its model (rate limit, outage, credits); "
     "the run stopped resumable with nothing journaled for the call",
+    "E_RUNNER_TIMEOUT": "every attempt of a call timed out; raise runner.timeout_s and resume "
+    "(nothing was journaled for the call)",
     "E_EXTRACT_PARTIAL": "the catalog is a mid-run checkpoint (partial); this consumer needs a "
     "completed extraction",
     # disposition packets (optional steering)
@@ -90,6 +92,8 @@ CODES: dict[str, str] = {
     "W_CARRY_AFTER_PROPOSE": "carried answers arrived after the group's change was drafted; re-draft it "
     "to apply them",
     "W_TRACKER_STALE_RETIRED": "tracker.toml retires a run directory that no longer exists",
+    "W_CATALOG_FOLDED_CONFIRMED": "the catalog lists rules as both folded into another rule and "
+    "confirmed (extracted before merged duplicates were removed); re-derive for a clean catalog",
 }
 
 

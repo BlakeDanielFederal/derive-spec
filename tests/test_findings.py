@@ -61,3 +61,9 @@ def test_handoff_codes_are_registered() -> None:
         "W_TRACKER_STALE_RETIRED",
     ):
         assert CODES.get(code), code
+
+
+def test_codes_for_the_review_fixes_are_registered() -> None:
+    # fix-review-findings: a timeout halt and the flag for catalogs that kept merged duplicates
+    assert "timeout_s" in CODES["E_RUNNER_TIMEOUT"]
+    assert "folded" in CODES["W_CATALOG_FOLDED_CONFIRMED"]

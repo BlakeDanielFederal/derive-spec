@@ -196,3 +196,17 @@ def test_a_config_file_counts_as_asked_only_for_what_it_sets(tmp_path: Path, mon
     used, payload = _resume_extract(output, monkeypatch, "--config", str(sets_model))
     assert set(used) == {("codex", "model-c")}
     assert _changed(payload) == ["model changed: model-a → model-c"]
+
+
+def test_an_unscripted_stub_call_gets_the_smallest_valid_reply() -> None:
+    from conftest import minimal_reply
+    from pydantic import BaseModel, Field
+
+    class Needs(BaseModel):
+        items: list[str]
+        label: str
+        optional: list[str] = Field(default_factory=list)
+
+    assert minimal_reply(Needs) == {"items": [], "label": ""}
+    assert Needs.model_validate(minimal_reply(Needs))
+    assert minimal_reply(None) == {}

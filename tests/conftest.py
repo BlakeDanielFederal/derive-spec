@@ -6,9 +6,11 @@ import json
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from types import UnionType
+from typing import Any, Literal, Union, get_args, get_origin
 
 import pytest
+from pydantic import BaseModel
 
 from derive_spec_v2.budgets import Budgets
 from derive_spec_v2.config import BudgetsConfig, RunnerConfig
@@ -16,6 +18,35 @@ from derive_spec_v2.models.rules import RuleCard
 from derive_spec_v2.propose import openspec_cli as osc
 from derive_spec_v2.runner.base import Runner, RunnerCall, RunnerResult
 from derive_spec_v2.state import Journal
+
+
+def minimal_reply(model: type[BaseModel] | None) -> dict[str, Any]:
+    """The smallest reply a result schema accepts: every required field present and empty.
+
+    The stub's default when no handler is scripted, so a schema that makes a field
+    required (D5) does not turn every unscripted call into a repair."""
+    if model is None:
+        return {}
+    reply: dict[str, Any] = {}
+    for name, field in model.model_fields.items():
+        if field.is_required():
+            reply[field.alias or name] = _empty_value(field.annotation)
+    return reply
+
+
+def _empty_value(annotation: Any) -> Any:
+    origin = get_origin(annotation) or annotation
+    if origin in (list, tuple, set):
+        return []
+    if origin is dict:
+        return {}
+    if origin is Literal:
+        return get_args(annotation)[0]
+    if origin in (UnionType, Union):
+        return None if type(None) in get_args(annotation) else _empty_value(get_args(annotation)[0])
+    if isinstance(origin, type) and issubclass(origin, BaseModel):
+        return minimal_reply(origin)
+    return {str: "", int: 0, float: 0.0, bool: False}.get(origin, None)
 
 
 class StubRunner(Runner):
@@ -44,7 +75,7 @@ class StubRunner(Runner):
         if self.replies_given <= self.fail_times:
             return RunnerResult(0, "this is not json at all", "", 0.0)
         handler = self.scripts.get(call.template)
-        reply = handler(call) if handler else {}
+        reply = handler(call) if handler else minimal_reply(call.schema_model)
         if isinstance(reply, RunnerResult):
             return reply  # a scripted infrastructure outcome: exit code, stderr, error envelope
         stdout = reply if isinstance(reply, str) else json.dumps(reply)
