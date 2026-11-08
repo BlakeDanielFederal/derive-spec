@@ -82,3 +82,14 @@ Every command given `--json` SHALL print its setup errors on stdout as a JSON pa
 #### Scenario: A run extracted before the fix
 - **WHEN** `ds2 status <out>` runs over a run whose catalog has 15 folded rules that are also confirmed
 - **THEN** it warns `W_CATALOG_FOLDED_CONFIRMED` naming 15 rules and their ids, and every file in the run keeps its sha256
+
+### Requirement: Resume keeps the recorded module pattern
+A run SHALL record the module pattern it started with in `state.json`. A resume SHALL keep it unless a `--pattern` flag or the config's `extract.module_pattern` asks for another, which SHALL replace it with `W_CONFIG_CHANGED`. A run recorded without a pattern SHALL resume over the whole estate, as before.
+
+#### Scenario: A sliced run resumed bare
+- **WHEN** a run started with `ds2 run <src> --pattern 'payroll/*'` halts and `ds2 resume <out>` runs
+- **THEN** sharding uses `payroll/*`, and no extractor call is made for a module outside it
+
+#### Scenario: A different slice asked for
+- **WHEN** that run is resumed with `ds2 run <src> --pattern 'billing/*' --resume`
+- **THEN** the command warns `W_CONFIG_CHANGED` naming both patterns, and `state.json` records `billing/*`

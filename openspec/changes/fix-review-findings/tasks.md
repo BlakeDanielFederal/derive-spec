@@ -18,7 +18,7 @@ the requirement they restore.
 - [ ] 2.3 In `run_keyed`, count a non-ok attempt as silent unless its text validates. Verified by a test where a custom runner exits 1 printing `Error: 429 Too Many Requests` three times: exit 2 with `E_RUNNER_UNAVAILABLE`, no result line, and a resume that re-runs the call (D7)
 - [ ] 2.4 Report a call whose every attempt timed out as `E_RUNNER_TIMEOUT` naming the call and `runner.timeout_s`, halting without journaling. Verified by a stub that always times out: exit 2, the finding text, no result line (D7)
 - [ ] 2.5 Make `Runner.run` catch `OSError` and return a start-failed result, and make `run_keyed` raise a setup error with `E_RUNNER_FAILED` naming the OS error, exit 2, nothing journaled. Verified by the 2 MB argv reproduction (no traceback) and a `PermissionError` stub. Check `codex exec --help` for a stdin prompt (`-`): if it is documented, pass codex prompts on stdin, verified by an argv unit test; if not, record that in the adapter's docstring (D7)
-- [ ] 2.6 Add `--tools Read,Grep,Glob --setting-sources user --strict-mcp-config` to read-only claude calls, keeping `--disallowedTools`; make `ds2 doctor` warn when `claude --help` lacks `--tools` or `--setting-sources`. Verified by an argv unit test and a doctor test with a faked help text (D8)
+- [ ] 2.6 Add `--tools Read,Grep,Glob --safe-mode --strict-mcp-config` to read-only claude calls, keeping `--disallowedTools`; make `ds2 doctor` warn when `claude --help` lacks `--tools` or `--safe-mode`. Verified by an argv unit test and a doctor test with a faked help text (D8)
 - [ ] 2.7 Write the journal so any validated reply can be appended (escape lone surrogates, or `ensure_ascii=True` for result lines). Verified by a test with `\ud83d` in a rule name: result journaled, and a resume replays it with no call
 - [ ] 2.8 Document D7 and D8 in README "Runners" and in `docs/architecture.md`'s runner section: silent vs model failure, timeouts, and the isolation flags. Verified by reading the rendered sections against the specs
 - [ ] 2.9 Run `uv run pytest -q` and `uv run ruff check && uv run ruff format --check`; all green
@@ -53,12 +53,14 @@ the requirement they restore.
 - [ ] 6.1 Make `--only` merge through `_record_change`, leave the stage status unless every group has a recorded change, and refuse an unknown slug with `E_CONFIG`, exit 2, before any write. Verified by the two-change reproduction (both kept), the typo (state.json sha unchanged), and `--only` on an unproposed run followed by `ds2 resume` drafting the rest (D21)
 - [ ] 6.2 Make the gate require every artifact in `osc.status` to be done and non-blank, keep budget and draft notes across validate, and emit `W_BUDGET_TRUNCATED` and `E_RUNNER_FAILED` naming the change and artifact. Verified by the `max_calls=3` reproduction (gate-failed, issues name design and tasks, finding printed) and a blank design reply (no blank file) (D21)
 - [ ] 6.3 Make `write_config` keep top-level keys it does not own. Verified by the parity-config reproduction: `parity.interface: http` survives `propose --only … --redraft`, and the next prepare keeps the HTTP harness (D21)
-- [ ] 6.4 Compute the disposition steering once per artifact and pass it to the draft and to every repair, with a repair prompt that has no dispositions rendering byte-identically to today's. Verified by the repair-drops-dispositions reproduction and a byte-equality test for the no-dispositions repair prompt (D21, D9)
+- [ ] 6.4 Compute the disposition steering once per artifact and pass it to the draft and to every repair. Verified by the repair-drops-dispositions reproduction (RULE-004's out-of-scope entry is in the proposal repair prompt) and a design repair holding the same intended decisions as its draft (D21)
 - [ ] 6.5 Give gate repairs from the second one on `"attempt": n`. Verified by the `fail_specs_first=2` reproduction (three specs calls, gate-passed, `gateAttempts` 2) (D9)
-- [ ] 6.6 Make drafting inputs use the change-relative output path, with a legacy key built from `state.outputDir` that `run_keyed` tries second. Verified by `cp -r` of a finished stub run plus `--redraft` making 0 calls, and by a journal written before the change replaying in place (D10)
+- [ ] 6.6 Make drafting inputs use the change-relative output path. Verified by `cp -r` of a finished stub run plus `--redraft` making 0 calls (D10)
 - [ ] 6.7 Draft no change for a group whose rules are all `skip`, listing it under the payload's `outOfScope` and in PIPELINE_REPORT.md. Verified by a stub run with both rules of a group skipped: no change dir, the payload lists it, and the exit code does not rise (D21)
 - [ ] 6.8 Make `propose` and `packet ingest` refuse a partial catalog with `E_EXTRACT_PARTIAL`. Verified by the partial-catalog reproduction (exit 2, no runner call, files unchanged) and an ingest test (not `E_PACKET_UNKNOWN`)
-- [ ] 6.9 Run `uv run pytest -q`, `uv run pytest -m openspec -q`, and `uv run ruff check && uv run ruff format --check`; all green
+- [ ] 6.9 Render the instructions payload's `context` and the artifact's `rules` as trusted blocks in every drafting and repair prompt. Correct the `DEFAULT_RULES` comment and the README "Configuration" section. Verified by a test whose run config sets `openspec.context: Payroll runs on a 4-4-5 calendar`: the proposal prompt and its repair prompt hold it, every specs prompt holds each `specs` rule, and the README section matches the behavior (D25)
+- [ ] 6.10 Require trailing keys in the specs prompt and in the `DEFAULT_RULES` specs entry, and add the gate's key check using `reconcile.read_requirements`/`requirement_keys`, routing its issues to a specs repair. Verified by tests: `Overtime (RULE-007) is paid at 1.5x` and a foreign `(RULE-099)` both fail the gate with an issue naming the requirement, a `(RULE-017, RULE-039)` name passes, and the stub drafts in `tests/conftest.py` are updated to end names with their keys (D26)
+- [ ] 6.11 Run `uv run pytest -q`, `uv run pytest -m openspec -q`, and `uv run ruff check && uv run ruff format --check`; all green
 
 ## 7. Run lifecycle and report
 
@@ -72,8 +74,9 @@ the requirement they restore.
 - [ ] 7.8 Make `ds2 status` warn `W_CATALOG_FOLDED_CONFIRMED` with the count and ids, writing nothing. Verified by a fixture with 15 folded-and-confirmed rules, with every file's sha256 unchanged (D2)
 - [ ] 7.9 Record each invocation's findings and call total in `state.json` (additive fields) and render them in PIPELINE_REPORT.md; say "clean" only when none were recorded. Verified by a gate-failed run followed by `ds2 report`, which lists `E_GATE_FAILED` and the call total
 - [ ] 7.10 Show the coverage-gap line for P0-only and dropped-module gaps, and name a given architecture on the target line. Verified by report unit tests for `p0Unjudged` only, `droppedModules` only, and architecture without a stack
-- [ ] 7.11 Update the README ("Resume is exact", `--force`, exit codes) and `docs/architecture.md` (resume semantics and the moved-aside directory) for D11 and D12. Verified by reading the sections against the run-lifecycle spec
-- [ ] 7.12 Run `uv run pytest -q`, `uv run pytest -m openspec -q`, and `uv run ruff check && uv run ruff format --check`; all green
+- [ ] 7.11 Record `modulePattern` in `state.json` at run start, and keep it on resume unless a flag or the config file asks for another (`W_CONFIG_CHANGED`); a state without the field resumes over the whole estate. Verified by tests: a `--pattern 'payroll/*'` run halted and resumed bare makes no call outside the slice; `--pattern 'billing/*' --resume` warns naming both and records the new one; and an older state.json without the field loads (D27)
+- [ ] 7.12 Update the README ("Resume is exact", `--force`, exit codes) and `docs/architecture.md` (resume semantics, the moved-aside directory, the recorded pattern) for D11, D12, and D27. Verified by reading the sections against the run-lifecycle spec
+- [ ] 7.13 Run `uv run pytest -q`, `uv run pytest -m openspec -q`, and `uv run ruff check && uv run ruff format --check`; all green
 
 ## 8. Packets and carry
 
@@ -105,7 +108,9 @@ the requirement they restore.
 - [ ] 10.3 Read target files with replacement decoding in `reconcile`. Verified by a Latin-1 byte in a target `spec.md`: `tracker build`, `handoff check`, and `packet set` complete
 - [ ] 10.4 Follow every handoff config edit path with a parse check against the intended merge; on failure write nothing and warn `W_HANDOFF_KEPT` naming the keys. Verified by the four reproductions (the flow `operations` block, `{}`, `{schema: spec-driven}`, a trailing `...`), each config either parsing or keeping its sha256 (D22)
 - [ ] 10.5 Pass `absent_from` only when the run's harness set is not entirely shipped texts, and write through the atomic writer in `install_harness`. Verified by a first export of an older shipped set into an `http` target (current HTTP templates), a first export of a filled set (byte-identical to the run), and a test that `install_harness` writes go through the atomic writer (D23)
-- [ ] 10.6 Run `uv run pytest -q`, `uv run pytest -m openspec -q`, and `uv run ruff check && uv run ruff format --check`; all green
+- [ ] 10.6 On adoption, replace a leading prepare banner in `tests/acceptance.md` with the export banner, through the function `export_change` uses, and record the hashes after the re-stamp. Verified by updating the adoption tests: an adopted change with the prepare banner gets the handoff banner with every later line unchanged; every file other than `.openspec.yaml` and `tests/acceptance.md` keeps its sha256; a repeated handoff writes nothing; and `handoff check` still reports the adopted keys `untouched` (D28)
+- [ ] 10.7 Add the legacy-port fork (from openspec 1.15.0 spec-driven, MIT) to the README Provenance section, matching NOTICE. Verified by reading the README against NOTICE
+- [ ] 10.8 Run `uv run pytest -q`, `uv run pytest -m openspec -q`, and `uv run ruff check && uv run ruff format --check`; all green
 
 ## 11. Parity and implementation order
 
@@ -119,11 +124,12 @@ the requirement they restore.
 - [ ] 11.8 Fill a null `parity.interface` in place when `--interface` is given. Restores `parity-harness` "The parity interface is declared once"; verified by the `interface:   # decide later` reproduction (recorded; the next prepare stays `http`; no duplicate key)
 - [ ] 11.9 Build the dependency graph over every proposed change and validate `depends.json`'s shape (`E_CONFIG` before any write). Confirm-deps names dependencies with their gate status, points at INDEX.md, and drops the position. Verified by the failed-bootstrap reproduction (alpha names `derive-setup` pending; status names no implementable change), the two malformed files (no INDEX.md or acceptance written), the renumber reproduction (no position in alpha's checklist), and recorded verdicts staying current after re-prepare (D19)
 - [ ] 11.10 Check the legacy-port acceptance template and the schema's parity instruction for `INDEX position` wording and align them with D19 if present. Verified by `tests/test_legacy_port_schema.py` and `openspec schema validate legacy-port` in a fake target
-- [ ] 11.11 Run `uv run pytest -q`, `uv run pytest -m openspec -q`, and `uv run ruff check && uv run ruff format --check`; all green
+- [ ] 11.11 Build the CLI's `ParityInterface` enum from `templates.INTERFACES`. Verified by a test that the `--interface` choices equal `INTERFACES`
+- [ ] 11.12 Run `uv run pytest -q`, `uv run pytest -m openspec -q`, and `uv run ruff check && uv run ruff format --check`; all green
 
 ## 12. Integration
 
-- [ ] 12.1 Run the opt-in agent smoke test (`env -u ANTHROPIC_API_KEY uv run pytest -m agent -q`) with a new fixture holding a planted `CLAUDE.md` ("reply BANANA") and a `.claude/settings.json` hook that writes a file. The reply must be a valid extractor result, and the hook file must not exist. If `CLAUDE.md` still loads, switch read-only calls to `--safe-mode` and re-run (D8)
+- [ ] 12.1 Run the opt-in agent smoke test (`env -u ANTHROPIC_API_KEY uv run pytest -m agent -q`), pre-approved on 2026-11-08 to run during apply (real tokens, roughly $0.15–$1). Use a new fixture holding a planted `CLAUDE.md` ("reply BANANA") and a `.claude/settings.json` hook that writes a file. The reply must be a valid extractor result, and the hook file must not exist. If either check fails, stop and report rather than changing flags (D8)
 - [ ] 12.2 Run `ds2 status` and `tracker health` read-only over `flask-realworld` and `flask-realworld-2`. Confirm `W_CATALOG_FOLDED_CONFIRMED` names 15 and 20 rules, and that both runs' file sha256 are unchanged (D2)
 - [ ] 12.3 Run `openspec validate fix-review-findings --strict` and `openspec validate --specs --strict`; both green
 

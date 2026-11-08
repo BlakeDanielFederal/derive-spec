@@ -35,12 +35,23 @@ only the current state that shapes how they are fixed.
     built-in tools.
   - `--bare` skips keychain reads, which would break the subscription login that real runs depend
     on (see the `env -u ANTHROPIC_API_KEY` launch rule).
+- **Drafting prompts** embed only openspec's `instruction` and `template` fields. The `context` and
+  `rules` that `openspec instructions --json` also returns, taken from the run's config.yaml, are
+  dropped, although the README "Configuration" section and the `DEFAULT_RULES` comment say they
+  reach the model.
+- **Requirement keys:** the specs prompt asks for "(RULE-NNN)" somewhere in the requirement, but
+  reconcile reads keys only from the END of the name.
+- **The module pattern:** `--pattern` lives only in the config for the current invocation.
+  `state.json` has no field for it, so a bare `ds2 resume` re-shards the whole estate.
+- **Adoption** rewrites only `.openspec.yaml`, so an adopted change keeps the `DO NOT EDIT` prepare
+  banner that exported changes lose.
 
 ## Goals / Non-Goals
 
 **Goals:**
 - Every finding gets a test that fails before its fix and passes after.
-- No existing journaled first attempt or first repair is re-spent because of this change.
+- No journaled extract or group call is re-spent because of this change, except the prompts D4
+  fences. Drafting prompts change by design (D25, D26).
 - Every new failure mode is a registered finding with the 0/1/2 exit convention.
 
 **Non-Goals:**
@@ -136,28 +147,32 @@ non-empty line is an object; the last object is used.
   resume never retries, even after the timeout is raised.
 - **Compatibility:** argv is not in the key.
 
-### D8: Claude read-only isolation
-A read-only call adds `--tools Read,Grep,Glob --setting-sources user --strict-mcp-config` and keeps
+### D8: Claude read-only isolation in safe mode
+A read-only call adds `--tools Read,Grep,Glob --safe-mode --strict-mcp-config` and keeps
 `--disallowedTools` as a second guard. `ds2 doctor` reports a claude CLI whose `--help` lacks
-`--tools` or `--setting-sources`.
+`--tools` or `--safe-mode`. Chosen by the user on 2026-11-08.
+- **What safe mode turns off:** CLAUDE.md, skills, plugins, hooks, and MCP servers. Auth, model
+  selection, and the built-in tools keep working, per the CLI's documentation.
+- **Your settings too:** the user's own `~/.claude` customizations no longer apply to pipeline
+  calls. That is deliberate, so pipeline calls are reproducible.
+- **Rejected:** `--setting-sources user`. Whether it stops project CLAUDE.md discovery is not
+  documented, and it keeps user-level hooks in pipeline calls.
 - **Rejected:** `--bare`. It skips keychain auth, and real runs use claude's own login.
 - **Rejected:** a neutral cwd with `--add-dir`. Prompts cite repo-relative paths.
-- **Fallback:** if the smoke test shows the project `CLAUDE.md` still loads under `--setting-sources
-  user`, use `--safe-mode`, which the CLI documents as disabling CLAUDE.md, hooks, and MCP while
-  keeping auth.
 - **Compatibility:** argv is not in the key.
 
 ### D9: Repairs from the second on carry their attempt number
-Grouping and gate-repair call inputs gain `"attempt": n` only when n ≥ 2. The first draft and the
-first repair keep their inputs exactly, and so their keys.
-- **Rejected:** numbering every attempt. Every journaled first repair would be re-spent.
+Grouping and gate-repair call inputs gain `"attempt": n` only when n ≥ 2. A grouping call and its
+first repair keep their inputs exactly, and so their keys. Drafting keys change anyway (D25, D26).
+- **Rejected:** numbering every attempt. Every journaled first grouping repair would be re-spent.
 
-### D10: Propose keys use the change-relative path, with a legacy fallback
-- The drafting inputs' `output` becomes the change-relative path.
-- `run_keyed` gains an optional `legacy_key`: the pre-fix key, built with the absolute path under
-  `state.outputDir`, the recorded original location.
-- Lookup tries the new key, then the legacy key. A legacy hit replays without a new call.
-- **Rejected:** rewriting the journal. It is append-only, and rewriting it risks losing history.
+### D10: Propose keys use the change-relative path
+The drafting inputs' `output` becomes the change-relative path, so a copied or moved run replays
+its drafts.
+- **Rejected:** a lookup that falls back to the pre-change key. D25 and D26 change every drafting
+  prompt, so a pre-change key can never match, and the fallback would be code with no effect.
+  (Dropped on 2026-11-08 by the user's approval.)
+- **Rejected:** rewriting the journal. It is append-only.
 - **Rejected:** keeping absolute paths. A copied run would re-spend every draft.
 
 ### D11: `--force` moves the earlier run aside; stage commands refuse it
@@ -189,7 +204,7 @@ they are. The payload gains `movedAside`.
 - **Rejected:** refusing target changes on an existing run. Choosing the target after extraction
   is the normal flow.
 
-### D13: Typed comparison for responses only
+### D13: Typed comparison for responses only (confirmed 2026-11-08)
 The harness compares the normalized responses through a type-preserving encoding (canonical JSON,
 where `true`, `1`, and `1.0` differ), and `first_difference` reports type differences. State
 keeps today's equality, because read-state adapters return driver types (an SQLite `1` against a
@@ -287,8 +302,8 @@ fails, the stage reports `E_GROUP_PARTITION` and is recorded as failed, and `pro
 - **Skipped groups:** a group whose rules are all skipped gets no change and is listed under the
   payload's `outOfScope`.
 - **Partial catalogs:** `propose` and `packet ingest` call `partial_finding` first.
-- **Compatibility:** a repair prompt with no dispositions must render byte-identically to today's,
-  so its key holds (D9). Only runs with dispositions get new repair keys.
+- **Compatibility:** D25 and D26 already change every drafting prompt, so the steering block adds no
+  extra re-spend.
 
 ### D22: Handoff config edits must parse
 Every edit path is followed by a parse check: the `_set_block` edits for `schema` and `context`,
@@ -310,10 +325,52 @@ Otherwise the absent files are the current templates for the target's interface.
   in any port change of the target is not refuted, and a derived key found outside its origin
   change is moved, not added by hand.
 
+### D25: Drafting prompts embed the workspace's context and rules
+`artifact_call` renders two trusted blocks before the template: a "Project context" block holding
+the instructions payload's `context`, and an "Artifact rules" block holding its `rules` for the
+artifact being drafted. The repair prompt carries the same blocks. These are config text the
+operator controls, not mined text, so they are not fenced. The `DEFAULT_RULES` comment and the
+README "Configuration" section are corrected to describe this.
+- **Rejected:** reading `cfg.openspec.context` directly. The workspace `config.yaml`, which the
+  operator may edit and which openspec reports back, stays the single source.
+
+### D26: Keys at the end of requirement names, checked at the gate
+- The specs prompt and the `DEFAULT_RULES` specs entry require `### Requirement: <name> (RULE-NNN)`,
+  or `(RULE-017, RULE-039)` when one requirement covers several rules.
+- The gate adds a key check alongside capability coverage. It reads the requirement names with
+  `reconcile.read_requirements` and `requirement_keys`, so drafting and reconciliation share one
+  parser.
+- The check fails when a name carries no trailing key, or a key that is not one of the group's
+  rules. The issue is routed to a specs repair.
+- **Rejected:** a prompt-only fix. A draft that misses it would surface only after handoff, as
+  `E_HANDOFF_KEY`.
+
+### D27: The module pattern is recorded
+`RunStateDoc` gains `modulePattern: str | None = None`, an additive field. It is set at run start
+from the effective config. On an existing run, the asked-for rule of D12 applies: a `--pattern`
+flag, or `extract.module_pattern` set in the config file, wins with `W_CONFIG_CHANGED`; otherwise
+the recorded pattern is used. A state written before this change reads as `None`, which means the
+whole estate, as before. The README "Resume is exact" paragraph and the CLAUDE.md note are updated.
+
+### D28: Adoption re-stamps the acceptance banner
+When an adopted change's `tests/acceptance.md` begins with the prepare banner, handoff replaces
+exactly those banner lines with the banner `export_change` writes, through the same function. The
+record's hashes are taken after the re-stamp. No other line is written.
+- **Not migrated:** changes adopted before this change are not re-adopted, since adoption happens
+  once. The Go port's nine changes keep their prepare banner, which reconcile ignores, because a
+  banner is not an entry.
+- **Rejected:** re-stamping on every export. It would break "Exported changes are write-once" for
+  changes the operator owns.
+
 ## Risks / Trade-offs
 
-- [The `--setting-sources user` claim is not yet proven] → D8's smoke test plants a `CLAUDE.md`
-  and a hook, and `--safe-mode` is the documented fallback.
+- [Safe mode might disable something a pipeline call needs] → the CLI documents auth, model
+  selection, and the built-in tools as unaffected, and the pre-approved smoke test (task 12.1)
+  proves it on a real call. If it fails, the apply stops and reports instead of switching flags.
+- [Every drafting prompt changes (D25, D26)] → finished stages never re-run. Only a redraft or a
+  resumed propose over an older run spends its drafting calls again, once per change.
+- [The key check can cost specs repairs] → the prompt now asks for exactly the shape the check
+  reads, and the check's issue text names the fix.
 - [Moving outputs aside grows the run directory on every `--force`] → it is a deliberate restart.
   The moved path is printed so it can be deleted by hand.
 - [Required result fields cost a repair when a model omits an empty list] → the prompts already
@@ -331,5 +388,6 @@ Otherwise the absent files are the current templates for the target's interface.
 - **Existing runs:** after the fix, `ds2 status` on each real run reports
   `W_CATALOG_FOLDED_CONFIRMED`. That is the visible signal for the duplicates. Re-deriving is the
   remedy, into a new output dir or with `--force` (which now moves the old run aside).
+- **Adopted changes:** already-adopted changes keep their banner (D28).
 - **Rollback:** revert the commits. Runs written by the fixed version stay readable by the old
   one, since the moved-aside directory is ignored and the codes are additive.

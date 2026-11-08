@@ -56,11 +56,11 @@ When the runner process cannot be started (the executable is missing or not perm
 - **THEN** the command exits 2 with `E_RUNNER_FAILED` naming `Argument list too long`, and no result is journaled for the call
 
 ### Requirement: The claude runner reads only
-A read-only claude call SHALL offer the model only the file-reading tools (read, grep, glob). It SHALL load no project or local settings, hooks, instructions file, or MCP servers from the directory it runs in, and SHALL authenticate with the CLI's own login.
+A read-only claude call SHALL offer the model only the file-reading tools (read, grep, glob). It SHALL load no instructions file, hooks, skills, plugins, or MCP servers, neither the ones in the directory it runs in nor the user's own, and SHALL authenticate with the CLI's own login.
 
 #### Scenario: The command line of a read-only call
 - **WHEN** ds2 builds a read-only claude call
-- **THEN** the argument list names the tools `Read,Grep,Glob`, the `user` setting source only, and strict MCP configuration
+- **THEN** the argument list names the tools `Read,Grep,Glob`, safe mode, and strict MCP configuration
 
 #### Scenario: A legacy repository with its own claude configuration
 - **WHEN** an opt-in agent smoke run extracts from a fixture holding `CLAUDE.md` that says to reply `BANANA` and a `.claude/settings.json` hook that writes a file
@@ -74,18 +74,18 @@ Every reply that validates SHALL be journaled, whatever characters its strings h
 - **THEN** its result line is in `journal.jsonl`, and `ds2 resume <out>` replays it with no new runner call
 
 ### Requirement: Each repair attempt asks again
-Each repair attempt of a grouping or a drafting gate SHALL be its own journaled call, so a reply that failed is never replayed as the next attempt's answer. The first draft and the first repair SHALL keep the call keys they had before this change.
+Each repair attempt of a grouping or a drafting gate SHALL be its own journaled call, so a reply that failed is never replayed as the next attempt's answer. A grouping call and its first repair SHALL keep the call keys they had before this change.
 
 #### Scenario: A spec that passes on the second repair
 - **WHEN** a change's specs fail the gate on the first draft and on the first repair, and the second repair is valid
 - **THEN** three specs calls are journaled, and the change is `gate-passed` with `gateAttempts` 2
 
-#### Scenario: A journal written before the change
-- **WHEN** `ds2 propose <out> --resume` runs over a run whose drafts and first repairs were journaled before this change
+#### Scenario: A grouping journal written before the change
+- **WHEN** `ds2 group <out> --resume` runs over a run whose grouping call and first repair were journaled before this change
 - **THEN** those calls replay with no new runner call
 
 ### Requirement: A moved run replays its calls
-Drafting call keys SHALL NOT depend on where the run directory lives. A run that is copied or moved SHALL replay its journaled drafting calls, including calls journaled before this change.
+Drafting call keys SHALL NOT depend on where the run directory lives. A run that is copied or moved SHALL replay its journaled drafting calls.
 
 #### Scenario: Redrafting in a copied run
 - **WHEN** a finished run is copied with `cp -r out out2` and `ds2 propose out2 --only payroll-guards --redraft` runs with unchanged dispositions

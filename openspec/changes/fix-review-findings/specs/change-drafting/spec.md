@@ -61,3 +61,25 @@ A group whose every rule has a latest `skip` disposition SHALL get no change. Th
 #### Scenario: Every rule skipped
 - **WHEN** both rules of group `legacy-printing` have a latest `skip` disposition and `ds2 propose <out>` runs
 - **THEN** no `openspec/changes/derive-legacy-printing/` is created, the payload lists `legacy-printing` as out of scope, and the exit code is not raised by it
+
+### Requirement: Drafting prompts carry the workspace's context and rules
+Every drafting and gate-repair prompt SHALL carry the `context` of the run's `openspec/config.yaml` and the rules that config lists for the artifact being drafted, as `openspec instructions` reports them.
+
+#### Scenario: A context set in the run config
+- **WHEN** the run config's `openspec.context` says `Payroll runs on a 4-4-5 calendar` and `ds2 propose <out>` drafts a proposal
+- **THEN** the proposal prompt holds that sentence and the config's proposal rules
+
+#### Scenario: Specs rules reach the specs draft
+- **WHEN** the workspace config lists rules under `specs`
+- **THEN** every specs draft and specs repair prompt holds each of those rules
+
+### Requirement: Requirement names end with their rule keys
+The specs drafting prompt SHALL require every requirement name to end with its rule keys in parentheses, as `(RULE-017)` or `(RULE-017, RULE-039)`. A drafted change whose spec holds a requirement name that does not end with keys of the change's rules SHALL fail its gate, with an issue naming the requirement.
+
+#### Scenario: A key in the middle of a name
+- **WHEN** a specs draft names a requirement `Overtime (RULE-007) is paid at 1.5x`
+- **THEN** the gate fails with an issue naming that requirement, and the specs repair prompt names the fix
+
+#### Scenario: A key from another change
+- **WHEN** a requirement name ends with `(RULE-099)` and RULE-099 belongs to another group
+- **THEN** the gate fails with an issue naming the requirement and `RULE-099`

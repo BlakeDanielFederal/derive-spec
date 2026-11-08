@@ -21,8 +21,8 @@ the next real run.
 - A non-zero exit counts as a reply only when its text validates. A call that times out on every
   attempt halts with a finding naming `runner.timeout_s`. A runner that cannot start is a setup
   error. (D7)
-- The claude runner reads only, and ignores the legacy repo's own settings, hooks, and MCP
-  servers. (D8)
+- The claude runner reads only and runs in safe mode. It ignores the legacy repo's own
+  CLAUDE.md, hooks, and MCP servers, and the user's own customizations too. (D8)
 - Every journaled reply can be written to the journal.
 - Each repair attempt is a new call. (D9)
 - A copied or moved run replays its propose calls. (D10)
@@ -49,11 +49,17 @@ reports `E_GROUP_PARTITION`, which is registered but never emitted today. (D20)
 - Drafting keeps the `parity:` block in the workspace config.
 - Gate repairs keep disposition steering.
 - A group whose rules are all skipped is recorded out of scope, not drafted. (D21)
+- Drafting prompts carry the workspace config's `context` and per-artifact `rules`. Until now
+  only openspec's instruction and template reached the model, though the README said otherwise.
+  (D25)
+- Every requirement name ends with its rule keys, and the gate checks it, so drafts are ready for
+  reconciliation before handoff. (D26)
 
 **Run lifecycle and report** (new `run-lifecycle`, `run-report`):
 - On resume, switching `-r` without `-m` drops the old runner's model. A `--target-stack` or
   `--target-architecture` given on resume is applied, with `W_CONFIG_CHANGED`. (D12)
 - The `next:` hints from `ds2 status` are commands that run.
+- A run records its `--pattern` slice, and `ds2 resume` keeps it. (D27)
 - **BREAKING:** `ds2 run --force` moves the old run's outputs aside into
   `.derive-spec/previous/<old-runId>/` instead of reusing them silently. `ds2 group|propose --force`
   is refused. (D11)
@@ -93,6 +99,7 @@ reports `E_GROUP_PARTITION`, which is registered but never emitted today. (D20)
 - Handoff installs the current templates for the target's interface even on the first export.
   (D23)
 - Handoff never writes a target config that does not parse. (D22)
+- Adopting a change replaces its prepare banner with the handoff banner. (D28)
 - A deleted exported change counts as refuted. (D24)
 - Smaller fixes restore existing requirements as written (D1); they are listed in tasks.md with
   the requirement each one restores. They include:
@@ -103,22 +110,22 @@ reports `E_GROUP_PARTITION`, which is registered but never emitted today. (D20)
   - torn journal reads in the tracker;
   - fenced code blocks in the reconcile readers;
   - undecodable target files;
-  - type errors in `tracker.toml`.
+  - type errors in `tracker.toml`;
+  - `ParityInterface` built from `INTERFACES`;
+  - the README Provenance section naming the legacy-port fork.
 
 **Out of scope:**
 - **Rewriting existing runs:** `flask-realworld`, `flask-realworld-2`, and the adopted Go port keep
   their duplicate rules. They are flagged, not renumbered, because renumbering would break their
   dispositions, groupings, proposals, and handoff baseline. (D2)
-- **Cleanups found by the review that are not bugs:** the `ParityInterface` enum duplicating
-  `INTERFACES`.
-- **Known gaps from CLAUDE.md that the review did not find failing worse:**
-  - the run config's `context`/`rules` never reach drafting prompts;
-  - `--pattern` is not recorded in state;
-  - specs do not require the key at the end of a requirement name;
-  - the README provenance omits the legacy-port fork;
-  - adopted changes keep the prepare banner.
-- **The known "rule names rendered raw into packet headings" gap is fixed here:** D16 covers every
-  free-text field.
+- **Re-deriving the Flask estate** to get a duplicate-free catalog. It costs real tokens and runs
+  only on a separate request.
+- **Already-adopted changes keep their prepare banner.** Adoption happens once, so the Go port's
+  nine adopted changes are not re-stamped. (D28)
+- **Handoff's exact-string guidance dedupe stays:** near-duplicate entries still get appended.
+  Every other gap CLAUDE.md lists as known is fixed here: the config `context`/`rules` (D25), the
+  `--pattern` slice (D27), keys at the end of names (D26), the README provenance, adopted banners
+  (D28), and rule names in packet headings (D16).
 
 ## Capabilities
 
@@ -129,10 +136,10 @@ reports `E_GROUP_PARTITION`, which is registered but never emitted today. (D20)
 - `rule-extraction`: the extract stage's catalog: consolidation, citations, the source fingerprint,
   and run totals.
 - `rule-grouping`: the bootstrap-first partition and its fallback.
-- `change-drafting`: the propose stage: `--only`, the gate, the workspace config, repairs, and
-  skipped groups.
-- `run-lifecycle`: `ds2 run|extract|group|propose|resume|status`: resume rules, `--force`, setup
-  errors, next-step hints, and the duplicate-rule flag.
+- `change-drafting`: the propose stage: `--only`, the gate, the workspace config, the context and
+  rules that reach prompts, requirement-name keys, repairs, and skipped groups.
+- `run-lifecycle`: `ds2 run|extract|group|propose|resume|status`: resume rules including the
+  recorded module pattern, `--force`, setup errors, next-step hints, and the duplicate-rule flag.
 - `run-report`: PIPELINE_REPORT.md contents when rendered at the end of a run and when re-rendered.
 
 ### Modified Capabilities
@@ -163,7 +170,8 @@ reports `E_GROUP_PARTITION`, which is registered but never emitted today. (D20)
   - key errors in handed-off status.
 - `target-handoff`:
   - first-export harness templates;
-  - config edits must parse.
+  - config edits must parse;
+  - adoption re-stamps the acceptance banner.
 
 ## Impact
 
@@ -173,7 +181,8 @@ reports `E_GROUP_PARTITION`, which is registered but never emitted today. (D20)
   - `models/rules.py`, `models/disposition.py`, `models/parity.py`;
   - `extract/` (`catalog.py`, `pipeline.py`, `shards.py`, `render.py`);
   - `group/__init__.py`;
-  - `propose/` (`pipeline.py`, `openspec_cli.py`, `mapping.py`);
+  - `propose/` (`pipeline.py`, `openspec_cli.py`, `mapping.py`) and `prompts/artifact_*.md`;
+  - `models/state.py` (an additive `modulePattern`);
   - `cli.py`, `config.py`, `report.py`, `state.py`;
   - `packet/` (`__init__.py`, `carry.py`);
   - `tracker/` (`__init__.py`, `views.py`, `watch.py`);
@@ -182,13 +191,16 @@ reports `E_GROUP_PARTITION`, which is registered but never emitted today. (D20)
   - `handoff/__init__.py`;
   - `findings.py` (new codes `W_CATALOG_FOLDED_CONFIRMED` and `E_RUNNER_TIMEOUT`).
 - **Journals:**
-  - Call hashes stay as they are for every existing first attempt and first repair (D3, D9, D10).
-  - A prompt changes only where fenced content held a marker (D4).
-  - Old payloads that lack a now-required field replay as a recorded gap (D5).
+  - Extract and group call keys stay as they are (D3, D5, D9), except for the consolidate,
+    data-objects, and lens-round prompts that now fence rule names (D4).
+  - Every drafting prompt changes (D25, D26). A redraft, or a resumed propose, over a run started
+    before this change spends its drafting calls once. Finished stages never re-run.
+  - Journaled payloads hold every field, so D5's required fields replay cleanly.
 - **Compatibility:**
   - `--force` now preserves the old outputs under `.derive-spec/previous/` (D11).
   - Generated harnesses get new template digests, and untouched harness sets upgrade by the
     existing rule (D13, D14).
 - **Tests:**
   - every finding gets a red-then-green test in the default suite;
-  - one opt-in `pytest -m agent` smoke run covers the claude isolation flags (D8).
+  - one opt-in `pytest -m agent` smoke run covers the claude isolation flags (D8). It costs real
+    tokens and was approved on 2026-11-08 to run during apply.
