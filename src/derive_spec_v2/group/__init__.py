@@ -97,8 +97,18 @@ def bootstrap_call(
 
 
 def group_call(
-    rules: list[RuleCard], source: Path, cfg: Config, *, prior: list[str] = (), feedback: str = ""
+    rules: list[RuleCard],
+    source: Path,
+    cfg: Config,
+    *,
+    prior: list[str] = (),
+    feedback: str = "",
+    attempt: int = 1,
 ) -> RunnerCall:
+    """One grouping call. ``attempt`` is the repair number: from the second
+    repair on it joins the inputs, so a repair that left the same violations is
+    a new call instead of a replay of the failed one (the first call and the
+    first repair keep the inputs they always had)."""
     prior_text = (
         "Groups already named by earlier calls (do not reuse these names or split them):\n"
         + "\n".join(f"- {name}" for name in prior)
@@ -120,6 +130,8 @@ def group_call(
     inputs: dict[str, Any] = {"ids": [r.ruleId for r in rules]}
     if feedback:
         inputs["feedback"] = feedback
+    if attempt >= 2:
+        inputs["attempt"] = attempt
     return _call("group_rules", prompt, inputs, source, cfg, GroupingsChunk, "grouping")
 
 
@@ -129,7 +141,9 @@ def group_call(
 
 def verify_partition(groups: list[Grouping], all_ids: list[str], *, expect_bootstrap: bool) -> list[str]:
     """Deterministic check: every rule id exactly once, no unknowns, ≥2 rules
-    per group, unique slugs, at most one bootstrap group — and it is first."""
+    per capability group, unique slugs, at most one bootstrap group — and it is
+    first. The bootstrap group is exempt from the two-rule minimum, and so is a
+    capability group when fewer than two rules are left outside the bootstrap set."""
     violations: list[str] = []
     known = set(all_ids)
     seen: dict[str, str] = {}
@@ -144,8 +158,12 @@ def verify_partition(groups: list[Grouping], all_ids: list[str], *, expect_boots
     missing = [rid for rid in all_ids if rid not in seen]
     if missing:
         violations.append(f"unassigned rules: {', '.join(missing[:20])}")
+    setup_ids = {rid for group in groups if group.bootstrap for rid in group.ruleIds}
+    spare = sum(1 for rid in all_ids if rid not in setup_ids)
     for group in groups:
-        if len(group.ruleIds) < 2:
+        if not group.ruleIds:
+            violations.append(f"{group.slug}: holds no rules")
+        elif len(group.ruleIds) < 2 and not group.bootstrap and spare >= 2:
             violations.append(f"{group.slug}: fewer than 2 rules")
     slugs = [group.slug for group in groups]
     duplicates = sorted({slug for slug in slugs if slugs.count(slug) > 1})
@@ -289,7 +307,14 @@ def run_group(
         attempts += 1
         payload, _ = run_keyed(
             runner,
-            group_call(pool, source, cfg, prior=[], feedback="\n".join(f"- {v}" for v in violations)),
+            group_call(
+                pool,
+                source,
+                cfg,
+                prior=[],
+                feedback="\n".join(f"- {v}" for v in violations),
+                attempt=attempts,
+            ),
             journal=journal,
             budgets=budgets,
             retries=cfg.runner.retries,
@@ -320,14 +345,23 @@ def run_group(
     )
     write_text_atomic(analysis / GROUPINGS_FILENAME, groupings.model_dump_json(indent=1, by_alias=True))
 
-    state.group.status = StageStatus.DONE
+    # an unusable partition stops the stage: propose refuses a failed group stage
+    for violation in violations:
+        out.findings.append(
+            error(
+                "E_GROUP_PARTITION",
+                f"the partition check still fails after the fallback: {violation}",
+                where=str(analysis / GROUPINGS_FILENAME),
+            )
+        )
+    state.group.status = StageStatus.FAILED if violations else StageStatus.DONE
     state.group.counts = {
         "groups": len(groupings.groups),
         "bootstrapRules": len(bootstrap_group.ruleIds) if bootstrap_group else 0,
         "violations": len(violations),
     }
     state.group.artifacts = [GROUPINGS_FILENAME]
-    journal.append_stage("group", "done", groups=len(groupings.groups))
+    journal.append_stage("group", state.group.status.value, groups=len(groupings.groups))
     out.groupings = groupings
     return out
 
@@ -340,51 +374,105 @@ def _setup_slug(system: str) -> str:
 def _fallback_with_rules(
     groups: list[Grouping], all_ids: list[str], by_id: dict[str, RuleCard]
 ) -> tuple[list[Grouping], list[str]]:
-    """The mechanical fallback, with the catalog's category map in reach."""
+    """The mechanical fallback, in D20's order: drop unknown ids; dedupe (the
+    first occurrence wins); keep one bootstrap group, first; suffix duplicate
+    slugs; merge undersized capability groups into a neighbouring capability
+    group; put the rest into ``misc-<category>`` (merged on the same way)."""
     category_of = {rid: rule.category for rid, rule in by_id.items()}
-    clean: list[Grouping] = []
     notes: list[str] = []
+
+    # 1-2. unknown ids, then repeats
+    seen: set[str] = set()
+    clean: list[Grouping] = []
     for group in groups:
-        kept = [rid for rid in group.ruleIds if rid in category_of]
-        dropped = len(group.ruleIds) - len(kept)
-        if dropped:
-            notes.append(f"{group.slug}: dropped {dropped} unknown rule id(s)")
+        known = [rid for rid in group.ruleIds if rid in category_of]
+        if len(known) < len(group.ruleIds):
+            notes.append(f"{group.slug}: dropped {len(group.ruleIds) - len(known)} unknown rule id(s)")
+        kept = [rid for rid in dict.fromkeys(known) if rid not in seen]
+        if len(kept) < len(known):
+            notes.append(f"{group.slug}: dropped {len(known) - len(kept)} rule id(s) listed earlier")
+        seen.update(kept)
         if kept:
             clean.append(group.model_copy(update={"ruleIds": kept}))
-
-    merged: list[Grouping] = []
-    for group in clean:
-        if len(group.ruleIds) >= 2:
-            merged.append(group)
-            continue
-        categories = {category_of[rid] for rid in group.ruleIds}
-        target = max(
-            (g for g in merged if {category_of[r] for r in g.ruleIds} & categories),
-            key=lambda g: len(g.ruleIds),
-            default=None,
-        )
-        if target is not None:
-            target.ruleIds.extend(group.ruleIds)
-            notes.append(f"singleton {group.slug} merged into {target.slug}")
         else:
-            merged.append(group)  # nowhere to merge; the violation stays on record
+            notes.append(f"{group.slug}: no rules left; dropped")
 
-    seen = {rid for group in merged for rid in group.ruleIds}
-    pools: dict[str, Grouping] = {}
+    # 3. the first bootstrap group, first; any other loses the flag
+    setup = next((g for g in clean if g.bootstrap), None)
+    ordered: list[Grouping] = [setup] if setup is not None else []
+    for group in clean:
+        if group is setup:
+            continue
+        if group.bootstrap:
+            notes.append(f"{group.slug}: bootstrap flag cleared; {setup.slug} is the bootstrap group")
+            group = group.model_copy(update={"bootstrap": False})
+        ordered.append(group)
+    if setup is not None and clean[0] is not setup:
+        notes.append(f"bootstrap group {setup.slug} moved first")
+
+    # 4. unique slugs
+    used = {g.slug for g in ordered}
+    taken: set[str] = set()
+    for index, group in enumerate(ordered):
+        if group.slug in taken:
+            slug = _free_slug(group.slug, used)
+            notes.append(f"duplicate slug {group.slug} renamed {slug}")
+            ordered[index] = group = group.model_copy(update={"slug": slug})
+        taken.add(group.slug)
+
+    # 5. undersized capability groups
+    merged = _merge_undersized(ordered, notes)
+
+    # 6. the rest into misc-<category>
+    assigned = {rid for group in merged for rid in group.ruleIds}
+    pools = {g.slug: g for g in merged if not g.bootstrap}
     for rid in all_ids:
-        if rid in seen:
+        if rid in assigned:
             continue
         category = category_of.get(rid, "Misc")
         slug = f"misc-{re.sub(r'[^a-z0-9]+', '-', category.casefold()).strip('-')}"
         if slug not in pools:
             pools[slug] = Grouping(
-                name=f"Miscellaneous {category}", slug=slug, capability=f"misc/{slug}", ruleIds=[]
+                name=f"Miscellaneous {category}",
+                slug=_free_slug(slug, used),
+                capability=f"misc/{slug}",
+                ruleIds=[],
             )
             merged.append(pools[slug])
         pools[slug].ruleIds.append(rid)
-    if seen != set(all_ids):
-        notes.append(f"{len(all_ids) - len(seen)} unassigned rule(s) placed into misc groups")
+    if assigned != set(all_ids):
+        notes.append(f"{len(all_ids) - len(assigned)} unassigned rule(s) placed into misc groups")
+        merged = _merge_undersized(merged, notes)
+    return merged, notes
 
-    bootstraps = [g for g in merged if g.bootstrap]
-    rest = [g for g in merged if not g.bootstrap]
-    return [*bootstraps, *rest], notes
+
+def _free_slug(slug: str, used: set[str]) -> str:
+    """``slug`` when unused, else ``slug-2``, ``slug-3``…; the result is reserved."""
+    candidate, n = slug, 2
+    while candidate in used:
+        candidate, n = f"{slug}-{n}", n + 1
+    used.add(candidate)
+    return candidate
+
+
+def _merge_undersized(groups: list[Grouping], notes: list[str]) -> list[Grouping]:
+    """Merge each capability group under two rules into the next capability
+    group, else the previous one — never into the bootstrap group. A lone
+    capability group stays as it is (nothing to merge it with)."""
+    setup = [g for g in groups if g.bootstrap]
+    caps = [g for g in groups if not g.bootstrap]
+    index = 0
+    while index < len(caps):
+        small = caps[index]
+        if len(small.ruleIds) >= 2 or len(caps) == 1:
+            index += 1
+            continue
+        if index + 1 < len(caps):
+            target = caps[index + 1]
+            caps[index + 1] = target.model_copy(update={"ruleIds": [*small.ruleIds, *target.ruleIds]})
+        else:
+            target = caps[index - 1]
+            caps[index - 1] = target.model_copy(update={"ruleIds": [*target.ruleIds, *small.ruleIds]})
+        notes.append(f"singleton {small.slug} merged into {target.slug}")
+        del caps[index]
+    return [*setup, *caps]

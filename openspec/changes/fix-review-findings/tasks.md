@@ -44,10 +44,10 @@ the requirement they restore.
 
 ## 5. Grouping
 
-- [ ] 5.1 Complete the fallback in D20's order (unknown ids, dedupe, one bootstrap first, slug suffixes, undersized capability groups merged into a capability group, `misc-<category>`) and exempt the bootstrap group from the two-rule minimum. Verified by tests for a duplicate slug (`payroll`, `payroll-2`), a rule listed twice, two bootstrap groups, a capability singleton next to bootstrap (not merged into it), and a one-rule bootstrap selection (no repair spent) (D20)
-- [ ] 5.2 Emit `E_GROUP_PARTITION`, record the group stage as failed, and exit 1 when the final check fails; make `propose` refuse a failed group stage with exit 2. Verified by a test that forces a residual violation through a patched check (D20)
-- [ ] 5.3 Give grouping repairs from the second one on `"attempt": n` in their inputs. Verified by the repair-replay reproduction (a model that passes on its second repair is asked three times) and by a journal written before the change replaying its first repair with no call (D9)
-- [ ] 5.4 Run `uv run pytest -q` and `uv run ruff check && uv run ruff format --check`; all green
+- [x] 5.1 Complete the fallback in D20's order (unknown ids, dedupe, one bootstrap first, slug suffixes, undersized capability groups merged into a capability group, `misc-<category>`) and exempt the bootstrap group from the two-rule minimum. Verified by tests for a duplicate slug (`payroll`, `payroll-2`), a rule listed twice, two bootstrap groups, a capability singleton next to bootstrap (not merged into it), and a one-rule bootstrap selection (no repair spent) (D20)
+- [x] 5.2 Emit `E_GROUP_PARTITION`, record the group stage as failed, and exit 1 when the final check fails; make `propose` refuse a failed group stage with exit 2. Verified by a test that forces a residual violation through a patched check (D20)
+- [x] 5.3 Give grouping repairs from the second one on `"attempt": n` in their inputs. Verified by the repair-replay reproduction (a model that passes on its second repair is asked three times) and by a journal written before the change replaying its first repair with no call (D9)
+- [x] 5.4 Run `uv run pytest -q` and `uv run ruff check && uv run ruff format --check`; all green
 
 ## 6. Drafting
 

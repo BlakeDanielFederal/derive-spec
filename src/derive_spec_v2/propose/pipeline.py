@@ -67,6 +67,21 @@ def load_groupings(output_dir: Path) -> GroupingsFile:
     return GroupingsFile.model_validate(json.loads(path.read_text(encoding="utf-8")))
 
 
+def group_failed_finding(state: RunStateDoc, output_dir: Path) -> Finding | None:
+    """`E_CONFIG` (exit 2) when the group stage is recorded failed — e.g. its
+    GROUPINGS.json failed the partition check (E_GROUP_PARTITION): nothing is
+    drafted from a grouping the stage did not complete."""
+    if state.group.status is not StageStatus.FAILED:
+        return None
+    return error(
+        "E_CONFIG",
+        "the group stage is recorded failed, so nothing is drafted; an E_GROUP_PARTITION "
+        "failure lists its violations in GROUPINGS.json's verification block — `ds2 group "
+        f"{output_dir} --resume` once the grouping can pass",
+        where=str(output_dir / ANALYSIS_SUBDIR / GROUPINGS_FILENAME),
+    )
+
+
 def change_id_for(group: Grouping) -> str:
     return f"derive-{group.slug}"
 
@@ -215,6 +230,9 @@ def run_propose(
     """Stage C. Writes openspec/changes/derive-<slug>/… per group, bootstrap first."""
     out = ProposeOutcome()
     analysis = output_dir / ANALYSIS_SUBDIR
+    if (refusal := group_failed_finding(state, output_dir)) is not None:
+        out.findings.append(refusal)
+        return out
     try:
         osc.init_workspace(output_dir, cfg.openspec.context)
     except osc.OpenSpecError as exc:

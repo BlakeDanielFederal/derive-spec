@@ -1015,8 +1015,10 @@ def propose(
         force=force,
     )
     runner_obj = _runner_for(cfg)
-    from derive_spec_v2.propose.pipeline import reset_change, run_propose
+    from derive_spec_v2.propose.pipeline import group_failed_finding, reset_change, run_propose
 
+    if (refusal := group_failed_finding(state, out)) is not None:  # before --redraft removes anything
+        _emit({"changes": []}, [*findings, refusal], as_json=json_output, exit_code=2)
     if redraft and only:
         reset_change(out, state, only)
     try:
