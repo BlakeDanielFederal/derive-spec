@@ -79,12 +79,15 @@ resume and the journal replays completed calls without re-spawning.
   halts the budgets, the run exits 2 with `E_RUNNER_UNAVAILABLE`, and
   `ds2 resume <out>` re-runs exactly that call. `state.json` is written at run
   start, so even a run killed mid-stage has `ds2 status` / `ds2 resume`.
-- `ds2 resume <out>` re-enters `ds2 run --resume` with the source and target
-  from `state.json`. It does NOT restore the runner, model or `--pattern`
-  slice: `-r` defaults to claude and an absent `-m` means the CLI's default
-  model, so pass the run's `-r`/`-m` (and a `--config` carrying
-  `extract.module_pattern` for a sliced run), or the call hashes differ and
-  nothing replays. Fixed dfc82d7: resume crashed on every run from 5a429ac.
+- `ds2 resume <out>` re-enters `ds2 run --resume`. Any existing run continues
+  on its recorded source, target, runner and model (`state.json`): runner and
+  model are in the call hash, so that is what lets the journal replay. Asked
+  for = a `-r`/`-m` flag or a value the config file itself sets
+  (`model_fields_set`); that wins and warns `W_CONFIG_CHANGED`. The `--pattern`
+  slice is NOT recorded: resume a sliced run with `ds2 run <src> --pattern …
+  --resume` (or a `--config` carrying `extract.module_pattern`). Fixed:
+  resume crashed on every run from 5a429ac to dfc82d7; before the restore fix
+  a bare resume fell back to claude + the CLI's default model.
 - Bounded degradation: per-call failures degrade to recorded gaps/open items;
   only setup errors (bad source, 0 shards, missing binary) abort with exit 2.
 

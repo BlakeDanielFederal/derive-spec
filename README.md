@@ -143,7 +143,11 @@ There are no human gates. Failures degrade, never abort:
   `ds2 resume <output>` re-runs exactly that call once the runner is healthy.
 
 Resume is exact: every runner call is journaled by a deterministic hash, so
-`ds2 resume` replays completed calls without re-spending them.
+`ds2 resume` replays completed calls without re-spending them. The hash covers
+the runner and model, so a resume continues on the run's recorded pair; a
+`-r`/`-m` (or a config file that sets them) switches with `W_CONFIG_CHANGED`,
+and calls made under the new pair are paid again. A `--pattern` slice is not
+recorded: resume a sliced run with `ds2 run <source> --pattern '…' --resume`.
 
 ## Tracking coverage across runs (the tracker)
 

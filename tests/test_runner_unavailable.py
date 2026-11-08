@@ -133,3 +133,66 @@ def test_ds2_resume_finishes_a_run_stopped_by_an_outage(tmp_path: Path, monkeypa
     resumed = cli.invoke(app, ["resume", str(output), "--json"])
     assert resumed.exit_code == 0, resumed.output
     assert json.loads(resumed.output)["stages"] == {"extract": "done", "group": "done", "propose": "done"}
+
+
+def _stopped_extract(tmp_path: Path, monkeypatch, *flags: str) -> Path:  # type: ignore[no-untyped-def]
+    down = StubRunner({"extract_lens": lambda call: RATE_LIMITED})
+    monkeypatch.setattr("derive_spec_v2.cli.get_runner", lambda cfg: down)
+    output = tmp_path / "derived"
+    stopped = CliRunner().invoke(app, ["extract", str(FIXTURE), "--output", str(output), *flags])
+    assert stopped.exit_code == 2, stopped.output
+    return output
+
+
+def _resume_extract(output: Path, monkeypatch, *flags: str) -> tuple[list[tuple[str, str | None]], dict]:  # type: ignore[no-untyped-def]
+    healthy = make_full_stub()
+    used: list[tuple[str, str | None]] = []
+
+    def get_runner(cfg):  # noqa: ANN001, ANN202
+        used.append((cfg.type, cfg.model))
+        return healthy
+
+    monkeypatch.setattr("derive_spec_v2.cli.get_runner", get_runner)
+    resumed = CliRunner().invoke(
+        app, ["extract", str(FIXTURE), "--output", str(output), "--resume", "--json", *flags]
+    )
+    assert resumed.exit_code == 0, resumed.output
+    return used, json.loads(resumed.output)
+
+
+def _changed(payload: dict) -> list[str]:
+    return [f["message"] for f in payload["findings"] if f["code"] == "W_CONFIG_CHANGED"]
+
+
+def test_a_bare_resume_continues_on_the_recorded_runner_and_model(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    # the call hash embeds runner + model: falling back to claude + the CLI's default
+    # model (the old behavior) re-ran every call and left state.model claiming otherwise
+    output = _stopped_extract(tmp_path, monkeypatch, "-r", "codex", "-m", "model-a")
+    used, payload = _resume_extract(output, monkeypatch)
+    assert set(used) == {("codex", "model-a")}
+    assert _changed(payload) == []
+    state = StateStore(output).load()
+    assert state is not None and (state.runner, state.model) == ("codex", "model-a")
+
+
+def test_an_explicit_model_on_resume_wins_and_warns(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    output = _stopped_extract(tmp_path, monkeypatch, "-r", "codex", "-m", "model-a")
+    used, payload = _resume_extract(output, monkeypatch, "-m", "model-b", "-r", "claude")
+    assert set(used) == {("claude", "model-b")}
+    assert _changed(payload) == ["runner changed: codex → claude", "model changed: model-a → model-b"]
+    state = StateStore(output).load()
+    assert state is not None and (state.runner, state.model) == ("claude", "model-b")
+
+
+def test_a_config_file_counts_as_asked_only_for_what_it_sets(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    output = _stopped_extract(tmp_path, monkeypatch, "-r", "codex", "-m", "model-a")
+    budgets_only = tmp_path / "budgets.yaml"
+    budgets_only.write_text("budgets: {}\n", encoding="utf-8")
+    used, payload = _resume_extract(output, monkeypatch, "--config", str(budgets_only))
+    assert set(used) == {("codex", "model-a")} and _changed(payload) == []
+
+    sets_model = tmp_path / "model.yaml"
+    sets_model.write_text("runner:\n  model: model-c\n", encoding="utf-8")
+    used, payload = _resume_extract(output, monkeypatch, "--config", str(sets_model))
+    assert set(used) == {("codex", "model-c")}
+    assert _changed(payload) == ["model changed: model-a → model-c"]

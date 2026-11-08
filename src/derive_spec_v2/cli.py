@@ -38,9 +38,15 @@ app = typer.Typer(
 )
 
 RunnerOpt = typer.Option(
-    "claude", "--runner", "-r", help="AI coding CLI adapter: claude|copilot|codex|gemini|custom"
+    None,
+    "--runner",
+    "-r",
+    help="AI coding CLI adapter: claude|copilot|codex|gemini|custom "
+    "(default: claude; an existing run keeps its recorded runner)",
 )
-ModelOpt = typer.Option(None, "--model", "-m", help="model override for the runner")
+ModelOpt = typer.Option(
+    None, "--model", "-m", help="model override for the runner (an existing run keeps its recorded model)"
+)
 JsonOpt = typer.Option(False, "--json", help="machine-readable output")
 ConfigOpt = typer.Option(None, "--config", help="path to derive-spec.yaml")
 OutputOpt = typer.Option(
@@ -94,6 +100,10 @@ def _prepare(
     except (OSError, ValueError) as exc:
         typer.echo(f"ERROR E_CONFIG: {exc}", err=True)
         raise typer.Exit(2) from exc
+    # asked for = a flag, or a value the config file itself sets (not a model default);
+    # an existing run keeps its recorded runner/model unless one is asked for
+    runner_asked = bool(runner) or "type" in cfg.runner.model_fields_set
+    model_asked = bool(model) or "model" in cfg.runner.model_fields_set
     if runner:
         cfg.runner.type = runner  # type: ignore[assignment]
     if model:
@@ -166,7 +176,19 @@ def _prepare(
         )
     else:
         state = existing
-        if cfg.runner.model and cfg.runner.model != state.model:
+        # the call hash embeds runner + model: continuing on the recorded pair is what lets
+        # the journal replay (a bare `ds2 resume <out>` used to fall back to claude + the
+        # CLI's default model, silently re-running every call)
+        if not runner_asked and state.runner:
+            cfg.runner.type = state.runner  # type: ignore[assignment]
+        elif state.runner and cfg.runner.type != state.runner:
+            findings.append(
+                Finding("warning", "W_CONFIG_CHANGED", f"runner changed: {state.runner} → {cfg.runner.type}")
+            )
+            state.runner = cfg.runner.type
+        if not model_asked:
+            cfg.runner.model = state.model
+        elif cfg.runner.model != state.model:
             findings.append(
                 Finding("warning", "W_CONFIG_CHANGED", f"model changed: {state.model} → {cfg.runner.model}")
             )
