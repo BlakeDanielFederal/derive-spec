@@ -1,0 +1,335 @@
+# Design
+
+## Context
+
+The motivation is in proposal.md (Why). The specs list the corrected behaviors. This section covers
+only the current state that shapes how they are fixed.
+
+- **Call hashes:** `RunnerCall.call_hash` covers the template name, the canonical inputs, the
+  sha256 of the rendered prompt, the runner, the model, and the result model's class NAME. It
+  does not cover the result model's fields or the runner's argv.
+  - On replay, `run_keyed` re-validates the journaled payload against the current result
+    model.
+  - Journaled payloads are `model_dump(mode="json")` of a validated model, so every field is
+    present, defaults included.
+- **Grouping and drafting repairs** are new `RunnerCall`s whose inputs carry the gate feedback.
+  From the second repair on, the feedback is unchanged, so the key is the same and the bad reply
+  replays.
+- **Propose call inputs** include `"output": str(output_path)`, an absolute path. `state.outputDir`
+  records the run's original location.
+- **No run is mid-stage today:**
+  - `flask-realworld` (handed off, frozen) and `flask-realworld-2` are both finished.
+  - A prompt change therefore costs nothing unless a run is resumed inside the stage whose prompt
+    changed.
+- **Duplicates in real catalogs:** `apply_consolidation` appends to `self.folded` but never
+  removes from `self.confirmed`. Every folded rule in both real catalogs is still confirmed and
+  has a `RULE-NNN` id (15/15 and 20/20, checked 2026-11-08).
+- **Store reads:** `load_store` (dispositions) and `load_parity` turn any `ValueError` into an
+  empty store. `append_*` then rewrites the file from that empty store.
+- **`--force`** unlinks only `state.json` and `journal.jsonl`. `_propose_one` sees a change
+  directory whose artifacts openspec reports as done, and drafts nothing.
+- **Claude CLI:**
+  - `claude --help` (installed CLI) documents `--tools <list>`, `--setting-sources
+    user,project,local`, `--strict-mcp-config`, and `--safe-mode`.
+  - `--safe-mode` disables CLAUDE.md, hooks, MCP, skills, and plugins, and keeps auth and the
+    built-in tools.
+  - `--bare` skips keychain reads, which would break the subscription login that real runs depend
+    on (see the `env -u ANTHROPIC_API_KEY` launch rule).
+
+## Goals / Non-Goals
+
+**Goals:**
+- Every finding gets a test that fails before its fix and passes after.
+- No existing journaled first attempt or first repair is re-spent because of this change.
+- Every new failure mode is a registered finding with the 0/1/2 exit convention.
+
+**Non-Goals:**
+- Repairing or renumbering existing catalogs (they are flagged, D2).
+- Changing reconcile's per-change classification of a moved key. Only carry and the tracker
+  learn that a moved key is not refuted (D24).
+- New runner features beyond isolation. Making stdin the prompt channel for adapters other than
+  codex stays out unless the CLI documents it.
+
+## Decisions
+
+### D1: Deltas only where a spec is silent or wrong
+A delta spec is written only where no requirement states the correct behavior, or where a
+requirement states the wrong one. Findings that break a requirement as written are code-only
+fixes, and each of their tasks names the requirement it restores.
+- **Rejected:** one delta per finding. It would restate requirements that are already right and
+  grow the main specs with duplicates.
+
+### D2: Remove merged rules; flag existing catalogs, never rewrite them
+- **The fix:** `apply_consolidation` removes each merged rule from `confirmed` by identity as soon
+  as its group is applied. The rule then never reaches the P0 panel, data objects, ids, grouping,
+  or drafting.
+- **Detection:** a catalog lists a folded rule as still confirmed when a confirmed rule has the
+  folded entry's `name` and `source`.
+  - `ds2 status` and tracker health report it as `W_CATALOG_FOLDED_CONFIRMED` (a new code), with
+    the count and the confirmed ids.
+  - A new helper in `models/rules.py` does the check, so both commands share one rule.
+- **Rejected:** rebuilding existing catalogs. It renumbers `RULE-NNN`, which breaks dispositions
+  (keyed by id), GROUPINGS.json, requirement keys, and the handoff baseline of `flask-realworld`.
+- **Rejected:** deduplicating only at render time. The P0 panel and data-objects calls would still
+  be spent, and `rules_result.json` would still be wrong.
+- **Compatibility:** for a run resumed mid-extract after consolidation, the post-consolidation
+  calls (P0 panel, data objects) get new inputs and are spent once.
+
+### D3: Check placeholders in the template, not in the output
+`render` first collects every `{{name}}` in the template text and raises if one has no value. It
+then substitutes in one pass and stops scanning the output.
+- **Rejected:** escaping braces in values. That changes the prompt text, and so the call key, of
+  every prompt whose values hold braces.
+- **Compatibility:** every prompt that rendered before renders byte-identically, so no call key
+  changes.
+
+### D4: Neutralize every marker, keep paths one-line, fence names
+- `fence()` removes every `<<<MARKER` and `MARKER>>>` occurrence anywhere in the content, as the
+  plugin's original does. It keeps today's whole-line strip.
+- `safe_file` drops a path holding a control character, like any unsafe path. Sharding
+  already notes dropped paths per shard, and ordinary paths render as before.
+- Rule names and notes in the consolidate, data-objects, lens `already`, and disposition-steering
+  blocks go through `one_line()` inside a fence.
+- **Rejected:** fencing the extractor's file list. It would change every extractor prompt (and
+  key) for no gain once unsafe paths are dropped.
+- **Compatibility:**
+  - An extractor prompt for ordinary paths is unchanged.
+  - The consolidate, data-objects, and lens-round prompts change, so their calls are re-spent
+    only by a run resumed inside those phases.
+  - The disposition-steering prompts change only for runs that have dispositions.
+
+### D5: Result shapes require their top-level fields
+The top-level list fields become required: `rules` on `ExtractorResult`, `verdicts` on
+`RefereeBatch`, and `objects` on `DataObjectsResult`, plus each sibling result model's main
+field. Unknown top-level keys stay ignored.
+- **Rejected:** forbidding extra keys. Harmless additions such as `notes` would cost a repair,
+  and the three observed failures (a wrapped reply, a key typo, a codex event) all lack the
+  required field anyway.
+- **Compatibility:** the class names, and so the keys, are unchanged. Journaled payloads hold
+  every field, so they validate on replay. The `StubRunner` default reply `{}` in
+  `tests/conftest.py` becomes a per-schema minimal reply.
+
+### D6: Prefer the JSON object in the reply
+`parse_reply` tries candidates in order and keeps the first that validates:
+1. the whole text;
+2. each fenced code block;
+3. the balanced object or array at each opener, scanning every `{` and `[`, longest first.
+
+If none validates, the first parse error is reported. JSONL is a candidate only when every
+non-empty line is an object; the last object is used.
+- **Rejected:** taking the last balanced object. Some replies echo the schema example after the
+  answer.
+
+### D7: Silent means the model never answered usably
+- **Non-zero exits:** in `run_keyed`, an attempt with `not result.ok` counts as a reply only when
+  its text validates; otherwise it is silent.
+- **Timeouts:** when every attempt timed out, `RunnerUnavailable` carries
+  `E_RUNNER_TIMEOUT` (a new code) naming `runner.timeout_s`, and the CLI reports that code instead
+  of `E_RUNNER_UNAVAILABLE`. Nothing is journaled, so raising the timeout and resuming retries the
+  call.
+- **Start failures:** `Runner.run` catches `OSError` and returns a result marked `start_failed`.
+  `run_keyed` raises a setup error (`E_RUNNER_FAILED` naming the OS error, exit 2) without
+  journaling.
+- **Codex stdin:** codex passes the prompt on stdin (`codex exec … -`) if `codex exec --help`
+  documents it; otherwise its argv stays as is.
+- **Rejected:** journaling a null after N timeouts. The shard would become a permanent gap that a
+  resume never retries, even after the timeout is raised.
+- **Compatibility:** argv is not in the key.
+
+### D8: Claude read-only isolation
+A read-only call adds `--tools Read,Grep,Glob --setting-sources user --strict-mcp-config` and keeps
+`--disallowedTools` as a second guard. `ds2 doctor` reports a claude CLI whose `--help` lacks
+`--tools` or `--setting-sources`.
+- **Rejected:** `--bare`. It skips keychain auth, and real runs use claude's own login.
+- **Rejected:** a neutral cwd with `--add-dir`. Prompts cite repo-relative paths.
+- **Fallback:** if the smoke test shows the project `CLAUDE.md` still loads under `--setting-sources
+  user`, use `--safe-mode`, which the CLI documents as disabling CLAUDE.md, hooks, and MCP while
+  keeping auth.
+- **Compatibility:** argv is not in the key.
+
+### D9: Repairs from the second on carry their attempt number
+Grouping and gate-repair call inputs gain `"attempt": n` only when n ≥ 2. The first draft and the
+first repair keep their inputs exactly, and so their keys.
+- **Rejected:** numbering every attempt. Every journaled first repair would be re-spent.
+
+### D10: Propose keys use the change-relative path, with a legacy fallback
+- The drafting inputs' `output` becomes the change-relative path.
+- `run_keyed` gains an optional `legacy_key`: the pre-fix key, built with the absolute path under
+  `state.outputDir`, the recorded original location.
+- Lookup tries the new key, then the legacy key. A legacy hit replays without a new call.
+- **Rejected:** rewriting the journal. It is append-only, and rewriting it risks losing history.
+- **Rejected:** keeping absolute paths. A copied run would re-spend every draft.
+
+### D11: `--force` moves the earlier run aside; stage commands refuse it
+`ds2 run --force` and `ds2 extract --force` move the earlier run's generated or recorded files
+into `.derive-spec/previous/<old-runId>/`, keeping relative paths (adding `-2`, `-3` when the
+directory exists):
+- `.derive-spec/state.json`, `journal.jsonl`, `dispositions.json`, `carry.json`, `parity.json`;
+- `analysis/`;
+- `PIPELINE_REPORT.md` and `DISPOSITION_PACKET.md`;
+- `openspec/changes/derive-*` and `openspec/INDEX.md`.
+
+`.derive-spec/parity/`, which holds the filled adapters, and `openspec/config.yaml` stay where
+they are. The payload gains `movedAside`.
+
+`ds2 group|propose --force` exit 2 with `E_CONFIG` naming `ds2 run <src> --force` and `propose
+--only <slug> --redraft`. The handed-off check runs first, so `E_HANDOFF_FROZEN` still wins.
+- **Rejected:** deleting the outputs. It loses recorded human answers.
+- **Rejected:** refusing while outputs exist. `--force` would become useless.
+- **Rejected:** stage-scoped resets. A stage reset would have to drop that stage's journal lines,
+  but the journal is append-only.
+
+### D12: Resume settings
+- **Runner switch:** in `_prepare`, when the runner is asked for and differs from the recorded one
+  and no model is asked for, `cfg.runner.model` becomes `None` (the runner's default) and the model
+  change is warned too.
+- **Target inputs:** a `--target-stack` or `--target-architecture` asked for by flag or by config
+  (`model_fields_set`) that differs from `state.target` replaces it, with `W_CONFIG_CHANGED`.
+- **Dead code:** the dead `configSha256 … pass` branch is removed.
+- **Rejected:** refusing target changes on an existing run. Choosing the target after extraction
+  is the normal flow.
+
+### D13: Typed comparison for responses only
+The harness compares the normalized responses through a type-preserving encoding (canonical JSON,
+where `true`, `1`, and `1.0` differ), and `first_difference` reports type differences. State
+keeps today's equality, because read-state adapters return driver types (an SQLite `1` against a
+Postgres `true`). That normalization belongs to the adapter.
+- **Rejected:** strict typing for state too. Every cross-database boolean would fail.
+- **Compatibility:** a new harness digest is appended to `SHIPPED_DIGESTS`, and untouched harness
+  sets upgrade by the existing rule.
+
+### D14: Redirects become the response
+The `http` client's opener uses a redirect handler that returns the 3xx answer. `Client.call`
+returns `Response(status, {"location": <Location>})` for it, ignoring the redirect body, so
+adapters keep unpacking `(status, body)`. This ships in the same new digest as D13.
+- **Rejected:** adding a third field to `Response`. It breaks adapters that unpack two values.
+
+### D15: Stores never overwrite what they cannot read
+- `load_store` and `load_parity` return empty only for a missing file, and raise a typed
+  unreadable-store error otherwise.
+- Appenders refuse with `E_CONFIG` and exit 2.
+- `propose`, `packet status`, and `parity status` report `E_CONFIG`.
+- The tracker reports the run's store as unreadable through its structured skipped flag (D17) and
+  joins nothing from it.
+- **Rejected:** backing up and starting fresh. The answers would vanish from every reader without
+  a finding.
+
+### D16: Packet text cannot forge markers
+- Every single-line packet field goes through `_safe`: the rule's name, category, priority, and
+  source, the labels, the group's name, slug, and capability, and the carried lines.
+- In notes regions, `-->` is neutralized in recorded and carried notes.
+- Ingest:
+  - normalizes CRLF and CR first;
+  - counts begin and end markers per id independently;
+  - scans boxes outside the notes span;
+  - checks the vocabulary per item kind;
+  - records nothing for an item that has any finding.
+- A packet with its header and no readable items is `E_PACKET_TAMPERED`.
+- Answered clean rules leave the bulk list.
+- `packet status` adds the reconciled keys to its known keys for a handed-off run.
+- **Rejected:** verifying each ingested id against a build manifest in the header. Once the build
+  cannot emit a forged marker, neutralizing is enough, and the header stays human-readable.
+
+### D17: Watch signals, torn reads, and failed stages
+- **Stall crossing:** the watch signature adds `floor(age / stall)` per unfinished run, so
+  crossing the stall threshold triggers a rebuild.
+- **Carry store:** `carry.json` joins `SIGNAL_FILES`.
+- **Torn reads:** a read failure is torn only while the failing file's `(mtime, size)` changed
+  since the previous pass, for at most 3 passes. After that it is reported as skipped and the
+  views rebuild. The torn state is a structured flag on the skipped finding; nothing matches on
+  message text.
+- **Failed stages:** a failed stage is terminal. It is excluded from the stall lint, and
+  `--until-done` counts the run as finished.
+- **Journal decoding:** journal reads decode per line with replacement, in `_newest_call` and
+  `Journal.__init__`.
+
+### D18: A placeholder seed for target port changes
+`parity prepare <target>` writes `-- ds2: no data objects recorded for <change-id>; add seed rows
+by hand` into `parity/seed.sql` when the file is absent.
+- **Rejected:** a harness that treats a missing seed as empty. The spec keeps an unreadable seed a
+  setup error, so a mistyped path stays loud.
+
+### D19: Dependencies are named, not numbered
+- The dependency graph is built over every proposed change, so an edge to a gate-failed change
+  survives. INDEX.md still lists only gate-passed changes.
+- The confirm-deps section names each dependency with `gate-passed` or `pending`, points at
+  `openspec/INDEX.md`, and drops `INDEX position N`.
+- `depends.json` must be a dict of str to list of str. Anything else is `E_CONFIG`, raised before
+  INDEX or any acceptance file is written, just as for `E_PLAN_CYCLE`.
+- **Rejected:** keeping frozen changes' numbers stable across regenerations. That needs a persisted
+  numbering, and the spec says numbers come from the sort.
+- **Compatibility:**
+  - Scenario hashes cover only the entries, not confirm-deps, so recorded verdicts stay current.
+  - Acceptance files that were already handed off keep their old text.
+
+### D20: Complete the grouping fallback
+After the model attempts, the fallback runs in this order:
+1. drop unknown ids;
+2. dedupe ids, keeping the first occurrence;
+3. keep the first bootstrap group, clear the flag on the others, and move it first;
+4. suffix duplicate slugs with `-2`, `-3`;
+5. merge undersized capability groups into the next capability group, else the previous one,
+   never into the bootstrap group;
+6. put missing ids into `misc-<category>`.
+
+The partition check exempts the bootstrap group from the two-rule minimum. If the check still
+fails, the stage reports `E_GROUP_PARTITION` and is recorded as failed, and `propose` refuses.
+- **Compatibility:** finished runs' GROUPINGS.json is never regrouped.
+
+### D21: Drafting fixes
+- **`--only`:** results merge through `_record_change`; the stage status changes only when every
+  group has a recorded change; an unknown slug is refused before any write.
+- **The gate:** it also requires every artifact in `osc.status` to be done and non-blank. Budget
+  and draft notes are kept apart and re-appended after each validate, and are emitted as findings.
+- **The config:** `write_config` merges `{**existing, "schema", "context", "rules"}`.
+- **Steering:** the steering block is computed once per artifact and passed to the draft and to
+  every repair.
+- **Skipped groups:** a group whose rules are all skipped gets no change and is listed under the
+  payload's `outOfScope`.
+- **Partial catalogs:** `propose` and `packet ingest` call `partial_finding` first.
+- **Compatibility:** a repair prompt with no dispositions must render byte-identically to today's,
+  so its key holds (D9). Only runs with dispositions get new repair keys.
+
+### D22: Handoff config edits must parse
+Every edit path is followed by a parse check: the `_set_block` edits for `schema` and `context`,
+and the `operations` re-dump fallback. The edited text must `safe_load` to the intended merge;
+otherwise nothing is written and `W_HANDOFF_KEPT` names the keys.
+- **Rejected:** re-dumping the whole file as block YAML. It discards the user's formatting and
+  comments.
+
+### D23: Absent harness files follow the run's set
+Handoff passes `absent_from=run_files` only when the run's set is not entirely shipped texts.
+Otherwise the absent files are the current templates for the target's interface.
+`install_harness` writes through the atomic writer.
+
+### D24: Moved keys and deleted exports
+- **Deleted exports:** `reconcile` adds a removed port change for each exported or adopted change
+  in the record that is found in neither `changes/` nor the archive. Its keys are `refuted` unless
+  another port change carries them.
+- **Moved keys:** carry's `_judged_sources` and the tracker share one rule: a derived key present
+  in any port change of the target is not refuted, and a derived key found outside its origin
+  change is moved, not added by hand.
+
+## Risks / Trade-offs
+
+- [The `--setting-sources user` claim is not yet proven] → D8's smoke test plants a `CLAUDE.md`
+  and a hook, and `--safe-mode` is the documented fallback.
+- [Moving outputs aside grows the run directory on every `--force`] → it is a deliberate restart.
+  The moved path is printed so it can be deleted by hand.
+- [Required result fields cost a repair when a model omits an empty list] → the prompts already
+  show every field. A repair is cheaper than silently losing a shard.
+- [Typed response comparison may turn existing `same` verdicts into `failed` on re-run] → that is
+  the intended correction. It reaches only workspaces whose harness upgrades, and edited sets keep
+  their harness with `W_PARITY_HARNESS_KEPT`.
+- [The large change surface] → tasks are grouped per area, each group ends in a green gate, and
+  each finding gets its own red test first.
+
+## Migration Plan
+
+- **No data migration:** state and stores gain no required fields. Payloads gain `movedAside` and
+  `outOfScope`, both additive.
+- **Existing runs:** after the fix, `ds2 status` on each real run reports
+  `W_CATALOG_FOLDED_CONFIRMED`. That is the visible signal for the duplicates. Re-deriving is the
+  remedy, into a new output dir or with `--force` (which now moves the old run aside).
+- **Rollback:** revert the commits. Runs written by the fixed version stay readable by the old
+  one, since the moved-aside directory is ignored and the codes are additive.
