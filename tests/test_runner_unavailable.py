@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 from conftest import StubRunner
 from test_e2e_stub import make_full_stub
 from typer.testing import CliRunner
@@ -82,3 +83,53 @@ def test_full_run_reports_the_outage_with_a_resume_hint(tmp_path: Path, monkeypa
     report = (output / "PIPELINE_REPORT.md").read_text(encoding="utf-8")
     assert "E_RUNNER_UNAVAILABLE" in report
     assert f"`ds2 resume {output}`" in report
+
+
+def test_resume_passes_plain_values_for_every_run_parameter(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    # `ds2 resume` calls run() directly, so a run() parameter it omits keeps its
+    # typer.Option default object — truthy, copied into the config, and the config
+    # dump crashed (the --pattern omission, live 2026-11-08)
+    import inspect
+
+    import typer
+
+    from derive_spec_v2 import cli as cli_module
+
+    down = StubRunner({"extract_lens": lambda call: RATE_LIMITED})
+    monkeypatch.setattr("derive_spec_v2.cli.get_runner", lambda cfg: down)
+    output = tmp_path / "derived"
+    runner = CliRunner()
+    stopped = runner.invoke(app, ["extract", str(FIXTURE), "--output", str(output), "-r", "claude"])
+    assert stopped.exit_code == 2, stopped.output
+
+    expected = set(inspect.signature(cli_module._prepare).parameters)
+    seen: dict[str, object] = {}
+
+    def capture(**kwargs: object):  # noqa: ANN202
+        seen.update(kwargs)
+        raise typer.Exit(0)
+
+    monkeypatch.setattr(cli_module, "_prepare", capture)
+    result = runner.invoke(app, ["resume", str(output), "-r", "claude"])
+    assert result.exit_code == 0, result.output
+    assert set(seen) == expected
+    leaked = {k: v for k, v in seen.items() if isinstance(v, typer.models.ParameterInfo)}
+    assert not leaked, leaked
+    assert seen["resume"] is True and seen["pattern"] is None
+
+
+@pytest.mark.openspec
+def test_ds2_resume_finishes_a_run_stopped_by_an_outage(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    down = StubRunner({"extract_lens": lambda call: RATE_LIMITED})
+    monkeypatch.setattr("derive_spec_v2.cli.get_runner", lambda cfg: down)
+    output = tmp_path / "derived"
+    cli = CliRunner()
+    stopped = cli.invoke(app, ["run", str(FIXTURE), "--output", str(output), "-r", "claude", "--json"])
+    assert stopped.exit_code == 2, stopped.output
+
+    # exactly the command the finding and the report tell the operator to run
+    healthy = make_full_stub()
+    monkeypatch.setattr("derive_spec_v2.cli.get_runner", lambda cfg: healthy)
+    resumed = cli.invoke(app, ["resume", str(output), "--json"])
+    assert resumed.exit_code == 0, resumed.output
+    assert json.loads(resumed.output)["stages"] == {"extract": "done", "group": "done", "propose": "done"}

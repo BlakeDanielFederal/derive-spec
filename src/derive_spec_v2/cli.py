@@ -1109,6 +1109,10 @@ def resume(
         model=model,
         target_stack=None,
         target_architecture=None,
+        # every run() parameter must be passed: an omitted one keeps its typer.Option
+        # default object, which is truthy and lands in the config (crashed resume
+        # from 5a429ac, when --pattern was added, until this fix)
+        pattern=None,
         config=config,
         resume=True,
         force=False,
