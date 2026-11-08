@@ -7,6 +7,9 @@ from pydantic import BaseModel
 from derive_spec_v2.models.rules import RuleCard
 from derive_spec_v2.textio import fence, one_line
 
+# A recorded disposition note is a person's decision: fold it to one line, never cut it short.
+_NOTE_LIMIT = 4000
+
 
 # What a drafting runner returns for every artifact.
 class ArtifactContent(BaseModel):
@@ -72,10 +75,7 @@ def out_of_scope_block(skipped: list[tuple[RuleCard, str]]) -> str:
         "decision. List them in the proposal's out-of-scope with their reasons; they get",
         "no requirements:",
     ]
-    lines += [
-        f"- {rule.ruleId} — {rule.name} — reason: {note or 'no reason recorded'}" for rule, note in skipped
-    ]
-    return "\n".join(lines)
+    return _steering(lines, [(rule, "reason", note or "no reason recorded") for rule, note in skipped])
 
 
 def change_notes_block(changed: list[tuple[RuleCard, str]]) -> str:
@@ -87,8 +87,7 @@ def change_notes_block(changed: list[tuple[RuleCard, str]]) -> str:
         "intended change to the legacy behavior. The requirement text stays the rule's",
         "own specification; never rewrite it to match the intended change:",
     ]
-    lines += [f"- {rule.ruleId} — {rule.name} — intended change: {note}" for rule, note in changed]
-    return "\n".join(lines)
+    return _steering(lines, [(rule, "intended change", note) for rule, note in changed])
 
 
 def open_questions_block(not_sure: list[tuple[RuleCard, str]]) -> str:
@@ -99,5 +98,14 @@ def open_questions_block(not_sure: list[tuple[RuleCard, str]]) -> str:
         "SPEC-AFFECTING OPEN QUESTIONS (dispositions) — a person marked these",
         "not-sure. Record each under Open Questions and flag it spec-affecting:",
     ]
-    lines += [f"- {rule.ruleId} — {rule.name} — question: {note}" for rule, note in not_sure]
-    return "\n".join(lines)
+    return _steering(lines, [(rule, "question", note) for rule, note in not_sure])
+
+
+def _steering(header: list[str], items: list[tuple[RuleCard, str, str]]) -> str:
+    """A steering block: our header, then the rules' names and notes (text from
+    replies and packets) one line each inside a fence (D4)."""
+    lines = [
+        f"- {rule.ruleId} — {one_line(rule.name, 120)} — {label}: {one_line(note, _NOTE_LIMIT)}"
+        for rule, label, note in items
+    ]
+    return "\n".join(header) + "\n" + fence("DISPOSITIONS", "\n".join(lines))

@@ -20,20 +20,20 @@ def raw(name: str) -> str:
 
 
 def render(name: str, **variables: object) -> str:
-    """Render a template; an unfilled placeholder is a programming error."""
-    text = raw(name)
+    """Render a template; an unfilled placeholder is a programming error.
 
-    def substitute(match: re.Match[str]) -> str:
-        key = match.group(1)
+    Placeholders are checked against the TEMPLATE text, then substituted in one
+    pass: a value holding ``{{`` (a rule quoting a Jinja template, a Helm
+    architecture) appears as given and is never read as a placeholder (D3)."""
+    text = raw(name)
+    keys = _PLACEHOLDER.findall(text)
+    for key in keys:
         if key not in variables:
             raise KeyError(f"template {name}: no value for placeholder {{{{{key}}}}}")
-        return str(variables[key])
-
-    rendered = _PLACEHOLDER.sub(substitute, text)
-    if "{{" in rendered:
-        index = rendered.index("{{")
-        raise KeyError(f"template {name}: unresolved placeholder near {rendered[index : index + 30]!r}")
-    return rendered
+    if text.count("{{") != len(keys):
+        index = _PLACEHOLDER.sub(lambda m: "_" * len(m.group(0)), text).index("{{")
+        raise KeyError(f"template {name}: malformed placeholder near {text[index : index + 30]!r}")
+    return _PLACEHOLDER.sub(lambda match: str(variables[match.group(1)]), text)
 
 
 def untrusted_block() -> str:

@@ -185,11 +185,13 @@ def safe_label(name: str) -> str:
 
 
 def safe_file(rel: str, source: os.PathLike[str] | str) -> str | None:
-    """A shard file must be relative, contain no ``..``, and resolve inside the
-    source directory — or it is dropped. Absolute paths are rejected, never
-    rewritten: only ``_relative_to_source`` legitimately handles absolutes."""
+    """A shard file must be relative, contain no ``..`` and no control character,
+    and resolve inside the source directory — or it is dropped. Absolute paths
+    are rejected, never rewritten: only ``_relative_to_source`` legitimately
+    handles absolutes. (A newline in a file name would otherwise become a free
+    line of the extractor prompt's file list, D4.)"""
     rel = rel.replace("\\", "/")
-    if not rel or rel.startswith("/") or os.path.isabs(rel):
+    if not rel or rel.startswith("/") or os.path.isabs(rel) or _CONTROL_RE.search(rel):
         return None
     if ".." in rel.split("/"):
         return None

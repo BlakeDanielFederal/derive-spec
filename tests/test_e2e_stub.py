@@ -214,3 +214,31 @@ def test_refuses_overwrite_without_resume(tmp_path: Path, monkeypatch) -> None: 
     second = runner.invoke(app, ["run", str(FIXTURE), "--output", str(output), "-r", "claude"])
     assert second.exit_code == 2
     assert "already holds a run" in second.output
+
+
+def test_template_syntax_in_rules_and_architecture_runs_and_resumes(  # type: ignore[no-untyped-def]
+    tmp_path: Path, monkeypatch
+) -> None:
+    """D3: a mined rule quoting `{{ user.name }}` and a target architecture with Helm's
+    `{{ .Values.image }}` render as given; the run completes and so does a resume."""
+    cards = {lens: [dict(card) for card in cards] for lens, cards in LENS_CARDS.items()}
+    cards["validations"][0]["then"] = "the page greets {{ user.name }}"
+    monkeypatch.setitem(globals(), "LENS_CARDS", cards)
+    stub = make_full_stub()
+    monkeypatch.setattr("derive_spec_v2.cli.get_runner", lambda cfg: stub)
+    architecture = tmp_path / "arch.md"
+    architecture.write_text("# Target\nDeployed with Helm: image `{{ .Values.image }}`\n", encoding="utf-8")
+    output = tmp_path / "derived"
+    args = ["run", str(FIXTURE), "--output", str(output), "-r", "claude"]
+    result = CliRunner().invoke(app, [*args, "--target-architecture", str(architecture)])
+    assert result.exit_code == 0, result.output
+    assert __import__("json").loads(result.output)["stages"] == {
+        "extract": "done",
+        "group": "done",
+        "propose": "done",
+    }
+    assert any("the page greets {{ user.name }}" in c.prompt for c in stub.calls if c.template == "referee")
+    assert any("<<<ARCHITECTURE" in c.prompt and "{{ .Values.image }}" in c.prompt for c in stub.calls)
+
+    resumed = CliRunner().invoke(app, ["resume", str(output), "--json"])
+    assert resumed.exit_code == 0, resumed.output

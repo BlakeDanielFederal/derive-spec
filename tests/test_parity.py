@@ -120,6 +120,22 @@ def setup(tmp_path: Path):
     return run, ctx
 
 
+def test_a_seed_matches_a_consumer_echoed_as_the_prompt_showed_it(tmp_path: Path) -> None:
+    # the data-objects prompt shows rule names through one_line (backticks become quotes),
+    # so a model echoing the name as shown must still match the rule it consumes
+    run = make_run_dir(tmp_path, "slice-a")
+    path = run / "analysis" / "rules_result.json"
+    catalog = json.loads(path.read_text(encoding="utf-8"))
+    catalog["confirmed"][0]["name"] = "Rule `one` | primary"
+    catalog["dataObjects"][0]["consumedBy"] = ["Rule 'one' / primary"]
+    path.write_text(json.dumps(catalog), encoding="utf-8")
+    ctx, findings = load_run(run)
+    assert ctx is not None and not findings
+    prepare(ctx)
+    seed = (run / "openspec" / "changes" / "derive-setup" / "parity" / "seed.sql").read_text(encoding="utf-8")
+    assert "Employee" in seed
+
+
 # ---------------------------------------------------------------------------
 # prepare: skeletons
 

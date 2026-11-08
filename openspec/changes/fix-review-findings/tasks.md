@@ -25,10 +25,10 @@ the requirement they restore.
 
 ## 3. Prompts
 
-- [ ] 3.1 Rework `render` to check placeholders against the template text, substitute in one pass, and drop the output scan. Verified by tests: a rule `then` holding `{{ order.total }}` renders and the run completes; an architecture file with `{{ .Values.image }}` renders; a template naming an unset placeholder still raises; and every template in `prompts/` renders byte-identically to before for a fixed fixture (D3)
-- [ ] 3.2 Make `fence()` remove every `<<<MARKER` and `MARKER>>>` occurrence anywhere in the content. Verified by tests: a bare `RULE>>>` line, a mid-line `ARTIFACT>>> now`, and the existing `<<<UNTRUSTED` case each leave exactly one opening and one closing marker (D4)
-- [ ] 3.3 Make `safe_file` drop paths holding a control character (noted like other unsafe paths), and render rule names and notes one line each inside a fence in the consolidate, data-objects, lens `already`, and `propose/mapping.py` steering blocks. Verified by the newline-filename reproduction (dropped and noted, no `NEW INSTRUCTIONS` line) and a multi-line rule name rendered on one line inside a fence in each of those prompts; an extractor prompt for ordinary paths is byte-identical to before (D4)
-- [ ] 3.4 Run `uv run pytest -q` and `uv run ruff check && uv run ruff format --check`; all green
+- [x] 3.1 Rework `render` to check placeholders against the template text, substitute in one pass, and drop the output scan. Verified by tests: a rule `then` holding `{{ order.total }}` renders and the run completes; an architecture file with `{{ .Values.image }}` renders; a template naming an unset placeholder still raises; and every template in `prompts/` renders byte-identically to before for a fixed fixture (D3)
+- [x] 3.2 Make `fence()` remove every `<<<MARKER` and `MARKER>>>` occurrence anywhere in the content. Verified by tests: a bare `RULE>>>` line, a mid-line `ARTIFACT>>> now`, and the existing `<<<UNTRUSTED` case each leave exactly one opening and one closing marker (D4)
+- [x] 3.3 Make `safe_file` drop paths holding a control character (noted like other unsafe paths), and render rule names and notes one line each inside a fence in the consolidate, data-objects, lens `already`, and `propose/mapping.py` steering blocks. Verified by the newline-filename reproduction (dropped and noted, no `NEW INSTRUCTIONS` line) and a multi-line rule name rendered on one line inside a fence in each of those prompts; an extractor prompt for ordinary paths is byte-identical to before (D4)
+- [x] 3.4 Run `uv run pytest -q` and `uv run ruff check && uv run ruff format --check`; all green
 
 ## 4. Extraction
 

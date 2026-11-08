@@ -53,7 +53,7 @@ from derive_spec_v2.models.state import RunStateDoc, SourceSnapshot, StageStatus
 from derive_spec_v2.prompts import render, untrusted_block
 from derive_spec_v2.runner import Runner, RunnerCall, RunnerUnavailable, run_keyed
 from derive_spec_v2.state import Journal, StateStore
-from derive_spec_v2.textio import fence, sha256_text, write_text_atomic
+from derive_spec_v2.textio import fence, one_line, sha256_text, write_text_atomic
 from derive_spec_v2.util import chunked
 
 ANALYSIS_SUBDIR = "analysis"
@@ -185,7 +185,12 @@ def lens_call(
     lens: str, brief: str, round_number: int, files: list[str], already: list[str], source: Path, cfg: Config
 ) -> RunnerCall:
     file_list = "\n".join(f"- `{f}`" for f in files)
-    already_list = "\n".join(f"- {name}" for name in already[-200:]) or "- (nothing yet)"
+    # names from earlier replies: one line each, fenced (D4)
+    already_list = (
+        fence("CATALOG", "\n".join(f"- {one_line(name)}" for name in already[-200:]))
+        if already
+        else "- (nothing yet)"
+    )
     prompt = render(
         "extract_lens.md",
         untrusted=untrusted_block(),
@@ -215,8 +220,10 @@ def referee_call(rules: list[RuleCard], source: Path, cfg: Config) -> RunnerCall
 
 
 def consolidate_call(chunk: list[RuleCard], source: Path, cfg: Config) -> RunnerCall:
-    numbered = "\n".join(f"{i}. {rule.name} ({rule.source})" for i, rule in enumerate(chunk, start=1))
-    prompt = render("consolidate.md", untrusted=untrusted_block(), rules=numbered)
+    numbered = "\n".join(
+        f"{i}. {one_line(rule.name)} ({rule.source})" for i, rule in enumerate(chunk, start=1)
+    )
+    prompt = render("consolidate.md", untrusted=untrusted_block(), rules=fence("CATALOG", numbered))
     return _call(
         "consolidate",
         prompt,
@@ -249,7 +256,9 @@ def dto_call(rule_names: list[str], source: Path, cfg: Config) -> RunnerCall:
         "data_objects.md",
         untrusted=untrusted_block(),
         source=str(source),
-        rule_names="\n".join(f"- {name}" for name in rule_names) or "- (none)",
+        rule_names=fence("CATALOG", "\n".join(f"- {one_line(name)}" for name in rule_names))
+        if rule_names
+        else "- (none)",
     )
     return _call(
         "data_objects", prompt, {"rules": rule_names}, source, cfg, DataObjectsResult, "data-objects"

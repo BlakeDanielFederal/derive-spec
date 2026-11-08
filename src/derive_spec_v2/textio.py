@@ -53,14 +53,19 @@ def normalize_ws(value: object) -> str:
 
 
 def fence(marker: str, content: str) -> str:
-    """Wrap untrusted content so an embedded marker line cannot close the fence.
+    """Wrap untrusted content so an embedded marker cannot open or close the fence.
 
-    Port of the plugin's fence(): any line that is just ``<<<MARKER`` or
-    ``MARKER>>>`` (optionally quoted/prefixed) inside the content is stripped.
+    Port of the plugin's fence(): a line that is just a (doubled or quoted)
+    marker is stripped, then every ``<<<MARKER`` and ``MARKER>>>`` left anywhere
+    in the content is removed — until none remains, so a removal cannot
+    reassemble one (D4). Content without markers is unchanged.
     """
     strip_re = re.compile(rf"^\s*<?<<<?{re.escape(marker)}>?>?\s*$", re.MULTILINE)
-    body = strip_re.sub("", content).strip()
-    return f"<<<{marker}\n{body}\n{marker}>>>"
+    body = strip_re.sub("", content)
+    opening, closing = f"<<<{marker}", f"{marker}>>>"
+    while opening in body or closing in body:
+        body = body.replace(opening, "").replace(closing, "")
+    return f"<<<{marker}\n{body.strip()}\n{marker}>>>"
 
 
 def read_text(path: Path) -> str:
