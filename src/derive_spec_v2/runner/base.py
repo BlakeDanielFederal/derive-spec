@@ -23,6 +23,8 @@ from derive_spec_v2.textio import canonical_json, sha256_text
 # Tools a read-only call denies: writing anything, running shell commands, or
 # reaching the network. Reading (Read/Grep/Glob) stays available.
 READ_ONLY_DENY = "Write,Edit,MultiEdit,NotebookEdit,Bash,TodoWrite,WebFetch,WebSearch"
+# The only tools a read-only claude call is offered (``--tools``, D8).
+READ_ONLY_TOOLS = "Read,Grep,Glob"
 
 
 @dataclass(frozen=True)
@@ -63,23 +65,30 @@ class RunnerResult:
     duration_s: float
     cost_usd: float | None = None
     timed_out: bool = False
+    start_failed: bool = False  # the process never started (OSError): stderr names why
 
     @property
     def ok(self) -> bool:
-        return self.exit_code == 0 and not self.timed_out
+        return self.exit_code == 0 and not self.timed_out and not self.start_failed
 
 
 class RunnerUnavailable(RuntimeError):
     """The runner could not reach its model: every attempt came back silent
-    (non-zero exit, timeout, or an error envelope with no reply — a rate limit,
-    an outage, missing credits). Raised INSTEAD of journaling a null payload:
-    the model never had its chance, so a resume must re-run the call once the
-    runner is healthy again."""
+    (non-zero exit or timeout without a valid reply, or an error envelope — a
+    rate limit, an outage, missing credits). Raised INSTEAD of journaling a null
+    payload: the model never had its chance, so a resume must re-run the call
+    once the runner is healthy again.
 
-    def __init__(self, label: str, detail: str) -> None:
+    ``code`` is the finding the CLI records for the stop (exit 2 either way):
+    ``E_RUNNER_UNAVAILABLE`` for an outage, ``E_RUNNER_TIMEOUT`` when every
+    silent attempt timed out (raise ``runner.timeout_s`` and resume),
+    ``E_RUNNER_FAILED`` when the runner process could not start at all."""
+
+    def __init__(self, label: str, detail: str, *, code: str = "E_RUNNER_UNAVAILABLE") -> None:
         super().__init__(f"{label}: {detail}" if label else detail)
         self.label = label
         self.detail = detail
+        self.code = code
 
 
 class Runner(ABC):
@@ -142,8 +151,10 @@ class Runner(ABC):
         except subprocess.TimeoutExpired as exc:
             out = exc.stdout if isinstance(exc.stdout, str) else ""
             return RunnerResult(124, out, "timed out", call.timeout_s, timed_out=True)
-        except FileNotFoundError as exc:
-            return RunnerResult(127, "", f"runner binary not found: {exc}", 0.0)
+        except OSError as exc:
+            # missing or non-executable binary, or an argv past the OS limit (the
+            # prompt rides in argv for some adapters): no process, no reply
+            return RunnerResult(127, "", str(exc), 0.0, start_failed=True)
         return RunnerResult(
             exit_code=proc.returncode,
             stdout=proc.stdout,

@@ -6,8 +6,9 @@ repair attempts (schema findings fed back); the final payload — or None, for a
 call that exhausted its retries — is journaled so a resume never re-spends it.
 
 A null is only ever the MODEL's failure. When the RUNNER never reaches the
-model (every attempt silent: rate limit, outage, credits), nothing is journaled
-and ``RunnerUnavailable`` stops the run resumable instead.
+model (every attempt silent: rate limit, outage, credits, timeouts) or cannot
+start at all, nothing is journaled and ``RunnerUnavailable`` (carrying its
+finding code) stops the run resumable instead.
 """
 
 from __future__ import annotations
@@ -69,6 +70,14 @@ def _journaled(payload: BaseModel | dict[str, Any] | None) -> Any:
     return payload
 
 
+def _halted(call: RunnerCall, budgets: Budgets) -> RunnerUnavailable:
+    """The stop a halted run reports from any call: the one that halted it."""
+    cause = budgets.halt_cause
+    if isinstance(cause, RunnerUnavailable):
+        return RunnerUnavailable(cause.label, cause.detail, code=cause.code)
+    return RunnerUnavailable(call.label, budgets.halted or "the runner was halted")
+
+
 def run_keyed(
     runner: Runner,
     call: RunnerCall,
@@ -84,11 +93,13 @@ def run_keyed(
     - a REPLY that fails the schema is the model's problem: it gets a repair
       prompt, and after ``1 + retries`` such replies the call is journaled as
       exhausted (``null`` — a coverage gap a resume never re-spends);
-    - a SILENT attempt (non-zero exit, timeout, error envelope, empty reply) is
-      the runner's problem: it is retried with the SAME prompt (a repair suffix
-      cannot fix an outage), and if the model never gets its full repair budget
-      nothing is journaled — ``RunnerUnavailable`` halts the budgets so the run
-      stops resumable instead of poisoning the journal with nulls.
+    - a SILENT attempt (error envelope, empty reply, or a non-zero exit or
+      timeout whose text does not validate — an error printed on stdout is not
+      an answer) is the runner's problem: it is retried with the SAME prompt (a
+      repair suffix cannot fix an outage), and if the model never gets its full
+      repair budget nothing is journaled — ``RunnerUnavailable`` halts the
+      budgets so the run stops resumable instead of poisoning the journal with
+      nulls.
     """
     key = call.call_hash(runner.name, runner.default_model)
     if journal.completed(key):
@@ -105,12 +116,19 @@ def run_keyed(
     all_findings: list[Finding] = []
     cost_usd_total = 0.0
     duration_total = 0.0
+    timeouts = 0  # silent attempts that ran out of runner.timeout_s
     last_silence = "no reply"
     while replies < max_attempts and silent < max_attempts:
-        halted = budgets.halted
-        if halted:
-            raise RunnerUnavailable(call.label, halted)
+        if budgets.halted:
+            raise _halted(call, budgets)
         result = runner.run(call.with_prompt(prompt))
+        if result.start_failed:
+            # a setup error, not an outage: no retry can start it, nothing is journaled
+            stop = RunnerUnavailable(
+                call.label, f"the runner could not start: {result.stderr}", code="E_RUNNER_FAILED"
+            )
+            budgets.halt(stop.detail, cause=stop)
+            raise stop
         budgets.tick(calls=1, cost_usd=result.cost_usd)
         cost_usd_total += result.cost_usd or 0.0
         duration_total += result.duration_s
@@ -119,14 +137,17 @@ def run_keyed(
         if result.timed_out:
             detail += " (timed out)"
         detail += f": {runner.error_text(result)}"
-        if not result.ok or not text:
+        candidate, findings = parse_reply(text, call.schema_model, element=call.label) if text else (None, [])
+        if not text or (not result.ok and candidate is None):
+            # the runner failed and left no valid answer: silent, whatever it printed
             all_findings.append(error("E_RUNNER_FAILED", detail, element=call.label))
-        if not text:
             silent += 1
+            timeouts += result.timed_out
             last_silence = detail
             continue
         replies += 1
-        candidate, findings = parse_reply(text, call.schema_model, element=call.label)
+        if not result.ok:  # a failed exit that still delivered a valid answer
+            all_findings.append(error("E_RUNNER_FAILED", detail, element=call.label))
         all_findings.extend(findings)
         if candidate is not None:
             payload = candidate
@@ -141,8 +162,16 @@ def run_keyed(
     if payload is None and replies < max_attempts:
         # the runner ran out, not the model: leave the call un-journaled so a
         # resume re-runs it, and stop every sibling before it spawns
-        budgets.halt(last_silence)
-        raise RunnerUnavailable(call.label, last_silence)
+        if timeouts == silent:
+            detail = (
+                f"{call.label or 'the call'}: {silent} of {silent + replies} attempt(s) timed out "
+                f"(runner.timeout_s {call.timeout_s})"
+            )
+            stop = RunnerUnavailable(call.label, detail, code="E_RUNNER_TIMEOUT")
+        else:
+            stop = RunnerUnavailable(call.label, last_silence)
+        budgets.halt(stop.detail, cause=stop)
+        raise stop
 
     ok = payload is not None
     if not ok:

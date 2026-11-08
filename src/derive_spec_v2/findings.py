@@ -92,6 +92,8 @@ CODES: dict[str, str] = {
     "W_CARRY_AFTER_PROPOSE": "carried answers arrived after the group's change was drafted; re-draft it "
     "to apply them",
     "W_TRACKER_STALE_RETIRED": "tracker.toml retires a run directory that no longer exists",
+    "W_RUNNER_ISOLATION": "the claude CLI does not document --tools or --safe-mode, so read-only calls "
+    "cannot be isolated from the repository's and the user's claude configuration",
     "W_CATALOG_FOLDED_CONFIRMED": "the catalog lists rules as both folded into another rule and "
     "confirmed (extracted before merged duplicates were removed); re-derive for a clean catalog",
 }

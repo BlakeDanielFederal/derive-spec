@@ -2,16 +2,24 @@
 
 Verified against claude 2.1.311: ``-p``, ``--input-format text``,
 ``--output-format json`` (single result envelope with ``result`` and
-``total_cost_usd``), ``--model``, ``--disallowedTools``. Read-only calls deny
-every writing/shell/network tool; the orchestrator writes files, never the
-runner.
+``total_cost_usd``), ``--model``, ``--disallowedTools``; and against 2.1.319:
+``--tools``, ``--safe-mode``, ``--strict-mcp-config``.
+
+A read-only call is isolated (D8): ``--tools Read,Grep,Glob`` offers only the
+file-reading tools; ``--safe-mode`` loads no CLAUDE.md, hooks, skills, plugins
+or MCP servers — neither the legacy repo's (the cwd) nor the user's own — while
+auth, model selection and the built-in tools work normally; ``--strict-mcp-config``
+skips every MCP configuration; ``--disallowedTools`` stays as a second guard.
+``--bare`` is NOT used: it skips the keychain login real runs depend on. The
+orchestrator writes files, never the runner. ``ds2 doctor`` warns
+(``W_RUNNER_ISOLATION``) when ``claude --help`` lacks ``--tools`` or ``--safe-mode``.
 """
 
 from __future__ import annotations
 
 import json
 
-from derive_spec_v2.runner.base import READ_ONLY_DENY, Runner, RunnerCall, RunnerResult
+from derive_spec_v2.runner.base import READ_ONLY_DENY, READ_ONLY_TOOLS, Runner, RunnerCall, RunnerResult
 
 
 class ClaudeRunner(Runner):
@@ -26,6 +34,7 @@ class ClaudeRunner(Runner):
         if call.max_turns:
             argv += ["--max-turns", str(call.max_turns)]
         if call.read_only:
+            argv += ["--tools", READ_ONLY_TOOLS, "--safe-mode", "--strict-mcp-config"]
             argv += ["--disallowedTools", READ_ONLY_DENY]
         return argv
 

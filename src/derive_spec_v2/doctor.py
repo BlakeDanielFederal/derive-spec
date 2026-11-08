@@ -1,23 +1,48 @@
 """Doctor — environment checks before a run.
 
 Reports (never fixes): python version, openspec CLI presence, each runner CLI,
-and the selected runner's usability. Findings carry the failures; the report
-dict carries the details for --json output.
+and the selected runner's usability — for claude, whether its ``--help``
+documents the flags read-only isolation needs (D8). Findings carry the failures;
+the report dict carries the details for --json output.
 """
 
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
 from typing import Any
 
 from derive_spec_v2.config import Config
-from derive_spec_v2.findings import Finding, error
+from derive_spec_v2.findings import Finding, error, warning
 from derive_spec_v2.runner import CUSTOM_ENV_VAR
 
 RUNNER_BINARIES = ("claude", "copilot", "codex", "gemini")
+
+# The flags a read-only claude call needs to be isolated (runner/claude.py).
+CLAUDE_ISOLATION_FLAGS = ("--tools", "--safe-mode")
+
+
+def _claude_help() -> str | None:
+    """``claude --help`` (no model call), or None when it cannot be read."""
+    try:
+        proc = subprocess.run(["claude", "--help"], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return proc.stdout + proc.stderr
+
+
+def claude_isolation_missing(help_text: str | None) -> list[str]:
+    """The isolation flags the help text does not document (all of them when unreadable)."""
+    if help_text is None:
+        return list(CLAUDE_ISOLATION_FLAGS)
+    return [
+        flag
+        for flag in CLAUDE_ISOLATION_FLAGS
+        if not re.search(rf"(?<![\w-]){re.escape(flag)}(?![\w-])", help_text)
+    ]
 
 
 def run_doctor(config: Config) -> tuple[list[Finding], dict[str, Any]]:
@@ -54,6 +79,19 @@ def run_doctor(config: Config) -> tuple[list[Finding], dict[str, Any]]:
         findings.append(
             error("E_RUNNER_FAILED", f"selected runner '{runner_type}' is not installed", element="doctor")
         )
+    elif runner_type == "claude":
+        missing = claude_isolation_missing(_claude_help())
+        check("claude:isolation", not missing, "missing " + ", ".join(missing) if missing else "ok")
+        if missing:
+            findings.append(
+                warning(
+                    "W_RUNNER_ISOLATION",
+                    f"`claude --help` lacks {' and '.join(missing)}: read-only calls rely on these to offer "
+                    "only Read,Grep,Glob and to load no CLAUDE.md, hooks, skills, plugins or MCP servers; "
+                    "upgrade the claude CLI",
+                    element="doctor",
+                )
+            )
     if runner_type == "custom" and not (os.environ.get(CUSTOM_ENV_VAR) or config.runner.command):
         findings.append(
             error("E_CONFIG", "custom runner needs runner.command or DS2_RUNNER_CMD", element="doctor")

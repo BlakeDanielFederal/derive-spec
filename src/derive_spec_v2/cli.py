@@ -228,13 +228,15 @@ def _stage_done(state: RunStateDoc, stage: str, resume: bool) -> bool:
 def _stopped_by_runner(
     exc: RunnerUnavailable, findings: list[Finding], store: StateStore, state: RunStateDoc
 ) -> None:
-    """The runner could not reach its model: record why, persist the state the
-    stage got to, and leave the stage pending — `ds2 resume` picks it up."""
+    """The runner could not reach its model: record why (the stop's own code),
+    persist the state the stage got to, and leave the stage pending — `ds2
+    resume` picks it up."""
+    remedy = "raise runner.timeout_s" if exc.code == "E_RUNNER_TIMEOUT" else "fix the runner"
     findings.append(
         error(
-            "E_RUNNER_UNAVAILABLE",
+            exc.code,
             f"{exc.detail} — stopped with nothing journaled for this call; "
-            f"fix the runner, then `ds2 resume {state.outputDir}`",
+            f"{remedy}, then `ds2 resume {state.outputDir}`",
             element=exc.label or None,
         )
     )
@@ -250,7 +252,8 @@ def _run_all_stages(
     state: RunStateDoc,
     resume: bool,
     findings: list[Finding],
-) -> None:
+) -> bool:
+    """Run every stage not yet done; True when the runner stopped the run (exit 2)."""
     runner = _runner_for(cfg)
     from derive_spec_v2.extract.pipeline import run_extract
     from derive_spec_v2.group import run_group
@@ -273,7 +276,7 @@ def _run_all_stages(
             if outcome.catalog is None and not state.extract.counts:
                 state.extract.status = StageStatus.FAILED
                 store.save(state)
-                return  # nothing to group
+                return False  # nothing to group
         if not _stage_done(state, "group", resume):
             outcome = run_group(
                 source=source,
@@ -289,7 +292,7 @@ def _run_all_stages(
             if outcome.groupings is None:
                 state.group.status = StageStatus.FAILED
                 store.save(state)
-                return
+                return False
         if not _stage_done(state, "propose", resume):
             outcome = run_propose(
                 source=source,
@@ -304,6 +307,8 @@ def _run_all_stages(
             store.save(state)
     except RunnerUnavailable as exc:
         _stopped_by_runner(exc, findings, store, state)
+        return True
+    return False
 
 
 def _report_for(output: Path, state: RunStateDoc, findings: list[Finding], calls: int = 0) -> str:
@@ -333,6 +338,7 @@ def _exit_code(state: RunStateDoc, findings: list[Finding]) -> int:
         "E_OPENSPEC_MISSING",
         "E_CONFIG",
         "E_RUNNER_UNAVAILABLE",
+        "E_RUNNER_TIMEOUT",
         "E_EXTRACT_PARTIAL",
     }
     if any(f.level == "error" and f.code in setup_errors for f in findings):
@@ -850,7 +856,7 @@ def run(
         resume=resume,
         force=force,
     )
-    _run_all_stages(cfg, src, out, journal, budgets, state, resume, findings)
+    stopped = _run_all_stages(cfg, src, out, journal, budgets, state, resume, findings)
     report_text = _report_for(out, state, findings, budgets.calls)
     write_report(out, report_text)
     StateStore(out).save(state)
@@ -866,7 +872,7 @@ def run(
         "changes": [{"id": c.changeId, "status": c.status} for c in state.propose.changes],
         "report": str(out / REPORT_FILENAME),
     }
-    _emit(payload, findings, as_json=json_output, exit_code=_exit_code(state, findings))
+    _emit(payload, findings, as_json=json_output, exit_code=2 if stopped else _exit_code(state, findings))
 
 
 @app.command()

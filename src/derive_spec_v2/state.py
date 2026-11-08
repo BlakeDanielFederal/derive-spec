@@ -67,10 +67,18 @@ class Journal:
 
     def append(self, record: dict[str, Any]) -> None:
         record = {**record, "at": _now()}
+        line = json.dumps(record, ensure_ascii=False)
+        try:
+            line.encode("utf-8")
+        except UnicodeEncodeError:
+            # a lone surrogate (a reply's "\\ud83d" escape, half an emoji) has no utf-8
+            # form: escape the whole line instead, so every validated reply is journaled
+            # and replays as the same string
+            line = json.dumps(record, ensure_ascii=True)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with FileLock(str(self.path) + ".lock"):
             with open(self.path, "a", encoding="utf-8") as handle:
-                handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+                handle.write(line + "\n")
                 handle.flush()
 
     def append_call(self, key: str, **meta: Any) -> None:

@@ -137,10 +137,12 @@ There are no human gates. Failures degrade, never abort:
   and listed in the report;
 - an openspec gate failure gets up to 3 feedback repairs, then the change is
   recorded gate-failed;
-- a runner that cannot reach its model (rate limit, outage, missing credits —
-  every attempt silent) is **not** a failed unit: nothing is journaled for the
-  call, the run stops with `E_RUNNER_UNAVAILABLE` (exit 2, state saved) and
-  `ds2 resume <output>` re-runs exactly that call once the runner is healthy.
+- a runner that cannot reach its model (rate limit, outage, missing credits,
+  timeouts — every attempt silent) or cannot start is **not** a failed unit:
+  nothing is journaled for the call, the run stops with `E_RUNNER_UNAVAILABLE`,
+  `E_RUNNER_TIMEOUT` or `E_RUNNER_FAILED` (exit 2, state saved) and
+  `ds2 resume <output>` re-runs exactly that call once the runner is healthy
+  (see [Runners](#runners)).
 
 Resume is exact: every runner call is journaled by a deterministic hash, so
 `ds2 resume` replays completed calls without re-spending them. The hash covers
@@ -600,11 +602,38 @@ explanation. CLI flags override config values.
 
 | runner | invocation | notes |
 |---|---|---|
-| claude | `claude -p --output-format json` (prompt on stdin) | read-only enforced via `--disallowedTools`; cost tracked |
+| claude | `claude -p --output-format json` (prompt on stdin) | read-only calls isolated (below); cost tracked |
 | copilot | `copilot -p <prompt> --silent` | no CLI read-only mode: prompt discipline + cwd + orchestrator-writes |
-| codex | `codex exec --sandbox read-only` | written from docs; not exercised locally |
+| codex | `codex exec --sandbox read-only <prompt>` | written from docs; not exercised locally; prompt stays in argv (stdin `-` unverified) |
 | gemini | `gemini <prompt>` | written from docs; not exercised locally |
 | custom | config `runner.command` or `DS2_RUNNER_CMD` | `{prompt}` placeholder or stdin; the guaranteed escape hatch |
+
+**Read-only isolation (claude).** A read-only call adds `--tools Read,Grep,Glob
+--safe-mode --strict-mcp-config` and keeps `--disallowedTools` as a second guard:
+the model is offered only the file-reading tools, and no CLAUDE.md, hooks,
+skills, plugins or MCP servers load — neither the legacy repo's nor your own
+`~/.claude` customizations, so pipeline calls are reproducible. Auth (claude's
+own login), model selection and the built-in tools work as usual; `--bare` is
+not used because it skips the keychain login. `ds2 doctor` warns
+`W_RUNNER_ISOLATION` when `claude --help` lacks `--tools` or `--safe-mode`.
+
+**Model failure vs runner failure.** A reply is the model's answer only when it
+validates against the call's result shape (every required top-level field;
+unknown keys ignored; the JSON object is taken from surrounding prose). A reply
+that fails gets up to 2 repair prompts, then the call is journaled as exhausted
+(`E_RETRY_EXHAUSTED`, never re-run). Everything else is a *silent* attempt —
+an error envelope, an empty reply, or a non-zero exit or timeout whose text does
+not validate (an error printed on stdout is not an answer) — retried with the
+same prompt. When the model never gets its full repair budget, nothing is
+journaled for the call, the budgets halt, and the run stops with exit 2 and
+`ds2 resume <output>` re-runs the call:
+
+- `E_RUNNER_UNAVAILABLE` — an outage (rate limit, missing credits, …);
+- `E_RUNNER_TIMEOUT` — every silent attempt hit `runner.timeout_s`: the finding
+  names the call and the limit; raise it and resume;
+- `E_RUNNER_FAILED` — the runner process could not start (binary missing or not
+  executable, or an argument list too long for a prompt passed in argv): the
+  finding names the OS error. No retry; fix the runner and resume.
 
 ## Tests
 

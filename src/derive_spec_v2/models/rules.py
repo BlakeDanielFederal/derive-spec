@@ -96,9 +96,13 @@ class RuleCard(BaseModel):
 
 
 class ExtractorResult(BaseModel):
-    """One extractor call's reply: rule cards plus what it saw."""
+    """One extractor call's reply: rule cards plus what it saw.
 
-    rules: list[RuleCard] = Field(default_factory=list)
+    Every result shape REQUIRES its main field (D5): a wrapped reply, a key typo,
+    or a CLI event object then fails validation and gets a repair instead of
+    validating as an empty result. Unknown top-level keys stay ignored."""
+
+    rules: list[RuleCard]
     coveredAreas: list[str] = Field(default_factory=list)
     injectionSuspects: list[str] = Field(default_factory=list)
 
@@ -119,7 +123,7 @@ class RefereeVerdict(BaseModel):
 
 
 class RefereeBatch(BaseModel):
-    verdicts: list[RefereeVerdict] = Field(default_factory=list)
+    verdicts: list[RefereeVerdict]
 
 
 class P0Judgement(BaseModel):
@@ -149,7 +153,7 @@ class DataObject(BaseModel):
 
 
 class DataObjectsResult(BaseModel):
-    dataObjects: list[DataObject] = Field(default_factory=list)
+    dataObjects: list[DataObject]
 
 
 class ConsolidateGroup(BaseModel):
@@ -160,7 +164,7 @@ class ConsolidateGroup(BaseModel):
 
 
 class ConsolidateGroups(BaseModel):
-    groups: list[ConsolidateGroup] = Field(default_factory=list)
+    groups: list[ConsolidateGroup]
 
 
 class FoldedRule(BaseModel):

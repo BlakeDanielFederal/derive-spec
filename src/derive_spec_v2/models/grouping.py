@@ -13,7 +13,7 @@ CAPABILITY_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*(/[a-z0-9]+(-[a-z0-9]+)*)*$"
 class BootstrapSelection(BaseModel):
     """The B0 call's reply: rule ids needed for initial setup and scaffolding."""
 
-    ruleIds: list[str] = Field(default_factory=list)
+    ruleIds: list[str]
     rationale: str = ""
 
 
@@ -52,7 +52,7 @@ class Grouping(BaseModel):
 class GroupingsChunk(BaseModel):
     """One grouping call's reply (over a chunk of rule cards)."""
 
-    groups: list[Grouping] = Field(default_factory=list)
+    groups: list[Grouping]
 
 
 class GroupingsFile(BaseModel):

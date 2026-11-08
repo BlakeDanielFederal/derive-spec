@@ -107,3 +107,14 @@ def test_state_extract_stage_defaults(tmp_path: Path) -> None:
 
 def test_state_load_missing_returns_none(tmp_path: Path) -> None:
     assert StateStore(tmp_path).load() is None
+
+
+def test_journal_appends_a_payload_holding_a_lone_surrogate(tmp_path: Path) -> None:
+    # json.loads accepts the escape "\ud83d" (half an emoji); utf-8 cannot encode it raw
+    payload = {"rules": [{"name": "Emoji cut \ud83d"}], "note": "café"}
+    journal = Journal(tmp_path / "journal.jsonl")
+    journal.append_result("k1", payload, ok=True)
+    journal.append_result("k2", {"note": "café"}, ok=True)
+    text = (tmp_path / "journal.jsonl").read_text(encoding="utf-8")  # still valid utf-8
+    assert "\\ud83d" in text and '"note": "café"' in text  # only the surrogate line is escaped
+    assert Journal(tmp_path / "journal.jsonl").lookup("k1") == payload

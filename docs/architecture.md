@@ -49,16 +49,29 @@ flowchart LR
     RK --> J{{journal.jsonl\nkeyed by call hash}}
     J -- replay hit --> RK
     RK -- miss --> R[Runner adapter]
-    R --> C[claude -p --output-format json]
+    R --> C["claude -p --output-format json\nread-only: --tools Read,Grep,Glob\n--safe-mode --strict-mcp-config\n+ --disallowedTools"]
     R --> CO[copilot -p --silent]
-    R --> CX[codex exec --json]
-    R --> G[gemini -p]
+    R --> CX[codex exec --sandbox read-only]
+    R --> G[gemini prompt]
     R --> X[custom command\nDS2_RUNNER_CMD]
-    R --> PARSE[parse.py\nJSON extract + pydantic validate]
+    R --> PARSE[parse.py\nfirst candidate that validates:\nwhole text, fences, JSONL, balanced spans]
     PARSE -- schema failure, ≤2 repairs --> R
     PARSE -- payload --> RK
-    R -- "silent attempt: exit≠0, timeout,\nerror envelope — same prompt, ≤3×" --> UN[RunnerUnavailable\nnothing journaled · budgets halt\nE_RUNNER_UNAVAILABLE, exit 2, resumable]
+    R -- "silent attempt: error envelope, empty reply,\nexit≠0 or timeout without a valid reply —\nsame prompt, ≤3×" --> UN[RunnerUnavailable\nnothing journaled · budgets halt · exit 2\nE_RUNNER_UNAVAILABLE or E_RUNNER_TIMEOUT]
+    R -- "cannot start (OSError):\nno retry" --> SF[RunnerUnavailable\nE_RUNNER_FAILED names the OS error\nnothing journaled · exit 2]
 ```
+
+A reply is the model's answer only when it validates: every result shape
+requires its main field (`rules`, `verdicts`, `dataObjects`, `groups`,
+`ruleIds`, `content`) and ignores unknown keys, so a wrapped reply, a key typo
+or a CLI event object costs a repair instead of validating as empty. A failed
+exit counts as a reply only when its text validates. When every silent attempt
+timed out the stop is `E_RUNNER_TIMEOUT` (naming the call and
+`runner.timeout_s`), otherwise `E_RUNNER_UNAVAILABLE`; the code rides on the
+exception and on the budgets' halt, so a halted sibling reports the same stop.
+A read-only claude call loads no CLAUDE.md, hooks, skills, plugins or MCP
+servers (the repo's or the user's) and keeps claude's own login (no `--bare`);
+`ds2 doctor` warns `W_RUNNER_ISOLATION` when `claude --help` lacks the flags.
 
 Every call is JSON-in/JSON-out. `RunnerCall.call_hash()` = sha256 over
 (template name, canonical-JSON inputs, runner, model, schema). Spawn order is a
@@ -73,10 +86,12 @@ resume and the journal replays completed calls without re-spawning.
   keyed call; `lookup(key)` replays the payload (a null payload = a call that
   exhausted its retries — recorded as a coverage gap, never silently re-run).
 - A null is only ever the MODEL's failure. A call whose attempts are silent
-  (non-zero exit, timeout, error envelope, empty reply — a rate limit, an
-  outage, missing credits) is retried with the same prompt and, if the model
-  never gets its full repair budget, journals nothing: `RunnerUnavailable`
-  halts the budgets, the run exits 2 with `E_RUNNER_UNAVAILABLE`, and
+  (error envelope, empty reply, or a non-zero exit or timeout whose text does
+  not validate — a rate limit, an outage, missing credits, a slow model) is
+  retried with the same prompt and, if the model never gets its full repair
+  budget, journals nothing: `RunnerUnavailable` halts the budgets, the run
+  exits 2 with `E_RUNNER_UNAVAILABLE` (or `E_RUNNER_TIMEOUT` when every silent
+  attempt timed out; `E_RUNNER_FAILED` when the process could not start), and
   `ds2 resume <out>` re-runs exactly that call. `state.json` is written at run
   start, so even a run killed mid-stage has `ds2 status` / `ds2 resume`.
 - `ds2 resume <out>` re-enters `ds2 run --resume`. Any existing run continues

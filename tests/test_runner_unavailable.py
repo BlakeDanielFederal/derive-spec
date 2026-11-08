@@ -10,6 +10,7 @@ resume with a healthy runner finishes the stage.
 from __future__ import annotations
 
 import json
+import shlex
 from pathlib import Path
 
 import pytest
@@ -19,6 +20,7 @@ from typer.testing import CliRunner
 
 from derive_spec_v2.cli import app
 from derive_spec_v2.runner.base import RunnerResult
+from derive_spec_v2.runner.custom import CustomRunner
 from derive_spec_v2.state import Journal, StateStore
 
 FIXTURE = Path(__file__).parent / "fixtures" / "tiny-cobol"
@@ -118,14 +120,21 @@ def test_resume_passes_plain_values_for_every_run_parameter(tmp_path: Path, monk
     assert seen["resume"] is True and seen["pattern"] is None
 
 
+# exit 1 with the error on STDOUT: not an answer, so silent like the envelope above
+ERROR_ON_STDOUT = RunnerResult(1, "Error: 429 Too Many Requests", "", 0.0)
+
+
 @pytest.mark.openspec
-def test_ds2_resume_finishes_a_run_stopped_by_an_outage(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    down = StubRunner({"extract_lens": lambda call: RATE_LIMITED})
+@pytest.mark.parametrize("outage", [RATE_LIMITED, ERROR_ON_STDOUT], ids=["stderr", "stdout"])
+def test_ds2_resume_finishes_a_run_stopped_by_an_outage(tmp_path: Path, monkeypatch, outage) -> None:  # type: ignore[no-untyped-def]
+    down = StubRunner({"extract_lens": lambda call: outage})
     monkeypatch.setattr("derive_spec_v2.cli.get_runner", lambda cfg: down)
     output = tmp_path / "derived"
     cli = CliRunner()
     stopped = cli.invoke(app, ["run", str(FIXTURE), "--output", str(output), "-r", "claude", "--json"])
     assert stopped.exit_code == 2, stopped.output
+    assert "E_RUNNER_UNAVAILABLE" in {f["code"] for f in json.loads(stopped.output)["findings"]}
+    assert Journal(output / ".derive-spec" / "journal.jsonl").stats()["results"] == 0
 
     # exactly the command the finding and the report tell the operator to run
     healthy = make_full_stub()
@@ -210,3 +219,114 @@ def test_an_unscripted_stub_call_gets_the_smallest_valid_reply() -> None:
     assert minimal_reply(Needs) == {"items": [], "label": ""}
     assert Needs.model_validate(minimal_reply(Needs))
     assert minimal_reply(None) == {}
+
+
+def test_an_error_printed_on_stdout_with_a_failed_exit_is_an_outage(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    # a custom runner that exits 1 and prints its error on STDOUT: the old rule counted
+    # the text as the model's reply, spent the repairs on it, and journaled a null
+    attempts = tmp_path / "attempts.log"
+    script = f"echo attempt >> '{attempts}'; echo 'Error: 429 Too Many Requests'; exit 1"
+    monkeypatch.setenv("DS2_RUNNER_CMD", shlex.join(["sh", "-c", script]))
+    output = tmp_path / "derived"
+    cli = CliRunner()
+
+    stopped = cli.invoke(app, ["extract", str(FIXTURE), "--output", str(output), "-r", "custom", "--json"])
+    assert stopped.exit_code == 2, stopped.output
+    payload = json.loads(stopped.output)
+    unavailable = [f for f in payload["findings"] if f["code"] == "E_RUNNER_UNAVAILABLE"]
+    assert unavailable and "429 Too Many Requests" in unavailable[0]["message"]
+    assert 3 <= len(attempts.read_text(encoding="utf-8").splitlines()) <= 9
+
+    journal_text = (output / ".derive-spec" / "journal.jsonl").read_text(encoding="utf-8")
+    lines = [json.loads(line) for line in journal_text.splitlines()]
+    called = {line["key"] for line in lines if line["type"] == "call"}
+    assert called and not [line for line in lines if line["type"] == "result"]
+
+    # the resume runs those very calls: same runner name, same keys, now answered
+    healthy = make_full_stub()
+    healthy.name = "custom"
+    monkeypatch.setattr("derive_spec_v2.cli.get_runner", lambda cfg: healthy)
+    resumed = cli.invoke(
+        app, ["extract", str(FIXTURE), "--output", str(output), "-r", "custom", "--resume", "--json"]
+    )
+    assert resumed.exit_code == 0, resumed.output
+    journal = Journal(output / ".derive-spec" / "journal.jsonl")
+    assert all(journal.completed(key) for key in called)
+
+
+TIMED_OUT = RunnerResult(124, "", "timed out", 45.0, timed_out=True)
+
+
+@pytest.mark.parametrize("command", ["extract", "run"])
+def test_a_call_that_always_times_out_stops_with_e_runner_timeout(  # type: ignore[no-untyped-def]
+    tmp_path: Path, monkeypatch, command: str
+) -> None:
+    slow = StubRunner({"extract_lens": lambda call: TIMED_OUT})
+    monkeypatch.setattr("derive_spec_v2.cli.get_runner", lambda cfg: slow)
+    config = tmp_path / "ds2.yaml"
+    config.write_text("runner:\n  timeout_s: 45\n", encoding="utf-8")
+    output = tmp_path / "derived"
+    argv = [command, str(FIXTURE), "--output", str(output), "-r", "claude", "--config", str(config), "--json"]
+
+    result = CliRunner().invoke(app, argv)
+    assert result.exit_code == 2, result.output
+    findings = json.loads(result.output)["findings"]
+    timeouts = [f for f in findings if f["code"] == "E_RUNNER_TIMEOUT"]
+    assert timeouts and not [f for f in findings if f["code"] == "E_RUNNER_UNAVAILABLE"]
+    message = timeouts[0]["message"]
+    assert timeouts[0]["element"] in message and timeouts[0]["element"].startswith("extract:")
+    assert "runner.timeout_s 45" in message and f"ds2 resume {output}" in message
+    assert Journal(output / ".derive-spec" / "journal.jsonl").stats()["results"] == 0
+    state = StateStore(output).load()
+    assert state is not None and state.extract.status.value == "pending"
+
+
+def _cannot_start(kind: str, monkeypatch) -> CustomRunner:  # type: ignore[no-untyped-def]
+    if kind == "argv":  # the prompt rides in argv: past the OS limit exec fails with E2BIG
+        return CustomRunner(["true", "{prompt}" + "x" * 2_000_000])
+
+    def refuse(*args, **kwargs):  # noqa: ANN002, ANN003, ANN202
+        raise PermissionError(13, "Permission denied", "my-agent")
+
+    monkeypatch.setattr("derive_spec_v2.runner.base.subprocess.run", refuse)
+    return CustomRunner(["my-agent"])
+
+
+@pytest.mark.parametrize(
+    ("kind", "command", "named"),
+    [("argv", "extract", "Argument list too long"), ("permission", "run", "Permission denied")],
+)
+def test_a_runner_that_cannot_start_exits_2_with_e_runner_failed(  # type: ignore[no-untyped-def]
+    tmp_path: Path, monkeypatch, kind: str, command: str, named: str
+) -> None:
+    runner = _cannot_start(kind, monkeypatch)
+    monkeypatch.setattr("derive_spec_v2.cli.get_runner", lambda cfg: runner)
+    output = tmp_path / "derived"
+
+    result = CliRunner().invoke(app, [command, str(FIXTURE), "--output", str(output), "--json"])
+    assert result.exit_code == 2, result.output
+    assert result.exception is None or isinstance(result.exception, SystemExit)  # no traceback
+    failed = [f for f in json.loads(result.output)["findings"] if f["code"] == "E_RUNNER_FAILED"]
+    assert failed and named in failed[0]["message"]
+    assert Journal(output / ".derive-spec" / "journal.jsonl").stats()["results"] == 0
+
+
+def test_an_extract_whose_reply_holds_a_lone_surrogate_completes(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    # a reply carrying "\ud83d" (half an emoji): journaled, checkpointed, and rendered —
+    # scrubbed to U+FFFD at parse time, so no writer downstream can fail to encode it
+    from test_e2e_stub import FIXTURE, _lens
+
+    stub = make_full_stub()
+
+    def lens_with_surrogate(call):  # noqa: ANN001, ANN202
+        reply = json.dumps(_lens(call))
+        return reply.replace('"name": "', '"name": "\\ud83d ', 1)
+
+    stub.scripts["extract_lens"] = lens_with_surrogate
+    monkeypatch.setattr("derive_spec_v2.cli.get_runner", lambda cfg: stub)
+    output = tmp_path / "out"
+    result = CliRunner().invoke(app, ["extract", str(FIXTURE), "--output", str(output), "--json"])
+    assert result.exit_code == 0, result.output
+    cards = (output / "analysis" / "BUSINESS_RULES.md").read_text(encoding="utf-8")
+    assert "�" in cards
+    assert "\\ud83d" not in (output / "analysis" / "rules_result.json").read_text(encoding="utf-8")

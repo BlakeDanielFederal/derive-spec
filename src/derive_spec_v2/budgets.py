@@ -25,6 +25,7 @@ class Budgets:
         self._max_cost_usd = config.max_cost_usd
         self._lock = threading.Lock()
         self._halted: str | None = None
+        self._halt_cause: object | None = None
         self.calls = 0
         self.cost_usd = 0.0
 
@@ -50,10 +51,19 @@ class Budgets:
             if cost_usd is not None:
                 self.cost_usd += cost_usd
 
-    def halt(self, reason: str) -> None:
-        """Stop every further spawn: the runner cannot reach its model."""
+    def halt(self, reason: str, *, cause: object | None = None) -> None:
+        """Stop every further spawn: the runner cannot reach its model.
+
+        ``cause`` (the stopping error) lets a halted sibling report the SAME stop —
+        the call that failed and its finding code — instead of its own label."""
         with self._lock:
             self._halted = reason
+            self._halt_cause = cause
+
+    @property
+    def halt_cause(self) -> object | None:
+        with self._lock:
+            return self._halt_cause
 
     @property
     def halted(self) -> str | None:
