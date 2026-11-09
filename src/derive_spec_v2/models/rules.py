@@ -89,6 +89,9 @@ class RuleCard(BaseModel):
     edgeCases: list[str] = Field(default_factory=list)
     suspectedDefect: str | None = None
     smeQuestion: str | None = None
+    # the function, method or class enclosing the cited lines; "" at module level or when
+    # the extractor did not say (optional: an old reply shape needs no repair) (D11)
+    anchor: str = ""
     # Assigned downstream (never by a runner):
     ruleId: str | None = None
     alsoCited: list[str] = Field(default_factory=list)
@@ -108,6 +111,14 @@ class RuleCard(BaseModel):
     @classmethod
     def _coerce_text_fields(cls, value: object) -> object:
         return _text_or_join(value)
+
+    @field_validator("anchor", mode="before")
+    @classmethod
+    def _coerce_anchor(cls, value: object) -> object:
+        if value is None:
+            return ""
+        text = _text_or_join(value)
+        return " ".join(str(text).split()) if isinstance(text, str) else text
 
     @field_validator("edgeCases", mode="before")
     @classmethod
@@ -149,9 +160,10 @@ class RefereeVerdict(BaseModel):
     verdict: Literal["confirmed", "refuted", "wrong-citation"]
     reason: str
     correctedSource: str | None = None
+    correctedAnchor: str | None = None  # replaces the card's anchor on a confirmed or re-cited rule (D11)
     injectionSuspected: str | None = None
 
-    @field_validator("reason", "correctedSource", "injectionSuspected", mode="before")
+    @field_validator("reason", "correctedSource", "correctedAnchor", "injectionSuspected", mode="before")
     @classmethod
     def _coerce_text(cls, value: object) -> object:
         return _text_or_join(value)

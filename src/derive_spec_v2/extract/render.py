@@ -54,6 +54,8 @@ def render_rule_card(number: int, rule) -> str:  # noqa: ANN001 - RuleCard
             extras.append(cited)
     if extras:
         lines.append("**Also cited:** " + "; ".join(extras))
+    if getattr(rule, "anchor", ""):
+        lines.append(f"**Anchor:** {block(rule.anchor)}")
     lines += [
         f"**Plain English:** {one_line(rule.plainEnglish, 400)}",
         "**Specification:**",

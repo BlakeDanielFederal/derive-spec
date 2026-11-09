@@ -143,6 +143,7 @@ def _rule_block(rule: RuleCard, *, full: bool = False) -> str:
         f"name: {rule.name}",
         f"category: {rule.category} / priority: {rule.priority}",
         f"source: {rule.source}",
+        *([f"anchor: {rule.anchor}"] if rule.anchor else []),
         f"plainEnglish: {rule.plainEnglish}",
         f"given: {rule.given}",
         f"when: {rule.when}",

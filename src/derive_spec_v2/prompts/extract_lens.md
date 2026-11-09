@@ -19,8 +19,9 @@ Rules already catalogued — do NOT report these again; hunt for what they miss:
 
 For every NEW rule report: name, category (Calculation | Validation | Lifecycle
 | Policy), priority (P0 core purpose or costly/irreversible; P2 display; else
-P1), source (ONE citation "path:start-end" relative to the source root),
-plainEnglish, given/when/then, parameters (values; mask credentials AKIA****),
+P1), source (ONE citation "path:start-end" relative to the source root), anchor
+(the function, method, paragraph or class enclosing those lines; empty at
+module level), plainEnglish, given/when/then, parameters (values; mask credentials AKIA****),
 edgeCases, suspectedDefect (only when the legacy behavior looks wrong), and
 confidence (High | Medium | Low; below High requires smeQuestion).
 

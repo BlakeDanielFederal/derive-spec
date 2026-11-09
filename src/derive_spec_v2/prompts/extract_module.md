@@ -27,6 +27,8 @@ For every rule report:
   costly or irreversible; P2 when it is display or convenience; else P1
 - source: ONE citation "path:start-end" relative to the source root — the exact
   lines that implement the rule (never a comment about it)
+- anchor: the function, method, paragraph or class that encloses those lines
+  (`Class.method` where the language has one); empty at module level
 - plainEnglish: one sentence a business analyst would recognize
 - given / when / then: the specification (and: additional outcome if needed)
 - parameters: constants, rates and thresholds with their values; mask

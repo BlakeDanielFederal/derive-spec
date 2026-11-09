@@ -248,7 +248,14 @@ def _acceptance_payload(ctx: RunContext, change: Any, deps: list[Any], banner: s
         ]
         # every entry carries all five labels — the legacy-port template's shape
         lines.append("Edge cases: " + ("; ".join(rule.edgeCases) if rule.edgeCases else "none"))
-        lines += [f"Citation: `{rule.source}`", ""]
+        lines.append(f"Citation: `{rule.source}`")
+        # pointer lines (D10): written when the card recorded them; never part of the scenario hash
+        if rule.anchor:
+            lines.append(f"Anchor: {one_line(rule.anchor, 160)}")
+        extras = [c for c in (one_line(x, 200).strip("`") for x in rule.alsoCited) if c and c != rule.source]
+        if extras:
+            lines.append("Also cited: " + "; ".join(f"`{c}`" for c in extras))
+        lines.append("")
     return "\n".join(lines)
 
 

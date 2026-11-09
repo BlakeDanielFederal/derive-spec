@@ -27,6 +27,7 @@ def rule_card_block(rule: RuleCard) -> str:
         f"name: {one_line(rule.name, 120)}",
         f"category: {rule.category} / priority: {rule.priority}",
         f"citation: {rule.source}",
+        *([f"anchor: {one_line(rule.anchor, 160)}"] if rule.anchor else []),
         f"requirement (Then): {one_line(rule.then, 400)}",
         f"Given: {one_line(rule.given, 400)}",
         f"When: {one_line(rule.when, 400)}",

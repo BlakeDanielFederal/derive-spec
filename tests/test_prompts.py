@@ -47,6 +47,8 @@ TEMPLATES = sorted(p.name for p in files("derive_spec_v2.prompts").iterdir() if 
 # The four artifact_*.md drafting templates re-pinned once for group 6: the group fence (D4),
 # the workspace context/rules blocks (D25), trailing requirement keys (D26), gate issues (6.13).
 # A template edit changes every call key of that template: update a hash only on purpose.
+# add-test-first-port-closure (D11): extract_module/extract_lens ask for `anchor` and referee.md for
+# `correctedAnchor` — the three renderings and the extractor/lens/referee call keys changed once.
 RENDERED_BEFORE = {
     "artifact_design.md": "5345ddd99a81b5f253704b809a383d44b8e917176a239a977d161791d40f354c",
     "artifact_proposal.md": "a2857371cb439e0e8c79e438f3ae7d69b862feb428ffc451e7fff3a7aa67a7e7",
@@ -55,12 +57,12 @@ RENDERED_BEFORE = {
     "bootstrap_rules.md": "99e8b74bc8c44bba56422e409e49e4648d4055559972e16c7e7de74da1c2c53e",
     "consolidate.md": "f2fcd0dc18b2c9a4b09e9f92a8c2397433bbcda26818a8aced5fc34cc7782f28",
     "data_objects.md": "cf2472890ba10da770f541154a1a9f8bb56732802053f7bbf6a52120ff987549",
-    "extract_lens.md": "8c47173b40d99c729e1794c3b2a258148dde8cb55ea0c345f70f245871dc47d0",
-    "extract_module.md": "dcec565a1a927413ef65b2947de05e815b2936fcc87b6951d60da4b6f519e8a5",
+    "extract_lens.md": "e9650187426edb1d0f10cdd77f7a6743d9803e450ae3455018956160e8a7fd1b",
+    "extract_module.md": "88297be243430aff3b6a1049e66d1639cd28af55332bbff59f14501c1fbbec96",
     "group_rules.md": "8e10cc90677834dd78fa5a3cbd2479b16c9ddf3c0ab6c6e0ee0a87d9261a6c61",
     "p0_compliance.md": "79d84d4bf6869125982bdb5752250d959dfd3385f324693b820d8cc0a61e3b86",
     "p0_fidelity.md": "6664b03671476ef3686629374bbd7302fa75286df23f9802aa5b3e33803ae105",
-    "referee.md": "b852a04a9f3b8d7ae591517353b0916e99654281f7bb996bc4d69f24bde19e99",
+    "referee.md": "6b9fd8d65b0f77ecb90bf9e8997cf92c786b6c342732547522a77b0a7cfccb80",
     "repair_schema.md": "55501c9bae21ee7527b54e372386ee93f7f304fab9bffa9600471ac5b789fae1",
     "untrusted.md": "d8f10a6bdbba36e758846111dfef727fa7bf5f2225f0514cb2810e88a6383df8",
 }
@@ -261,10 +263,10 @@ ORDINARY_RULES = [
 # Re-pinned once for task 3.5 (untrusted.md names every fence); the rule card embeds no
 # untrusted block and keeps its pre-change hash.
 PROMPTS_BEFORE = {
-    "extractor": "859146a7bfd580b91bec82fda31bbc5dbf947a5c716dc868a4da66e0c3eb79eb",
-    "lens-round-1": "ae06ba0d16d4b907bc838477312ffff4d217af48cb0f7c1a0e0634a059956c44",
+    "extractor": "4731f5b931ad372c1bd1de7900a9be6b62d5a7193ea251d48b79e25330721367",
+    "lens-round-1": "6c613ba20595a02df608d0d5e573fdaf32cb58aa7a954231ed0a038b06cbfbb4",
     "data-objects-empty": "e704674eb8339adb63a42909c40e5e4c11769bd6d39319a5d8d8421cf01d56a4",
-    "referee": "7fbd66770dcc8b966ec3693c4ea8f988bf3a12e1b676dab7b43f9f6044e51652",
+    "referee": "759be9fe0755d12494e8d1161f2565d2abdb4f1ee464405b1f86984da412a998",
     "p0": "ea13a9abe42948210cf2fce38493003038b78c768f66ab3cb5f77ccdf907579f",
     "rule-card": "ca59a1ef673e05920d9eba9022487a172f59096c942281181826f7b618a1649a",
 }
@@ -293,7 +295,7 @@ def test_ordinary_prompts_are_byte_identical_to_before(kind: str) -> None:
 def test_an_ordinary_extractor_call_keeps_its_journal_key() -> None:
     call = extractor_call(ORDINARY_SHARD, SOURCE, Config())
     assert (
-        call.call_hash("claude", None) == "9017296075ce9eab8321d1a8d99049776e29561d9ff0321a1ce02b40a1168732"
+        call.call_hash("claude", None) == "a8efb00795c7a8d96d51ddd40974f5e105ccd0626d6af5ba8507ac31e2e3b984"
     )
 
 

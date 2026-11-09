@@ -156,6 +156,8 @@ def test_prepare_generates_scenarios_seed_acceptance(tmp_path: Path) -> None:
             "expected": "t",
             "edgeCases": [],
             "citation": "modA/core.py:1-2",
+            "anchor": "",  # add-test-first-port-closure (D10): pointer fields ride along, outside the hash
+            "alsoCited": [],
             "hash": scenario_hash("g", "w", "t", "", "modA/core.py:1-2"),
         }
     ]

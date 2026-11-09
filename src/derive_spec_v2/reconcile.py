@@ -61,6 +61,8 @@ _LABELS = {
     "edge": "Edge cases:",
     "citation": "Citation:",
 }
+# pointer lines (D10): read onto the entry, never part of its hash or its compared text
+_POINTER_LABELS = {"anchor": "Anchor:", "also_cited": "Also cited:"}
 _ARCHIVED_RE = re.compile(r"^\d{4}-\d{2}-\d{2}-(?P<id>.+)$")
 # a thematic break ends a block: what follows it (a hand-added checklist, notes) is not the entry
 _BREAK_RE = re.compile(r"^\s*(?:-{3,}|\*{3,}|_{3,})\s*$")
@@ -137,6 +139,8 @@ def catalog_scenario(rule: RuleCard) -> dict[str, Any]:
         "expected": rule.then,
         "edgeCases": list(rule.edgeCases),
         "citation": rule.source,
+        "anchor": rule.anchor,
+        "alsoCited": [c for c in (_citation_text(x) for x in rule.alsoCited) if c and c != rule.source],
         "hash": scenario_hash(rule.given, rule.when, rule.then, edge, rule.source),
     }
 
@@ -163,7 +167,9 @@ class Entry:
     then: str
     edge: str
     citation: str
-    text: str  # the normalized entry: heading through its last line
+    text: str  # the normalized entry: heading through its last line, pointer lines left out
+    anchor: str = ""  # `Anchor:` — the enclosing function/method/class (D10)
+    also_cited: str = ""  # `Also cited:` — further ranges, as written
 
     @property
     def hash(self) -> str:
@@ -178,6 +184,8 @@ class Entry:
             "expected": normalize(self.then),
             "edgeCases": [part.strip() for part in edge.split("; ") if part.strip()] if edge else [],
             "citation": _citation_text(self.citation),
+            "anchor": normalize(self.anchor),
+            "alsoCited": [c for c in (_citation_text(part) for part in self.also_cited.split(";")) if c],
             "hash": self.hash,
         }
 
@@ -240,24 +248,28 @@ def read_entries(text: str) -> list[Entry]:
     def close() -> None:
         if lines is None:
             return
-        fields: dict[str, list[str]] = {label: [] for label in _LABELS}
+        labels = {**_LABELS, **_POINTER_LABELS}
+        fields: dict[str, list[str]] = {label: [] for label in labels}
+        compared: list[str] = [lines[0]]  # the entry text without its pointer lines
         current: str | None = None
         fences = _Fences()
         for line in lines[1:]:
             stripped = line.strip()
             fenced = fences.inside(line)
-            label = None if fenced else next((k for k, v in _LABELS.items() if stripped.startswith(v)), None)
+            label = None if fenced else next((k for k, v in labels.items() if stripped.startswith(v)), None)
             if label is not None:
                 current = label
-                fields[label].append(stripped[len(_LABELS[label]) :])
+                fields[label].append(stripped[len(labels[label]) :])
             elif current is not None and stripped:
                 fields[current].append(stripped)
+            if current not in _POINTER_LABELS:
+                compared.append(line)
         entries.append(
             Entry(
                 key=key,
                 name=name,
                 **{label: normalize(" ".join(parts)) for label, parts in fields.items()},
-                text=normalize("\n".join(lines)),
+                text=normalize("\n".join(compared)),
             )
         )
 
@@ -714,7 +726,8 @@ def _reconcile_change(
             if base_entry is not None and base_entry.text == entry.text:
                 tier = "verified"
             else:
-                bad, resolved_at = resolve_ranges(entry.citation, legacy_root, line_counts, legacy_commit)
+                cited = entry.citation + (f" {entry.also_cited}" if entry.also_cited else "")
+                bad, resolved_at = resolve_ranges(cited, legacy_root, line_counts, legacy_commit)
                 tier = "asserted" if bad else "resolved"
                 if bad:
                     change.findings.append(

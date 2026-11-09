@@ -10,6 +10,11 @@ cited file at the cited lines and decide:
 - "wrong-citation" — the rule is real but the lines are wrong; supply
   correctedSource ("path:start-end") pointing at the implementing lines.
 
+Each candidate may name an anchor: the function, method, paragraph or class
+enclosing its cited lines. When the anchor is missing or names the wrong
+enclosure, supply correctedAnchor (the enclosing name, empty at module
+level); otherwise leave it out.
+
 SOURCE ROOT: {{source}} — citations are relative to it.
 
 Judge ONLY against the cited lines and their enclosing function, paragraph or
@@ -20,7 +25,7 @@ Output ONLY one JSON object, one verdict per candidate, echoing each ruleRef
 exactly:
 
 {"verdicts": [{"ruleRef": "...", "verdict": "confirmed|refuted|wrong-citation",
-"reason": "...", "correctedSource": "path:start-end"}]}
+"reason": "...", "correctedSource": "path:start-end", "correctedAnchor": "..."}]}
 
 The candidates:
 

@@ -103,12 +103,19 @@ class Catalog:
             self._apply_verdict(rule, verdict)
         self.drop_pending(rules)
 
+    @staticmethod
+    def _correct_anchor(rule: RuleCard, verdict: RefereeVerdict) -> None:
+        corrected = " ".join((verdict.correctedAnchor or "").split())
+        if corrected:
+            rule.anchor = corrected
+
     def _apply_verdict(self, rule: RuleCard, verdict: RefereeVerdict | None) -> None:
         dumped = rule.model_dump(mode="json", by_alias=True)
         if verdict is None:
             self.unverified.append(UnverifiedRule(rule=dumped, unverifiedReason="no verdict was returned"))
             return
         if verdict.verdict == "confirmed":
+            self._correct_anchor(rule, verdict)
             self.confirmed.append(rule)
             return
         if verdict.verdict == "refuted":
@@ -131,6 +138,7 @@ class Catalog:
             return
         self._seen.add(corrected_key)
         rule.source = corrected
+        self._correct_anchor(rule, verdict)
         rule.confidence = "Medium"
         if not rule.smeQuestion:
             rule.smeQuestion = f"Re-cited after a wrong citation; confirm the behavior at {corrected}."

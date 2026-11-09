@@ -39,15 +39,15 @@
 
 - [x] 6.1 Add `SourceSnapshot.commit: str = ""` and `dirty: bool = False`; record them in `cli._prepare` for a new run via `git rev-parse HEAD` / `git status --porcelain` with `shutil.which("git")`, never re-recorded on resume; verify tests with a temp git repo (commit + dirty) and a plain directory.
 - [x] 6.2 Add `RunPointer.legacyCommit: str = ""`, write it in `handoff._write_pointer`; verify `test_handoff` asserts the pointer field and that no other written file contains the commit alongside the paths rule.
-- [ ] 6.3 Extend `reconcile.unresolved_ranges(..., commit="")` with the `git show <commit>:<path>` fallback and a `resolvedAt` marker on the key result, wiring `legacyCommit` from the pointer in `resolve_pair`; include `Also cited:` ranges in the check; verify tests: moved file resolves at commit, past-EOF stays unresolved, no commit → tree only, also-cited failure → asserted.
+- [x] 6.3 Extend `reconcile.unresolved_ranges(..., commit="")` with the `git show <commit>:<path>` fallback and a `resolvedAt` marker on the key result, wiring `legacyCommit` from the pointer in `resolve_pair`; include `Also cited:` ranges in the check; verify tests: moved file resolves at commit, past-EOF stays unresolved, no commit → tree only, also-cited failure → asserted.
 - [x] 6.4 Green gate: `uv run pytest -q tests/test_reconcile.py tests/test_handoff.py tests/test_cli.py`.
 
 ## 7. Anchor and alsoCited through the pipeline (D10, D11)
 
-- [ ] 7.1 Add `RuleCard.anchor: str = ""` and `RefereeVerdict.correctedAnchor: str | None`; apply the correction in `extract/catalog.py` verdict folding; render `Anchor:` in `extract/render.py` via `block()`; verify catalog and render tests, and that the `### RULE-NNN:` heading contract test is unchanged.
-- [ ] 7.2 Ask for `anchor` in `extract_module.md` and `extract_lens.md`, show it in `referee.md`'s fenced card, add `anchor:` to `mapping.rule_card_block`; update `tests/test_prompts.py` pins (`RENDERED_BEFORE`, `PROMPTS_BEFORE`) on purpose; verify `test_prompts` passes and the stub e2e still passes.
-- [ ] 7.3 Extend `catalog_scenario` with `anchor` and `alsoCited`, `Entry` with `anchor`/`also_cited`, `read_entries` with the two optional lines, `_acceptance_payload` writing them when non-empty; verify the hash-unchanged tests in the parity-harness and reconciliation deltas pass.
-- [ ] 7.4 Green gate: `uv run pytest -q tests/test_extract*.py tests/test_prompts.py tests/test_reconcile.py tests/test_parity.py`.
+- [x] 7.1 Add `RuleCard.anchor: str = ""` and `RefereeVerdict.correctedAnchor: str | None`; apply the correction in `extract/catalog.py` verdict folding; render `Anchor:` in `extract/render.py` via `block()`; verify catalog and render tests, and that the `### RULE-NNN:` heading contract test is unchanged.
+- [x] 7.2 Ask for `anchor` in `extract_module.md` and `extract_lens.md`, show it in `referee.md`'s fenced card, add `anchor:` to `mapping.rule_card_block`; update `tests/test_prompts.py` pins (`RENDERED_BEFORE`, `PROMPTS_BEFORE`) on purpose; verify `test_prompts` passes and the stub e2e still passes.
+- [x] 7.3 Extend `catalog_scenario` with `anchor` and `alsoCited`, `Entry` with `anchor`/`also_cited`, `read_entries` with the two optional lines, `_acceptance_payload` writing them when non-empty; verify the hash-unchanged tests in the parity-harness and reconciliation deltas pass.
+- [x] 7.4 Green gate: `uv run pytest -q tests/test_extract*.py tests/test_prompts.py tests/test_reconcile.py tests/test_parity.py`.
 
 ## 8. Test-first drafting (D12)
 
