@@ -234,6 +234,25 @@ def test_the_codes_are_registered() -> None:
 # prepare writes and merges the ledger — run and target (D7, D8)
 
 
+def prove_all(workspace: Path, proof: str = "pytest -q") -> None:
+    """Fill every ledger row under the workspace's changes as green with a proof command."""
+    for ledger in (workspace / "openspec" / "changes").rglob("test-plan.md"):
+        rows = parse_ledger(ledger.read_text(encoding="utf-8"))
+        filled = [
+            Row(
+                r.key,
+                r.requirement,
+                r.scenario,
+                "tests/test_port.py",
+                f"test_{r.key.replace('-', '_')}",
+                "green",
+                proof,
+            )
+            for r in rows
+        ]
+        ledger.write_text(render_ledger(ledger.parent.parent.name, filled), encoding="utf-8")
+
+
 def _sha(path: Path) -> str:
     import hashlib
 
@@ -352,3 +371,163 @@ def test_prepare_over_a_target_merges_and_creates_ledgers(tmp_path: Path, fake) 
         )[0].state
         == "red"
     )
+
+
+# ---------------------------------------------------------------------------
+# status reports closure over both kinds of evidence (D5, D6)
+
+
+def _closed_target(tmp_path):  # noqa: ANN001, ANN202
+    from test_reconcile import _record, _verdict, handed_off
+
+    run, target = handed_off(tmp_path)
+    assert _record(target, [_verdict("RULE-001"), _verdict("RULE-002", "derive-alpha")]).exit_code == 0
+    return run, target
+
+
+def test_status_parity_done_tests_open(tmp_path: Path, fake) -> None:  # type: ignore[no-untyped-def]
+    from test_reconcile import _status
+
+    _run, target = _closed_target(tmp_path)
+    result, status = _status(target)
+    assert result.exit_code == 1 and status["missing"] == 0
+    setup = next(c for c in status["changes"] if c["change"] == "derive-setup")
+    assert setup["missing"] == [] and setup["closed"] is False
+    assert setup["tests"] == {
+        "rows": 1,
+        "proven": 0,
+        "red": 1,
+        "unproven": 0,
+        "orphaned": 0,
+        "keysWithoutRows": [],
+        "open": 1,
+    }
+    opens = [f for f in status["findings"] if f["code"] == "W_TESTPLAN_OPEN"]
+    assert sorted(f["element"] for f in opens) == ["RULE-001", "RULE-002"]
+    assert not [f for f in status["findings"] if f["code"] == "W_PARITY_MISSING"]
+
+
+def test_status_green_without_proof_stays_open(tmp_path: Path, fake) -> None:  # type: ignore[no-untyped-def]
+    from test_reconcile import _status
+
+    _run, target = _closed_target(tmp_path)
+    prove_all(target, proof="")  # green, no command
+    result, status = _status(target)
+    assert result.exit_code == 1
+    setup = next(c for c in status["changes"] if c["change"] == "derive-setup")
+    assert setup["tests"]["unproven"] == 1 and setup["tests"]["proven"] == 0 and setup["closed"] is False
+
+
+def test_status_both_kinds_complete_closes(tmp_path: Path, fake) -> None:  # type: ignore[no-untyped-def]
+    from test_reconcile import _status
+
+    _run, target = _closed_target(tmp_path)
+    prove_all(target)
+    result, status = _status(target)
+    assert result.exit_code == 0, result.output
+    assert all(c["closed"] for c in status["changes"])
+    assert not [f for f in status["findings"] if f["code"].startswith("W_TESTPLAN")]
+    # an n/a row with a mechanical check as its proof counts too
+    ledger = target / "openspec" / "changes" / "derive-setup" / "tests" / "test-plan.md"
+    rows = parse_ledger(ledger.read_text(encoding="utf-8"))
+    ledger.write_text(
+        render_ledger(
+            "derive-setup",
+            [
+                Row(
+                    rows[0].key,
+                    rows[0].requirement,
+                    rows[0].scenario,
+                    "",
+                    "",
+                    "n/a",
+                    "openspec validate --strict",
+                )
+            ],
+        ),
+        encoding="utf-8",
+    )
+    result, status = _status(target)
+    assert (
+        result.exit_code == 0
+        and next(c for c in status["changes"] if c["change"] == "derive-setup")["closed"]
+    )
+
+
+def test_status_without_a_ledger_reports_every_key_rowless(tmp_path: Path, fake) -> None:  # type: ignore[no-untyped-def]
+    from test_reconcile import _status
+
+    _run, target = _closed_target(tmp_path)  # a target still on schema version 1: no ledgers
+    for ledger in (target / "openspec" / "changes").rglob("test-plan.md"):
+        ledger.unlink()
+    result, status = _status(target)
+    assert result.exit_code == 1 and status["missing"] == 0
+    setup = next(c for c in status["changes"] if c["change"] == "derive-setup")
+    assert setup["tests"]["rows"] == 0 and setup["tests"]["keysWithoutRows"] == ["RULE-001"]
+    assert setup["covered"] == 1 and setup["closed"] is False
+    assert sorted(f["element"] for f in status["findings"] if f["code"] == "W_TESTPLAN_OPEN") == [
+        "RULE-001",
+        "RULE-002",
+    ]
+
+
+def test_status_refuses_an_unreadable_ledger(tmp_path: Path, fake) -> None:  # type: ignore[no-untyped-def]
+    from test_reconcile import _status
+
+    _run, target = _closed_target(tmp_path)
+    ledger = target / "openspec" / "changes" / "derive-setup" / "tests" / "test-plan.md"
+    ledger.write_text(ledger.read_text(encoding="utf-8").replace("| red |", "| grean |"), encoding="utf-8")
+    result, status = _status(target)
+    assert result.exit_code == 2
+    finding = status["findings"][0]
+    assert (
+        finding["code"] == "E_TESTPLAN"
+        and "grean" in finding["message"]
+        and "test-plan.md" in finding["where"]
+    )
+    assert "line" in finding["message"]
+
+
+def test_status_orphans_are_warned_and_never_counted(tmp_path: Path, fake) -> None:  # type: ignore[no-untyped-def]
+    from test_reconcile import _status
+
+    _run, target = _closed_target(tmp_path)
+    prove_all(target)
+    ledger = target / "openspec" / "changes" / "derive-setup" / "tests" / "test-plan.md"
+    rows = parse_ledger(ledger.read_text(encoding="utf-8"))
+    orphan = Row(
+        "RULE-001",
+        rows[0].requirement,
+        "Renamed since",
+        "t.py",
+        "test_old",
+        "green",
+        "pytest -q",
+        orphaned=True,
+    )
+    ledger.write_text(render_ledger("derive-setup", [*rows, orphan]), encoding="utf-8")
+    result, status = _status(target)
+    assert result.exit_code == 1  # the warning
+    setup = next(c for c in status["changes"] if c["change"] == "derive-setup")
+    assert setup["tests"]["orphaned"] == 1 and setup["tests"]["proven"] == 1 and setup["closed"] is True
+    orphans = [f for f in status["findings"] if f["code"] == "W_TESTPLAN_ORPHAN"]
+    assert len(orphans) == 1 and orphans[0]["element"] == "RULE-001: Renamed since"
+
+
+def test_status_spawns_no_process(tmp_path: Path, fake, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    import subprocess
+
+    from test_reconcile import _status
+
+    _run, target = _closed_target(tmp_path)
+    prove_all(target, proof="pytest -q")
+    before = {p: _sha(p) for p in target.rglob("*") if p.is_file()}
+
+    def boom(*args, **kwargs):  # noqa: ANN002, ANN003, ANN202
+        raise AssertionError(f"status spawned a process: {args}")
+
+    monkeypatch.setattr(subprocess, "run", boom)
+    monkeypatch.setattr(subprocess, "Popen", boom)
+    result, _status_payload = _status(target)
+    assert result.exit_code == 0, result.output
+    assert {p: _sha(p) for p in target.rglob("*") if p.is_file()} == before

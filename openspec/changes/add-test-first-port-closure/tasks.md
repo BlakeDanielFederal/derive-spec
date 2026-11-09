@@ -31,9 +31,9 @@
 
 ## 5. Status reports closure (D5, D6)
 
-- [ ] 5.1 In `parity_status`, read each change's ledger (run or target directory per `ParitySet`), compute `tests: {rows, proven, red, unproven, orphaned, keysWithoutRows}`, `closed`, and emit `W_TESTPLAN_OPEN` / `W_TESTPLAN_ORPHAN`; an unparseable ledger returns `E_TESTPLAN` (exit 2); `missing` and `next` unchanged; verify tests: parity done/tests open, both complete, no ledger (v1 target), misspelled state.
-- [ ] 5.2 Add `test_status_spawns_no_process` (monkeypatch `subprocess` to fail) over a ledger whose proofs name `pytest`; verify it passes.
-- [ ] 5.3 Green gate: `uv run pytest -q tests/test_parity.py`.
+- [x] 5.1 In `parity_status`, read each change's ledger (run or target directory per `ParitySet`), compute `tests: {rows, proven, red, unproven, orphaned, keysWithoutRows}`, `closed`, and emit `W_TESTPLAN_OPEN` / `W_TESTPLAN_ORPHAN`; an unparseable ledger returns `E_TESTPLAN` (exit 2); `missing` and `next` unchanged; verify tests: parity done/tests open, both complete, no ledger (v1 target), misspelled state.
+- [x] 5.2 Add `test_status_spawns_no_process` (monkeypatch `subprocess` to fail) over a ledger whose proofs name `pytest`; verify it passes.
+- [x] 5.3 Green gate: `uv run pytest -q tests/test_parity.py`.
 
 ## 6. Legacy commit and citation fallback (D9)
 

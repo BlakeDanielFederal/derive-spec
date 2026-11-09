@@ -762,6 +762,68 @@ def record_verdicts(ctx: RunContext, text: str) -> tuple[int, list[Finding]]:
 # status
 
 
+def _change_dirs(ctx: RunContext, pset: ParitySet) -> dict[str, Path]:
+    """Where each parity-set change's files live: the target's port changes once handed
+    off, else the run's own change directories."""
+    if pset.reconciliation is not None:
+        return {
+            change.change_id: change.directory
+            for change in pset.reconciliation.changes
+            if change.location != REMOVED
+        }
+    return {change_id: ctx.output_dir / "openspec" / "changes" / change_id for change_id in pset.scenarios}
+
+
+def _ledger_report(
+    change_id: str, change_dir: Path, keys: set[str]
+) -> tuple[dict[str, Any], list[Finding], Finding | None]:
+    """The ledger's counts for one change (D5, D6): rows, proven, red, unproven, orphaned,
+    keys with no row; `W_TESTPLAN_OPEN` / `W_TESTPLAN_ORPHAN` warnings; or the `E_TESTPLAN`
+    error when the file cannot be read as a ledger."""
+    path = change_dir / ledger_mod.LEDGER_REL
+    rows: list[ledger_mod.Row] = []
+    if path.is_file():
+        try:
+            rows = ledger_mod.parse_ledger(path.read_text(encoding="utf-8", errors="replace"))
+        except (OSError, ledger_mod.LedgerError) as exc:
+            return {}, [], error("E_TESTPLAN", f"{change_id}: {exc}", where=str(path))
+    live = [row for row in rows if not row.orphaned]
+    keyed = {row.key for row in live}
+    without_rows = sorted(keys - keyed)
+    open_rows = [row for row in live if row.open]
+    orphaned = [row for row in rows if row.orphaned]
+    report = {
+        "rows": len(live),
+        "proven": sum(1 for row in live if row.proven),
+        "red": sum(1 for row in live if row.state == "red"),
+        "unproven": sum(1 for row in live if row.state != "red" and not row.proven),
+        "orphaned": len(orphaned),
+        "keysWithoutRows": without_rows,
+        "open": len(open_rows) + len(without_rows),
+    }
+    findings: list[Finding] = []
+    if open_rows or without_rows:
+        named = sorted({row.key for row in open_rows} | set(without_rows))
+        findings.append(
+            warning(
+                "W_TESTPLAN_OPEN",
+                f"{change_id}: {len(open_rows)} open test-plan row(s) and {len(without_rows)} key(s) "
+                "without a row",
+                element=", ".join(named[:8]),
+            )
+        )
+    if orphaned:
+        findings.append(
+            warning(
+                "W_TESTPLAN_ORPHAN",
+                f"{change_id}: {len(orphaned)} filled test-plan row(s) name a scenario the spec no "
+                "longer has",
+                element=", ".join(f"{row.key}: {row.scenario}" for row in orphaned[:8]),
+            )
+        )
+    return report, findings, None
+
+
 def parity_status(ctx: RunContext) -> tuple[dict[str, Any] | None, list[Finding]]:
     """Per gate-passed change: covered/missing verdicts; the first implementable. A
     handed-off run reports its target's E_HANDOFF_KEY findings, and a requirement key
@@ -786,7 +848,9 @@ def parity_status(ctx: RunContext) -> tuple[dict[str, Any] | None, list[Finding]
     bootstrap = {change.changeId for change in changes if change.bootstrap}
     per_change: list[dict[str, Any]] = []
     missing_findings: list[Finding] = []
+    ledger_findings: list[Finding] = []
     total_missing = 0
+    change_dirs = _change_dirs(ctx, pset)
     for change_id, scenarios in pset.scenarios.items():
         covered: set[str] = set()
         stale: list[str] = []
@@ -801,6 +865,11 @@ def parity_status(ctx: RunContext) -> tuple[dict[str, Any] | None, list[Finding]
         entryless = pset.entryless(change_id)  # a rule without a verdict, though no scenario
         missing = sorted((set(scenarios) - covered) | entryless)
         total_missing += len(missing)
+        wanted = set(scenarios) | entryless
+        tests, found, unreadable = _ledger_report(change_id, change_dirs[change_id], wanted)
+        if unreadable is not None:
+            return None, [unreadable]  # never read as "no rows" (D6)
+        ledger_findings.extend(found)
         if stale:
             missing_findings.append(
                 warning(
@@ -825,6 +894,8 @@ def parity_status(ctx: RunContext) -> tuple[dict[str, Any] | None, list[Finding]
                 "covered": len(covered),
                 "missing": missing,
                 "stale": sorted(stale),
+                "tests": tests,
+                "closed": not missing and not stale and tests["open"] == 0,
             }
         )
     # first implementable: first in index order whose deps are all gate-passed
@@ -839,7 +910,7 @@ def parity_status(ctx: RunContext) -> tuple[dict[str, Any] | None, list[Finding]
         "changes": per_change,
         "next": next_change,
         "missing": total_missing,
-    }, pset.key_findings + missing_findings
+    }, pset.key_findings + missing_findings + ledger_findings
 
 
 __all__ = [

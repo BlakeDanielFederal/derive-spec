@@ -733,10 +733,14 @@ def test_a_verdict_keeps_the_hash_it_witnessed(
 
 
 def test_re_fixing_a_passed_rule_re_opens_it(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    from test_parity_ledger import prove_all
+
     run, target = handed_off(tmp_path)
     assert _record(target, [_verdict("RULE-001"), _verdict("RULE-002", "derive-alpha")]).exit_code == 0
+    prove_all(target)  # add-test-first-port-closure: closure needs the ledger too
     result, status = _status(target)
     assert result.exit_code == 0 and status["missing"] == 0
+    assert all(c["closed"] for c in status["changes"])
     _correct_rule_001(target)
     result, status = _status(target)
     assert result.exit_code == 1
