@@ -514,8 +514,20 @@ def test_repairs_are_journaled_with_their_schema_errors(tmp_path: Path, budgets)
     results = [json.loads(ln) for ln in journal_path.read_text().splitlines() if '"type": "result"' in ln]
     assert results[-1]["repairs"] == []
     by_template = Journal(journal_path).by_template()
-    assert by_template["t"] == {"calls": 1, "repaired": 1, "costUsd": 0.0, "topErrors": ["rules/0/source"]}
-    assert by_template["u"] == {"calls": 1, "repaired": 0, "costUsd": 0.0, "topErrors": []}
+    assert by_template["t"] == {
+        "calls": 1,
+        "repaired": 1,
+        "costUsd": 0.0,
+        "topErrors": ["rules/0/source"],
+        "phase": "extract",
+    }
+    assert by_template["u"] == {
+        "calls": 1,
+        "repaired": 0,
+        "costUsd": 0.0,
+        "topErrors": [],
+        "phase": "extract",
+    }
 
 
 def test_old_result_records_read_as_unrepaired(tmp_path: Path) -> None:
@@ -541,7 +553,7 @@ def test_old_result_records_read_as_unrepaired(tmp_path: Path) -> None:
     journal = Journal(path)
     assert journal.completed("k")
     assert journal.by_template() == {
-        "extract_lens": {"calls": 1, "repaired": 0, "costUsd": 0.3, "topErrors": []}
+        "extract_lens": {"calls": 1, "repaired": 0, "costUsd": 0.3, "topErrors": [], "phase": "extract"}
     }
 
 
@@ -598,3 +610,49 @@ def test_coerced_cards_cost_no_repair(tmp_path: Path, budgets) -> None:  # noqa:
     assert payload.rules[1].smeQuestion.startswith("Confirm 'unsure'")
     result = next(json.loads(ln) for ln in journal_path.read_text().splitlines() if '"type": "result"' in ln)
     assert result["attempts"] == 1 and result["repairs"] == []
+
+
+def test_status_cost_by_template_sums_and_counts_repairs(tmp_path: Path) -> None:
+    # trim-redundant-extraction-checks (D9): the status payload's costByTemplate scenario
+    import json
+
+    from derive_spec_v2.cli import _cost_by_template
+    from derive_spec_v2.models.state import InvocationRecord, RunStateDoc
+
+    path = tmp_path / "j.jsonl"
+    rows = [
+        {"type": "call", "key": "a", "template": "p0_fidelity", "phase": "extract", "label": "p0:A:j2"},
+        {
+            "type": "result",
+            "key": "a",
+            "payload": {},
+            "ok": True,
+            "attempts": 1,
+            "cost_usd": 0.18,
+            "repairs": [],
+        },
+        {"type": "call", "key": "b", "template": "p0_fidelity", "phase": "extract", "label": "p0:B:j2"},
+        {
+            "type": "result",
+            "key": "b",
+            "payload": {},
+            "ok": True,
+            "attempts": 2,
+            "cost_usd": 0.20,
+            "repairs": [{"attempt": 1, "errors": ["reason: field required"]}],
+        },
+    ]
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    state = RunStateDoc(runId="r", created="t", system="s", source="/s", outputDir="/o")
+    state.invocations.append(
+        InvocationRecord(command="extract", at="t", calls=2, replayed={"p0_fidelity": 1})
+    )
+    entry = _cost_by_template(Journal(path).by_template(), state)["p0_fidelity"]
+    assert entry == {
+        "calls": 2,
+        "replayed": 1,
+        "repaired": 1,
+        "costUsd": 0.38,
+        "topErrors": ["reason"],
+        "phase": "extract",
+    }

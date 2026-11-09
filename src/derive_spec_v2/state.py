@@ -137,6 +137,7 @@ class Journal:
         records joined to their call records by key (D9). A record without `repairs`
         (written before the field existed) counts as unrepaired."""
         templates: dict[str, str] = {}
+        phases: dict[str, str] = {}
         out: dict[str, dict[str, Any]] = {}
         errors: dict[str, dict[str, int]] = {}
         if not self.path.exists():
@@ -151,9 +152,11 @@ class Journal:
                     continue
                 if record.get("type") == "call":
                     templates[str(record.get("key"))] = str(record.get("template") or "?")
+                    phases[str(record.get("template") or "?")] = str(record.get("phase") or "")
                 elif record.get("type") == "result":
                     template = templates.get(str(record.get("key")), "?")
-                    stats = out.setdefault(template, {"calls": 0, "repaired": 0, "costUsd": 0.0})
+                    fresh = {"calls": 0, "repaired": 0, "costUsd": 0.0, "phase": phases.get(template, "")}
+                    stats = out.setdefault(template, fresh)
                     stats["calls"] += 1
                     attempts, cost = _spent(record)
                     stats["costUsd"] = round(stats["costUsd"] + cost, 4)

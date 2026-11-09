@@ -115,3 +115,32 @@ def test_the_report_shows_calls_by_template() -> None:
     assert "| `p0_fidelity` | 2 | 0 | 1 | $0.38 | reason |" in text
     assert "| `referee` | 0 | 2 | 0 | $0.00 | — |" in text
     assert "### Calls by template" not in _render()  # nothing journaled, no table
+
+
+def test_the_extraction_section_names_the_costly_validator() -> None:
+    state = _state(extract={"status": "done", "counts": {"confirmed": 3, "shards": 3}, "mode": "lenses"})
+    text = render_report(
+        state=state,
+        catalog=None,
+        groupings=None,
+        by_template={
+            "extract_lens": {
+                "calls": 6,
+                "replayed": 0,
+                "repaired": 4,
+                "costUsd": 2.9,
+                "topErrors": ["rules/0/source"],
+                "phase": "extract",
+            },
+            "specs": {
+                "calls": 9,
+                "replayed": 0,
+                "repaired": 2,
+                "costUsd": 1.7,
+                "topErrors": ["content"],
+                "phase": "propose",
+            },
+        },
+    )
+    extraction = text.split("## Extraction", 1)[1].split("## ", 1)[0]
+    assert "- repaired calls: 4 (top schema errors: rules/0/source)" in extraction  # extract phase only

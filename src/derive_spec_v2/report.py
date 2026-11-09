@@ -89,6 +89,23 @@ def _findings_section(state: RunStateDoc) -> list[str]:
     return lines
 
 
+def _repaired_line(by_template: dict[str, dict] | None, phase: str) -> str | None:
+    """`- repaired calls: N (top schema errors: a, b)` over the templates of one phase (D5, D9)."""
+    if not by_template:
+        return None
+    rows = [stats for stats in by_template.values() if stats.get("phase") == phase]
+    if not rows:
+        return None
+    repaired = sum(int(s.get("repaired", 0)) for s in rows)
+    errors: list[str] = []
+    for stats in rows:
+        for err in stats.get("topErrors", []):
+            if err not in errors:
+                errors.append(str(err))
+    tail = f" (top schema errors: {', '.join(one_line(e, 40) for e in errors[:3])})" if errors else ""
+    return f"- repaired calls: {repaired}{tail}"
+
+
 def render_report(
     *,
     state: RunStateDoc,
@@ -126,6 +143,8 @@ def render_report(
             f"({counts.get('p0', 0)} P0), rejected: {counts.get('rejected', 0)}, "
             f"unverified: {counts.get('unverified', 0)}, folded: {counts.get('folded', 0)}",
         ]
+        if (repaired := _repaired_line(by_template, "extract")) is not None:
+            lines.append(repaired)
     if catalog is not None and catalog.partial and catalog.progress is not None:
         progress = catalog.progress
         cost = f", cost: ${progress.costUsd:.2f}" if progress.costUsd else ""

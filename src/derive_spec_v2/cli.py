@@ -523,6 +523,7 @@ def _cost_by_template(
             "repaired": int(stats.get("repaired", 0)),
             "costUsd": round(float(stats.get("costUsd", 0.0)), 4),
             "topErrors": list(stats.get("topErrors", [])),
+            "phase": str(stats.get("phase", "")),
         }
     return out
 

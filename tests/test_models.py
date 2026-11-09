@@ -253,3 +253,17 @@ def test_groupings_file_bootstrap_first() -> None:
     g = GroupingsFile(groups=[boot, pricing], verification=PartitionCheck(ok=True))
     assert g.bootstrap is not None and g.bootstrap.slug == "shop-setup"
     assert [grp.slug for grp in g.capability_groups] == ["pricing"]
+
+
+def test_an_extra_faithful_key_on_a_compliance_verdict_is_ignored() -> None:
+    # trim-redundant-extraction-checks (D2): the compliance judge has no fidelity vote
+    from derive_spec_v2.models.rules import ComplianceVerdicts
+
+    reply = ComplianceVerdicts.model_validate(
+        {"verdicts": [{"ruleRef": "a.py:1-2 | r", "p0Justified": True, "reason": "core", "faithful": False}]}
+    )
+    assert reply.verdicts[0].model_dump() == {
+        "ruleRef": "a.py:1-2 | r",
+        "p0Justified": True,
+        "reason": "core",
+    }
