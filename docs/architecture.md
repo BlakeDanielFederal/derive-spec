@@ -215,6 +215,7 @@ flowchart LR
     C --> HP["add-http-response-parity<br/>change 9 — APPLIED & ARCHIVED<br/>parity-harness + target-handoff (merged deltas) · responses as outcomes (--interface http) · strict verdict rule · re-seed per scenario · untouched harness upgraded"]
     HP --> FX["fix-review-findings<br/>change 10 — APPLIED & ARCHIVED<br/>7 new main specs · ~68 review bugs"]
     FX --> TF["add-test-first-port-closure<br/>change 11 — APPLIED & ARCHIVED<br/>openspec/specs/test-plan-ledger (new) · legacy-port v2 (test-plan + verify artifacts) · closed = verdicts + proven rows · legacyCommit · anchors"]
+    TF --> TR["trim-redundant-extraction-checks<br/>change 12 — APPLIED & ARCHIVED<br/>rule-extraction + runner-calls + run-report + run-lifecycle (merged deltas) · one compliance call · fidelity for survivors · cited lines embedded · repairs journaled"]
 ```
 
 ### Live extraction tracking (applied — change 5)
@@ -577,7 +578,7 @@ flowchart LR
   extractor, lens, referee and tasks prompts re-keyed once.
 
 
-### Trimmed extraction checks (applied — change 12)
+### Trimmed extraction checks (applied and archived — change 12)
 
 Measured on the two complete Flask runs, the P0 panel was 31% of the whole run and
 most of it redundant: 17 per-rule compliance sessions for one text classification, and
