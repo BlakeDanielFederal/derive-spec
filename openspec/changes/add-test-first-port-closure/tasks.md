@@ -70,6 +70,6 @@
 
 ## 11. Docs and integration
 
-- [ ] 11.1 Update README: the legacy-port section (artifact table with `test-plan` and `verify`, the ledger, the per-key apply loop, `Anchor:`/`Also cited:`), the parity section (`parity status` fields, `W_TESTPLAN_*`, `E_TESTPLAN`, failure lines), the handoff tables (`legacyCommit`, ledger write-once), the configuration note on `DEFAULT_RULES`; verify every command shown runs as written against the stub e2e output.
-- [ ] 11.2 Update `docs/architecture.md` (ledger in the parity flow, commit in the snapshot) and the project CLAUDE.md module map; verify the Mermaid renders.
-- [ ] 11.3 Full green gate: `uv run pytest -q && uv run pytest -m openspec -q && uv run ruff check && uv run ruff format --check`, then `openspec validate --specs --strict` after the archive merge.
+- [x] 11.1 Update README: the legacy-port section (artifact table with `test-plan` and `verify`, the ledger, the per-key apply loop, `Anchor:`/`Also cited:`), the parity section (`parity status` fields, `W_TESTPLAN_*`, `E_TESTPLAN`, failure lines), the handoff tables (`legacyCommit`, ledger write-once), the configuration note on `DEFAULT_RULES`; verify every command shown runs as written against the stub e2e output.
+- [x] 11.2 Update `docs/architecture.md` (ledger in the parity flow, commit in the snapshot) and the project CLAUDE.md module map; verify the Mermaid renders.
+- [x] 11.3 Full green gate: `uv run pytest -q && uv run pytest -m openspec -q && uv run ruff check && uv run ruff format --check`, then `openspec validate --specs --strict` after the archive merge.

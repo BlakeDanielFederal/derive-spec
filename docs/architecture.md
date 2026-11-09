@@ -36,9 +36,10 @@ flowchart TD
     end
     PROP --> OUT["openspec/changes/&lt;id&gt;/{proposal,design,tasks,specs/}"]
     PROP --> REP[PIPELINE_REPORT.md]
-    OUT --> PREP["ds2 parity prepare\nscenarios · seed · acceptance · INDEX"]
-    PREP --> HO["ds2 handoff export --into &lt;target&gt;\nconfigured openspec workspace\nin the modern repo (legacy-port)"]
+    OUT --> PREP["ds2 parity prepare\nscenarios · seed · acceptance · test-plan ledger · INDEX"]
+    PREP --> HO["ds2 handoff export --into &lt;target&gt;\nconfigured openspec workspace\nin the modern repo (legacy-port v2)"]
     HO --> CHK["ds2 handoff check\nclassify target edits against the frozen run copy"]
+    HO --> ST["ds2 parity status\nverdicts + ledger rows → closed"]
 ```
 
 ## Runner adapter layer
@@ -209,6 +210,8 @@ flowchart LR
     H --> R["add-handoff-reconciliation<br/>change 7 — APPLIED & ARCHIVED<br/>openspec/specs/handoff-reconciliation (new) · target-handoff + parity-harness + disposition-packets + extraction-tracker + package-tests (merged deltas)"]
     R --> C["add-answer-carry-over<br/>change 8 — APPLIED & ARCHIVED<br/>openspec/specs/answer-carry-over (new) · disposition-packets + extraction-tracker + tracker-inventory (merged deltas)"]
     C --> HP["add-http-response-parity<br/>change 9 — APPLIED & ARCHIVED<br/>parity-harness + target-handoff (merged deltas) · responses as outcomes (--interface http) · strict verdict rule · re-seed per scenario · untouched harness upgraded"]
+    HP --> FX["fix-review-findings<br/>change 10 — APPLIED & ARCHIVED<br/>7 new main specs · ~68 review bugs"]
+    FX --> TF["add-test-first-port-closure<br/>change 11 — APPLIED<br/>test-plan-ledger (new) · legacy-port v2 (test-plan + verify artifacts) · closed = verdicts + proven rows · legacyCommit · anchors"]
 ```
 
 ### Live extraction tracking (applied — change 5)
@@ -525,3 +528,47 @@ The tracker joins the stores onto items (per-item `dispositions` keys, per-featu
 The 2026-10-26/11-03 series is complete: tracker, dispositions, and parity are
 applied and shipped as `ds2` commands; change 5 (live extraction tracking,
 2026-11-04) is applied on top.
+
+### Test-first port closure (applied — change 11)
+
+A port change closes on two kinds of evidence. The parity harness is the black-box
+check across both systems; the **test-plan ledger** (`tests/test-plan.md`) is the
+target's own tests, one row per spec scenario of every keyed requirement, filled
+before the code and proven by the command that passed. OpenSpec gates only on file
+existence, so the ledger is an artifact in `apply.requires` (apply is not ready
+without it) and `ds2 parity status` is the mechanical gate for both.
+
+```mermaid
+flowchart LR
+    SPEC["specs/**/spec.md<br/>### Requirement … (RULE-NNN)<br/>#### Scenario: …"] -- "ds2 parity prepare<br/>(generate + merge, zero calls)" --> LEDGER["tests/test-plan.md<br/>Key · Requirement · Scenario │ Test file · Test name · State · Proof<br/>ds2 owns the left; the implementer the right"]
+    ACC["tests/acceptance.md<br/>Citation · Anchor · Also cited"] -- "read the legacy code" --> IMPL["implement (per key):<br/>tests red → code → green + proof"]
+    LEDGER --> IMPL
+    IMPL -- "python harness.py → ds2 parity record" --> VERD[".derive-spec/parity.json<br/>verdicts with scenarioHash"]
+    IMPL -- "State green/n-a + Proof" --> LEDGER
+    VERD --> STATUS["ds2 parity status<br/>missing/stale verdicts · open rows<br/>closed = both zero"]
+    LEDGER --> STATUS
+    STATUS -- "closed: true" --> VERIFY["tests/verify.md (verify artifact)<br/>harness run · status · full suite · DECISION: PASS"]
+```
+
+- **Ledger rules.** A row is identified by (Key, Scenario). Generated rows are
+  `red` with empty implementer cells; a re-prepare keeps every filled cell, appends new
+  scenarios red, and keeps a filled row whose scenario vanished as *orphaned*
+  (`W_TESTPLAN_ORPHAN`, counted neither way). A row is *proven* only as `green` or `n/a`
+  **with** a Proof command; ds2 never runs it. Open rows and keys with no row warn
+  `W_TESTPLAN_OPEN`; an unparseable ledger is `E_TESTPLAN` (status exits 2, prepare keeps
+  the file). The exported ledger is write-once like the rest of the change; a v1 target
+  gains one from `ds2 parity prepare <target>`.
+- **Pointers.** `sourceSnapshot.commit`/`dirty` record the legacy repo's git HEAD at run
+  start (best-effort, never a finding); `run.json` carries it as `legacyCommit`, and
+  `handoff check` resolves a citation the working tree fails against that commit
+  (`resolvedAt: commit`). Rule cards carry an `anchor` (extractor-supplied, referee-
+  correctable) and acceptance entries `Anchor:` / `Also cited:` lines — read onto the
+  entry, outside the compared text and the scenario hash, so adding them is not an edit
+  and no verdict goes stale. A failed verdict's line names the citation and anchor.
+- **Schema v2.** `legacy-port` gains `test-plan` (requires specs + parity, in
+  `apply.requires`) and `verify` (requires tasks + test-plan, after apply, ends
+  `DECISION: PASS|FAIL`); the apply instruction is per key: read citation → tests red →
+  implement → green + proof → harness → record. openspec's config accepts only
+  `operations.apply|archive`, so verification is an artifact, not guidance. ds2's own
+  `tasks.md` drafts are test-first per key (`artifact_tasks.md`, `DEFAULT_RULES`); the
+  extractor, lens, referee and tasks prompts re-keyed once.

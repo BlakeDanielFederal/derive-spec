@@ -96,7 +96,7 @@ derived-specs/<system>/
 │   ├── config.yaml             # derivation context + per-artifact rules
 │   ├── INDEX.md                # numbered implementation order (parity prepare)
 │   └── changes/derive-<slug>/  # one proposal package per group, gate-passed;
-│                               #   parity prepare adds tests/acceptance.md + parity/
+│                               #   parity prepare adds tests/acceptance.md, tests/test-plan.md + parity/
 ├── .derive-spec/
 │   ├── state.json, journal.jsonl     # stage state + call journal (resume)
 │   ├── dispositions.json, parity.json  # recorded answers and verdicts (append-only)
@@ -311,8 +311,22 @@ uv run ds2 parity prepare derived-specs/<system> --interface http   # compare re
 export DS2_PARITY_LEGACY_URL=http://localhost:5000 DS2_PARITY_MODERN_URL=http://localhost:8080
 python .derive-spec/parity/harness.py openspec/changes/<change-id> > verdicts.json
 uv run ds2 parity record --stdin derived-specs/<system> < verdicts.json
-uv run ds2 parity status derived-specs/<system>     # coverage per change + next implementable
+uv run ds2 parity status derived-specs/<system>     # verdicts + ledger rows per change, closed, next implementable
 ```
+
+**Two kinds of evidence close a change.** The harness is the black-box check across
+both systems. The **test-plan ledger**, `tests/test-plan.md`, is the target's own
+tests: `parity prepare` writes one row per `#### Scenario:` of every keyed requirement
+(Key, Requirement, Scenario generated; Test file, Test name, State, Proof yours), and a
+later prepare keeps every cell you filled, appends new scenarios `red`, and keeps a
+filled row whose scenario vanished as orphaned (`W_TESTPLAN_ORPHAN`). A row counts only
+as `green` — or `n/a` for a scenario proven by a mechanical check — **with** a Proof
+naming the command that passed; ds2 never runs it. `parity status` reports per change
+`tests` (rows, proven, red, unproven, orphaned, keys without rows, open) and `closed`,
+true only with no missing or stale verdict and no open row; open rows warn
+`W_TESTPLAN_OPEN` (exit 1), and a ledger that cannot be read as a table is `E_TESTPLAN`
+(exit 2, the file is never rewritten). The ledger is an artifact of the `legacy-port`
+schema that apply waits for, so a port change cannot be implemented without one.
 
 **What is compared.** By default (`--interface state`) the harness compares both
 systems' database state. `--interface http` also compares the responses each
@@ -442,24 +456,38 @@ Compared with `spec-driven`, it adds:
 
 - a `parity` artifact, `tests/acceptance.md`: one entry per behavior, headed
   `## <KEY> — <name>`, with `Given:`, `When:`, `Then:`, `Edge cases:` and
-  `Citation:` lines. The citation is a `path:start-end` range relative to the
-  legacy source root (`legacyRoot` in `.derive-spec/run.json`);
+  `Citation:` lines, plus optional `Anchor:` (the enclosing function, method or
+  class) and `Also cited:` (further ranges) lines. The citation is a
+  `path:start-end` range relative to the legacy source root (`legacyRoot` in
+  `.derive-spec/run.json`; `legacyCommit` there is the repo's commit at run start,
+  so a range still resolves after the legacy code moves);
+- a `test-plan` artifact, `tests/test-plan.md`, required before apply: the
+  test-first ledger described under [Parity](#parity-and-implementation-order-after-propose);
+- a `verify` artifact, `tests/verify.md`, written after apply: the harness run and
+  its recording, this change's `ds2 parity status . --json` entry, the full test
+  suite's command and result, and one `DECISION: PASS` or `DECISION: FAIL` line
+  (PASS needs `closed: true` and a recorded passing suite run);
 - port rules in the `specs` instruction and the `spec.md` template: every
   requirement name ends with its evidence key, `(RULE-NNN)` or `(<change-id>/hN)`,
   and each key has one acceptance entry. The entry is the evidence (what legacy
   does); the requirement is the contract (what the new system SHALL do);
 - a `proposal` instruction that explains the keys and sends work with no legacy
   counterpart to `spec-driven`;
-- an apply step that requires `parity` as well as `tasks` and closes on parity,
-  not on ticked tasks: read the cited legacy range, implement, fill in the parity
-  adapters (never the harness), set the two URL variables under the `http`
-  interface, run `python .derive-spec/parity/harness.py openspec/changes/<change-id>`
-  (exit 2 is a setup error with nothing to record), pipe the output to
-  `ds2 parity record --stdin .`, and finish when `ds2 parity status .` reports no
-  missing verdict.
+- an apply step that requires `parity` and `test-plan` as well as `tasks` and
+  closes on tests and parity, not on ticked tasks — per key: read the cited legacy
+  range (and anchor), write the ledger row's test and see it fail, implement, see
+  it pass and record `green` with the command, fill in the parity adapters (never
+  the harness), set the two URL variables under the `http` interface, run
+  `python .derive-spec/parity/harness.py openspec/changes/<change-id>` (exit 2 is a
+  setup error with nothing to record; a failed verdict names its citation), pipe
+  the output to `ds2 parity record --stdin .`, and finish when `ds2 parity status .`
+  reports `closed: true`.
 
 The `proposal.md`, `design.md` and `tasks.md` templates are `spec-driven`'s,
-unchanged.
+unchanged (checked against openspec 1.16.1; the schema is `version: 2` and carries
+1.16.1's one added specs rule, that every scenario has a WHEN/GIVEN and a THEN step).
+openspec's `operations` config accepts only `apply` and `archive`, which is why
+verification is an artifact.
 
 | Artifact | Output | Requires | Template |
 |---|---|---|---|
@@ -467,8 +495,10 @@ unchanged.
 | `specs` | `specs/**/*.md` | `proposal` | `spec.md` |
 | `design` | `design.md` | `proposal` | `design.md` |
 | `parity` | `tests/acceptance.md` | `specs` | `acceptance.md` |
+| `test-plan` | `tests/test-plan.md` | `specs`, `parity` | `test-plan.md` |
 | `tasks` | `tasks.md` | `specs`, `design` | `tasks.md` |
-| apply | tracks `tasks.md` | `tasks`, `parity` | — |
+| `verify` | `tests/verify.md` | `tasks`, `test-plan` | `verify.md` |
+| apply | tracks `tasks.md` | `tasks`, `parity`, `test-plan` | — |
 
 **Where each part comes from.** A change's rules are its group's `ruleIds` in
 `analysis/GROUPINGS.json`, minus rules answered `skip` before propose. A rule
@@ -496,16 +526,17 @@ relative to the target root.
 | `proposal.md` | propose | the group's `name`, `rationale` and `capability`; the rule cards; rules answered `skip` in `.derive-spec/dispositions.json`, listed as out of scope with their notes |
 | `specs/<capability>/spec.md` | propose | one requirement per rule card, its name carrying `(RULE-NNN)`, scenarios from given/when/then; `proposal.md` |
 | `design.md` | propose | the rule cards and `proposal.md`; `change` answers as Decisions, `not-sure` answers as Open Questions; each `suspectedDefect` and each below-High rule's `smeQuestion` as Open Questions; a `Rule Details` section (rule id → requirement → citation) |
-| `tasks.md` | propose | the rule cards, the spec and `design.md`; for the bootstrap change with `--target-stack`, concrete scaffold steps |
-| `tests/acceptance.md` | `parity prepare` | per rule: `name`, `given`, `when`, `then`, `edgeCases` (`none` when empty), and `source` as the citation; the change's dependencies, each `gate-passed` or `pending`, and a pointer to `openspec/INDEX.md` |
-| `parity/scenarios.json` | `parity prepare` | the same fields as `key`, `given`, `act` (WHEN), `expected` (THEN), `edgeCases`, `citation`, plus a `hash` over them |
+| `tasks.md` | propose | the rule cards, the spec and `design.md`; one group per rule key in test-first order (tests red → implement → rows green with their proof → the harness), naming `tests/test-plan.md`; for the bootstrap change with `--target-stack`, concrete scaffold steps |
+| `tests/acceptance.md` | `parity prepare` | per rule: `name`, `given`, `when`, `then`, `edgeCases` (`none` when empty), `source` as the citation, and — when the card recorded them — `anchor` as `Anchor:` and `alsoCited` as `Also cited:`; the change's dependencies, each `gate-passed` or `pending`, and a pointer to `openspec/INDEX.md` |
+| `tests/test-plan.md` | `parity prepare` (merged on every later prepare, run or target) | one row per `#### Scenario:` of every keyed requirement in the change's specs: Key, Requirement, Scenario, and empty Test file / Test name / Proof with State `red` |
+| `parity/scenarios.json` | `parity prepare` | the same fields as `key`, `given`, `act` (WHEN), `expected` (THEN), `edgeCases`, `citation`, plus `anchor`, `alsoCited`, and a `hash` over the first five |
 | `parity/seed.sql` | `parity prepare` | each `dataObjects` entry whose `consumedBy` names one of the change's rules: a commented `INSERT` skeleton from its name, source and fields |
 | `openspec/INDEX.md` | `parity prepare`; copied by export | the dependency order: every change depends on the bootstrap change, plus edges from `analysis/depends.json` |
 | `.derive-spec/parity/` | `parity prepare`; export upgrades an untouched set and writes absent files (the run's copies when the run's set was edited, else the templates) | `harness.py` for the declared interface and the `adapters/` stubs, from fixed templates |
 | `openspec/schemas/legacy-port/` | `handoff export` | the bundled schema |
 | `openspec/target-architecture.md` | `handoff export` | the `--target-architecture` file's text, as the run's `state.json` captured it at run start (absent without one) |
 | `openspec/config.yaml` | `openspec init`, then `handoff export` | `schema: spec-driven`; a `context` naming the system, the run id, the target stack (or that it is still open), the architecture file, the key convention, `legacyRoot`, and the parity closure rule; `operations.apply.guidance` (INDEX order, the harness, `parity record`, filling the adapters, the URL variables and exit 2) and `operations.archive.guidance` (archive once `parity status` reports nothing missing) |
-| `.derive-spec/run.json` | `handoff export` | the run path, the run id, and `legacyRoot` (the run's source); gitignored |
+| `.derive-spec/run.json` | `handoff export` | the run path, the run id, `legacyRoot` (the run's source) and `legacyCommit` (its git commit at run start, empty for a plain directory); gitignored |
 
 Of the other files in the target, the schema's instructions name only
 `.derive-spec/run.json` and `.derive-spec/parity/harness.py`; the harness reads
@@ -543,6 +574,8 @@ the target's config.
 | `tests/acceptance.md` | correct what legacy does (and the requirement with it), add a hand entry `## <change-id>/hN — <name>` with its requirement, or remove an entry and its requirement for a behavior legacy does not have | legacy evidence; an edited or added entry's citation is checked against the legacy source |
 | `specs/**/spec.md` | change a requirement on purpose (record `change`) or drop one (record `skip`) with `ds2 packet set` | the contract |
 | `tasks.md` | tick tasks as you go | not read; ticked tasks do not close a change |
+| `tests/test-plan.md` | fill Test file, Test name, State and Proof per row; never the Key or Scenario cells | `ds2 parity status` reads it: proven rows close the change with the verdicts |
+| `tests/verify.md` | write it after apply | not read by ds2 |
 | `proposal.md`, `design.md` | whatever the port needs | not read |
 | `parity/seed.sql` | fill in the values (its header says `DO NOT EDIT except values`) | not read |
 | `parity/scenarios.json` | nothing: `ds2 parity prepare <target>` rewrites it from the acceptance entries | not read |
@@ -590,9 +623,12 @@ uv run ds2 handoff check ../modern-repo          # or the run directory; --chang
 | added `<change-id>/hN` (or wrote a port change by hand) | `added` | — |
 
 Untouched derived entries keep tier `verified`; an edited or added entry's
-`Citation:` ranges are checked against the legacy source — `resolved`, or
-`asserted` with `W_CITATION_UNRESOLVED`. A requirement whose evidence entry is gone
-is `E_HANDOFF_KEY`. Back a deviation or omission with one command:
+`Citation:` and `Also cited:` ranges are checked against the legacy source —
+`resolved`, or `asserted` with `W_CITATION_UNRESOLVED`. A range the working tree
+no longer has is tried at `legacyCommit` (the repo's commit at run start, from
+`run.json`); one that resolves only there is `resolved` with `resolvedAt: commit`
+in the payload. Adding `Anchor:` or `Also cited:` lines to an entry is not an edit.
+A requirement whose evidence entry is gone is `E_HANDOFF_KEY`. Back a deviation or omission with one command:
 
 ```bash
 uv run ds2 packet set ../modern-repo RULE-004 change --note "batched checks, same totals"
