@@ -84,7 +84,12 @@ def make_full_stub() -> StubRunner:
         {
             "extract_lens": _lens,
             "referee": _referee,
-            "p0_compliance": lambda call: {"p0Justified": True, "faithful": True, "reason": "core pay math"},
+            "p0_compliance": lambda call: {  # one batched verdict per card (trim-redundant-extraction-checks)
+                "verdicts": [
+                    {"ruleRef": ref, "p0Justified": True, "reason": "core pay math"}
+                    for ref in call.inputs["rules"]
+                ]
+            },
             "p0_fidelity": lambda call: {"p0Justified": True, "faithful": True, "reason": "re-derived"},
             "data_objects": lambda call: {
                 "dataObjects": [

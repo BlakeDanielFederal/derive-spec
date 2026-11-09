@@ -12,10 +12,13 @@ flowchart TD
     SRC[legacy repository\nread-only] --> EXTRACT
     subgraph EXTRACT["Stage A — extract (Method A)"]
         SH[shards.py\nvendored make_shards] --> EXT[runner: extractor\nper shard / 3 lens rounds]
-        EXT --> REF[runner: citation referee\nbatched verdicts]
+        EXT --> REF[runner: citation referee\nbatched verdicts · cited lines embedded]
         REF --> CON[runner: consolidation\nfold duplicates]
-        CON --> P0[runner: P0 panel\ncompliance + fidelity]
-        P0 --> DTO[runner: DTO catalog]
+        CON --> P0C[runner: P0 compliance\nONE call over every P0 card]
+        P0C -- survivors only --> P0F[runner: P0 fidelity\nper card · cited lines embedded]
+        P0C -- not justified --> DEM[demote to P1\nno read]
+        P0F --> DTO[runner: DTO catalog]
+        DEM --> DTO
         DTO --> REN[render.py\nRULE-NNN contract]
     end
     REN --> BR["BUSINESS_RULES.md + DATA_OBJECTS.md"]
@@ -572,3 +575,18 @@ flowchart LR
   `operations.apply|archive`, so verification is an artifact, not guidance. ds2's own
   `tasks.md` drafts are test-first per key (`artifact_tasks.md`, `DEFAULT_RULES`); the
   extractor, lens, referee and tasks prompts re-keyed once.
+
+
+### Trimmed extraction checks (applied — change 12)
+
+Measured on the two complete Flask runs, the P0 panel was 31% of the whole run and
+most of it redundant: 17 per-rule compliance sessions for one text classification, and
+fidelity reads on rules compliance had already demoted. The panel is now one batched
+compliance call (no fidelity vote) followed by fidelity only for survivors; the referee
+and fidelity cards carry the cited lines (±3, numbered, inside the fence) so the judges
+answer from the prompt; a multi-citation `source` and a missing `smeQuestion` are coerced
+instead of costing a re-mining repair; every repair's schema errors are journaled
+(`repairs`) and the report shows calls/replays/repairs/cost per template, so the next
+real run measures the effect. New runs only: the panel and referee keys changed; a run
+stopped mid-panel warns `W_PANEL_REKEYED` once and re-runs it. Decisions D1–D11 in the
+archived change.

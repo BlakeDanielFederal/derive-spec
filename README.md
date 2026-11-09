@@ -148,7 +148,12 @@ There are no human gates. Failures degrade, never abort:
 
 - a runner reply that fails schema validation gets up to 2 repair attempts,
   then the unit is recorded (failed module / unverified rule) and the run
-  continues;
+  continues; every repair's schema errors are journaled on the result record
+  (`repairs`), and PIPELINE_REPORT.md / `ds2 status` show, per call template,
+  the calls, replays, repaired calls, cost and the most frequent error. Two
+  extractor slips never cost a repair: a `source` holding several citations is
+  split into `source` + `alsoCited`, and a below-High card with no `smeQuestion`
+  gets one synthesized from the rule and its citation;
 - budgets (`max_calls`, `max_cost_usd`, shard cap) stop work early and record
   the remainder as coverage gaps in the report;
 - SME judgment is never fabricated: below-High-confidence rules surface as
@@ -725,6 +730,21 @@ instead of your claude login. If the key cannot make calls (one with no workspac
 say), every call fails with a 400 and the run stops with `E_RUNNER_UNAVAILABLE`.
 To use the login, unset the key for the run:
 `env -u ANTHROPIC_API_KEY uv run ds2 run …`.
+
+**The P0 panel.** Rules the extractor marked P0 go to a two-judge panel. The
+compliance judge ("would a regulator, auditor or finance controller care?")
+rules on every P0 card in **one** call — it reads no code, so one prompt carries
+them all (chunks of 32 on a large estate) — and returns `p0Justified` with a
+reason, no fidelity vote. Only the cards it keeps at P0 go to the fidelity judge,
+one call each, with the cited lines (± 3 lines, numbered) embedded in the prompt
+so the file is read for context, not re-read for the basics; the referee's cards
+carry the same excerpt. A rule compliance demotes becomes P1 with an SME
+question and keeps its confidence (P1 rules never had a fidelity read); a card
+the compliance reply skipped, or a survivor the budget could not read, keeps P0
+at confidence ≤ Medium and is listed in `coverage.p0Unjudged`. On the Flask
+runs this took the panel from 34 calls to about 7. A run stopped before the
+panel was batched warns `W_PANEL_REKEYED` once on resume and runs the panel
+again; nothing is read from the old per-rule results.
 
 **Model failure vs runner failure.** A reply is the model's answer only when it
 validates against the call's result shape (every required top-level field;

@@ -35,6 +35,6 @@
 
 ## 5. Docs and integration
 
-- [ ] 5.1 Update README (Autonomy section: repairs are journaled and reported; the P0 panel: one compliance call, fidelity for survivors, no compliance fidelity vote; judges see the cited lines) and `docs/architecture.md` (extract-stage diagram: the panel's two steps); verify the Mermaid renders.
-- [ ] 5.2 Update the project CLAUDE.md module notes for the panel, excerpts, coercions and `repairs`.
-- [ ] 5.3 Full green gate: `uv run pytest -q && uv run pytest -m openspec -q && uv run ruff check && uv run ruff format --check`; `openspec validate --specs --strict` after the archive merge.
+- [x] 5.1 Update README (Autonomy section: repairs are journaled and reported; the P0 panel: one compliance call, fidelity for survivors, no compliance fidelity vote; judges see the cited lines) and `docs/architecture.md` (extract-stage diagram: the panel's two steps); verify the Mermaid renders.
+- [x] 5.2 Update the project CLAUDE.md module notes for the panel, excerpts, coercions and `repairs`.
+- [x] 5.3 Full green gate: `uv run pytest -q && uv run pytest -m openspec -q && uv run ruff check && uv run ruff format --check`; `openspec validate --specs --strict` after the archive merge.
