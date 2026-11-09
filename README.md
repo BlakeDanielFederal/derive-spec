@@ -406,7 +406,8 @@ exports `openspec/INDEX.md`, `openspec/target-architecture.md`, and the parity
 harness set (an untouched set in the target is upgraded), and writes a gitignored `.derive-spec/run.json` pointing back at the run.
 A derived change already in the target that the run never recorded — a port copied
 in by hand — is **adopted**: only its `.openspec.yaml` schema line is rewritten to
-`legacy-port`, and the run records it so reconciliation covers it.
+`legacy-port` (and a leading `parity prepare` banner in its `tests/acceptance.md`
+re-stamped as the export banner), and the run records it so reconciliation covers it.
 From the target, `ds2 parity status .` and `ds2 parity record --stdin .` act on the
 linked run. Exported changes are frozen in the run: re-running handoff exports only
 new change ids, and `--force` on a handed-off run is refused (`E_HANDOFF_FROZEN`).
@@ -484,7 +485,7 @@ relative to the target root.
 | `parity/scenarios.json` | `parity prepare` | the same fields as `key`, `given`, `act` (WHEN), `expected` (THEN), `edgeCases`, `citation`, plus a `hash` over them |
 | `parity/seed.sql` | `parity prepare` | each `dataObjects` entry whose `consumedBy` names one of the change's rules: a commented `INSERT` skeleton from its name, source and fields |
 | `openspec/INDEX.md` | `parity prepare`; copied by export | the dependency order: every change depends on the bootstrap change, plus edges from `analysis/depends.json` |
-| `.derive-spec/parity/` | `parity prepare`; export writes absent files from the run and upgrades an untouched set | `harness.py` for the declared interface and the `adapters/` stubs, from fixed templates |
+| `.derive-spec/parity/` | `parity prepare`; export upgrades an untouched set and writes absent files (the run's copies when the run's set was edited, else the templates) | `harness.py` for the declared interface and the `adapters/` stubs, from fixed templates |
 | `openspec/schemas/legacy-port/` | `handoff export` | the bundled schema |
 | `openspec/target-architecture.md` | `handoff export` | the `--target-architecture` file's text, as the run's `state.json` captured it at run start (absent without one) |
 | `openspec/config.yaml` | `openspec init`, then `handoff export` | `schema: spec-driven`; a `context` naming the system, the run id, the target stack (or that it is still open), the architecture file, the key convention, `legacyRoot`, and the parity closure rule; `operations.apply.guidance` (INDEX order, the harness, `parity record`, filling the adapters, the URL variables and exit 2) and `operations.archive.guidance` (archive once `parity status` reports nothing missing) |
@@ -501,16 +502,21 @@ schema.
 `created` stay. In `tests/acceptance.md`, the `DO NOT EDIT` banner from
 `parity prepare` is replaced by one that names the run id and export time and
 says an entry is edited only to correct what legacy does. An adopted change
-gets only the schema line, so its acceptance file keeps the banner it had. The
+gets the schema line, and its acceptance banner is re-stamped the same way only
+while it is still the `parity prepare` banner; no other line is written. The
 run's copy is not touched; it is the baseline `handoff check` compares against.
 In the target config, `schema` and `context` are written only where absent
 (`W_HANDOFF_KEPT` otherwise), missing guidance entries are appended, and `rules:`
 is never written, so port rules reach `legacy-port` changes only, through the
-schema. The schema copy is replaced while every file in it matches what handoff
+schema. Edits are made as text and must parse to exactly that merge; when they
+cannot (a flow-style mapping, say), the config is left byte-identical and
+`W_HANDOFF_KEPT` names each key not written. The schema copy is replaced while every file in it matches what handoff
 last wrote; an edit to any of its files keeps the whole copy (`W_HANDOFF_KEPT`).
 The harness set follows the parity upgrade rule: replaced with the templates for
 the target's interface while every file is one ds2 shipped, else kept
-(`W_PARITY_HARNESS_KEPT` when a newer harness is not installed). `ds2 parity
+(`W_PARITY_HARNESS_KEPT` when a newer harness is not installed). A file absent
+from the target is the run's copy when the run's set was edited, else the
+template for the target's interface. `ds2 parity
 prepare <target> --interface ...` is the only thing that adds `parity` keys to
 the target's config.
 
@@ -553,7 +559,7 @@ uv run ds2 handoff check ../modern-repo          # or the run directory; --chang
 |---|---|
 | `<path>` | a handed-off run, or the target its `.derive-spec/run.json` links (same report either way) |
 | `--change <id>` | report one port change only |
-| `--json` | per change: id, location (`active`/`archived`), origin (`exported`/`adopted`/`hand-written`), each key's classification and tier; counts; findings |
+| `--json` | per change: id, location (`active`/`archived`/`removed` — a recorded export deleted from the target), origin (`exported`/`adopted`/`hand-written`), each key's classification and tier; counts; findings |
 
 | You edited | Classification | Finding |
 |---|---|---|
@@ -562,6 +568,7 @@ uv run ds2 handoff check ../modern-repo          # or the run directory; --chang
 | requirement only | `deviation` (the port changes behavior on purpose) | `W_HANDOFF_DEVIATION_UNBACKED` until a `change` disposition is recorded |
 | entry only | `evidence-only` | `W_HANDOFF_SPEC_STALE` |
 | removed both | `refuted` (leaves parity) | — |
+| deleted an exported or adopted change | its keys `refuted`, unless another port change holds them | — |
 | removed the requirement | `omitted` | `W_HANDOFF_DEVIATION_UNBACKED` until a `skip` disposition is recorded |
 | added `<change-id>/hN` (or wrote a port change by hand) | `added` | — |
 
@@ -692,3 +699,8 @@ The sharding logic (`extract/shards.py`) and rule-card rendering
 (Apache-2.0) — see NOTICE. The extraction methodology (per-module shards,
 citation referees, P0 panel, consolidation, UNTRUSTED discipline) is a port of
 that plugin's "Method A" for cross-platform runners.
+
+The bundled `legacy-port` workflow schema (`handoff/schemas/legacy-port/`:
+`schema.yaml` and its templates) is forked from the `spec-driven` schema of
+OpenSpec 1.15.0 (MIT License, Copyright (c) 2024 OpenSpec Contributors) — see
+NOTICE.

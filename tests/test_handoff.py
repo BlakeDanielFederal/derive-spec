@@ -23,13 +23,17 @@ from derive_spec_v2.handoff import (
     APPLY_GUIDANCE,
     ARCHIVE_GUIDANCE,
     SCHEMA_NAME,
+    port_context,
     run_handoff,
     schema_bundle,
 )
 from derive_spec_v2.models.handoff import load_record, pointer_path, record_path
 from derive_spec_v2.models.parity import parity_path
+from derive_spec_v2.models.state import RunStateDoc
 from derive_spec_v2.parity import load_run, prepare
+from derive_spec_v2.parity.templates import harness_files
 from derive_spec_v2.propose import openspec_cli as osc
+from derive_spec_v2.reconcile import reconcile, resolve_pair
 from derive_spec_v2.textio import write_text_atomic
 
 # ---------------------------------------------------------------------------
@@ -621,18 +625,23 @@ def test_an_unedited_exported_harness_follows_the_run(tmp_path: Path, fake: Fake
     run = make_run(tmp_path)
     run_home = run / ".derive-spec" / "parity"
     old = Path(__file__).parent / "fixtures" / "parity-harness-2b73a71"
-    for name in ("checks.py", "deliberate.py", "normalize.py"):
-        (run_home / "adapters" / name).unlink()  # a run an earlier ds2 prepared
-    for source in old.rglob("*.py.txt"):
-        (run_home / source.relative_to(old).as_posix()[: -len(".txt")]).write_bytes(source.read_bytes())
+
+    def put_old_set(home: Path) -> None:
+        for name in ("checks.py", "deliberate.py", "normalize.py"):
+            (home / "adapters" / name).unlink()
+        for source in old.rglob("*.py.txt"):
+            (home / source.relative_to(old).as_posix()[: -len(".txt")]).write_bytes(source.read_bytes())
+
+    put_old_set(run_home)  # a run an earlier ds2 prepared
     target = make_target(tmp_path)
-    run_handoff(run, target)  # the target holds that set exactly as exported
+    run_handoff(run, target)
+    target_home = target / ".derive-spec" / "parity"
+    put_old_set(target_home)  # the target holds that set exactly as that earlier ds2 exported it
     (run / "openspec" / "config.yaml").write_text("schema: spec-driven\n", encoding="utf-8")
     ctx, findings = load_run(run)
     assert ctx is not None, findings
     prepare(ctx, "http")  # the run is re-prepared for HTTP after the first handoff
     outcome = run_handoff(run, target)
-    target_home = target / ".derive-spec" / "parity"
     assert tree(target_home) == tree(run_home)
     record = load_record(run)
     assert record is not None
@@ -902,17 +911,29 @@ def test_derived_changes_already_in_the_target_are_adopted(tmp_path: Path, fake:
     archived = changes / "archive" / "2026-11-04-derive-alpha"
     before = {"setup": tree(changes / "derive-setup"), "alpha": tree(archived)}
 
+    acceptance_before = {
+        name: (directory / "tests" / "acceptance.md").read_text(encoding="utf-8")
+        for name, directory in (("setup", changes / "derive-setup"), ("alpha", archived))
+    }
+
     outcome = run_handoff(run, target)
     assert outcome.exit_code == 0, [f.render() for f in outcome.findings]
     assert outcome.adopted == ["derive-setup", "derive-alpha"]
     assert outcome.exported == [] and outcome.kept == []
+    rewritten = {".openspec.yaml", "tests/acceptance.md"}
     for name, directory in (("setup", changes / "derive-setup"), ("alpha", archived)):
         meta = (directory / ".openspec.yaml").read_text(encoding="utf-8")
         assert meta == "schema: legacy-port\ncreated: 2026-11-04\n"
         after = tree(directory)
-        assert {k: v for k, v in after.items() if k != ".openspec.yaml"} == {
-            k: v for k, v in before[name].items() if k != ".openspec.yaml"
+        assert {k: v for k, v in after.items() if k not in rewritten} == {
+            k: v for k, v in before[name].items() if k not in rewritten
         }
+        # 10.6 (D28): the prepare banner is re-stamped as the export banner, nothing else
+        acceptance = (directory / "tests" / "acceptance.md").read_text(encoding="utf-8")
+        assert acceptance.startswith("<!-- exported by ds2 handoff from run run-run-a at ")
+        assert "DO NOT EDIT" not in acceptance and "DO NOT EDIT" in acceptance_before[name]
+        assert acceptance.split("-->", 1)[1] == acceptance_before[name].split("-->", 1)[1]
+        assert directory / "tests" / "acceptance.md" in outcome.written
     record = load_record(run)
     assert record is not None
     assert [(e.changeId, e.adopted) for e in record.exports] == [
@@ -923,10 +944,37 @@ def test_derived_changes_already_in_the_target_are_adopted(tmp_path: Path, fake:
     assert record.history[-1].adopted == ["derive-setup", "derive-alpha"]
     assert outcome.payload()["adopted"] == ["derive-setup", "derive-alpha"]
 
+    assert record.exports[1].files == tree(archived)
+    pair, findings = resolve_pair(target)
+    assert pair is not None, findings
+    assert {(k.key, k.classification) for c in reconcile(pair).changes for k in c.keys.values()} == {
+        ("RULE-001", "untouched"),
+        ("RULE-002", "untouched"),
+    }
+
+    snapshot = tree(target)
     again = run_handoff(run, target)
     assert again.adopted == [] and again.kept == ["derive-setup", "derive-alpha"]
     assert all(target.resolve() not in p.resolve().parents or p.name in ("run.json",) for p in again.written)
     assert tree(changes / "derive-setup") == record.exports[0].files
+    assert tree(target) == snapshot  # a repeated handoff writes nothing
+
+
+def test_an_adopted_change_without_the_prepare_banner_keeps_its_acceptance(
+    tmp_path: Path, fake: FakeOpenSpec
+) -> None:
+    import shutil
+
+    run = make_run(tmp_path, failed=False)
+    target = make_target(tmp_path)
+    copy = target / "openspec" / "changes" / "derive-setup"
+    shutil.copytree(run / "openspec" / "changes" / "derive-setup", copy)
+    acceptance = copy / "tests" / "acceptance.md"
+    hand = "<!-- our notes -->\n" + acceptance.read_text(encoding="utf-8").split("-->", 1)[1]
+    acceptance.write_text(hand, encoding="utf-8")
+    outcome = run_handoff(run, target)
+    assert outcome.adopted == ["derive-setup"]
+    assert acceptance.read_text(encoding="utf-8") == hand and acceptance not in outcome.written
 
 
 # ---------------------------------------------------------------------------
@@ -1014,3 +1062,101 @@ def test_a_flow_style_block_falls_back_to_a_rewrite(tmp_path: Path, fake: FakeOp
     data = yaml.safe_load(config.read_text(encoding="utf-8"))
     assert data["operations"]["apply"]["guidance"] == ["Mine", *APPLY_GUIDANCE]
     assert data["operations"]["archive"]["guidance"] == ARCHIVE_GUIDANCE
+
+
+# ---------------------------------------------------------------------------
+# fix-review-findings 10.4: a config edit parses or writes nothing (D22)
+
+
+@pytest.mark.parametrize(
+    ("text", "keys"),
+    [
+        (
+            "schema: spec-driven\noperations: {\n  apply: {guidance: [Keep summaries short]}\n}\n",
+            {"context", "operations"},
+        ),
+        ("{}\n", {"schema", "context", "operations"}),
+        ("{schema: spec-driven}\n", {"context", "operations"}),
+        ("schema: spec-driven\n...\n", {"context", "operations"}),
+    ],
+    ids=["flow-operations", "empty-flow", "flow-schema", "document-end"],
+)
+def test_a_config_edit_parses_or_keeps_the_file(
+    tmp_path: Path, fake: FakeOpenSpec, text: str, keys: set[str]
+) -> None:
+    run = make_run(tmp_path)
+    target = make_target(tmp_path)
+    config = target / "openspec" / "config.yaml"
+    write_text_atomic(config, text)
+    before = hashlib.sha256(config.read_bytes()).hexdigest()
+    outcome = run_handoff(run, target)
+    after = config.read_text(encoding="utf-8")
+    if hashlib.sha256(config.read_bytes()).hexdigest() == before:
+        kept = {f.element for f in outcome.findings if f.code == "W_HANDOFF_KEPT"}
+        assert keys <= kept, [f.render() for f in outcome.findings]
+        assert config not in outcome.written
+        return
+    original = yaml.safe_load(text) or {}
+    data = yaml.safe_load(after)
+    assert data["schema"] == "spec-driven" and data["context"].startswith("Port of the legacy system")
+    for op, ours in (("apply", APPLY_GUIDANCE), ("archive", ARCHIVE_GUIDANCE)):
+        mine = ((original.get("operations") or {}).get(op) or {}).get("guidance") or []
+        assert data["operations"][op]["guidance"] == [*mine, *ours]
+
+
+def test_a_document_end_marker_keeps_the_context_inside_the_document(
+    tmp_path: Path, fake: FakeOpenSpec
+) -> None:
+    run = make_run(tmp_path)
+    target = make_target(tmp_path)
+    config = target / "openspec" / "config.yaml"
+    write_text_atomic(config, "schema: spec-driven\n...\n# trailing note\n")
+    outcome = run_handoff(run, target)
+    assert "W_HANDOFF_KEPT" not in codes(outcome), [f.render() for f in outcome.findings]
+    text = config.read_text(encoding="utf-8")
+    data = yaml.safe_load(text)
+    state = RunStateDoc.model_validate_json((run / ".derive-spec" / "state.json").read_text(encoding="utf-8"))
+    assert data["context"] == port_context(state, True)
+    assert data["operations"]["apply"]["guidance"] == APPLY_GUIDANCE
+    assert text.endswith("...\n# trailing note\n")
+
+
+# ---------------------------------------------------------------------------
+# fix-review-findings 10.5: absent harness files follow the run's set (D23)
+
+OLD_HARNESS = Path(__file__).parent / "fixtures" / "parity-harness-2b73a71"
+
+
+def _http_target(tmp_path: Path) -> Path:
+    target = make_target(tmp_path)
+    config = "schema: spec-driven\nparity:\n  interface: http\n"
+    write_text_atomic(target / "openspec" / "config.yaml", config)
+    return target
+
+
+def test_a_first_export_of_a_shipped_set_installs_the_target_templates(
+    tmp_path: Path, fake: FakeOpenSpec
+) -> None:
+    run = make_run(tmp_path)
+    run_home = run / ".derive-spec" / "parity"
+    for name in ("checks.py", "deliberate.py", "normalize.py"):
+        (run_home / "adapters" / name).unlink()  # a run an earlier ds2 prepared
+    for source in OLD_HARNESS.rglob("*.py.txt"):
+        rel = source.relative_to(OLD_HARNESS).as_posix()[: -len(".txt")]
+        (run_home / rel).write_bytes(source.read_bytes())
+    target = _http_target(tmp_path)
+    outcome = run_handoff(run, target)
+    target_home = target / ".derive-spec" / "parity"
+    templates = {rel: text.encode("utf-8") for rel, text in harness_files("http").items()}
+    assert tree(target_home) == {rel: hashlib.sha256(data).hexdigest() for rel, data in templates.items()}
+    assert not [f for f in outcome.findings if f.code == "W_PARITY_HARNESS_KEPT"]
+
+
+def test_a_first_export_of_a_filled_set_keeps_it_whole(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    run_home = run / ".derive-spec" / "parity"
+    (run_home / "adapters" / "act.py").write_text("def perform(client, side, scenario):\n    return []\n")
+    (run_home / "adapters" / "client_helpers.py").write_text("BASE = '/api'\n")  # an operator's helper
+    target = _http_target(tmp_path)
+    run_handoff(run, target)
+    assert tree(target / ".derive-spec" / "parity") == tree(run_home)

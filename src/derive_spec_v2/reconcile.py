@@ -9,7 +9,7 @@ by which file changed:
     requirement and entry changed → correction     (legacy was misread)
     requirement only              → deviation      (needs a `change` disposition)
     entry only                    → evidence-only  (W_HANDOFF_SPEC_STALE)
-    both removed                  → refuted
+    both removed, change deleted  → refuted
     requirement removed           → omitted        (needs a `skip` disposition)
     new key / hand-written change → added
     nothing changed               → untouched
@@ -43,6 +43,7 @@ PORT_SCHEMA = "legacy-port"
 ACCEPTANCE_REL = "tests/acceptance.md"
 CLASSES = ("untouched", "correction", "deviation", "evidence-only", "omitted", "refuted", "added")
 MOVED = "moved"  # a target-wide judgment (Reconciliation.judged), never a per-change class
+REMOVED = "removed"  # the location of a recorded export found nowhere in the target (D24)
 TIERS = ("verified", "resolved", "asserted")
 
 KEY_PATTERN = r"RULE-\d+|[a-z0-9][a-z0-9-]*/h\d+"
@@ -61,10 +62,32 @@ _LABELS = {
 _ARCHIVED_RE = re.compile(r"^\d{4}-\d{2}-\d{2}-(?P<id>.+)$")
 # a thematic break ends a block: what follows it (a hand-added checklist, notes) is not the entry
 _BREAK_RE = re.compile(r"^\s*(?:-{3,}|\*{3,}|_{3,})\s*$")
+# a fenced code block (``` or ~~~, CommonMark-style) holds no headings, breaks, or labels
+_FENCE_RE = re.compile(r"^\s*(?P<fence>`{3,}|~{3,})(?P<info>.*)$")
 
 
 def _ends_block(line: str) -> bool:
     return line.startswith("## ") or line.startswith("# ") or bool(_BREAK_RE.match(line))
+
+
+class _Fences:
+    """Tracks fenced code blocks line by line, so both readers skip what is inside one."""
+
+    def __init__(self) -> None:
+        self.open = ""  # the opening fence while inside a block
+
+    def inside(self, line: str) -> bool:
+        """True when ``line`` opens, lies inside, or closes a fenced block."""
+        match = _FENCE_RE.match(line)
+        fence, info = (match.group("fence"), match.group("info")) if match else ("", "")
+        if not self.open:
+            if not fence or (fence[0] == "`" and "`" in info):
+                return False  # not a fence (a backtick run inside a line is inline code)
+            self.open = fence
+            return True
+        if fence[:1] == self.open[0] and len(fence) >= len(self.open) and not info.strip():
+            self.open = ""
+        return True
 
 
 # ---------------------------------------------------------------------------
@@ -178,7 +201,12 @@ def read_requirements(text: str, path: str = "") -> list[Requirement]:
                 )
             )
 
+    fences = _Fences()
     for line in text.splitlines():
+        if fences.inside(line):
+            if current is not None:
+                current.append(line)
+            continue
         match = _REQUIREMENT_RE.match(line)
         if match:
             close()
@@ -203,9 +231,11 @@ def read_entries(text: str) -> list[Entry]:
             return
         fields: dict[str, list[str]] = {label: [] for label in _LABELS}
         current: str | None = None
+        fences = _Fences()
         for line in lines[1:]:
             stripped = line.strip()
-            label = next((k for k, v in _LABELS.items() if stripped.startswith(v)), None)
+            fenced = fences.inside(line)
+            label = None if fenced else next((k for k, v in _LABELS.items() if stripped.startswith(v)), None)
             if label is not None:
                 current = label
                 fields[label].append(stripped[len(_LABELS[label]) :])
@@ -220,8 +250,12 @@ def read_entries(text: str) -> list[Entry]:
             )
         )
 
+    fences = _Fences()
     for line in text.splitlines():
-        if _ends_block(line):
+        if fences.inside(line):
+            if lines is not None:
+                lines.append(line)
+        elif _ends_block(line):
             close()
             lines = None
             match = _ENTRY_RE.match(line)
@@ -251,17 +285,23 @@ class ChangeText:
         return {key for req in self.requirements for key in req.keys} | {entry.key for entry in self.entries}
 
 
+def _read(path: Path) -> str:
+    """A change file as text: operators edit target files with any editor, so a byte
+    that is not UTF-8 reads as U+FFFD instead of failing the whole check."""
+    return path.read_text(encoding="utf-8", errors="replace")
+
+
 def read_change(change_dir: Path) -> ChangeText:
     result = ChangeText()
     specs = change_dir / "specs"
     if specs.is_dir():
         for spec in sorted(specs.rglob("spec.md")):
             rel = spec.relative_to(change_dir).as_posix()
-            result.requirements.extend(read_requirements(spec.read_text(encoding="utf-8"), rel))
+            result.requirements.extend(read_requirements(_read(spec), rel))
     acceptance = change_dir / ACCEPTANCE_REL
     if acceptance.is_file():
         result.has_acceptance = True
-        result.entries = read_entries(acceptance.read_text(encoding="utf-8"))
+        result.entries = read_entries(_read(acceptance))
     return result
 
 
@@ -307,7 +347,7 @@ def key_findings(change_id: str, change: ChangeText) -> list[Finding]:
 @dataclass(frozen=True)
 class PortChangeDir:
     change_id: str
-    location: str  # active | archived
+    location: str  # active | archived | removed
     directory: Path
 
 
@@ -315,7 +355,7 @@ def change_schema(change_dir: Path) -> str:
     path = change_dir / ".openspec.yaml"
     if not path.is_file():
         return ""
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for line in _read(path).splitlines():
         if line.startswith("schema:"):
             return line.split(":", 1)[1].strip().strip("'\"")
     return ""
@@ -338,6 +378,22 @@ def discover_port_changes(target: Path) -> list[PortChangeDir]:
             if entry.is_dir() and match and change_schema(entry) == PORT_SCHEMA:
                 found.append(PortChangeDir(match.group("id"), "archived", entry))
     return found
+
+
+def _present_change_ids(target: Path) -> set[str]:
+    """Every change id with a directory in the target, active or archived, whatever its schema."""
+    changes = target / "openspec" / "changes"
+    if not changes.is_dir():
+        return set()
+    present = {entry.name for entry in changes.iterdir() if entry.is_dir() and entry.name != "archive"}
+    archive = changes / "archive"
+    if archive.is_dir():
+        present |= {
+            match.group("id")
+            for entry in archive.iterdir()
+            if entry.is_dir() and (match := _ARCHIVED_RE.match(entry.name))
+        }
+    return present
 
 
 @dataclass
@@ -493,7 +549,7 @@ class KeyResult:
 @dataclass
 class PortChange:
     change_id: str
-    location: str  # active | archived
+    location: str  # active | archived | removed
     origin: str  # exported | adopted | hand-written
     directory: Path
     keys: dict[str, KeyResult] = field(default_factory=dict)
@@ -673,19 +729,31 @@ def _reconcile_change(
 
 
 def reconcile(pair: Pair) -> Reconciliation:
-    """Classify every key of every port change in the target. Reads only."""
+    """Classify every key of every port change in the target. Reads only.
+
+    A recorded export (exported or adopted) found neither under `changes/` nor the
+    archive is a `removed` port change: read as empty, so each key of its run copy
+    is `refuted` there (and `moved` across the target when another change holds it)."""
     result = Reconciliation(pair=pair)
     answers = latest_answers(load_store(pair.run_dir))
     exports = {export.changeId: export for export in pair.record.exports}
     legacy_root = Path(pair.state.source).expanduser()
     line_counts: dict[Path, int] = {}
-    for port in discover_port_changes(pair.target):
-        export = exports.get(port.change_id)
+
+    def origin_and_base(change_id: str) -> tuple[str, ChangeText]:
+        export = exports.get(change_id)
         if export is None:
-            origin, base = "hand-written", ChangeText()
-        else:
-            origin = "adopted" if export.adopted else "exported"
-            base = read_change(pair.run_dir / "openspec" / "changes" / port.change_id)
+            return "hand-written", ChangeText()
+        origin = "adopted" if export.adopted else "exported"
+        return origin, read_change(pair.run_dir / "openspec" / "changes" / change_id)
+
+    for port in discover_port_changes(pair.target):
+        origin, base = origin_and_base(port.change_id)
+        result.changes.append(_reconcile_change(port, origin, base, legacy_root, answers, line_counts))
+    present = _present_change_ids(pair.target)
+    for change_id in sorted(set(exports) - present):
+        port = PortChangeDir(change_id, REMOVED, pair.target / "openspec" / "changes" / change_id)
+        origin, base = origin_and_base(change_id)
         result.changes.append(_reconcile_change(port, origin, base, legacy_root, answers, line_counts))
     return result
 

@@ -293,3 +293,27 @@ def test_prepare_exits_1_on_an_unknown_authored_edge(tmp_path: Path) -> None:
     (run / "analysis" / "depends.json").write_text(json.dumps({"nope": []}), encoding="utf-8")
     code, payload = cli(run)
     assert code == 1 and codes(payload) == ["W_PARITY_MISSING"]
+
+
+# ---------------------------------------------------------------------------
+# fix-review-findings 10.5: the harness set is written atomically (D23)
+
+
+def test_install_harness_writes_through_the_atomic_writer(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    import derive_spec_v2.parity as parity
+
+    written: list[Path] = []
+    atomic = parity.write_bytes_atomic
+
+    def recording(path: Path, data: bytes) -> None:
+        written.append(path)
+        atomic(path, data)
+
+    monkeypatch.setattr(parity, "write_bytes_atomic", recording)
+    parity_home = tmp_path / "parity"
+    put_old_set(parity_home)  # an untouched older set: upgraded file by file
+    (parity_home / "adapters" / "act.py").unlink()  # and one absent file
+    outcome = parity.install_harness(parity_home, "http")
+    assert sorted(written) == sorted(outcome.written) and len(written) == len(harness_files("http"))
+    templates = harness_files("http")
+    assert tree(parity_home) == {rel: digest(text.encode("utf-8")) for rel, text in templates.items()}

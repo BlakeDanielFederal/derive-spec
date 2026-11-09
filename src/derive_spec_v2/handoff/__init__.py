@@ -6,7 +6,7 @@ context and apply/archive guidance additively, installs the bundled
 ``legacy-port`` schema, copies every gate-passed change (re-pinned to that
 schema, its acceptance banner re-stamped as editable evidence), exports the
 index and the target architecture, upgrades an untouched parity harness set
-(writing absent files from the run), records
+(writing absent files from the run when its set was edited), records
 the handoff in the run, points the target back at the run, and gates the
 export on openspec's own validators. Zero runner calls.
 
@@ -45,7 +45,9 @@ from derive_spec_v2.models.state import RunStateDoc
 from derive_spec_v2.parity import (
     INDEX_FILENAME,
     PARITY_DIRNAME,
+    PREPARE_BANNER,
     RunContext,
+    edited_harness_files,
     gate_passed_changes,
     install_harness,
     load_run,
@@ -54,7 +56,7 @@ from derive_spec_v2.parity import (
 from derive_spec_v2.parity.templates import SHIPPED_DIGESTS
 from derive_spec_v2.propose import openspec_cli as osc
 from derive_spec_v2.state import STATE_DIRNAME
-from derive_spec_v2.textio import sha256_hex, write_text_atomic
+from derive_spec_v2.textio import sha256_hex, write_bytes_atomic, write_text_atomic
 from derive_spec_v2.yamltext import TOP_LEVEL_KEY, block_end, child_indent, child_line, empty_value, indent_of
 
 SCHEMA_NAME = "legacy-port"
@@ -92,6 +94,7 @@ ARCHIVE_GUIDANCE = [
 GUIDANCE = {"apply": APPLY_GUIDANCE, "archive": ARCHIVE_GUIDANCE}
 
 _ARCHIVED = re.compile(r"^\d{4}-\d{2}-\d{2}-(.+)$")
+_DOCUMENT_END = re.compile(r"^\.\.\.\s*(?:#.*)?$")
 _SKIP_NAMES = {".DS_Store", "__pycache__"}
 
 
@@ -285,12 +288,18 @@ def _dump(key: str, value: object) -> str:
 
 def _set_block(text: str, key: str, block: str) -> str:
     """Replace the top-level ``key`` block, or append it, leaving every other
-    line (init's comment examples included) as it was."""
+    line (init's comment examples included) as it was. An appended block goes
+    before a closing document-end marker (``...``), which ends the mapping."""
     lines = text.splitlines(keepends=True)
     start = next(
         (i for i, ln in enumerate(lines) if (m := TOP_LEVEL_KEY.match(ln)) and m.group(1) == key), None
     )
     if start is None:
+        tail = len(lines)
+        while tail and (not lines[tail - 1].strip() or lines[tail - 1].lstrip().startswith("#")):
+            tail -= 1
+        if tail and _DOCUMENT_END.match(lines[tail - 1]):
+            return _set_block("".join(lines[: tail - 1]), key, block) + "".join(lines[tail - 1 :])
         prefix = text if not text or text.endswith("\n") else text + "\n"
         return prefix + ("\n" if prefix.strip() else "") + block
     end = next(
@@ -380,6 +389,7 @@ def write_target_config(target: Path, state: RunStateDoc, architecture: bool) ->
         return False, [warning("W_HANDOFF_KEPT", f"{rel} is not a mapping; nothing written", element=rel)]
     findings: list[Finding] = []
     updated = text
+    intended: dict[str, Any] = dict(data)  # what the edited file must parse to, exactly
 
     def kept(key: str, why: str) -> None:
         findings.append(warning("W_HANDOFF_KEPT", f"{rel}: {key} {why}; kept as it is", element=key))
@@ -387,6 +397,7 @@ def write_target_config(target: Path, state: RunStateDoc, architecture: bool) ->
     schema = data.get("schema")
     if not schema:
         updated = _set_block(updated, "schema", _dump("schema", DEFAULT_SCHEMA))
+        intended["schema"] = DEFAULT_SCHEMA
     elif schema != DEFAULT_SCHEMA:
         kept("schema", f"is {schema!r}, not {DEFAULT_SCHEMA!r}")
 
@@ -394,6 +405,7 @@ def write_target_config(target: Path, state: RunStateDoc, architecture: bool) ->
     context = data.get("context")
     if context is None or (isinstance(context, str) and not context.strip()):
         updated = _set_block(updated, "context", _dump("context", ours))
+        intended["context"] = ours
     elif context != ours:
         kept("context", "already has a value")
 
@@ -430,8 +442,27 @@ def write_target_config(target: Path, state: RunStateDoc, architecture: bool) ->
                 updated = textual  # type: ignore[assignment]
             else:
                 updated = _set_block(updated, "operations", _dump("operations", merged))
+            intended["operations"] = merged
 
     if updated == text:
+        return False, findings
+    # every edit path ends here: the file must parse to exactly the intended merge, or
+    # nothing is written (a flow-style mapping or block, for one, is not edited as text)
+    try:
+        result = yaml.safe_load(updated)
+    except yaml.YAMLError:
+        result = None
+    if result != intended:
+        findings.extend(
+            warning(
+                "W_HANDOFF_KEPT",
+                f"{rel}: adding {key} as text would not leave valid YAML holding the merge "
+                f"(flow style?); the file is kept as it is — add {key} by hand",
+                element=key,
+            )
+            for key in intended
+            if key not in data or intended[key] != data[key]
+        )
         return False, findings
     write_text_atomic(path, updated)
     return True, findings
@@ -443,13 +474,6 @@ def write_target_config(target: Path, state: RunStateDoc, architecture: bool) ->
 
 def _sha(path: Path) -> str | None:
     return sha256_hex(path.read_bytes()) if path.is_file() else None
-
-
-def _write_bytes(path: Path, data: bytes) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_bytes(data)
-    os.replace(tmp, path)
 
 
 def _tree_files(root: Path) -> list[Path]:
@@ -496,7 +520,7 @@ def install_schema(
     for name, data in bundle.items():
         path = schema_dir / name
         if _sha(path) != bundled[name]:
-            _write_bytes(path, data)
+            write_bytes_atomic(path, data)
             written.append(path)
     return {rel_of[name]: bundled[name] for name in bundle}, written, []
 
@@ -538,17 +562,26 @@ def _restamp(text: str, run_id: str, at: str) -> str:
     return banner + "\n\n" + text
 
 
-def adopt_change(change_dir: Path, change_id: str, at: str) -> tuple[HandoffExport, Path | None]:
+def adopt_change(change_dir: Path, change_id: str, run_id: str, at: str) -> tuple[HandoffExport, list[Path]]:
     """Adopt a derived change found already in the target (a port copied in by
-    hand): rewrite only the schema line of its .openspec.yaml, and record the
-    hashes of its files as they stand after that. Returns (export, written path)."""
+    hand): rewrite only the schema line of its .openspec.yaml and a leading
+    prepare banner of its acceptance file (re-stamped as an export's, D28), and
+    record the hashes of its files as they stand after that. Returns (export,
+    written paths)."""
+    written: list[Path] = []
     meta = change_dir / ".openspec.yaml"
     old = meta.read_text(encoding="utf-8") if meta.is_file() else ""
     new = _pin_schema(old)
-    written = None
     if new != old:
         write_text_atomic(meta, new)
-        written = meta
+        written.append(meta)
+    acceptance = change_dir / "tests" / "acceptance.md"
+    data = acceptance.read_bytes() if acceptance.is_file() else b""
+    if data.startswith(PREPARE_BANNER.encode("utf-8")) and b"-->" in data:
+        # surrogateescape: every byte after the banner is written back exactly as it was
+        text = data.decode("utf-8", "surrogateescape")
+        write_bytes_atomic(acceptance, _restamp(text, run_id, at).encode("utf-8", "surrogateescape"))
+        written.append(acceptance)
     hashes = {
         path.relative_to(change_dir).as_posix(): sha256_hex(path.read_bytes())
         for path in _tree_files(change_dir)
@@ -598,7 +631,7 @@ def _export_replaceable(
     if current == new_sha:
         return new_sha
     if current is None or (record is not None and record.files.get(rel) == current):
-        _write_bytes(path, data)
+        write_bytes_atomic(path, data)
         outcome.written.append(path)
         return new_sha
     outcome.kept_files.append(rel)
@@ -613,7 +646,7 @@ def _export_once(target: Path, rel: str, data: bytes, outcome: HandoffOutcome) -
     if path.exists():
         outcome.kept_files.append(rel)
         return None
-    _write_bytes(path, data)
+    write_bytes_atomic(path, data)
     outcome.written.append(path)
     return sha256_hex(data)
 
@@ -719,11 +752,10 @@ def run_handoff(run: Path, target: Path, *, tools: str | None = None) -> Handoff
                 outcome.kept.append(change.changeId)
                 continue
             # derived, but copied in before any handoff recorded it: adopt it
-            adopted, meta = adopt_change(present, change.changeId, at)
+            adopted, adopted_files = adopt_change(present, change.changeId, state.runId, at)
             exports.append(adopted)
             outcome.adopted.append(change.changeId)
-            if meta is not None:
-                outcome.written.append(meta)
+            outcome.written.extend(adopted_files)
             continue
         export = export_change(run, target, change.changeId, state.runId, at)
         exports.append(export)
@@ -743,7 +775,8 @@ def run_handoff(run: Path, target: Path, *, tools: str | None = None) -> Handoff
         ) is not None:
             files_record[rel] = sha
     # the harness set follows the upgrade rule (replaced while untouched, for the target's
-    # interface); absent files come from the run, other run files stay write-once
+    # interface); absent files come from the run only when the run's set was edited (an
+    # all-shipped set gets the target's templates), other run files stay write-once
     harness_home = run / STATE_DIRNAME / PARITY_DIRNAME
     prefix = f"{STATE_DIRNAME}/{PARITY_DIRNAME}"
     run_files = {
@@ -752,7 +785,8 @@ def run_handoff(run: Path, target: Path, *, tools: str | None = None) -> Handoff
     interface, interface_findings = resolve_interface(target, None, inherit_from=run)
     outcome.findings.extend(interface_findings)
     if interface is not None:
-        harness = install_harness(target / prefix, interface, absent_from=run_files)
+        absent_from = run_files if edited_harness_files(harness_home) else None
+        harness = install_harness(target / prefix, interface, absent_from=absent_from)
         outcome.written.extend(harness.written)
         outcome.kept_files.extend(
             f"{prefix}/{path.relative_to(target / prefix).as_posix()}" for path in harness.kept

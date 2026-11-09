@@ -343,7 +343,10 @@ nothing written; parity, `packet set`, and the tracker read the same result
   counting. A pre-hash verdict counts only for an `untouched` key.
 - **Adoption.** `handoff export` adopts a derived change it finds already in the
   target but not in the record (a port copied in by hand): only the
-  `.openspec.yaml` schema line is rewritten. `ds2 handoff` is a command group
+  `.openspec.yaml` schema line is rewritten, plus a leading `parity prepare`
+  banner in `tests/acceptance.md`, re-stamped as the export banner. A recorded
+  export deleted from the target reads as a `removed` port change whose keys are
+  refuted (moved, across the target, when another change holds them). `ds2 handoff` is a command group
   (`export`, `check`).
 - **The tracker measures extraction.** Handed-off runs climb on reconciled keys
   (refuted keys drop their files back, added keys cover their resolved
@@ -484,7 +487,7 @@ flowchart LR
     K --> W{"harness = current template<br/>for the interface?"}
     W -- "yes" --> OK["no warning<br/>(filled adapters are normal use)"]
     W -- "no" --> WARN["W_PARITY_HARNESS_KEPT<br/>prepare exits 1 · handoff exit unchanged"]
-    P --> ABS["absent files written<br/>(handoff: from the run)"]
+    P --> ABS["absent files written<br/>(handoff: from the run only when its set was edited)"]
     I["interface: --interface flag › own config ›<br/>run's config (target only) › state"] -.-> Q
 ```
 

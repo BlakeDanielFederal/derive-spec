@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,7 @@ from derive_spec_v2.cli import app
 from derive_spec_v2.extract.pipeline import MODULES_FILENAME
 from derive_spec_v2.handoff import run_handoff
 from derive_spec_v2.models.disposition import DispositionEntry, append_entries, load_store, store_path
+from derive_spec_v2.models.handoff import load_record, record_path
 from derive_spec_v2.models.parity import parity_path
 from derive_spec_v2.parity import load_run, prepare
 from derive_spec_v2.reconcile import (
@@ -1062,3 +1064,156 @@ def test_the_tracker_joins_nothing_from_an_unreadable_store(
     ), [f.render() for f in result.health]
     core = {item.path: item for item in result.items}["modA/core.py"]
     assert core.dispositions == {} and core.rung == "proposed"
+
+
+# ---------------------------------------------------------------------------
+# fix-review-findings 10.1: a deleted export (D24)
+
+
+def test_a_deleted_export_is_removed_and_its_keys_refuted(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run, target, config = tracked(tmp_path)
+    shutil.rmtree(target / "openspec" / "changes" / "derive-alpha")
+    result = _invoke_check(str(target), "--json")
+    assert result.exit_code == 0, result.output
+    payload = json.loads(result.output)
+    alpha = next(c for c in payload["changes"] if c["change"] == "derive-alpha")
+    assert (alpha["location"], alpha["origin"]) == ("removed", "exported")
+    assert alpha["keys"] == [{"key": "RULE-002", "classification": "refuted", "tier": None}]
+    assert payload["counts"]["refuted"] == 1 and payload["counts"]["untouched"] == 1
+    judged = {(change.change_id, key): judgment for change, key, _result, judgment in check(run).judged()}
+    assert judged == {("derive-setup", "RULE-001"): "untouched", ("derive-alpha", "RULE-002"): "refuted"}
+    # the tracker drops RULE-002's file back; parity neither asks for it nor recreates the change
+    items = _items(tmp_path, config)
+    assert (items["modA/util.py"].rung, items["modA/util.py"].refutedKeys) == ("mined", ["run-a:RULE-002"])
+    assert items["modA/core.py"].rung == "proposed"
+    _, status = _status(target)
+    assert [c["change"] for c in status["changes"]] == ["derive-setup"]
+    prepared = CliRunner().invoke(app, ["parity", "prepare", str(target), "--json"])
+    assert prepared.exit_code == 0, prepared.output
+    assert not (target / "openspec" / "changes" / "derive-alpha").exists()
+
+
+def test_a_deleted_adopted_change_is_removed_too(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run, target = handed_off(tmp_path)
+    record = load_record(run)
+    assert record is not None
+    record.exports[1].adopted = True  # derive-alpha, as if a hand copy had been adopted
+    write_text_atomic(record_path(run), record.model_dump_json(indent=1))
+    shutil.rmtree(target / "openspec" / "changes" / "derive-alpha")
+    alpha = next(c for c in check(target).changes if c.change_id == "derive-alpha")
+    assert (alpha.location, alpha.origin) == ("removed", "adopted")
+    assert alpha.keys["RULE-002"].classification == "refuted"
+
+
+def test_an_archived_export_is_not_removed(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run, target = handed_off(tmp_path)
+    changes = target / "openspec" / "changes"
+    (changes / "archive").mkdir(exist_ok=True)
+    (changes / "derive-alpha").rename(changes / "archive" / "2026-11-08-derive-alpha")
+    assert [(c.change_id, c.location) for c in check(target).changes] == [
+        ("derive-setup", "active"),
+        ("derive-alpha", "archived"),
+    ]
+
+
+def test_a_deleted_export_whose_key_moved_is_not_refuted(
+    tmp_path: Path, fake: FakeOpenSpec, port_order: str
+) -> None:
+    """RULE-001 moved into derive-alpha, then derive-setup deleted: moved, not refuted
+    where it left and not added by hand where it arrived."""
+    run, target, config = tracked(tmp_path)
+    move_rule_001(target)
+    shutil.rmtree(target / "openspec" / "changes" / "derive-setup")
+    rec = check(run)
+    setup = next(c for c in rec.changes if c.change_id == "derive-setup")
+    assert setup.location == "removed" and setup.keys["RULE-001"].derived
+    judged = {(change.change_id, key): judgment for change, key, _result, judgment in rec.judged()}
+    assert judged == {
+        ("derive-alpha", "RULE-001"): "moved",
+        ("derive-alpha", "RULE-002"): "untouched",
+        ("derive-setup", "RULE-001"): "moved",
+    }
+    core = _items(tmp_path, config)["modA/core.py"]
+    assert (core.rung, core.refutedKeys) == ("proposed", [])
+
+
+# ---------------------------------------------------------------------------
+# fix-review-findings 10.2: fenced code is not structure
+
+FENCED_ENTRY = """## derive-x/h1 — Seeded admin can log in
+
+Given: the seed below has run
+```sh
+# create the admin user
+./manage.py createsuperuser --noinput
+## RULE-099 — not an entry
+Then: not a label
+```
+When: the admin logs in
+Then: a token is returned
+Edge cases: none
+Citation: `conduit/user/views.py:10-20`
+"""
+
+FENCED_SPEC = """## ADDED Requirements
+
+### Requirement: Create article (RULE-005)
+The system SHALL create an article from this payload:
+
+```yaml
+---
+title: x
+```
+
+~~~
+### Requirement: Not a requirement (RULE-006)
+# not a heading
+~~~
+
+#### Scenario: Created
+- **WHEN** a valid payload is posted
+- **THEN** the system responds 201
+"""
+
+
+def test_a_fenced_heading_does_not_end_an_entry() -> None:
+    (entry,) = read_entries(FENCED_ENTRY)
+    assert entry.key == "derive-x/h1"
+    assert (entry.when, entry.then, entry.edge) == ("the admin logs in", "a token is returned", "none")
+    assert entry.citation == "`conduit/user/views.py:10-20`"
+    assert "# create the admin user" in entry.given and "Then: not a label" in entry.given
+
+
+def test_a_fenced_break_does_not_end_a_requirement() -> None:
+    (requirement,) = read_requirements(FENCED_SPEC)
+    assert requirement.keys == ("RULE-005",)
+    assert requirement.text.endswith("**THEN** the system responds 201")
+    edited = FENCED_SPEC.replace("responds 201", "responds 200")
+    assert read_requirements(edited)[0].text != requirement.text
+
+
+def test_a_backtick_run_inside_a_line_is_not_a_fence() -> None:
+    spec = _req("One (RULE-001)").replace("The system SHALL behave.", "```inline``` code") + _req(
+        "Two (RULE-002)"
+    )
+    assert [r.keys for r in read_requirements(spec)] == [("RULE-001",), ("RULE-002",)]
+
+
+# ---------------------------------------------------------------------------
+# fix-review-findings 10.3: target files that are not UTF-8
+
+
+def test_a_latin_1_byte_in_a_target_file_is_read_with_replacement(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run, target, config = tracked(tmp_path)
+    meta = target / "openspec" / "changes" / "derive-setup" / ".openspec.yaml"
+    for path in (spec_file(target), acceptance_file(target), meta):
+        path.write_bytes(path.read_bytes() + "\n# Caf\xe9 note\n".encode("latin-1"))
+    rollup = build_rollup(config, discover_runs(tmp_path))
+    assert not [f for f in rollup.health if f.code == "W_TRACKER_RUN_SKIPPED"]
+    (tracked_run,) = [r for r in rollup.runs if r.directory == run]
+    assert tracked_run.reconciliation is not None and tracked_run.reconciliation["untouched"] == 2
+    result = _invoke_check(str(target), "--json")
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output)["counts"]["untouched"] == 2
+    result, payload = _set(str(target), "RULE-001", "keep")
+    assert result.exit_code == 0, payload
