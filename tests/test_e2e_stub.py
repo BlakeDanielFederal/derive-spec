@@ -99,7 +99,7 @@ def make_full_stub() -> StubRunner:
             "bootstrap_rules": _bootstrap,
             "group_rules": _group,
             "proposal": lambda call: {"content": valid_proposal(_cap(call))},
-            "specs": lambda call: {"content": valid_spec(_cap(call))},
+            "specs": lambda call: {"content": valid_spec(_cap(call), call.inputs["rules"])},
             "design": lambda call: {"content": valid_design()},
             "tasks": lambda call: {"content": valid_tasks()},
         }
@@ -242,3 +242,149 @@ def test_template_syntax_in_rules_and_architecture_runs_and_resumes(  # type: ig
 
     resumed = CliRunner().invoke(app, ["resume", str(output), "--json"])
     assert resumed.exit_code == 0, resumed.output
+
+
+# ---------------------------------------------------------------------------
+# drafting over a finished or half-finished run (fix-review-findings group 6)
+
+
+def _finished_run(tmp_path: Path, monkeypatch) -> Path:  # type: ignore[no-untyped-def]
+    monkeypatch.setattr("derive_spec_v2.cli.get_runner", lambda cfg: make_full_stub())
+    output = tmp_path / "derived"
+    result = CliRunner().invoke(app, ["run", str(FIXTURE), "--output", str(output), "-r", "claude"])
+    assert result.exit_code == 0, result.output
+    return output
+
+
+def _grouped_run(tmp_path: Path, monkeypatch) -> Path:  # type: ignore[no-untyped-def]
+    """Extracted and grouped, nothing proposed yet."""
+    monkeypatch.setattr("derive_spec_v2.cli.get_runner", lambda cfg: make_full_stub())
+    output = tmp_path / "derived"
+    cli = CliRunner()
+    extracted = cli.invoke(app, ["extract", str(FIXTURE), "--output", str(output), "-r", "claude"])
+    assert extracted.exit_code == 0, extracted.output
+    grouped = cli.invoke(app, ["group", str(output), "--resume"])
+    assert grouped.exit_code == 0, grouped.output
+    return output
+
+
+def _sha(path: Path) -> str:
+    import hashlib
+
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def test_only_with_a_mistyped_slug_writes_nothing(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    import json
+
+    output = _finished_run(tmp_path, monkeypatch)
+    state, config = output / ".derive-spec" / "state.json", output / "openspec" / "config.yaml"
+    before = (_sha(state), _sha(config))
+    for extra in ([], ["--redraft"]):
+        result = CliRunner().invoke(
+            app, ["propose", str(output), "--only", "no-such-group", "--resume", *extra, "--json"]
+        )
+        assert result.exit_code == 2, result.output
+        findings = json.loads(result.output)["findings"]
+        assert any(f["code"] == "E_CONFIG" and "no-such-group" in f["message"] for f in findings)
+        assert (_sha(state), _sha(config)) == before
+
+
+def test_only_keeps_the_other_change_through_the_cli(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from derive_spec_v2.state import StateStore
+
+    output = _finished_run(tmp_path, monkeypatch)
+    before = {c.changeId: c.model_dump() for c in StateStore(output).load().propose.changes}
+    result = CliRunner().invoke(app, ["propose", str(output), "--only", "payroll-guards", "--resume"])
+    assert result.exit_code == 0, result.output
+    after = {c.changeId: c.model_dump() for c in StateStore(output).load().propose.changes}
+    assert after == before
+
+
+def test_only_on_an_unproposed_run_then_resume_drafts_the_rest(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from derive_spec_v2.state import StateStore
+
+    output = _grouped_run(tmp_path, monkeypatch)
+    cli = CliRunner()
+    only = cli.invoke(app, ["propose", str(output), "--only", "payroll-guards", "--resume"])
+    assert only.exit_code == 0, only.output
+    state = StateStore(output).load()
+    assert state.propose.status.value != "done"
+    assert [c.changeId for c in state.propose.changes] == ["derive-payroll-guards"]
+
+    rest = make_full_stub()
+    monkeypatch.setattr("derive_spec_v2.cli.get_runner", lambda cfg: rest)
+    resumed = cli.invoke(app, ["resume", str(output), "--json"])
+    assert resumed.exit_code == 0, resumed.output
+    assert {c.inputs["change"] for c in rest.calls} == {"derive-tiny-cobol-setup"}
+    state = StateStore(output).load()
+    assert state.propose.status.value == "done"
+    assert sorted(c.changeId for c in state.propose.changes) == [
+        "derive-payroll-guards",
+        "derive-tiny-cobol-setup",
+    ]
+
+
+def test_propose_keeps_the_parity_declaration(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    import json
+
+    import yaml
+
+    output = _finished_run(tmp_path, monkeypatch)
+    cli = CliRunner()
+    declared = cli.invoke(app, ["parity", "prepare", str(output), "--interface", "http", "--json"])
+    assert declared.exit_code in (0, 1), declared.output
+    harness = output / ".derive-spec" / "parity" / "harness.py"
+    http_harness = harness.read_bytes()
+
+    redraft = cli.invoke(app, ["propose", str(output), "--only", "payroll-guards", "--redraft", "--json"])
+    assert redraft.exit_code == 0, redraft.output
+    config = yaml.safe_load((output / "openspec" / "config.yaml").read_text(encoding="utf-8"))
+    assert config["parity"]["interface"] == "http"
+
+    again = cli.invoke(app, ["parity", "prepare", str(output), "--json"])
+    assert again.exit_code in (0, 1), again.output
+    assert json.loads(again.output)["interface"] == "http"
+    assert harness.read_bytes() == http_harness
+
+
+def test_redrafting_in_a_copied_run_makes_no_call(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    import shutil
+
+    output = _finished_run(tmp_path, monkeypatch)
+    copied = tmp_path / "copied"
+    shutil.copytree(output, copied)
+    fresh = make_full_stub()
+    monkeypatch.setattr("derive_spec_v2.cli.get_runner", lambda cfg: fresh)
+    result = CliRunner().invoke(
+        app, ["propose", str(copied), "--only", "payroll-guards", "--redraft", "--json"]
+    )
+    assert result.exit_code == 0, result.output
+    assert fresh.calls == []
+
+
+def test_a_group_with_every_rule_skipped_is_out_of_scope(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    import json
+
+    from derive_spec_v2.models.disposition import DispositionEntry, append_entries
+
+    output = _grouped_run(tmp_path, monkeypatch)
+    append_entries(
+        output,
+        [
+            DispositionEntry(ruleId=rid, disposition="skip", note="the printer is retired")
+            for rid in ("RULE-002", "RULE-003")  # payroll-guards
+        ],
+    )
+    cli = CliRunner()
+    result = cli.invoke(app, ["propose", str(output), "--resume", "--json"])
+    assert result.exit_code == 0, result.output
+    payload = json.loads(result.output)
+    assert payload["outOfScope"] == ["payroll-guards"]
+    assert [c["id"] for c in payload["changes"]] == ["derive-tiny-cobol-setup"]
+    assert not (output / "openspec" / "changes" / "derive-payroll-guards").exists()
+
+    assert cli.invoke(app, ["report", str(output)]).exit_code == 0
+    report = (output / "PIPELINE_REPORT.md").read_text(encoding="utf-8")
+    out_of_scope = report[report.index("## Out of scope") :]
+    assert "`payroll-guards`" in out_of_scope.split("\n## ")[0]

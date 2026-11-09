@@ -106,3 +106,24 @@ def test_missing_cli_raises_for_the_probe(monkeypatch, tmp_path: Path) -> None: 
     monkeypatch.setattr(osc.shutil, "which", lambda name: None)
     with pytest.raises(osc.OpenSpecError, match="not on PATH"):
         osc.cli_version(tmp_path)
+
+
+def test_write_config_keeps_the_top_level_keys_it_does_not_own(tmp_path: Path) -> None:
+    """6.3: propose owns schema, context, and rules; a parity declaration (or any other
+    key) survives with its value."""
+    import yaml
+
+    config = osc.workspace_config_path(tmp_path)
+    config.parent.mkdir(parents=True)
+    config.write_text(
+        "schema: spec-driven\ncontext: old\nrules:\n  proposal: [old]\n"
+        "parity:\n  interface: http\n  legacyUrl: http://localhost:15000\nnotes: keep me\n",
+        encoding="utf-8",
+    )
+    osc.write_config(tmp_path, "Payroll runs on a 4-4-5 calendar", osc.DEFAULT_RULES)
+    written = yaml.safe_load(config.read_text(encoding="utf-8"))
+    assert written["parity"] == {"interface": "http", "legacyUrl": "http://localhost:15000"}
+    assert written["notes"] == "keep me"
+    assert written["context"] == "Payroll runs on a 4-4-5 calendar"
+    assert written["rules"]["proposal"] == osc.DEFAULT_RULES["proposal"]
+    assert list(written) == ["schema", "context", "rules", "parity", "notes"]

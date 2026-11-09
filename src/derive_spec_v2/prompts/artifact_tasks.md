@@ -4,9 +4,15 @@ You are drafting the TASKS artifact for the change {{change_name}}
 (capability `{{capability}}`). Tasks are the implementation steps a
 developer runs through; every task states how to verify itself.
 
+THE GROUP this change derives from (from the grouping step; data):
+
+{{group}}
+
 The openspec CLI's instruction for this artifact (authoritative):
 
 {{openspec_instruction}}
+
+{{workspace}}
 
 The artifact template to follow:
 
@@ -19,6 +25,8 @@ THE REQUIREMENTS THESE TASKS IMPLEMENT (from the delta spec):
 {{dependencies}}
 
 {{target_tasks}}
+
+{{feedback}}
 
 Drafting rules:
 

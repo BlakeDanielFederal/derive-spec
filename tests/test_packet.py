@@ -351,3 +351,29 @@ def test_ingest_accepts_the_documented_stdin_flag(tmp_path: Path) -> None:
         assert json.loads(result.output)["recorded"] == 1
         stores.append([e.model_dump(exclude={"at"}) for e in load_store(run).entries])
     assert stores[0] == stores[1] and stores[0]
+
+
+def test_ingest_over_a_checkpoint_is_refused(tmp_path: Path) -> None:
+    """6.8: a partial catalog has no ids, so ingest refuses it as partial —
+    not as E_PACKET_UNKNOWN for every answered item — and records nothing."""
+    run = make_run(tmp_path / "run")
+    runner = CliRunner()
+    assert runner.invoke(app, ["packet", "build", str(run), "--json"]).exit_code == 0
+    text = answered(
+        (run / PACKET_FILENAME).read_text(encoding="utf-8"),
+        {"RULE-002": "change"},
+        {"RULE-002": "round half-up instead"},
+    )
+    catalog_path = run / "analysis" / "rules_result.json"
+    catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+    catalog["partial"] = True
+    catalog["progress"] = {"phase": "refereeing"}
+    for rule in catalog["confirmed"]:
+        rule["ruleId"] = None
+    catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+
+    result = runner.invoke(app, ["packet", "ingest", "--stdin", str(run), "--json"], input=text)
+    assert result.exit_code == 2, result.output
+    codes = [f["code"] for f in json.loads(result.output)["findings"]]
+    assert "E_EXTRACT_PARTIAL" in codes and "E_PACKET_UNKNOWN" not in codes
+    assert load_store(run).entries == []

@@ -595,12 +595,12 @@ def packet_ingest(
     """Validate an answered packet from stdin and record the dispositions."""
     import sys
 
-    from derive_spec_v2.group import load_catalog
+    from derive_spec_v2.group import load_catalog, partial_finding
     from derive_spec_v2.models.disposition import append_entries
     from derive_spec_v2.packet import attach_carried_from, parse_packet
 
     try:
-        known = {rule.ruleId or "" for rule in load_catalog(output).confirmed}
+        catalog = load_catalog(output)
     except (OSError, ValueError) as exc:
         _emit(
             {"output": str(output)},
@@ -609,6 +609,10 @@ def packet_ingest(
             exit_code=2,
         )
         return
+    if (partial := partial_finding(catalog, output)) is not None:  # no ids to answer yet
+        _emit({"recorded": 0}, [partial], as_json=json_output, exit_code=2)
+        return
+    known = {rule.ruleId or "" for rule in catalog.confirmed}
     text = sys.stdin.read()
     entries, findings = parse_packet(text, known)
     stamped = attach_carried_from(output, entries)  # lineage from the stored match table, not packet text
@@ -870,6 +874,7 @@ def run(
             "propose": state.propose.status.value,
         },
         "changes": [{"id": c.changeId, "status": c.status} for c in state.propose.changes],
+        "outOfScope": state.propose.outOfScope,
         "report": str(out / REPORT_FILENAME),
     }
     _emit(payload, findings, as_json=json_output, exit_code=2 if stopped else _exit_code(state, findings))
@@ -1015,9 +1020,11 @@ def propose(
         force=force,
     )
     runner_obj = _runner_for(cfg)
-    from derive_spec_v2.propose.pipeline import group_failed_finding, reset_change, run_propose
+    from derive_spec_v2.propose.pipeline import propose_refusal, reset_change, run_propose
 
-    if (refusal := group_failed_finding(state, out)) is not None:  # before --redraft removes anything
+    # a failed group stage, a partial catalog, or an unknown --only slug: refused
+    # before --redraft removes anything, with nothing written
+    if (refusal := propose_refusal(state, out, only)) is not None:
         _emit({"changes": []}, [*findings, refusal], as_json=json_output, exit_code=2)
     if redraft and only:
         reset_change(out, state, only)
@@ -1037,7 +1044,10 @@ def propose(
         _emit({"stopped": "runner unavailable"}, findings, as_json=json_output, exit_code=2)
     findings.extend(outcome.findings)
     StateStore(out).save(state)
-    payload = {"changes": [{"id": c.changeId, "status": c.status} for c in outcome.changes]}
+    payload = {
+        "changes": [{"id": c.changeId, "status": c.status} for c in outcome.changes],
+        "outOfScope": outcome.outOfScope,
+    }
     _emit(payload, findings, as_json=json_output, exit_code=_exit_code(state, findings))
 
 

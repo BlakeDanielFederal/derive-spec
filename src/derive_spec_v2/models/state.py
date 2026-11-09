@@ -70,6 +70,8 @@ class ChangeStatus(BaseModel):
 class ProposeStageState(BaseModel):
     status: StageStatus = StageStatus.PENDING
     changes: list[ChangeStatus] = Field(default_factory=list)
+    # slugs of groups whose every rule has a latest `skip` disposition: no change (additive)
+    outOfScope: list[str] = Field(default_factory=list)
 
 
 class RunStateDoc(BaseModel):

@@ -145,6 +145,15 @@ def render_report(
             for change in failed:
                 lines.append(f"**{change.changeId}**:")
                 lines += [f"- {one_line(issue, 300)}" for issue in change.issues[:10]]
+    if state.propose.outOfScope:
+        lines += [
+            "",
+            "## Out of scope",
+            "",
+            "Every rule of these groups has a recorded `skip` disposition, so they get no change:",
+            "",
+            *(f"- `{one_line(slug, 80)}`" for slug in state.propose.outOfScope),
+        ]
 
     lines += ["", "## Budgets", "", f"- runner calls: {calls}", ""]
 

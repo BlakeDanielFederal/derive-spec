@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import BaseModel
 
 from derive_spec_v2.models.rules import RuleCard
+from derive_spec_v2.reconcile import read_requirements
 from derive_spec_v2.textio import fence, one_line
 
 # A recorded disposition note is a person's decision: fold it to one line, never cut it short.
@@ -40,8 +43,74 @@ def rule_card_block(rule: RuleCard) -> str:
     return fence("RULE", "\n".join(lines))
 
 
+def group_block(name: str, rationale: str) -> str:
+    """The group a change derives from — text from the grouping reply — one line
+    each inside a fence (D4)."""
+    lines = [
+        f"name: {one_line(name, 200)}",
+        f"rationale: {one_line(rationale or '(no rationale recorded)', 600)}",
+    ]
+    return fence("GROUP", "\n".join(lines))
+
+
+def workspace_block(instruction: dict[str, Any]) -> str:
+    """The workspace config's ``context`` and this artifact's ``rules``, as
+    ``openspec instructions`` reports them: operator text, trusted, not fenced (D25)."""
+    blocks = []
+    context = str(instruction.get("context") or "").strip()
+    if context:
+        blocks.append("Project context (the workspace's openspec config):\n\n" + context)
+    rules = [str(rule).strip() for rule in instruction.get("rules") or [] if str(rule).strip()]
+    if rules:
+        blocks.append(
+            "Artifact rules for this artifact (the workspace's openspec config):\n\n"
+            + "\n".join(f"- {rule}" for rule in rules)
+        )
+    return "\n\n".join(blocks)
+
+
+def gate_feedback_block(feedback: str) -> str:
+    """A gate repair's issues, one line each inside a fence: they can quote the
+    previous draft (a requirement name, say), so they are data, not instructions."""
+    issues = [one_line(line, 1000) for line in feedback.splitlines() if line.strip()]
+    if not issues:
+        return ""
+    return (
+        "The previous draft of this change failed the gate. Fix every issue in the GATE "
+        "fence that this artifact can fix:\n" + fence("GATE", "\n".join(f"- {issue}" for issue in issues))
+    )
+
+
+KEY_ISSUE = "[KEY]"  # the tag of a requirement-key issue: always a specs repair
+
+
+def requirement_key_issues(spec_text: str, path: str, rule_ids: list[str]) -> list[str]:
+    """D26: every requirement name ends with keys of this change's rules — the
+    shape `reconcile` reads after handoff (one parser for both)."""
+    allowed = set(rule_ids)
+    issues = []
+    for requirement in read_requirements(spec_text, path):
+        name = one_line(requirement.name, 200)
+        if not requirement.keys:
+            issues.append(
+                f'{KEY_ISSUE} {path}: requirement "{name}" does not end with its rule keys — end the '
+                'name with them in parentheses, as "<name> (RULE-NNN)" or "<name> (RULE-017, RULE-039)"'
+            )
+            continue
+        foreign = [key for key in requirement.keys if key not in allowed]
+        if foreign:
+            issues.append(
+                f'{KEY_ISSUE} {path}: requirement "{name}" ends with {", ".join(foreign)}, which '
+                f"this change does not hold — key it only with this change's rules "
+                f"({', '.join(rule_ids)})"
+            )
+    return issues
+
+
 def issue_to_artifact(issue: str) -> str:
     """Which artifact a gate issue means to re-draft."""
+    if issue.startswith(KEY_ISSUE):
+        return "specs"  # whatever the quoted requirement name says
     if "listed without a delta spec" in issue:
         return "proposal"  # capability coverage: fix the capability list
     if "proposal.md" in issue:

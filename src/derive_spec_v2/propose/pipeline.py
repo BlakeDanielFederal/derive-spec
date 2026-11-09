@@ -20,7 +20,7 @@ from typing import Any
 from derive_spec_v2.budgets import Budgets
 from derive_spec_v2.config import Config
 from derive_spec_v2.findings import Finding, error, warning
-from derive_spec_v2.group import GROUPINGS_FILENAME, load_catalog
+from derive_spec_v2.group import GROUPINGS_FILENAME, load_catalog, partial_finding
 from derive_spec_v2.models.disposition import DispositionEntry, latest_answers, load_store
 from derive_spec_v2.models.grouping import Grouping, GroupingsFile
 from derive_spec_v2.models.rules import RuleCard
@@ -31,11 +31,15 @@ from derive_spec_v2.propose import openspec_cli as osc
 from derive_spec_v2.propose.mapping import (
     ArtifactContent,
     change_notes_block,
+    gate_feedback_block,
+    group_block,
     issue_to_artifact,
     open_questions_block,
     out_of_scope_block,
+    requirement_key_issues,
     rule_card_block,
     trace_record,
+    workspace_block,
 )
 from derive_spec_v2.runner import Runner, RunnerCall, run_keyed
 from derive_spec_v2.state import Journal
@@ -60,6 +64,7 @@ DEPENDENCIES = {"proposal": [], "specs": ["proposal"], "design": ["proposal"], "
 class ProposeOutcome:
     changes: list[ChangeStatus] = field(default_factory=list)
     findings: list[Finding] = field(default_factory=list)
+    outOfScope: list[str] = field(default_factory=list)  # slugs of groups whose every rule is skipped
 
 
 def load_groupings(output_dir: Path) -> GroupingsFile:
@@ -156,28 +161,24 @@ def artifact_call(
     target: TargetInput | None,
     dispositions: str = "",
     feedback: str = "",
+    attempt: int = 1,
 ) -> RunnerCall:
+    """One drafting call. ``feedback`` (the gate's issues) makes it a gate repair;
+    ``attempt`` n ≥ 2 enters the inputs so each repair asks again (D9)."""
     template = ARTIFACT_TEMPLATES[artifact]
-    feedback_block = (
-        "Your previous draft of this artifact failed the gate. Fix every issue:\n"
-        + "\n".join(f"- {line}" for line in feedback.splitlines() if line.strip())
-        if feedback
-        else ""
-    )
+    relative_output = _change_relative(output_path, change_dir)
     prompt = render(
         template,
         untrusted=untrusted_block(),
         change_name=change_id,
-        group_name=group.name,
-        group_rationale=group.rationale or "(no rationale recorded)",
+        group=group_block(group.name, group.rationale),
         capability=group.capability,
         target_block=_target_block(group, target, artifact),
         dispositions=dispositions,
         openspec_instruction=instruction.get("instruction", ""),
+        workspace=workspace_block(instruction),
         openspec_template=instruction.get("template", ""),
-        output_path=str(output_path.relative_to(change_dir))
-        if output_path.is_relative_to(change_dir)
-        else str(output_path),
+        output_path=relative_output,
         rules="\n\n".join(rule_card_block(rule) for rule in rules),
         dependencies=_dependencies_block(change_dir, artifact),
         bootstrap_design_hint=(
@@ -187,16 +188,18 @@ def artifact_call(
             else ""
         ),
         target_tasks=_target_block(group, target, "tasks") if artifact == "tasks" else "",
-        feedback=feedback_block,
+        feedback=gate_feedback_block(feedback),
     )
     inputs: dict[str, Any] = {
         "artifact": artifact,
         "change": change_id,
         "rules": [r.ruleId for r in rules],
-        "output": str(output_path),
+        "output": relative_output,  # change-relative: a copied or moved run replays (D10)
     }
     if feedback:
         inputs["feedback"] = feedback
+    if attempt >= 2:
+        inputs["attempt"] = attempt
     return RunnerCall(
         template=artifact,
         prompt=prompt,
@@ -210,10 +213,53 @@ def artifact_call(
     )
 
 
+def _change_relative(output_path: Path, change_dir: Path) -> str:
+    """``output_path`` relative to the change directory (symlinks resolved, so a
+    real path openspec reports still matches); absolute only outside it."""
+    try:
+        return output_path.resolve().relative_to(change_dir.resolve()).as_posix()
+    except ValueError:
+        return str(output_path)
+
+
 def _resolve_output_path(artifact: dict[str, Any], group: Grouping, change_dir: Path) -> Path:
     if artifact["id"] == "specs":
         return change_dir / "specs" / group.capability / "spec.md"
     return Path(artifact.get("resolvedOutputPath") or change_dir / str(artifact.get("outputPath", "")))
+
+
+def _has_content(change_dir: Path, artifact: dict[str, Any]) -> bool:
+    """The artifact exists with non-blank content (openspec reports a blank file done)."""
+    pattern = str(artifact.get("outputPath") or f"{artifact['id']}.md")
+    files = sorted(change_dir.glob(pattern)) if any(c in pattern for c in "*?[") else [change_dir / pattern]
+    return any(path.is_file() and path.read_text(encoding="utf-8").strip() for path in files)
+
+
+def propose_refusal(state: RunStateDoc, output_dir: Path, only: str | None = None) -> Finding | None:
+    """Why nothing may be drafted, decided before anything is written (and before
+    ``--redraft`` removes a change): the group stage failed, the catalog is a
+    mid-run checkpoint (E_EXTRACT_PARTIAL), or ``--only`` names no group (E_CONFIG).
+    Missing files are left for ``run_propose`` to report."""
+    if (refusal := group_failed_finding(state, output_dir)) is not None:
+        return refusal
+    try:
+        catalog = load_catalog(output_dir)
+    except (OSError, ValueError):
+        catalog = None
+    if catalog is not None and (partial := partial_finding(catalog, output_dir)) is not None:
+        return partial
+    if only:
+        try:
+            slugs = [group.slug for group in load_groupings(output_dir).groups]
+        except (OSError, ValueError):
+            return None
+        if only not in slugs:
+            return error(
+                "E_CONFIG",
+                f"--only {only}: GROUPINGS.json holds no group '{only}' (groups: {', '.join(slugs)})",
+                where=str(output_dir / ANALYSIS_SUBDIR / GROUPINGS_FILENAME),
+            )
+    return None
 
 
 def run_propose(
@@ -227,10 +273,14 @@ def run_propose(
     state: RunStateDoc,
     only: str | None = None,
 ) -> ProposeOutcome:
-    """Stage C. Writes openspec/changes/derive-<slug>/… per group, bootstrap first."""
+    """Stage C. Writes openspec/changes/derive-<slug>/… per group, bootstrap first.
+
+    ``only`` drafts one group: its result merges into the recorded changes, and
+    the stage turns done only once every group has a recorded change or is out
+    of scope (every rule skipped) — so ``ds2 resume`` drafts the rest (D21)."""
     out = ProposeOutcome()
     analysis = output_dir / ANALYSIS_SUBDIR
-    if (refusal := group_failed_finding(state, output_dir)) is not None:
+    if (refusal := propose_refusal(state, output_dir, only)) is not None:
         out.findings.append(refusal)
         return out
     try:
@@ -248,13 +298,19 @@ def run_propose(
 
     answers = latest_answers(load_store(output_dir))  # optional steering; empty by default
     carried = carried_ids(output_dir)  # rules carrying a prior run's answers need a call too
+    recorded = {change.changeId for change in state.propose.changes}
 
     for group in groupings.groups:  # bootstrap group is stored first
         if only and group.slug != only:
             continue
+        group_rules = [rules_by_id[rid] for rid in group.ruleIds if rid in rules_by_id]
+        if change_id_for(group) not in recorded and _all_skipped(group_rules, answers):
+            # nothing to require: no change, listed as out of scope (a recorded change
+            # stands until `propose --only <slug> --redraft`, like any late answer)
+            out.outOfScope.append(group.slug)
+            continue
         # the deterministic packet labels decide which rules need a person;
         # W_PACKET_OPEN records what nobody decided — a warning, never a gate
-        group_rules = [rules_by_id[rid] for rid in group.ruleIds if rid in rules_by_id]
         undecided = [
             r
             for r in group_rules
@@ -270,7 +326,7 @@ def run_propose(
                 )
             )
         try:
-            change = _propose_one(
+            change, notes = _propose_one(
                 group=group,
                 rules_by_id=rules_by_id,
                 source=source,
@@ -282,6 +338,7 @@ def run_propose(
                 state=state,
                 answers=answers,
             )
+            out.findings.extend(notes)
         except osc.OpenSpecError as exc:
             change = ChangeStatus(
                 changeId=change_id_for(group),
@@ -295,15 +352,33 @@ def run_propose(
             _record_change(state, change)
         out.changes.append(change)
 
-    state.propose.changes = out.changes
-    state.propose.status = StageStatus.DONE
-    journal.append_stage(
-        "propose",
-        "done",
-        changes=len(out.changes),
-        passed=sum(1 for c in out.changes if c.status == "gate-passed"),
-    )
+    if only:
+        kept = [slug for slug in state.propose.outOfScope if slug != only]
+        state.propose.outOfScope = [*kept, *out.outOfScope]
+    else:
+        state.propose.changes = out.changes
+        state.propose.outOfScope = list(out.outOfScope)
+    recorded = {change.changeId for change in state.propose.changes}
+    if all(
+        change_id_for(group) in recorded or group.slug in state.propose.outOfScope
+        for group in groupings.groups
+    ):
+        state.propose.status = StageStatus.DONE
+        journal.append_stage(
+            "propose",
+            "done",
+            changes=len(state.propose.changes),
+            passed=sum(1 for c in state.propose.changes if c.status == "gate-passed"),
+        )
     return out
+
+
+def _all_skipped(rules: list[RuleCard], answers: dict[str, DispositionEntry]) -> bool:
+    """Every rule of a group has a latest `skip` disposition."""
+    return bool(rules) and all(
+        (entry := answers.get(rule.ruleId or "")) is not None and entry.disposition == "skip"
+        for rule in rules
+    )
 
 
 def _propose_one(
@@ -318,7 +393,9 @@ def _propose_one(
     budgets: Budgets,
     state: RunStateDoc,
     answers: dict[str, DispositionEntry] | None = None,
-) -> ChangeStatus:
+) -> tuple[ChangeStatus, list[Finding]]:
+    """Draft one change and gate it; returns its status and the drafting notes
+    (W_BUDGET_TRUNCATED / E_RUNNER_FAILED, each naming the change and artifact)."""
     change_id = change_id_for(group)
     answers = answers or {}
     group_rules = [rules_by_id[rid] for rid in group.ruleIds if rid in rules_by_id]
@@ -339,6 +416,13 @@ def _propose_one(
     not_sure = [
         (r, note(r) or r.smeQuestion or "confirm with an SME") for r in group_rules if disp(r) == "not-sure"
     ]
+    # the steering per artifact, computed once: the draft and every repair carry the same (D21)
+    steering = {
+        "proposal": out_of_scope_block(skipped),
+        "design": "\n\n".join(
+            block for block in (change_notes_block(changed), open_questions_block(not_sure)) if block
+        ),
+    }
     rules = active
     existing = next((c for c in state.propose.changes if c.changeId == change_id), None)
     status = existing or ChangeStatus(
@@ -349,48 +433,33 @@ def _propose_one(
         ruleIds=[r.ruleId for r in rules],
     )
     if status.status == "gate-passed":
-        return status
+        return status, []
 
     change_dir = output_dir / "openspec" / "changes" / change_id
     if not (change_dir / ".openspec.yaml").is_file():
         osc.new_change(output_dir, change_id)
     status.status = "partial"
+    # budget and draft problems, per artifact — kept apart from the gate's issues
+    # (they never route a repair) and re-appended after every validate
+    notes: dict[str, Finding] = {}
 
-    status_payload = osc.status(output_dir, change_id)
-    done_artifacts = {a["id"] for a in status_payload.get("artifacts", []) if a.get("status") == "done"}
-    for artifact in osc.artifact_dag(status_payload):
-        if artifact["id"] in done_artifacts:
-            if artifact["id"] not in status.artifacts:
-                status.artifacts.append(artifact["id"])
-            continue
-        if not budgets.can_spawn(1):
-            out_of = warning("W_BUDGET_TRUNCATED", f"{change_id}: {artifact['id']} skipped, budget exhausted")
-            status.issues.append(out_of.render())
-            continue
-        instruction = osc.instructions(output_dir, change_id, artifact["id"])
-        output_path = _resolve_output_path(artifact, group, change_dir)
-        if artifact["id"] == "proposal":
-            dispositions_block = out_of_scope_block(skipped)
-        elif artifact["id"] == "design":
-            dispositions_block = "\n\n".join(
-                block for block in (change_notes_block(changed), open_questions_block(not_sure)) if block
-            )
-        else:
-            dispositions_block = ""
+    def draft(artifact_id: str, output_path: Path, feedback: str = "", attempt: int = 1) -> None:
         payload, _findings = run_keyed(
             runner,
             artifact_call(
-                artifact["id"],
+                artifact_id,
                 change_id,
                 group,
                 rules,
-                instruction=instruction,
+                instruction=osc.instructions(output_dir, change_id, artifact_id),
                 output_path=output_path,
                 change_dir=change_dir,
                 source=source,
                 cfg=cfg,
                 target=state.target,
-                dispositions=dispositions_block,
+                dispositions=steering.get(artifact_id, ""),
+                feedback=feedback,
+                attempt=attempt,
             ),
             journal=journal,
             budgets=budgets,
@@ -398,63 +467,70 @@ def _propose_one(
         )
         if isinstance(payload, ArtifactContent) and payload.content.strip():
             write_text_atomic(output_path, payload.content.strip() + "\n")
+            notes.pop(artifact_id, None)
+            if artifact_id not in status.artifacts:
+                status.artifacts.append(artifact_id)
+        elif not feedback:  # a blank file is never written; a failed repair keeps the earlier draft
+            notes[artifact_id] = error("E_RUNNER_FAILED", f"{change_id}: no usable draft for {artifact_id}")
+
+    status_payload = osc.status(output_dir, change_id)
+    done_artifacts = {a["id"] for a in status_payload.get("artifacts", []) if a.get("status") == "done"}
+    dag = osc.artifact_dag(status_payload)
+    for artifact in dag:
+        if artifact["id"] in done_artifacts and _has_content(change_dir, artifact):
             if artifact["id"] not in status.artifacts:
                 status.artifacts.append(artifact["id"])
-        else:
-            finding = error("E_RUNNER_FAILED", f"{change_id}: no usable draft for {artifact['id']}")
-            status.issues.append(finding.render())
+            continue
+        if not budgets.can_spawn(1):
+            notes[artifact["id"]] = warning(
+                "W_BUDGET_TRUNCATED", f"{change_id}: {artifact['id']} skipped, budget exhausted"
+            )
+            continue
+        draft(artifact["id"], _resolve_output_path(artifact, group, change_dir))
 
-    # -- the gate: strict validate + capability coverage
-    ok, issues, _findings = osc.validate_result(osc.validate(output_dir, change_id))
-    missing = osc.capability_coverage(change_dir)
-    if missing:
-        ok = False
-        issues = [*issues, *(f"{cap}: listed without a delta spec" for cap in missing)]
+    def gate() -> tuple[bool, list[str]]:
+        """Strict validate, plus what it does not check: every artifact present and
+        non-blank, capability coverage, and requirement keys (D21, D26)."""
+        ok, issues, _findings = osc.validate_result(osc.validate(output_dir, change_id))
+        extra = [
+            *(
+                f"[MISSING] {a.get('outputPath') or a['id']}: the {a['id']} artifact is missing or blank"
+                for a in dag
+                if not _has_content(change_dir, a)
+            ),
+            *(f"{cap}: listed without a delta spec" for cap in osc.capability_coverage(change_dir)),
+            *_key_issues(change_dir, list(group.ruleIds)),
+        ]
+        return ok and not extra, [*issues, *extra]
 
+    ok, issues = gate()
     attempts = 0
     while not ok and attempts < GATE_REPAIR_ATTEMPTS and budgets.can_spawn(1):
         attempts += 1
         status.gateAttempts = attempts
         re_draft = {issue_to_artifact(issue) for issue in issues}
         for artifact_id in sorted(re_draft, key=lambda a: list(ARTIFACT_TEMPLATES).index(a)):
-            instruction = osc.instructions(output_dir, change_id, artifact_id)
             artifact = {
                 "id": artifact_id,
                 "outputPath": "specs/**/*.md" if artifact_id == "specs" else f"{artifact_id}.md",
             }
             output_path = _resolve_output_path(artifact, group, change_dir)
-            payload, _findings = run_keyed(
-                runner,
-                artifact_call(
-                    artifact_id,
-                    change_id,
-                    group,
-                    rules,
-                    instruction=instruction,
-                    output_path=output_path,
-                    change_dir=change_dir,
-                    source=source,
-                    cfg=cfg,
-                    target=state.target,
-                    feedback="\n".join(issues),
-                ),
-                journal=journal,
-                budgets=budgets,
-                retries=cfg.runner.retries,
-            )
-            if isinstance(payload, ArtifactContent) and payload.content.strip():
-                write_text_atomic(output_path, payload.content.strip() + "\n")
-        ok, issues, _f = osc.validate_result(osc.validate(output_dir, change_id))
-        missing = osc.capability_coverage(change_dir)
-        if missing:
-            ok = False
-            issues = [*issues, *(f"{cap}: listed without a delta spec" for cap in missing)]
+            draft(artifact_id, output_path, feedback="\n".join(issues), attempt=attempts)
+        ok, issues = gate()
 
     status.status = "gate-passed" if ok else "gate-failed"
-    status.issues = issues[:20]
+    status.issues = [*(finding.render() for finding in notes.values()), *issues][:20]
     _write_trace(output_dir, change_id, group, group_rules, answers)
     _record_change(state, status)
-    return status
+    return status, list(notes.values())
+
+
+def _key_issues(change_dir: Path, rule_ids: list[str]) -> list[str]:
+    issues: list[str] = []
+    for spec in sorted((change_dir / "specs").rglob("spec.md")):
+        rel = spec.relative_to(change_dir).as_posix()
+        issues.extend(requirement_key_issues(spec.read_text(encoding="utf-8"), rel, rule_ids))
+    return issues
 
 
 def _write_trace(

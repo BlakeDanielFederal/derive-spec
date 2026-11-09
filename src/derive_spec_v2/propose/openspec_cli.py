@@ -27,8 +27,11 @@ DEFAULT_TIMEOUT_S = 120
 
 CONFIG_FILENAME = "config.yaml"
 
-# Per-artifact rules written into the workspace config; the openspec
-# ``instructions`` payloads repeat them to the drafting runner.
+# Per-artifact rules written into the workspace config.yaml at every propose
+# (``write_config``), beside ``context``. ``openspec instructions --json``
+# reports both back, and ``artifact_call`` renders them into every drafting and
+# gate-repair prompt as trusted (unfenced) "Project context" and "Artifact
+# rules" blocks (D25).
 DEFAULT_RULES: dict[str, list[str]] = {
     "proposal": [
         "State what is out of scope (plumbing, infrastructure, UI chrome) explicitly",
@@ -36,7 +39,8 @@ DEFAULT_RULES: dict[str, list[str]] = {
         "Cite the derived rule ids (RULE-NNN) the change implements",
     ],
     "specs": [
-        "One Requirement per business rule; the requirement names its RULE-NNN id",
+        "One Requirement per business rule; every requirement name ENDS with its rule keys in "
+        "parentheses: (RULE-017), or (RULE-017, RULE-039) when one requirement covers several",
         "Requirements use SHALL or MUST and describe one behavior",
         "Every requirement has at least one Scenario with WHEN/THEN bullets",
         "Suspected defects and open questions never appear in requirement text",
@@ -108,7 +112,10 @@ def init_workspace(output_dir: Path, context: str, rules: dict[str, list[str]] |
 
 
 def write_config(output_dir: Path, context: str, rules: dict[str, list[str]]) -> None:
-    """Patch openspec/config.yaml with the pipeline's context and rules."""
+    """Patch openspec/config.yaml with the pipeline's context and rules.
+
+    Only ``schema``, ``context``, and ``rules`` are propose's; every other
+    top-level key (a ``parity`` declaration, say) keeps its value (D21)."""
     config = workspace_config_path(output_dir)
     existing: dict[str, Any] = {}
     if config.is_file():
@@ -119,6 +126,7 @@ def write_config(output_dir: Path, context: str, rules: dict[str, list[str]]) ->
             existing = {}
     merged_rules = {**DEFAULT_RULES, **(existing.get("rules") or {}), **(rules or {})}
     doc = {
+        **existing,
         "schema": existing.get("schema") or "spec-driven",
         "context": context,
         "rules": merged_rules,

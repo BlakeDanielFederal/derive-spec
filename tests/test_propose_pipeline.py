@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
@@ -19,7 +20,7 @@ from derive_spec_v2.config import BudgetsConfig, Config
 from derive_spec_v2.group import GROUPINGS_FILENAME
 from derive_spec_v2.models.grouping import Grouping, GroupingsFile, PartitionCheck
 from derive_spec_v2.models.rules import RuleCatalog
-from derive_spec_v2.models.state import RunStateDoc, TargetInput
+from derive_spec_v2.models.state import RunStateDoc, StageStatus, TargetInput
 from derive_spec_v2.propose.pipeline import run_propose
 from derive_spec_v2.state import Journal, StateStore
 
@@ -38,13 +39,15 @@ def valid_proposal(capability: str) -> str:
     )
 
 
-def valid_spec(capability: str) -> str:
+def valid_spec(capability: str, keys: Sequence[str] = ("RULE-001",)) -> str:
+    """A spec that passes the gate: its one requirement name ends with the drafted
+    rules' keys, as the key check requires (D26)."""
     return (
         "# Spec Delta\n\n## Purpose\n"
         f"The {capability} capability carries the derived behavior of the rebuilt "
         "system, traced to cited legacy code.\n\n"
         "## ADDED Requirements\n\n"
-        "### Requirement: Order total includes tax (RULE-001)\n"
+        f"### Requirement: Order total includes tax ({', '.join(keys or ('RULE-001',))})\n"
         "The system SHALL include tax when computing an order total.\n\n"
         "#### Scenario: Computing a total\n"
         "- **WHEN** an order total is computed\n"
@@ -93,7 +96,7 @@ def _spec_reply(call, state) -> dict:  # noqa: ANN001
             "## ADDED Requirements\n"
         )
         return {"content": broken}
-    return {"content": valid_spec(_capability(call))}
+    return {"content": valid_spec(_capability(call), call.inputs["rules"])}
 
 
 def setup_workspace(
@@ -251,7 +254,7 @@ def test_propose_capability_coverage_repair(tmp_path: Path) -> None:
                     )
                 }
             ),
-            "specs": lambda call: {"content": valid_spec(_capability(call))},
+            "specs": lambda call: {"content": valid_spec(_capability(call), call.inputs["rules"])},
             "design": lambda call: {"content": valid_design()},
             "tasks": lambda call: {"content": valid_tasks()},
         }
@@ -482,14 +485,349 @@ def test_redraft_replays_and_takes_in_a_late_answer(tmp_path: Path) -> None:
     again = propose(replay_stub, only="pricing")
     assert again.changes[0].status == "gate-passed" and replay_stub.calls == []
 
-    # a late skip: the re-drafted proposal names it out of scope; the setup change never moves
+    # a late answer: the re-drafted design records it; the setup change never moves
     append_entries(
-        output, [DispositionEntry(ruleId="RULE-002", disposition="skip", note="the new system drops it")]
+        output, [DispositionEntry(ruleId="RULE-002", disposition="change", note="round half-up instead")]
     )
     reset_change(output, state, "pricing")
     late_stub = make_stub()
     redrafted = propose(late_stub, only="pricing")
     assert redrafted.changes[0].status == "gate-passed", redrafted.changes[0].issues
     prompts = {c.template: c.prompt for c in late_stub.calls}
-    assert "OUT OF SCOPE" in prompts["proposal"] and "the new system drops it" in prompts["proposal"]
+    assert "INTENDED CHANGES" in prompts["design"] and "round half-up instead" in prompts["design"]
     assert _tree(output / "openspec" / "changes" / "derive-shop-setup") == setup_tree
+
+    # a late skip of the group's only rule: the redraft takes the group out of scope (6.7)
+    append_entries(
+        output, [DispositionEntry(ruleId="RULE-002", disposition="skip", note="the new system drops it")]
+    )
+    reset_change(output, state, "pricing")
+    skipped = propose(make_stub(), only="pricing")
+    assert skipped.changes == [] and skipped.outOfScope == ["pricing"]
+    assert state.propose.outOfScope == ["pricing"]
+    assert [c.changeId for c in state.propose.changes] == ["derive-shop-setup"]
+    assert not (output / "openspec" / "changes" / "derive-pricing").exists()
+    assert _tree(output / "openspec" / "changes" / "derive-shop-setup") == setup_tree
+
+
+# ---------------------------------------------------------------------------
+# drafting fixes (fix-review-findings group 6)
+
+
+def _propose(
+    output: Path,
+    state: RunStateDoc,
+    stub: StubRunner,
+    journal: Path,
+    *,
+    cfg: Config | None = None,
+    budgets: Budgets | None = None,
+    only: str | None = None,
+):  # noqa: ANN202
+    return run_propose(
+        source=Path(state.source),
+        output_dir=output,
+        cfg=cfg or Config(),
+        runner=stub,
+        journal=Journal(journal),
+        budgets=budgets or Budgets(BudgetsConfig()),
+        state=state,
+        only=only,
+    )
+
+
+def _change_dir(output: Path, change_id: str = "derive-shop-setup") -> Path:
+    return output / "openspec" / "changes" / change_id
+
+
+def _with_unbacked_capability(proposal: str) -> str:
+    """A proposal listing a capability that gets no delta spec: the coverage check fails it."""
+    return proposal.replace("derived behavior\n", "derived behavior\n- `extra-cap`: no delta\n", 1)
+
+
+def _fence(prompt: str, marker: str) -> str:
+    start = prompt.index(f"<<<{marker}\n")
+    return prompt[start : prompt.index(f"\n{marker}>>>", start)]
+
+
+# -- 6.1 --only merges, never drops (D21)
+
+
+def test_only_keeps_every_other_recorded_change(tmp_path: Path) -> None:
+    output, state = setup_workspace(tmp_path)
+    _two_groups(output)
+    journal = tmp_path / "journal.jsonl"
+    _propose(output, state, make_stub(), journal)
+    setup_before = next(c for c in state.propose.changes if c.slug == "shop-setup").model_dump()
+
+    _propose(output, state, make_stub(), journal, only="pricing")
+    assert [c.changeId for c in state.propose.changes] == ["derive-shop-setup", "derive-pricing"]
+    assert next(c for c in state.propose.changes if c.slug == "shop-setup").model_dump() == setup_before
+    assert state.propose.status is StageStatus.DONE
+
+
+def test_only_on_an_unproposed_run_leaves_the_stage_status(tmp_path: Path) -> None:
+    output, state = setup_workspace(tmp_path)
+    _two_groups(output)
+    journal = tmp_path / "journal.jsonl"
+    _propose(output, state, make_stub(), journal, only="pricing")
+    assert [c.changeId for c in state.propose.changes] == ["derive-pricing"]
+    assert state.propose.status is StageStatus.PENDING
+    # drafting the last group completes the stage
+    _propose(output, state, make_stub(), journal, only="shop-setup")
+    assert {c.changeId for c in state.propose.changes} == {"derive-shop-setup", "derive-pricing"}
+    assert state.propose.status is StageStatus.DONE
+
+
+def test_only_refuses_an_unknown_slug_before_writing(tmp_path: Path) -> None:
+    output, state = setup_workspace(tmp_path)
+    stub = make_stub()
+    outcome = _propose(output, state, stub, tmp_path / "journal.jsonl", only="no-such-group")
+    refusal = [f for f in outcome.findings if f.code == "E_CONFIG"]
+    assert refusal and "no-such-group" in refusal[0].message
+    assert stub.calls == [] and outcome.changes == []
+    assert not (output / "openspec").exists()  # not even the workspace config
+
+
+# -- 6.2 the gate needs every artifact; drafting problems are reported (D21)
+
+
+def test_a_budget_stop_fails_the_gate_and_is_reported(tmp_path: Path) -> None:
+    output, state = setup_workspace(tmp_path)
+    stub = make_stub()
+    stub.scripts["design"] = lambda call: {"content": "   "}  # no usable draft
+    outcome = _propose(
+        output, state, stub, tmp_path / "journal.jsonl", budgets=Budgets(BudgetsConfig(max_calls=3))
+    )
+    change = outcome.changes[0]
+    assert change.status == "gate-failed", change.issues
+    assert any("design" in i and "missing" in i for i in change.issues), change.issues
+    assert any("tasks" in i and "missing" in i for i in change.issues), change.issues
+    truncated = [f for f in outcome.findings if f.code == "W_BUDGET_TRUNCATED"]
+    assert truncated and "derive-shop-setup" in truncated[0].message and "tasks" in truncated[0].message
+    failed = [f for f in outcome.findings if f.code == "E_RUNNER_FAILED"]
+    assert failed and "derive-shop-setup" in failed[0].message and "design" in failed[0].message
+    # the notes stay in the recorded issues after the gate ran
+    assert any(i.startswith("WARNING W_BUDGET_TRUNCATED") and "tasks" in i for i in change.issues)
+    assert any(i.startswith("ERROR E_RUNNER_FAILED") and "design" in i for i in change.issues)
+    assert not (_change_dir(output) / "design.md").exists()
+
+
+def test_a_blank_design_is_never_written(tmp_path: Path) -> None:
+    output, state = setup_workspace(tmp_path)
+    stub = make_stub()
+    stub.scripts["design"] = lambda call: {"content": "   "}
+    outcome = _propose(output, state, stub, tmp_path / "journal.jsonl")
+    change = outcome.changes[0]
+    assert change.status == "gate-failed"
+    assert not (_change_dir(output) / "design.md").exists()
+    assert len([c for c in stub.calls if c.template == "design"]) == 4  # the draft and 3 repairs
+    assert any(f.code == "E_RUNNER_FAILED" and "design" in f.message for f in outcome.findings)
+
+
+def test_a_repaired_blank_draft_leaves_no_runner_failure(tmp_path: Path) -> None:
+    output, state = setup_workspace(tmp_path)
+    stub = make_stub()
+    replies = iter([{"content": ""}])
+    stub.scripts["design"] = lambda call: next(replies, {"content": valid_design()})
+    outcome = _propose(output, state, stub, tmp_path / "journal.jsonl")
+    change = outcome.changes[0]
+    assert change.status == "gate-passed", change.issues
+    assert (_change_dir(output) / "design.md").read_text(encoding="utf-8") == valid_design()
+    assert not any(f.code == "E_RUNNER_FAILED" for f in outcome.findings)
+    assert not any("E_RUNNER_FAILED" in issue for issue in change.issues)
+
+
+# -- 6.4 the same steering for the draft and every repair (D21)
+
+
+def test_every_repair_carries_the_drafts_steering(tmp_path: Path) -> None:
+    output, state = setup_workspace(tmp_path, flagged=True)
+    _write_store(
+        tmp_path,
+        output,
+        [
+            {"ruleId": "RULE-001", "disposition": "skip", "note": "dying behavior", "at": "x", "packet": "x"},
+            {
+                "ruleId": "RULE-002",
+                "disposition": "change",
+                "note": "round half-up",
+                "at": "x",
+                "packet": "x",
+            },
+        ],
+    )
+    stub = make_stub()
+    proposals = iter([_with_unbacked_capability(valid_proposal("platform/foundation"))])
+    stub.scripts["proposal"] = lambda call: {
+        "content": next(proposals, valid_proposal("platform/foundation"))
+    }
+    designs = iter([{"content": " "}])
+    stub.scripts["design"] = lambda call: next(designs, {"content": valid_design()})
+    outcome = _propose(output, state, stub, tmp_path / "journal.jsonl")
+    assert outcome.changes[0].status == "gate-passed", outcome.changes[0].issues
+
+    proposal_calls = [c for c in stub.calls if c.template == "proposal"]
+    assert len(proposal_calls) == 2 and proposal_calls[1].inputs.get("feedback")
+    assert all("dying behavior" in _fence(c.prompt, "DISPOSITIONS") for c in proposal_calls)
+    design_calls = [c for c in stub.calls if c.template == "design"]
+    assert len(design_calls) == 2 and design_calls[1].inputs.get("feedback")
+    steering = {_fence(c.prompt, "DISPOSITIONS") for c in design_calls}
+    assert len(steering) == 1 and "round half-up" in steering.pop()
+
+
+# -- 6.5 each repair asks again (D9)
+
+
+def test_a_spec_that_passes_on_the_second_repair(tmp_path: Path) -> None:
+    output, state = setup_workspace(tmp_path)
+    stub = make_stub(fail_specs_first=2)
+    outcome = _propose(output, state, stub, tmp_path / "journal.jsonl")
+    change = outcome.changes[0]
+    assert change.status == "gate-passed", change.issues
+    assert change.gateAttempts == 2
+    specs = [c for c in stub.calls if c.template == "specs"]
+    assert len(specs) == 3
+    assert "attempt" not in specs[0].inputs and "attempt" not in specs[1].inputs
+    assert specs[2].inputs["attempt"] == 2
+
+
+# -- 6.6 change-relative output paths (D10)
+
+
+def test_drafting_inputs_name_the_change_relative_output(tmp_path: Path) -> None:
+    output, state = setup_workspace(tmp_path)
+    stub = make_stub(fail_specs_first=1)
+    _propose(output, state, stub, tmp_path / "journal.jsonl")
+    outputs = {(c.template, c.inputs["output"]) for c in stub.calls}
+    assert outputs == {
+        ("proposal", "proposal.md"),
+        ("specs", "specs/platform/foundation/spec.md"),
+        ("design", "design.md"),
+        ("tasks", "tasks.md"),
+    }
+
+
+# -- 6.7 a group whose rules are all skipped gets no change (D21)
+
+
+def test_a_group_whose_rules_are_all_skipped_gets_no_change(tmp_path: Path) -> None:
+    output, state = setup_workspace(tmp_path)
+    _two_groups(output)
+    _write_store(
+        tmp_path,
+        output,
+        [{"ruleId": "RULE-002", "disposition": "skip", "note": "retired", "at": "x", "packet": "x"}],
+    )
+    stub = make_stub()
+    outcome = _propose(output, state, stub, tmp_path / "journal.jsonl")
+    assert [c.changeId for c in outcome.changes] == ["derive-shop-setup"]
+    assert outcome.outOfScope == ["pricing"] and state.propose.outOfScope == ["pricing"]
+    assert not _change_dir(output, "derive-pricing").exists()
+    assert all(c.inputs["change"] == "derive-shop-setup" for c in stub.calls)
+    assert state.propose.status is StageStatus.DONE
+
+
+# -- 6.9 the workspace's context and rules reach every draft and repair (D25)
+
+
+def test_drafting_prompts_carry_the_workspace_context_and_rules(tmp_path: Path) -> None:
+    from derive_spec_v2.config import OpenSpecConfig
+    from derive_spec_v2.propose.openspec_cli import DEFAULT_RULES
+
+    output, state = setup_workspace(tmp_path)
+    cfg = Config(openspec=OpenSpecConfig(context="Payroll runs on a 4-4-5 calendar"))
+    stub = make_stub(fail_specs_first=1)
+    proposals = iter([_with_unbacked_capability(valid_proposal("platform/foundation"))])
+    stub.scripts["proposal"] = lambda call: {
+        "content": next(proposals, valid_proposal("platform/foundation"))
+    }
+    outcome = _propose(output, state, stub, tmp_path / "journal.jsonl", cfg=cfg)
+    assert outcome.changes[0].status == "gate-passed", outcome.changes[0].issues
+
+    proposal_calls = [c for c in stub.calls if c.template == "proposal"]
+    assert len(proposal_calls) == 2  # the draft and its coverage repair
+    for call in proposal_calls:
+        assert "Payroll runs on a 4-4-5 calendar" in call.prompt
+        assert all(rule in call.prompt for rule in DEFAULT_RULES["proposal"])
+    specs_calls = [c for c in stub.calls if c.template == "specs"]
+    assert len(specs_calls) == 2  # the draft and its repair
+    for call in specs_calls:
+        assert all(rule in call.prompt for rule in DEFAULT_RULES["specs"])
+    # trusted operator text: not fenced
+    assert "<<<" not in "".join(
+        line for line in proposal_calls[0].prompt.splitlines() if "4-4-5 calendar" in line
+    )
+
+
+# -- 6.10 requirement names end with their rule keys (D26); 6.13 the repair names the fix
+
+
+def test_the_key_check_reads_trailing_keys_only() -> None:
+    from derive_spec_v2.propose.mapping import issue_to_artifact, requirement_key_issues
+
+    def spec(*names: str) -> str:
+        blocks = "".join(
+            f"### Requirement: {name}\nThe system SHALL pay.\n\n"
+            "#### Scenario: s\n- **WHEN** w\n- **THEN** t\n\n"
+            for name in names
+        )
+        return f"# Spec Delta\n\n## Purpose\nPayroll.\n\n## ADDED Requirements\n\n{blocks}"
+
+    rules = ["RULE-007", "RULE-017", "RULE-039"]
+    assert (
+        requirement_key_issues(spec("Overtime is paid at 1.5x (RULE-007)"), "specs/pay/spec.md", rules) == []
+    )
+    assert requirement_key_issues(spec("Only the author edits (RULE-017, RULE-039)"), "s", rules) == []
+
+    middle = requirement_key_issues(spec("Overtime (RULE-007) is paid at 1.5x"), "specs/pay/spec.md", rules)
+    assert len(middle) == 1 and "Overtime (RULE-007) is paid at 1.5x" in middle[0]
+    assert "specs/pay/spec.md" in middle[0] and "end" in middle[0]
+    foreign = requirement_key_issues(spec("Shipping is free (RULE-099)"), "specs/pay/spec.md", rules)
+    assert len(foreign) == 1 and "Shipping is free (RULE-099)" in foreign[0] and "RULE-099" in foreign[0]
+    # routed to a specs repair, whatever the requirement name says
+    tricky = requirement_key_issues(spec("Reads design.md and proposal.md"), "specs/pay/spec.md", rules)
+    assert [issue_to_artifact(issue) for issue in middle + foreign + tricky] == ["specs", "specs", "specs"]
+
+
+def test_a_key_in_the_middle_of_a_name_fails_the_gate_and_the_repair_names_it(tmp_path: Path) -> None:
+    output, state = setup_workspace(tmp_path)
+    stub = make_stub()
+    bad = valid_spec("platform/foundation").replace(
+        "Order total includes tax (RULE-001)", "Order total (RULE-001) includes tax"
+    )
+    replies = iter([{"content": bad}])
+    stub.scripts["specs"] = lambda call: next(
+        replies, {"content": valid_spec("platform/foundation", call.inputs["rules"])}
+    )
+    outcome = _propose(output, state, stub, tmp_path / "journal.jsonl")
+    change = outcome.changes[0]
+    assert change.status == "gate-passed", change.issues
+    specs_calls = [c for c in stub.calls if c.template == "specs"]
+    assert len(specs_calls) == 2
+    assert "Order total (RULE-001) includes tax" in specs_calls[1].inputs["feedback"]
+    # 6.13: the repair prompt itself shows the failing issue, one line inside a fence
+    gate = _fence(specs_calls[1].prompt, "GATE")
+    assert any("Order total (RULE-001) includes tax" in line for line in gate.splitlines())
+    assert "<<<GATE" not in specs_calls[0].prompt  # a first draft has no gate issues
+
+
+def test_a_key_from_another_group_fails_the_gate(tmp_path: Path) -> None:
+    output, state = setup_workspace(tmp_path)
+    stub = make_stub()
+    stub.scripts["specs"] = lambda call: {"content": valid_spec("platform/foundation", ["RULE-099"])}
+    outcome = _propose(output, state, stub, tmp_path / "journal.jsonl")
+    change = outcome.changes[0]
+    assert change.status == "gate-failed"
+    assert any("Order total includes tax (RULE-099)" in i and "RULE-099" in i for i in change.issues)
+
+
+def test_the_specs_prompt_requires_trailing_keys(tmp_path: Path) -> None:
+    from derive_spec_v2.propose.openspec_cli import DEFAULT_RULES
+
+    output, state = setup_workspace(tmp_path)
+    stub = make_stub()
+    _propose(output, state, stub, tmp_path / "journal.jsonl")
+    specs = next(c.prompt for c in stub.calls if c.template == "specs")
+    assert "(RULE-017, RULE-039)" in specs and "END" in specs
+    assert any("(RULE-017, RULE-039)" in rule for rule in DEFAULT_RULES["specs"])

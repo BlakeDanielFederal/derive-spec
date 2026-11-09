@@ -591,12 +591,25 @@ target:
   stack: "Java 21, Spring Boot 3"
   architecture: docs/target-architecture.md
 openspec:
-  context: "…"          # written into the run's openspec config; the drafting prompts repeat it
+  context: "…"          # written into the run's openspec config; every drafting prompt carries it
 ```
 
 ds2 reads the nearest `derive-spec.yaml` at or above the current directory, or
 the file `--config` names. See `derive-spec.yaml.example` for every key with its
 explanation. CLI flags override config values.
+
+Every `ds2 propose` writes three keys into the run's `openspec/config.yaml`:
+`schema`, `context` (from `openspec.context`), and `rules` (ds2's per-artifact
+drafting rules: proposal, specs, design, tasks). Every other top-level key, such as
+the `parity` block that `ds2 parity prepare --interface` writes, keeps its value.
+`openspec instructions` then reports the context and the rules for the artifact
+being drafted. Each drafting prompt and each gate-repair prompt carries them as
+two trusted blocks before the artifact template: "Project context" and "Artifact
+rules". They are operator text, so they are not fenced. Every propose rewrites
+`context` and the four artifacts' rules, so a hand edit to either in the
+workspace file is lost. Set the context with `openspec.context`. The four rule
+lists are ds2's own (`DEFAULT_RULES` in `propose/openspec_cli.py`). Rules under
+any other artifact id in the workspace file are kept.
 
 ## Runners
 

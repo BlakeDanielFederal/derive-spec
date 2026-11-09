@@ -302,6 +302,11 @@ fails, the stage reports `E_GROUP_PARTITION` and is recorded as failed, and `pro
 - **The config:** `write_config` merges `{**existing, "schema", "context", "rules"}`.
 - **Steering:** the steering block is computed once per artifact and passed to the draft and to
   every repair.
+- **Repairs show the failures:** found during apply. The four drafting templates had no
+  `{{feedback}}` placeholder, so a gate repair never showed the model which issues failed; they
+  were only part of the call key. The templates gain `{{feedback}}`, rendered as a header
+  ("your previous draft failed the gate; fix every issue listed") followed by the issues one line
+  each inside a fence, because issues can quote model or mined text, such as requirement names.
 - **Skipped groups:** a group whose rules are all skipped gets no change and is listed under the
   payload's `outOfScope`.
 - **Partial catalogs:** `propose` and `packet ingest` call `partial_finding` first.

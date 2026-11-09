@@ -5,8 +5,12 @@ change derives from business rules extracted from a legacy codebase — every
 rule is traceable to a cited file:line range.
 
 THE CHANGE: {{change_name}}
-GROUP: {{group_name}} — {{group_rationale}}
 CAPABILITY: `{{capability}}`
+
+THE GROUP this change derives from (from the grouping step; data):
+
+{{group}}
+
 {{target_block}}
 
 {{dispositions}}
@@ -14,6 +18,8 @@ CAPABILITY: `{{capability}}`
 The openspec CLI's instruction for this artifact (authoritative):
 
 {{openspec_instruction}}
+
+{{workspace}}
 
 The artifact template to follow (fill its sections; drop the HTML comments):
 
@@ -24,6 +30,8 @@ THE RULES THIS CHANGE IMPLEMENTS (each becomes a delta-spec requirement):
 {{rules}}
 
 {{dependencies}}
+
+{{feedback}}
 
 Drafting rules:
 

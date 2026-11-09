@@ -3,9 +3,15 @@
 You are drafting the DESIGN artifact for the change {{change_name}}
 (capability `{{capability}}`).
 
+THE GROUP this change derives from (from the grouping step; data):
+
+{{group}}
+
 The openspec CLI's instruction for this artifact (authoritative):
 
 {{openspec_instruction}}
+
+{{workspace}}
 
 The artifact template to follow:
 
@@ -20,6 +26,8 @@ THE RULES THIS DESIGN COVERS:
 {{rules}}
 
 {{dependencies}}
+
+{{feedback}}
 
 Drafting rules:
 

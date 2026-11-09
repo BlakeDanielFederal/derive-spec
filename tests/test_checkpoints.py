@@ -396,3 +396,34 @@ def test_stage_commands_remember_the_source(tmp_path: Path, monkeypatch) -> None
 def test_confirming_verdicts_helper_is_reused() -> None:
     """Guard the import this module leans on (the shared referee stub)."""
     assert callable(_confirming_verdicts)
+
+
+def test_redrafting_over_a_checkpoint_is_refused(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """6.8: `propose --only <slug> --redraft` over a partial catalog beside an earlier
+    GROUPINGS.json: E_EXTRACT_PARTIAL before --redraft removes anything, no runner call."""
+    run = make_partial_run(tmp_path)
+    groupings = {
+        "groups": [
+            {
+                "name": "Payroll guards",
+                "slug": "payroll-guards",
+                "capability": "payroll/guards",
+                "ruleIds": ["RULE-001", "RULE-002"],
+            }
+        ],
+        "verification": {"ok": True},
+    }
+    write_text_atomic(run / "analysis" / "GROUPINGS.json", json.dumps(groupings))
+    change = run / "openspec" / "changes" / "derive-payroll-guards"
+    write_text_atomic(change / "proposal.md", "# Proposal\n")
+    state_before = (run / ".derive-spec" / "state.json").read_bytes()
+    stub = StubRunner(scripts_for([]))
+    monkeypatch.setattr("derive_spec_v2.cli.get_runner", lambda cfg: stub)
+
+    result = CliRunner().invoke(app, ["propose", str(run), "--only", "payroll-guards", "--redraft", "--json"])
+    assert result.exit_code == 2, result.output
+    assert any(f["code"] == "E_EXTRACT_PARTIAL" for f in json.loads(result.output)["findings"])
+    assert stub.calls == []
+    assert (change / "proposal.md").read_text(encoding="utf-8") == "# Proposal\n"
+    assert (run / ".derive-spec" / "state.json").read_bytes() == state_before
+    assert not (run / "openspec" / "config.yaml").exists()
