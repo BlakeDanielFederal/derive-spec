@@ -60,7 +60,7 @@ from derive_spec_v2.textio import sha256_hex, write_bytes_atomic, write_text_ato
 from derive_spec_v2.yamltext import TOP_LEVEL_KEY, block_end, child_indent, child_line, empty_value, indent_of
 
 SCHEMA_NAME = "legacy-port"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 DEFAULT_SCHEMA = "spec-driven"
 
 ARCHITECTURE_FILENAME = "target-architecture.md"

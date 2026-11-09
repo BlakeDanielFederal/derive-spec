@@ -50,8 +50,16 @@ def test_the_bundle_validates_and_drives_a_change(project: Path) -> None:
     )
     status = openspec(project, "status", "--change", "port-something")
     assert status["schemaName"] == SCHEMA_NAME
-    assert [a["id"] for a in status["artifacts"]] == ["proposal", "specs", "design", "parity", "tasks"]
-    assert sorted(status["applyRequires"]) == ["parity", "tasks"]
+    assert [a["id"] for a in status["artifacts"]] == [
+        "proposal",
+        "specs",
+        "design",
+        "parity",
+        "test-plan",
+        "tasks",
+        "verify",
+    ]  # add-test-first-port-closure (D2, D3)
+    assert sorted(status["applyRequires"]) == ["parity", "tasks", "test-plan"]
 
 
 def test_a_new_port_change_waits_for_its_evidence(project: Path) -> None:
@@ -69,10 +77,19 @@ def test_a_new_port_change_waits_for_its_evidence(project: Path) -> None:
     (change / "specs" / "cap" / "spec.md").write_text("# Spec Delta\n", encoding="utf-8")
     status = openspec(project, "status", "--change", "add-missed-rule")
     states = {a["id"]: a["status"] for a in status["artifacts"]}
-    assert states["parity"] == "ready"
+    assert states["parity"] == "ready" and states["test-plan"] == "blocked"
     assert status["isComplete"] is False
     apply = openspec(project, "instructions", "apply", "--change", "add-missed-rule")
     assert apply["state"] == "blocked" and "parity" in apply["missingArtifacts"]
+    # the ledger alone keeps apply blocked once the evidence exists (D2)
+    (change / "tests").mkdir()
+    (change / "tests" / "acceptance.md").write_text("# Acceptance\n", encoding="utf-8")
+    (change / "design.md").write_text("# Design\n", encoding="utf-8")
+    (change / "tasks.md").write_text("# Tasks\n\n- [ ] 1.1 do it\n", encoding="utf-8")
+    apply = openspec(project, "instructions", "apply", "--change", "add-missed-rule")
+    assert apply["state"] == "blocked" and apply["missingArtifacts"] == ["test-plan"]
+    status = openspec(project, "status", "--change", "add-missed-rule")
+    assert {a["id"]: a["status"] for a in status["artifacts"]}["verify"] == "blocked"
 
 
 # ---------------------------------------------------------------------------

@@ -1,9 +1,10 @@
-# Forked by derive-spec v2 (ds2) from openspec 1.15.0's spec-driven schema.
+# Forked by derive-spec v2 (ds2) from openspec 1.15.0's spec-driven schema;
+# version 2 re-diffed against spec-driven at openspec 1.16.1 (one added line).
 # spec-driven: Copyright (c) 2024 OpenSpec Contributors, MIT License.
 # Installed by `ds2 handoff`; edit it here and a later handoff keeps your copy.
 name: legacy-port
-version: 1
-description: Port a legacy behavior to the target stack - proposal → specs → design → parity → tasks, closed on parity verdicts
+version: 2
+description: Port a legacy behavior to the target stack - proposal → specs → design → parity → test-plan → tasks → verify, closed on tests and parity verdicts
 artifacts:
   - id: proposal
     generates: proposal.md
@@ -137,6 +138,7 @@ artifacts:
       - Each scenario: `#### Scenario: <name>` with WHEN/THEN format
       - **CRITICAL**: Scenarios MUST use exactly 4 hashtags (`####`). Using 3 hashtags or bullets will fail silently.
       - Every requirement MUST have at least one scenario.
+      - Every scenario MUST have a WHEN/GIVEN step (its trigger) and a THEN step (its outcome). A scenario with only AND lines or plain prose still counts as a scenario, but `openspec validate` flags it as a warning: normal validation still passes, but `openspec validate --strict` fails on it.
       - Keep each requirement's description (the text between `### Requirement:` and its first scenario) to 500 characters or fewer. `openspec validate` flags longer descriptions in ADDED requirements and in the main spec. This is a warning: normal validation still passes, but `openspec validate --strict` fails on it. When writing a new requirement, state one behavior per requirement: move examples and edge cases into scenarios, and split a requirement that covers several behaviors into separate `### Requirement:` blocks, each with its own scenarios. Under MODIFIED, keep the existing requirement block whole; never split, trim or rewrite existing text just to meet the length. Split an existing long requirement only when the user asks for it, in a change made for that purpose: under MODIFIED, keep its header and every scenario and cut its description down to one behavior without changing its meaning, then add each behavior you removed as its own ADDED requirement with its own scenarios.
 
       New capabilities only: the delta spec's first section is `## Purpose` -
@@ -247,7 +249,12 @@ artifacts:
 
       Edge cases: <semicolon-separated, or none>
       Citation: `<path>:<start>-<end>`
+      Anchor: <the function, method or class enclosing the cited lines; omit at module level>
+      Also cited: `<path>:<start>-<end>`; `<path>:<start>-<end>`
       ```
+      `Anchor:` and `Also cited:` are optional; ds2 writes them when the rule
+      card recorded them. They point the implementer at the code and never
+      enter the parity scenario.
       - `<KEY>` is an evidence key a requirement's name ends with:
         `RULE-NNN` for a derived behavior, `<change-id>/h<N>` for one added
         by hand. One entry per key, even when the key ends several
@@ -270,6 +277,37 @@ artifacts:
       - Never delete an entry whose requirement remains.
     requires:
       - specs
+
+  - id: test-plan
+    generates: tests/test-plan.md
+    description: Test-first ledger - one row per spec scenario, filled before the code, proven by a command
+    template: test-plan.md
+    instruction: |
+      The ledger of the tests that prove this change: one row per
+      `#### Scenario:` of every keyed requirement in specs/. `ds2 parity
+      prepare` generates the rows - the Key, Requirement and Scenario cells
+      are ds2's and are regenerated; every other cell is yours and is never
+      overwritten. A row whose scenario was renamed or removed is kept and
+      marked orphaned; fix it or drop it by hand.
+
+      Fill the ledger BEFORE writing implementation code:
+      - Test file: the path of the test that covers the scenario.
+      - Test name: the test function or case name.
+      - State: `red` until that test passes (write it first and see it
+        fail), `green` once it passes, or `n/a` for a scenario proven by a
+        mechanical check instead of a code test (a validator, a schema
+        check, a CI job) - never by prose.
+      - Proof: the exact command that passed, for example `pytest
+        tests/test_users.py::test_blank_email -q`. A row counts toward
+        closing the change only when its State is `green` or `n/a` AND its
+        Proof names a command; ds2 never runs it.
+
+      Extra tests need no row. A key with no row, a `red` row, or a `green`
+      or `n/a` row with no Proof keeps the change open: `ds2 parity status .`
+      reports them as `W_TESTPLAN_OPEN`. Escape a pipe in a cell as `\|`.
+    requires:
+      - specs
+      - parity
 
   - id: tasks
     generates: tasks.md
@@ -340,31 +378,69 @@ artifacts:
       - specs
       - design
 
+  - id: verify
+    generates: tests/verify.md
+    description: Post-apply verification - harness verdicts, ledger audit, full suite, one DECISION line
+    template: verify.md
+    instruction: |
+      Written AFTER apply, from the repository root. Record what you ran
+      and what it said; never edit the ledger or the acceptance file to
+      make it pass.
+
+      1. Harness: under `parity.interface: http` set `DS2_PARITY_LEGACY_URL`
+         and `DS2_PARITY_MODERN_URL`, then run
+         `python .derive-spec/parity/harness.py openspec/changes/<change-id>`
+         and pipe its output to `ds2 parity record --stdin .`. Exit 2 is a
+         setup error with no verdicts: fix what it names and run it again.
+      2. Status: run `ds2 parity status . --json` and copy this change's
+         entry - missing and stale verdicts, and the ledger counts (rows,
+         proven, red, unproven, orphaned, keys without rows).
+      3. Suite: run the target's full test suite and record the exact
+         command and its pass/fail summary. Every ledger row's named test
+         must be in it.
+      4. End the file with exactly one line: `DECISION: PASS` or
+         `DECISION: FAIL`. PASS requires no missing or stale verdict, no
+         open ledger row (`closed: true` in status), and a recorded passing
+         suite run. Anything else is FAIL, with the reasons above it.
+    requires:
+      - tasks
+      - test-plan
+
 apply:
-  requires: [tasks, parity]
+  requires: [tasks, parity, test-plan]
   tracks: tasks.md
   instruction: |
     Read context files, work through pending tasks, mark complete as you go.
     Pause if you hit blockers or need clarification.
 
-    This is a port change, and it closes on parity:
-    1. Before implementing a requirement, read the legacy range its
-       acceptance entry cites (relative to `legacyRoot` in
-       `.derive-spec/run.json`). Never modify the legacy source.
-    2. Implement the requirements in the target stack.
-    3. Fill in the parity seams in `.derive-spec/parity/adapters/`: an
-       action in `act.py` for every key of this change, `align.py` and
-       `read_db.py` to seed and read each system, an entry in
-       `deliberate.py` for each key with a `change` disposition, and one in
-       `checks.py` for each difference the port accepts. Never edit
-       `.derive-spec/parity/harness.py`.
-    4. Run the parity harness from the repository root. Under
+    This is a port change: tests come before code, and it closes on
+    tests AND parity. For each key of the change, in `tasks.md` order:
+    1. Read the legacy range its acceptance entry cites (relative to
+       `legacyRoot` in `.derive-spec/run.json`; `Anchor:` names the
+       enclosing function or class, `Also cited:` its other sightings).
+       Never modify the legacy source.
+    2. Write the tests named in the key's `tests/test-plan.md` rows and
+       run them: they must fail (`red`) before any implementation exists.
+       Fill in Test file and Test name as you write them.
+    3. Implement the requirement in the target stack.
+    4. Run those tests again; when they pass, set the row's State to
+       `green` and its Proof to the exact command that passed. A scenario
+       proven by a mechanical check instead of a code test is `n/a` with
+       the check as its Proof.
+    5. Fill in the parity seams in `.derive-spec/parity/adapters/`: an
+       action in `act.py` for the key, `align.py` and `read_db.py` to seed
+       and read each system, an entry in `deliberate.py` for a key with a
+       `change` disposition, and one in `checks.py` for a difference the
+       port accepts. Never edit `.derive-spec/parity/harness.py`.
+    6. Run the parity harness from the repository root. Under
        `parity.interface: http`, first set `DS2_PARITY_LEGACY_URL` and
        `DS2_PARITY_MODERN_URL` to the two systems' base URLs:
        `python .derive-spec/parity/harness.py openspec/changes/<change-id>`
        Exit 2 is a setup error and prints no verdicts: fix what it names
-       and run it again.
-    5. Pipe its output to `ds2 parity record --stdin .` and fix every
+       and run it again. A failed verdict's line names the citation to
+       re-read.
+    7. Pipe its output to `ds2 parity record --stdin .` and fix every
        rejected or `failed` verdict.
-    6. Ticked tasks do not close the change; `ds2 parity status .` does.
-       The change is done when it reports no missing verdict for it.
+    Ticked tasks do not close the change; `ds2 parity status .` does.
+    The change is done when it reports no missing verdict and no open
+    ledger row for it (`closed: true`). Then write `tests/verify.md`.

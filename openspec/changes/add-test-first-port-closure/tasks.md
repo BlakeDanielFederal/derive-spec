@@ -2,12 +2,12 @@
 
 ## 1. Legacy-port schema version 2 (D1, D2, D3, D4, D14)
 
-- [ ] 1.1 Bump `schema.yaml` to `version: 2`, add the `test-plan` artifact (`tests/test-plan.md`, requires `specs`, `parity`) and the `verify` artifact (`tests/verify.md`, requires `tasks`, `test-plan`), set `apply.requires: [tasks, parity, test-plan]`; verify `openspec schema validate legacy-port` passes in a scratch target (`-m openspec`).
-- [ ] 1.2 Write `templates/test-plan.md` (banner, seven-column header, one example row) and `templates/verify.md` (sections for harness run, status audit, suite run, `DECISION:`); verify `test_every_named_template_is_bundled` and a new assertion on the column headers pass.
-- [ ] 1.3 Write the `test-plan` instruction (generated cells vs implementer cells, `red`/`green`/`n/a`, proof command, test before code) and the `verify` instruction (harness → record → `parity status --json` → full suite → `DECISION: PASS|FAIL`); verify `test_the_port_text_is_in_the_instructions` extended with the new phrases passes.
-- [ ] 1.4 Rewrite the apply instruction per key (read range → test red → implement → green + proof → harness → record; ticked tasks do not close, status with no missing verdict and no open row does) and add the upstream 1.16.1 scenario-step sentence to the specs instruction; update the header comment to name the re-diff point; verify the instruction tests pass and `diff` against `git -C ~/programs/openspec show v1.16.1:schemas/spec-driven/templates/*.md` shows proposal/design/tasks templates byte-identical.
-- [ ] 1.5 Extend `templates/acceptance.md` with optional `Anchor:` and `Also cited:` lines; verify `test_prepare_writes_the_template_entry_shape` is updated to accept the optional labels and passes.
-- [ ] 1.6 Green gate: `uv run pytest -q tests/test_legacy_port_schema.py` and `uv run pytest -m openspec -q -k schema`.
+- [x] 1.1 Bump `schema.yaml` to `version: 2`, add the `test-plan` artifact (`tests/test-plan.md`, requires `specs`, `parity`) and the `verify` artifact (`tests/verify.md`, requires `tasks`, `test-plan`), set `apply.requires: [tasks, parity, test-plan]`; verify `openspec schema validate legacy-port` passes in a scratch target (`-m openspec`).
+- [x] 1.2 Write `templates/test-plan.md` (banner, seven-column header, one example row) and `templates/verify.md` (sections for harness run, status audit, suite run, `DECISION:`); verify `test_every_named_template_is_bundled` and a new assertion on the column headers pass.
+- [x] 1.3 Write the `test-plan` instruction (generated cells vs implementer cells, `red`/`green`/`n/a`, proof command, test before code) and the `verify` instruction (harness → record → `parity status --json` → full suite → `DECISION: PASS|FAIL`); verify `test_the_port_text_is_in_the_instructions` extended with the new phrases passes.
+- [x] 1.4 Rewrite the apply instruction per key (read range → test red → implement → green + proof → harness → record; ticked tasks do not close, status with no missing verdict and no open row does) and add the upstream 1.16.1 scenario-step sentence to the specs instruction; update the header comment to name the re-diff point; verify the instruction tests pass and `diff` against `git -C ~/programs/openspec show v1.16.1:schemas/spec-driven/templates/*.md` shows proposal/design/tasks templates byte-identical.
+- [x] 1.5 Extend `templates/acceptance.md` with optional `Anchor:` and `Also cited:` lines; verify `test_prepare_writes_the_template_entry_shape` is updated to accept the optional labels and passes.
+- [x] 1.6 Green gate: `uv run pytest -q tests/test_legacy_port_schema.py` and `uv run pytest -m openspec -q -k schema`.
 
 ## 2. Ledger model and parser (D4, D5, D6)
 

@@ -23,6 +23,7 @@ from derive_spec_v2.handoff import (
     APPLY_GUIDANCE,
     ARCHIVE_GUIDANCE,
     SCHEMA_NAME,
+    SCHEMA_VERSION,
     port_context,
     run_handoff,
     schema_bundle,
@@ -662,7 +663,7 @@ def test_the_record_names_every_exported_file(tmp_path: Path, fake: FakeOpenSpec
     record = load_record(run)
     assert record is not None
     assert record.runId == "run-run-a" and record.target == str(target.resolve())
-    assert (record.schemaName, record.schemaVersion) == (SCHEMA_NAME, 1)
+    assert (record.schemaName, record.schemaVersion) == (SCHEMA_NAME, SCHEMA_VERSION)
     assert record.openspecVersion == "1.15.0" and record.tools == "claude" and record.at
     assert record.exported_ids() == ["derive-setup", "derive-alpha"]
     for export in record.exports:

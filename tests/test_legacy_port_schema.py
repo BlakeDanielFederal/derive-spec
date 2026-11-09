@@ -23,14 +23,20 @@ def test_the_port_artifact_graph() -> None:
     schema = load_schema()
     assert schema["name"] == SCHEMA_NAME and schema["version"] == SCHEMA_VERSION
     artifacts = by_id(schema)
-    assert list(artifacts) == ["proposal", "specs", "design", "parity", "tasks"]
+    # add-test-first-port-closure (D1, D2, D3): version 2 adds test-plan (an apply gate) and verify
+    assert schema["version"] == 2
+    assert list(artifacts) == ["proposal", "specs", "design", "parity", "test-plan", "tasks", "verify"]
     assert artifacts["proposal"]["requires"] == []
     assert artifacts["specs"]["requires"] == ["proposal"]
     assert artifacts["design"]["requires"] == ["proposal"]
     assert artifacts["parity"]["requires"] == ["specs"]
     assert artifacts["parity"]["generates"] == "tests/acceptance.md"
+    assert artifacts["test-plan"]["requires"] == ["specs", "parity"]
+    assert artifacts["test-plan"]["generates"] == "tests/test-plan.md"
     assert artifacts["tasks"]["requires"] == ["specs", "design"]
-    assert schema["apply"]["requires"] == ["tasks", "parity"]
+    assert artifacts["verify"]["requires"] == ["tasks", "test-plan"]
+    assert artifacts["verify"]["generates"] == "tests/verify.md"
+    assert schema["apply"]["requires"] == ["tasks", "parity", "test-plan"]
     assert schema["apply"]["tracks"] == "tasks.md"
 
 
@@ -63,7 +69,59 @@ def test_the_port_text_is_in_the_instructions() -> None:
     assert ".derive-spec/parity/adapters/" in apply and "deliberate.py" in apply and "checks.py" in apply
     assert "DS2_PARITY_LEGACY_URL" in apply and "DS2_PARITY_MODERN_URL" in apply
     assert "Exit 2 is a setup error" in apply
-    assert "Never edit\n   `.derive-spec/parity/harness.py`." in apply
+    assert "Never edit `.derive-spec/parity/harness.py`" in apply
+    # add-test-first-port-closure: tests before code, per key, closing on both kinds of evidence
+    for step in (
+        "Read the legacy range",
+        "they must fail (`red`)",
+        "Implement the requirement",
+        "set the row's State to",
+        "exact command that passed",
+        "python .derive-spec/parity/harness.py",
+        "ds2 parity record --stdin .",
+    ):
+        assert step in apply, step
+    assert (
+        apply.index("they must fail (`red`)")
+        < apply.index("Implement the requirement")
+        < apply.index("set the row's State to")
+        < apply.index("python .derive-spec/parity/harness.py")
+    )
+    assert "no missing verdict and no open\nledger row" in apply
+    assert "WHEN/GIVEN step" in specs and "THEN step" in specs  # D14: the 1.16.1 upstream line
+    assert "(RULE-017, RULE-039)" in specs  # several keys, one entry each
+    ledger = artifacts["test-plan"]["instruction"]
+    for phrase in (
+        "`red`",
+        "`green`",
+        "`n/a`",
+        "Proof",
+        "BEFORE writing implementation code",
+        "ds2 never runs it",
+        "W_TESTPLAN_OPEN",
+        "orphaned",
+    ):
+        assert phrase in ledger, phrase
+    verify = artifacts["verify"]["instruction"]
+    for phrase in (
+        "python .derive-spec/parity/harness.py openspec/changes/<change-id>",
+        "ds2 parity record --stdin .",
+        "ds2 parity status . --json",
+        "full test suite",
+        "`DECISION: PASS`",
+        "`DECISION: FAIL`",
+    ):
+        assert phrase in verify, phrase
+
+
+def test_the_ledger_and_verify_templates() -> None:
+    bundle = schema_bundle()
+    ledger = bundle["templates/test-plan.md"].decode("utf-8")
+    assert "| Key | Requirement | Scenario | Test file | Test name | State | Proof |" in ledger
+    verify = bundle["templates/verify.md"].decode("utf-8")
+    assert verify.rstrip().endswith("DECISION: <!-- PASS | FAIL -->")
+    for heading in ("## Harness run", "## Parity status", "## Test suite"):
+        assert heading in verify
 
 
 def test_spec_template_names_the_key() -> None:
@@ -73,6 +131,7 @@ def test_spec_template_names_the_key() -> None:
 
 ENTRY_HEADING = re.compile(r"^## (\S+) — ", re.MULTILINE)
 LABELS = ("Given:", "When:", "Then:", "Edge cases:", "Citation:")
+OPTIONAL_LABELS = ("Anchor:", "Also cited:")  # add-test-first-port-closure (D10)
 
 
 def _entry_labels(text: str) -> list[list[str]]:
@@ -84,10 +143,19 @@ def _entry_labels(text: str) -> list[list[str]]:
     return out
 
 
+def _optional_labels(text: str) -> list[list[str]]:
+    sections = ENTRY_HEADING.split(text)[1:]
+    out = []
+    for body in sections[1::2]:
+        out.append([ln.split(":")[0] + ":" for ln in body.splitlines() if ln.startswith(OPTIONAL_LABELS)])
+    return out
+
+
 def test_prepare_writes_the_template_entry_shape(tmp_path) -> None:  # type: ignore[no-untyped-def]
     template = schema_bundle()["templates/acceptance.md"].decode("utf-8")
     assert "## <KEY> — " in template
     assert _entry_labels(template) == [list(LABELS)]
+    assert _optional_labels(template) == [list(OPTIONAL_LABELS)]  # shown, after the citation
 
     run, ctx = setup(tmp_path)
     prepare(ctx)
@@ -97,6 +165,7 @@ def test_prepare_writes_the_template_entry_shape(tmp_path) -> None:  # type: ign
     assert ENTRY_HEADING.search(generated).group(1) == "RULE-001"  # type: ignore[union-attr]
     assert _entry_labels(generated) == [list(LABELS)]  # edge cases present even when empty
     assert "Edge cases: none" in generated
+    assert _optional_labels(generated) == [[]]  # a card without anchor or alsoCited writes neither
 
 
 def test_no_bundled_text_numbers_the_index() -> None:

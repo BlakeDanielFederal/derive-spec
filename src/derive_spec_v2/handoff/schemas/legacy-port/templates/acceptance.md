@@ -15,3 +15,5 @@ Then: <!-- the outcome the legacy system produces -->
 
 Edge cases: <!-- semicolon-separated, or none -->
 Citation: `<!-- path -->:<!-- start -->-<!-- end -->`
+Anchor: <!-- optional: the function, method or class enclosing the cited lines -->
+Also cited: <!-- optional: further `path:start-end` ranges, semicolon-separated -->
