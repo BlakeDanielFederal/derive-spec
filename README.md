@@ -4,8 +4,7 @@ A fully autonomous pipeline that turns a legacy repository into OpenSpec
 proposal packages, runnable through **any** AI coding CLI (Claude Code, GitHub
 Copilot CLI, Codex CLI, Gemini CLI, or any custom command).
 
-It ports the extraction methodology ("Method A") of Anthropic's
-code-modernization Claude Code plugin — sharded per-module business-rule
+It ports the extraction methodology sharded per-module business-rule
 mining with per-rule citation referees and a two-judge P0 panel — into a
 standalone orchestrator where the AI CLI is a pluggable headless "runner".
 
