@@ -127,6 +127,25 @@ class RuleCard(BaseModel):
             return [value]
         return value
 
+    @model_validator(mode="before")
+    @classmethod
+    def _split_multi_citation_source(cls, data: object) -> object:
+        """A `source` holding several citations becomes the first as `source` with the
+        rest appended to `alsoCited` — recorded on the card, no repair spent (D6). A
+        string with no citation in it still fails the one-citation check below."""
+        if not isinstance(data, dict) or not isinstance(data.get("source"), str):
+            return data
+        source = data["source"].strip()
+        if CITATION_RE.match(source):
+            return data
+        found = [m.group(0) for m in CITATION_RANGE_RE.finditer(source)]
+        if len(found) < 2:
+            return data
+        also = data.get("alsoCited")
+        also = list(also) if isinstance(also, list) else []
+        extras = [c for c in found[1:] if c != found[0] and c not in also]
+        return {**data, "source": found[0], "alsoCited": [*also, *extras]}
+
     @field_validator("source")
     @classmethod
     def _source_is_one_citation(cls, value: str) -> str:
@@ -136,8 +155,13 @@ class RuleCard(BaseModel):
 
     @model_validator(mode="after")
     def _sme_question_below_high(self) -> RuleCard:
+        """Below-High confidence needs an SME question; a card without one gets a
+        synthesized question naming the rule and its citation instead of a repair (D6)."""
         if self.confidence != "High" and not (self.smeQuestion or "").strip():
-            raise ValueError("smeQuestion is required whenever confidence is below High")
+            self.smeQuestion = (
+                f"Confirm '{self.name}' as described; the extractor was not confident about "
+                f"the behavior at {self.source}."
+            )
         return self
 
 

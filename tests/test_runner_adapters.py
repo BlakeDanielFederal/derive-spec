@@ -552,3 +552,49 @@ def test_replays_are_counted_per_template(tmp_path: Path) -> None:
     budgets = Budgets(BudgetsConfig())
     run_keyed(stub, call, journal=Journal(tmp_path / "j.jsonl"), budgets=budgets)
     assert budgets.replayed_by_template == {"t": 1}
+
+
+def test_coerced_cards_cost_no_repair(tmp_path: Path, budgets) -> None:  # noqa: ANN001
+    # trim-redundant-extraction-checks (D6): two citations in `source` and a Medium card with no
+    # smeQuestion used to fail validation and re-spend the whole extractor call
+    import json
+
+    reply = {
+        "rules": [
+            {
+                "name": "two cites",
+                "category": "Policy",
+                "priority": "P1",
+                "plainEnglish": "p",
+                "given": "g",
+                "when": "w",
+                "then": "t",
+                "confidence": "High",
+                "source": "a.py:1-2, b.py:3-4",
+            },
+            {
+                "name": "unsure",
+                "category": "Validation",
+                "priority": "P2",
+                "plainEnglish": "p",
+                "given": "g",
+                "when": "w",
+                "then": "t",
+                "confidence": "Medium",
+                "source": "c.py:5-6",
+            },
+        ]
+    }
+    stub = StubRunner({"t": lambda call: reply})
+    journal_path = tmp_path / "j.jsonl"
+    payload, findings = run_keyed(
+        stub,
+        make_call(tmp_path, template="t", schema_model=ExtractorResult),
+        journal=Journal(journal_path),
+        budgets=budgets,
+    )
+    assert isinstance(payload, ExtractorResult) and not findings and len(stub.calls) == 1
+    assert payload.rules[0].source == "a.py:1-2" and payload.rules[0].alsoCited == ["b.py:3-4"]
+    assert payload.rules[1].smeQuestion.startswith("Confirm 'unsure'")
+    result = next(json.loads(ln) for ln in journal_path.read_text().splitlines() if '"type": "result"' in ln)
+    assert result["attempts"] == 1 and result["repairs"] == []

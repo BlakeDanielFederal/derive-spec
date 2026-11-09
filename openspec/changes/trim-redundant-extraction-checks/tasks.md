@@ -10,10 +10,10 @@
 
 ## 2. Card coercions (D6)
 
-- [ ] 2.1 Add a `RuleCard` model validator that splits a multi-citation `source` into `source` + `alsoCited` (in order, deduped against the existing list) and still rejects a string with no citation; verify tests for two citations, three, and a plain phrase.
-- [ ] 2.2 Synthesize the `smeQuestion` for a below-High card that has none, naming the rule and citation, instead of raising; verify tests for Medium/Low without a question and High without one (unchanged).
-- [ ] 2.3 Verify an extractor stub reply exercising both cases is journaled after one attempt with `repairs == []`, and that `test_prompts.py`'s extractor pins are untouched (coercion is in the model, not the prompt).
-- [ ] 2.4 Green gate: `uv run pytest -q tests/test_extract*.py tests/test_prompts.py`.
+- [x] 2.1 Add a `RuleCard` model validator that splits a multi-citation `source` into `source` + `alsoCited` (in order, deduped against the existing list) and still rejects a string with no citation; verify tests for two citations, three, and a plain phrase.
+- [x] 2.2 Synthesize the `smeQuestion` for a below-High card that has none, naming the rule and citation, instead of raising; verify tests for Medium/Low without a question and High without one (unchanged).
+- [x] 2.3 Verify an extractor stub reply exercising both cases is journaled after one attempt with `repairs == []`, and that `test_prompts.py`'s extractor pins are untouched (coercion is in the model, not the prompt).
+- [x] 2.4 Green gate: `uv run pytest -q tests/test_extract*.py tests/test_prompts.py`.
 
 ## 3. Cited-line excerpts (D4)
 
