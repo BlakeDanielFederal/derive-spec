@@ -37,8 +37,12 @@ from derive_spec_v2.models.disposition import DispositionEntry, latest_answers, 
 from derive_spec_v2.models.handoff import HandoffRecord, load_record, resolve_run_dir
 from derive_spec_v2.models.rules import CITATION_RANGE_RE, RuleCard
 from derive_spec_v2.models.state import RunStateDoc
+from derive_spec_v2.spec_grammar import KEY_PATTERN as KEY_PATTERN  # re-exported (parity.ledger)
+from derive_spec_v2.spec_grammar import KEY_RE as _KEY_RE
+from derive_spec_v2.spec_grammar import REQUIREMENT_RE as _REQUIREMENT_RE
+from derive_spec_v2.spec_grammar import requirement_keys
 from derive_spec_v2.state import STATE_DIRNAME, STATE_FILENAME
-from derive_spec_v2.textio import sha256_text
+from derive_spec_v2.textio import Fences, sha256_text
 
 PORT_SCHEMA = "legacy-port"
 ACCEPTANCE_REL = "tests/acceptance.md"
@@ -47,12 +51,8 @@ MOVED = "moved"  # a target-wide judgment (Reconciliation.judged), never a per-c
 REMOVED = "removed"  # the location of a recorded export found nowhere in the target (D24)
 TIERS = ("verified", "resolved", "asserted")
 
-KEY_PATTERN = r"RULE-\d+|[a-z0-9][a-z0-9-]*/h\d+"
-_KEY_RE = re.compile(rf"^(?:{KEY_PATTERN})$")
 _HAND_KEY_RE = re.compile(r"^(?P<change>[a-z0-9][a-z0-9-]*)/h\d+$")
-_REQUIREMENT_RE = re.compile(r"^###\s+Requirement:\s*(?P<name>.+?)\s*$")
 _SCENARIO_RE = re.compile(r"^####\s+Scenario:\s*(?P<name>.+?)\s*$")
-_SUFFIX_RE = re.compile(r"\((?P<keys>[^()]*)\)\s*$")
 _ENTRY_RE = re.compile(r"^##\s+(?P<key>\S+)\s+[—–-]\s+(?P<name>.+?)\s*$")
 _LABELS = {
     "given": "Given:",
@@ -66,32 +66,10 @@ _POINTER_LABELS = {"anchor": "Anchor:", "also_cited": "Also cited:"}
 _ARCHIVED_RE = re.compile(r"^\d{4}-\d{2}-\d{2}-(?P<id>.+)$")
 # a thematic break ends a block: what follows it (a hand-added checklist, notes) is not the entry
 _BREAK_RE = re.compile(r"^\s*(?:-{3,}|\*{3,}|_{3,})\s*$")
-# a fenced code block (``` or ~~~, CommonMark-style) holds no headings, breaks, or labels
-_FENCE_RE = re.compile(r"^\s*(?P<fence>`{3,}|~{3,})(?P<info>.*)$")
 
 
 def _ends_block(line: str) -> bool:
     return line.startswith("## ") or line.startswith("# ") or bool(_BREAK_RE.match(line))
-
-
-class _Fences:
-    """Tracks fenced code blocks line by line, so both readers skip what is inside one."""
-
-    def __init__(self) -> None:
-        self.open = ""  # the opening fence while inside a block
-
-    def inside(self, line: str) -> bool:
-        """True when ``line`` opens, lies inside, or closes a fenced block."""
-        match = _FENCE_RE.match(line)
-        fence, info = (match.group("fence"), match.group("info")) if match else ("", "")
-        if not self.open:
-            if not fence or (fence[0] == "`" and "`" in info):
-                return False  # not a fence (a backtick run inside a line is inline code)
-            self.open = fence
-            return True
-        if fence[:1] == self.open[0] and len(fence) >= len(self.open) and not info.strip():
-            self.open = ""
-        return True
 
 
 # ---------------------------------------------------------------------------
@@ -190,14 +168,6 @@ class Entry:
         }
 
 
-def requirement_keys(name: str) -> tuple[str, ...]:
-    """The evidence keys a requirement's name ends with: `(RULE-017)` or `(RULE-017, RULE-039)`."""
-    match = _SUFFIX_RE.search(name)
-    if match is None:
-        return ()
-    return tuple(part.strip() for part in match.group("keys").split(",") if _KEY_RE.match(part.strip()))
-
-
 def read_requirements(text: str, path: str = "") -> list[Requirement]:
     """Every `### Requirement:` block, through its scenarios, up to the next requirement or section."""
     blocks: list[Requirement] = []
@@ -218,7 +188,7 @@ def read_requirements(text: str, path: str = "") -> list[Requirement]:
                 )
             )
 
-    fences = _Fences()
+    fences = Fences()
     for line in text.splitlines():
         if fences.inside(line):
             if current is not None:
@@ -252,7 +222,7 @@ def read_entries(text: str) -> list[Entry]:
         fields: dict[str, list[str]] = {label: [] for label in labels}
         compared: list[str] = [lines[0]]  # the entry text without its pointer lines
         current: str | None = None
-        fences = _Fences()
+        fences = Fences()
         for line in lines[1:]:
             stripped = line.strip()
             fenced = fences.inside(line)
@@ -273,7 +243,7 @@ def read_entries(text: str) -> list[Entry]:
             )
         )
 
-    fences = _Fences()
+    fences = Fences()
     for line in text.splitlines():
         if fences.inside(line):
             if lines is not None:
