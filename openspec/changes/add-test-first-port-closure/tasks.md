@@ -57,9 +57,9 @@
 
 ## 9. Harness failure lines and digests (D13)
 
-- [ ] 9.1 In `templates.harness_template`, print `@ <citation> [<anchor>]` on a failed verdict's stderr line and append ` — see <citation>` to its `reason`; verify `test_parity_harness` covers a failing scenario's line and reason for both interfaces.
-- [ ] 9.2 Add both new texts' sha256 to `SHIPPED_DIGESTS` (keep every old one); verify `test_every_current_template_is_registered` and the untouched-set upgrade test pass.
-- [ ] 9.3 Green gate: `uv run pytest -q tests/test_parity_harness.py tests/test_parity_prepare.py`.
+- [x] 9.1 In `templates.harness_template`, print `@ <citation> [<anchor>]` on a failed verdict's stderr line and append ` — see <citation>` to its `reason`; verify `test_parity_harness` covers a failing scenario's line and reason for both interfaces.
+- [x] 9.2 Add both new texts' sha256 to `SHIPPED_DIGESTS` (keep every old one); verify `test_every_current_template_is_registered` and the untouched-set upgrade test pass.
+- [x] 9.3 Green gate: `uv run pytest -q tests/test_parity_harness.py tests/test_parity_prepare.py`.
 
 ## 10. Handoff guidance, export, and the target (D1, D3, D8)
 

@@ -746,3 +746,57 @@ def test_the_historical_texts_stay_registered() -> None:
         in SHIPPED_DIGESTS["adapters/read_db.py"]
     )
     assert set(SHIPPED_DIGESTS) == set(harness_files("state"))
+
+
+# ---------------------------------------------------------------------------
+# add-test-first-port-closure 9 (D13): a failed verdict points at the legacy code
+
+
+def _point(change: Path, citation: str, anchor: str) -> None:
+    path = change / "parity" / "scenarios.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    for scenario in data["scenarios"]:
+        scenario["citation"] = citation
+        scenario["anchor"] = anchor
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+
+def test_a_failed_state_verdict_names_its_citation_and_anchor(tmp_path, monkeypatch, capsys) -> None:  # noqa: ANN001
+    plan = {"RULE-010": {"legacy": {"add": [{"id": 2}]}, "modernized": {"add": [{"id": 3}]}}}
+    home, change = workspace(tmp_path, "state", plan=plan, keys=("RULE-010",))
+    _point(change, "conduit/user/views.py:40-52", "update_user")
+    code, out, err = run(home, [change], monkeypatch, capsys)
+    assert code == 1
+    verdict = verdicts(out)["RULE-010"]
+    assert verdict["verdict"] == "failed"
+    assert verdict["reason"].endswith(" — see conduit/user/views.py:40-52 [update_user]")
+    assert verdict["reason"].startswith("state.")  # the difference still comes first
+    line = next(ln for ln in err.splitlines() if ln.startswith("RULE-010: failed"))
+    assert "conduit/user/views.py:40-52" in line and "update_user" in line
+
+
+def test_a_failed_http_verdict_names_its_citation_without_an_anchor(
+    tmp_path, systems, monkeypatch, capsys
+) -> None:  # noqa: ANN001
+    home, change = workspace(tmp_path, "http", plan={"RULE-001": both(get=["/side"])})
+    _point(change, "conduit/user/views.py:40-52", "")
+    code, out, err = run(home, [change], monkeypatch, capsys)
+    assert code == 1
+    verdict = verdicts(out)["RULE-001"]
+    assert verdict["reason"] == (
+        "responses[0].body.side: legacy 'legacy', modernized 'modernized' — see conduit/user/views.py:40-52"
+    )
+    line = next(ln for ln in err.splitlines() if ln.startswith("RULE-001: failed"))
+    assert line.endswith("see conduit/user/views.py:40-52")  # no anchor, no brackets
+
+
+def test_passing_verdicts_carry_no_pointer(tmp_path, monkeypatch, capsys) -> None:  # noqa: ANN001
+    plan = {"RULE-001": {"legacy": {"add": [{"id": 2}]}, "modernized": {"add": [{"id": 2}]}}}
+    home, change = workspace(tmp_path, "state", plan=plan)
+    _point(change, "conduit/user/views.py:40-52", "update_user")
+    code, out, _ = run(home, [change], monkeypatch, capsys)
+    assert code == 0 and verdicts(out)["RULE-001"] == {
+        **verdicts(out)["RULE-001"],
+        "verdict": "same",
+        "reason": "",
+    }

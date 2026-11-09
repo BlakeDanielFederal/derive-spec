@@ -414,6 +414,13 @@ def evaluate(key: str, legacy: dict, modern: dict, seams: Seams) -> tuple[str, s
     return "failed", difference
 
 
+def _pointer(scenario: dict) -> str:
+    """Where the legacy code is: the citation, plus the anchor when the scenario names one."""
+    citation = str(scenario.get("citation", "") or "").strip()
+    anchor = str(scenario.get("anchor", "") or "").strip()
+    return f"{citation} [{anchor}]" if citation and anchor else citation or anchor
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     out = sys.stdout
@@ -435,6 +442,9 @@ def main(argv: list[str] | None = None) -> int:
                 legacy, modern = _outcomes(scenario, seed, seams, clients)
                 verdict, reason = evaluate(key, legacy, modern, seams)
                 failed += verdict == "failed"
+                where = _pointer(scenario)
+                if verdict == "failed" and where:
+                    reason = f"{reason} — see {where}" if reason else f"see {where}"
                 print(f"{key}: {verdict}" + (f"  {reason}" if reason else ""), file=sys.stderr)
                 verdicts.append(
                     {
@@ -595,6 +605,10 @@ SHIPPED_DIGESTS: dict[str, frozenset[str]] = {
             # a bad URL or a non-HTTP answer is a setup error; `state` and `http` variants.
             "b1ed57ac37fb674416f922ba63e8f0d2e3cde479f2a102665779939bf33c7be1",
             "e42513a37f6391af202b2724542102984c487878637af670bd67c63e8223c270",
+            # add-test-first-port-closure 9 (D13): a failed verdict's line and reason name the
+            # scenario's citation and anchor; `state` and `http` variants.
+            "8a6c104b63cff1562ae8b850c1a0f66d484096a2cb3829e4e85048105b4fff71",
+            "fa709c833ed6b80dbff770c9384bbaf6449e6845ff9066c3feaa5ec4679adec0",
         }
     ),
     # 2b73a71 through 516e81b shipped the same three stubs; change 9 rewrote them.
