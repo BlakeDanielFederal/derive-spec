@@ -23,7 +23,7 @@ from derive_spec_v2.extract.shards import SKIP_DIRS, SOURCE_EXT, count_lines, ma
 from derive_spec_v2.findings import Finding, error, warning
 from derive_spec_v2.group import GROUPINGS_FILENAME
 from derive_spec_v2.models.carry import carried_rule_ids
-from derive_spec_v2.models.disposition import latest_answers, load_store
+from derive_spec_v2.models.disposition import UnreadableStoreError, latest_answers, load_store
 from derive_spec_v2.models.grouping import GroupingsFile
 from derive_spec_v2.models.handoff import is_handed_off
 from derive_spec_v2.models.parity import latest_verdicts, load_parity
@@ -408,15 +408,26 @@ def _reconciliation(run: TrackerRun, health: list[Finding]) -> Reconciliation | 
             )
         )
         return None
-    return reconcile(pair)
+    try:
+        return reconcile(pair)
+    except UnreadableStoreError as exc:  # the store is reported where join_run reads it
+        health.append(
+            warning(
+                "W_TRACKER_RUN_SKIPPED",
+                f"{run.directory.name}: its handoff target was not joined ({exc.finding.code}); "
+                "counted from the run alone",
+            )
+        )
+        return None
 
 
 def join_run(items: list[TrackerItem], run: TrackerRun, health: list[Finding], anomalies: list[str]) -> None:
     """The mechanical joins for one run; unknown references become anomalies.
 
-    A handed-off run climbs on the reconciled keys of its target: refuted keys stop
-    covering their files, added keys cover the files their resolved citations name,
-    and only verdicts that witnessed today's scenario count.
+    A handed-off run climbs on the reconciled keys of its target, judged across the
+    target (``Reconciliation.judged``, shared with carry): refuted keys stop covering
+    their files, keys added by hand cover the files their resolved citations name, a
+    moved key is neither, and only verdicts that witnessed today's scenario count.
     """
     by_path = {item.path: item for item in items}
 
@@ -428,17 +439,15 @@ def join_run(items: list[TrackerItem], run: TrackerRun, health: list[Finding], a
     rec = _reconciliation(run, health)
     parity_keys: dict[str, tuple[str, KeyResult]] = {}  # key → (change id, result)
     refuted: set[str] = set()
+    hand_added: set[str] = set()
     if rec is not None:
-        present: set[str] = set()
-        for port in rec.changes:
-            for key, result in port.keys.items():
-                if result.classification == "refuted":
-                    refuted.add(key)
-                elif result.classification is not None:
-                    present.add(key)
-                if result.in_parity:
-                    parity_keys[key] = (port.change_id, result)
-        refuted -= present  # moved to another change is not refuted
+        for port, key, result, judgment in rec.judged():
+            if judgment == "refuted":
+                refuted.add(key)
+            elif judgment == "added":
+                hand_added.add(key)
+            if result.in_parity:
+                parity_keys[key] = (port.change_id, result)
         run.reconciliation = rec.counts() | {"archived": rec.archived()}
 
     def resolve(path: str, rung: str, rule_id: str = "") -> None:
@@ -524,7 +533,17 @@ def join_run(items: list[TrackerItem], run: TrackerRun, health: list[Finding], a
                     if rule_id in by_id:
                         current_hashes[(change.changeId, rule_id)] = catalog_scenario(by_id[rule_id])["hash"]
 
-    answers = latest_answers(load_store(run.directory))
+    try:
+        answers = latest_answers(load_store(run.directory))
+    except UnreadableStoreError as exc:  # joined as no answers, and said so (D15)
+        answers = {}
+        health.append(
+            warning(
+                "W_TRACKER_RUN_SKIPPED",
+                f"{run.directory.name}: {exc.path.name} is not a readable dispositions store "
+                f"({exc.reason}); none of its answers are joined",
+            )
+        )
     carried = carried_rule_ids(run.directory)  # read once: rules carrying a prior run's answers
     flagged_rules = (
         [rule for rule in catalog.confirmed if needs_call(rule, catalog.coverage, carried)]
@@ -579,10 +598,11 @@ def join_run(items: list[TrackerItem], run: TrackerRun, health: list[Finding], a
             if item is not None and joined is not None and joined[1].tier:
                 item.keyTiers[q(rule_id)] = joined[1].tier
 
-    # added keys (in place, or in a hand-written port change) cover what their resolved citations name
+    # keys added by hand (in place, or in a hand-written port change) cover what their
+    # resolved citations name; a derived key, moved or not, is covered by its catalog citation
     legacy_root = Path(rec.pair.state.source).expanduser() if rec is not None else None
     for key, (_change_id, result) in sorted(parity_keys.items()):
-        if result.derived or result.tier != "resolved" or result.entry is None:
+        if key not in hand_added or result.tier != "resolved" or result.entry is None:
             continue
         for rel in cited_paths(result.entry.citation, legacy_root):
             resolve(rel, "proposed", key)

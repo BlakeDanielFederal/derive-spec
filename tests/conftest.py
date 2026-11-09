@@ -201,3 +201,15 @@ def fake(monkeypatch) -> FakeOpenSpec:  # type: ignore[no-untyped-def]
     monkeypatch.setattr(osc.shutil, "which", lambda name: "/usr/local/bin/openspec")
     monkeypatch.setattr(osc.subprocess, "run", recorder)
     return recorder
+
+
+@pytest.fixture(params=["sorted", "reversed"])
+def port_order(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> str:
+    """Run a test over a target's port changes in directory order, then reversed
+    (a target-wide judgment must not depend on which change is read first)."""
+    if request.param == "reversed":
+        import derive_spec_v2.reconcile as module
+
+        found = module.discover_port_changes
+        monkeypatch.setattr(module, "discover_port_changes", lambda target: found(target)[::-1])
+    return str(request.param)

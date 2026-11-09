@@ -19,7 +19,7 @@ import yaml
 from derive_spec_v2.extract.pipeline import ANALYSIS_SUBDIR, RULES_RESULT_FILENAME
 from derive_spec_v2.findings import Finding, error, warning
 from derive_spec_v2.group import GROUPINGS_FILENAME, partial_finding
-from derive_spec_v2.models.disposition import latest_answers, load_store
+from derive_spec_v2.models.disposition import UnreadableStoreError, latest_answers, load_store
 from derive_spec_v2.models.grouping import GroupingsFile
 from derive_spec_v2.models.handoff import exported_change_ids, is_handed_off
 from derive_spec_v2.models.parity import (
@@ -148,7 +148,10 @@ def parity_set(ctx: RunContext) -> tuple[ParitySet | None, list[Finding]]:
     pair, findings = resolve_pair(ctx.target or ctx.output_dir)
     if pair is None:
         return None, findings
-    result = reconcile(pair)
+    try:
+        result = reconcile(pair)
+    except UnreadableStoreError as exc:
+        return None, [exc.finding]
     return ParitySet(
         scenarios={
             change.change_id: {key: k.scenario for key, k in change.parity_keys().items() if k.scenario}
@@ -617,7 +620,10 @@ def record_verdicts(ctx: RunContext, text: str) -> tuple[int, list[Finding]]:
     if pset is None:
         return 0, set_findings
     scenarios_by_change = pset.scenarios
-    dispositions = latest_answers(load_store(ctx.output_dir))
+    try:
+        dispositions = latest_answers(load_store(ctx.output_dir))
+    except UnreadableStoreError as exc:  # expected_diff needs the recorded answers
+        return 0, [exc.finding]
     records: list[ParityVerdict] = []
     for entry in entries:
         if not isinstance(entry, dict):

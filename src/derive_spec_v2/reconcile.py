@@ -26,6 +26,7 @@ an import cycle through the handoff package.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -41,6 +42,7 @@ from derive_spec_v2.textio import sha256_text
 PORT_SCHEMA = "legacy-port"
 ACCEPTANCE_REL = "tests/acceptance.md"
 CLASSES = ("untouched", "correction", "deviation", "evidence-only", "omitted", "refuted", "added")
+MOVED = "moved"  # a target-wide judgment (Reconciliation.judged), never a per-change class
 TIERS = ("verified", "resolved", "asserted")
 
 KEY_PATTERN = r"RULE-\d+|[a-z0-9][a-z0-9-]*/h\d+"
@@ -531,6 +533,29 @@ class Reconciliation:
 
     def archived(self) -> int:
         return sum(1 for change in self.changes if change.location == "archived")
+
+    def judged(self) -> Iterator[tuple[PortChange, str, KeyResult, str | None]]:
+        """Every (change, key, result, judgment): the classification the target as a
+        whole gives the key — the one rule carry and the tracker share (D24). Per
+        change, an unedited move reads as `refuted` where the key left and `added`
+        where it arrived; across the target both are `moved`: a derived key some
+        port change still holds is not refuted, and a derived key found outside
+        its origin change is not added by hand."""
+        derived = {key for change in self.changes for key, result in change.keys.items() if result.derived}
+        held = {
+            key
+            for change in self.changes
+            for key, result in change.keys.items()
+            if result.classification not in (None, "refuted")
+        }
+        for change in self.changes:
+            for key, result in change.keys.items():
+                judgment = result.classification
+                if (judgment == "refuted" and key in held) or (
+                    judgment == "added" and not result.derived and key in derived
+                ):
+                    judgment = MOVED
+                yield change, key, result, judgment
 
     def classification(self, change_id: str, key: str) -> str | None:
         for change in self.changes:

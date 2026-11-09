@@ -84,15 +84,15 @@ the requirement they restore.
 
 ## 8. Packets and carry
 
-- [ ] 8.1 Pass every single-line packet field through `_safe` and neutralize `-->` in recorded and carried notes. Verified by the planted-item reproduction (one begin/end pair per item; an unedited ingest records nothing) and a carried note holding a notes end marker (D16)
-- [ ] 8.2 Normalize CRLF and CR at the start of `parse_packet`, and report `E_PACKET_TAMPERED` when the header is intact but no item parses. Verified by the CRLF reproduction (RULE-002 `skip` recorded) and a header-only packet (D16)
-- [ ] 8.3 Count begin and end markers per id; scan boxes outside the notes span; check the vocabulary per item kind; record nothing for an item with any finding. Restores `disposition-packets` "Ingest validates and records word for word"; verified by the reproductions for a deleted begin marker, a duplicated item, `keep all` on a rule item, `change` on a bulk item, and a note line `- [x] skip`
-- [ ] 8.4 List answered clean rules on their own with the answer ticked, out of the bulk list. Verified by the bulk-overwrite reproduction (the `change` answer is shown and survives a `keep all` tick) and the rebuild after `keep all` (each rule shown ticked)
-- [ ] 8.5 Make `load_store` raise on an unreadable file. `packet ingest` and `packet set` refuse with `E_CONFIG` and exit 2; `propose` and `packet status` report `E_CONFIG`. Verified by the hand-edited `"Keep"` reproduction (the store keeps its sha256) and a propose test (D15)
-- [ ] 8.6 Add reconciled keys to `packet status`'s known keys for a handed-off run. Verified by a `derive-setup/h1 skip` entry not being listed stale
-- [ ] 8.7 Write `carry.json` only after `build_packet` succeeds. Restores `answer-carry-over` "The match table is recorded"; verified by `--group typo` exiting 2 with no `carry.json` written
-- [ ] 8.8 Make carry's `_judged_sources` treat a derived key present in any port change as not refuted, and a moved key as not added, sharing the tracker's rule. Verified by the moved-RULE-001 reproduction, run with both directory sort orders (D24)
-- [ ] 8.9 Run `uv run pytest -q` and `uv run ruff check && uv run ruff format --check`; all green
+- [x] 8.1 Pass every single-line packet field through `_safe` and neutralize `-->` in recorded and carried notes. Verified by the planted-item reproduction (one begin/end pair per item; an unedited ingest records nothing) and a carried note holding a notes end marker (D16)
+- [x] 8.2 Normalize CRLF and CR at the start of `parse_packet`, and report `E_PACKET_TAMPERED` when the header is intact but no item parses. Verified by the CRLF reproduction (RULE-002 `skip` recorded) and a header-only packet (D16)
+- [x] 8.3 Count begin and end markers per id; scan boxes outside the notes span; check the vocabulary per item kind; record nothing for an item with any finding. Restores `disposition-packets` "Ingest validates and records word for word"; verified by the reproductions for a deleted begin marker, a duplicated item, `keep all` on a rule item, `change` on a bulk item, and a note line `- [x] skip`
+- [x] 8.4 List answered clean rules on their own with the answer ticked, out of the bulk list. Verified by the bulk-overwrite reproduction (the `change` answer is shown and survives a `keep all` tick) and the rebuild after `keep all` (each rule shown ticked)
+- [x] 8.5 Make `load_store` raise on an unreadable file. `packet ingest` and `packet set` refuse with `E_CONFIG` and exit 2; `propose` and `packet status` report `E_CONFIG`. Verified by the hand-edited `"Keep"` reproduction (the store keeps its sha256) and a propose test (D15)
+- [x] 8.6 Add reconciled keys to `packet status`'s known keys for a handed-off run. Verified by a `derive-setup/h1 skip` entry not being listed stale
+- [x] 8.7 Write `carry.json` only after `build_packet` succeeds. Restores `answer-carry-over` "The match table is recorded"; verified by `--group typo` exiting 2 with no `carry.json` written
+- [x] 8.8 Make carry's `_judged_sources` treat a derived key present in any port change as not refuted, and a moved key as not added, sharing the tracker's rule. Verified by the moved-RULE-001 reproduction, run with both directory sort orders (D24)
+- [x] 8.9 Run `uv run pytest -q` and `uv run ruff check && uv run ruff format --check`; all green
 
 ## 9. Tracker
 

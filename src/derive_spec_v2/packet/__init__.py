@@ -18,29 +18,24 @@ from derive_spec_v2.models.carry import CarryItem, CarryPlan, load_carry
 from derive_spec_v2.models.disposition import (
     CarriedFrom,
     DispositionEntry,
+    UnreadableStoreError,
     latest_answers,
     load_store,
     now_iso,
     stale_ids,
 )
 from derive_spec_v2.models.grouping import GroupingsFile
-from derive_spec_v2.models.rules import RuleCard
+from derive_spec_v2.models.rules import RuleCard, RuleCatalog
 from derive_spec_v2.textio import one_line, sha256_text
 
 PACKET_FILENAME = "DISPOSITION_PACKET.md"
 
 _HEADER_BEGIN = "<!-- ds2:packet header begin -->"
 _HEADER_END = "<!-- ds2:packet header end -->"
-_ITEM_RE = re.compile(
-    r"<!--\s*ds2:item:(?P<id>\S+) begin\s*-->\n(?P<body>.*?)<!--\s*ds2:item:(?P<end>\S+) end\s*-->",
-    re.DOTALL,
-)
-_NOTES_RE = re.compile(
-    r"<!--\s*ds2:notes:(?P<id>\S+) begin\s*-->\n(?P<note>.*?)<!--\s*ds2:notes:(?P<end>\S+) end\s*-->",
-    re.DOTALL,
-)
+_MARKER_RE = re.compile(r"<!--\s*ds2:(?P<kind>item|notes):(?P<id>\S+) (?P<side>begin|end)\s*-->")
 _BULK_RE = re.compile(
-    r"<!--\s*ds2:bulk:(?P<ids>.*?) begin\s*-->\n?(?P<text>.*?)<!--\s*ds2:bulk:.*? end\s*-->", re.DOTALL
+    r"<!--\s*ds2:bulk:(?P<ids>[^\n]*?) begin\s*-->\n?(?P<text>.*?)<!--\s*ds2:bulk:[^\n]*? end\s*-->",
+    re.DOTALL,
 )
 _BOX_RE = re.compile(r"^\s*-\s*\[([ xX])\]\s*(.+?)\s*$", re.MULTILINE)
 _BULK_PREFIX = "BULK:"
@@ -91,8 +86,19 @@ _JUDGMENT_TEXT = {
 
 
 def _safe(value: object, limit: int = 300) -> str:
-    """Untrusted carried text, one line, unable to open or close a packet marker."""
-    return one_line(value, limit).replace("<!--", "<!-").replace("-->", "->")
+    """Untrusted run text as one line, unable to open or close a packet marker."""
+    text = one_line(value, limit)
+    while "<!--" in text or "-->" in text:  # a run of dashes re-forms the pair: repeat
+        text = text.replace("<!--", "<!-").replace("-->", "->")
+    return text
+
+
+def _safe_note(note: str) -> str:
+    """A recorded or carried note for a notes region: kept line for line, but
+    unable to close a comment, so it can neither end its region nor forge a marker."""
+    while "-->" in note:
+        note = note.replace("-->", "->")
+    return note
 
 
 def prefill(item: CarryItem) -> tuple[str, str]:
@@ -107,14 +113,14 @@ def prefill(item: CarryItem) -> tuple[str, str]:
 
 
 def _carried_lines(rule: RuleCard, item: CarryItem, from_run: str) -> list[str]:
-    lines = [f"Carried from run {from_run} — the same lines, read again; the readings may differ:"]
+    lines = [f"Carried from run {_safe(from_run)} — the same lines, read again; the readings may differ:"]
     for source in item.sources:
-        parts = [f"  - {source.key}"]
+        parts = [f"  - {_safe(source.key)}"]
         if source.name:
             parts.append(f"“{_safe(source.name, 120)}”")
         if source.disposition:
             note = f": {_safe(source.note, 300)}" if source.note else ""
-            parts.append(f"— answered **{source.disposition}**{note}")
+            parts.append(f"— answered **{_safe(source.disposition)}**{note}")
         lines.append(" ".join(parts))
         if source.given or source.when or source.then:
             lines.append(
@@ -122,7 +128,7 @@ def _carried_lines(rule: RuleCard, item: CarryItem, from_run: str) -> list[str]:
                 f"Then {_safe(source.then, 160)} (`{_safe(source.citation, 80)}`)"
             )
         if source.judgment:
-            lines.append(f"    flag: {_JUDGMENT_TEXT.get(source.judgment, source.judgment)}")
+            lines.append(f"    flag: {_safe(_JUDGMENT_TEXT.get(source.judgment, source.judgment))}")
     lines.append(
         f"This run reads: Given {_safe(rule.given, 160)} · When {_safe(rule.when, 160)} · "
         f"Then {_safe(rule.then, 160)}"
@@ -149,28 +155,27 @@ def _item_block(
     return "\n".join(
         [
             f"<!-- ds2:item:{rule.ruleId} begin -->",
-            f"### {rule.ruleId} — {rule.name}",
-            f"{rule.category} | {rule.priority} | `{rule.source}` | confidence {rule.confidence}",
-            *(f"- Needs a person: **{label}**" for label in labels),
+            f"### {rule.ruleId} — {_safe(rule.name)}",
+            f"{_safe(rule.category)} | {_safe(rule.priority)} | `{_safe(rule.source)}` | "
+            f"confidence {_safe(rule.confidence)}",
+            *(f"- Needs a person: **{_safe(label, 1000)}**" for label in labels),
             *(_carried_lines(rule, carried, from_run) if carried is not None else []),
             boxes,
             "Notes (word for word):",
             f"<!-- ds2:notes:{rule.ruleId} begin -->",
-            note,
+            _safe_note(note),
             f"<!-- ds2:notes:{rule.ruleId} end -->",
             f"<!-- ds2:item:{rule.ruleId} end -->",
         ]
     )
 
 
-def _bulk_block(slug: str, clean: list[RuleCard], answer: DispositionEntry | None) -> str:
+def _bulk_block(slug: str, clean: list[RuleCard]) -> str:
+    """The group's one question for its unanswered clean rules (an answered rule
+    is listed on its own, so a bulk tick never overwrites an answer it does not show)."""
     ids = " ".join(rule.ruleId or "" for rule in clean)
     item_id = f"{_BULK_PREFIX}{slug}"
-    checked = answer.disposition if answer else ""
-    boxes = "\n".join(
-        f"- [{'x' if checked + ' all' == option else ' '}] {option}" for option in _BULK_OPTIONS
-    )
-    note = (answer.note if answer else "").rstrip()
+    boxes = "\n".join(f"- [ ] {option}" for option in _BULK_OPTIONS)
     return "\n".join(
         [
             f"<!-- ds2:item:{item_id} begin -->",
@@ -182,16 +187,20 @@ def _bulk_block(slug: str, clean: list[RuleCard], answer: DispositionEntry | Non
             boxes,
             "Notes (word for word):",
             f"<!-- ds2:notes:{item_id} begin -->",
-            note,
+            "",
             f"<!-- ds2:notes:{item_id} end -->",
             f"<!-- ds2:item:{item_id} end -->",
         ]
     )
 
 
-def build_packet(output_dir: Path, group_slug: str | None = None) -> tuple[str | None, list[Finding]]:
+def build_packet(
+    output_dir: Path, group_slug: str | None = None, plan: CarryPlan | None = None
+) -> tuple[str | None, list[Finding]]:
     """The generated packet for a run (all groups, or one). Requires GROUPINGS.json.
-    Rules carrying a prior run's answers (``carry.json``) are listed on their own."""
+    Rules needing a call, rules carrying a prior run's answers (``plan``, by default
+    the stored ``carry.json``), and rules already answered are listed on their own;
+    the rest share the bulk question. Reads only."""
     try:
         catalog = load_catalog(output_dir)
         groupings = GroupingsFile.model_validate_json(
@@ -202,8 +211,12 @@ def build_packet(output_dir: Path, group_slug: str | None = None) -> tuple[str |
     if (partial := partial_finding(catalog, output_dir)) is not None:
         return None, [partial]
 
-    answers = latest_answers(load_store(output_dir))
-    plan: CarryPlan | None = load_carry(output_dir)
+    try:
+        answers = latest_answers(load_store(output_dir))
+    except UnreadableStoreError as exc:
+        return None, [exc.finding]
+    if plan is None:
+        plan = load_carry(output_dir)
     carried = plan.by_rule() if plan else {}
     groups = groupings.groups
     if group_slug is not None:
@@ -217,10 +230,10 @@ def build_packet(output_dir: Path, group_slug: str | None = None) -> tuple[str |
     scope = group_slug or "all groups"
     lines = [
         _HEADER_BEGIN,
-        f"system: {catalog.system} · scope: {scope} · generated: {now_iso()}",
+        f"system: {_safe(catalog.system)} · scope: {_safe(scope)} · generated: {now_iso()}",
         _HEADER_END,
         "",
-        f"# Disposition Packet — {catalog.system}",
+        f"# Disposition Packet — {_safe(catalog.system)}",
         "",
         "Answer each item: tick exactly one box (keep / change / skip / not-sure).",
         "`change` and `skip` REQUIRE a note — recorded word for word and followed downstream.",
@@ -230,13 +243,17 @@ def build_packet(output_dir: Path, group_slug: str | None = None) -> tuple[str |
     flagged_total = 0
     for group in groups:
         rules = [by_id[rid] for rid in group.ruleIds if rid in by_id]
-        flagged = [r for r in rules if needs_call(r, catalog.coverage, set(carried))]
-        clean = [r for r in rules if r not in flagged]
-        lines += [f"## Group: {group.name} ({group.slug}) — capability `{group.capability}`", ""]
+        calls = [r for r in rules if needs_call(r, catalog.coverage, set(carried))]
+        listed = [r for r in rules if r in calls or (r.ruleId or "") in answers]
+        clean = [r for r in rules if r not in listed]
+        lines += [
+            f"## Group: {_safe(group.name)} ({_safe(group.slug)}) — capability `{_safe(group.capability)}`",
+            "",
+        ]
         if not rules:
             lines += ["(no rules)", ""]
             continue
-        for rule in flagged:
+        for rule in listed:
             item = carried.get(rule.ruleId or "")
             from_run = plan.fromRunId if plan and item else None
             lines += [
@@ -249,12 +266,10 @@ def build_packet(output_dir: Path, group_slug: str | None = None) -> tuple[str |
                 ),
                 "",
             ]
-            flagged_total += 1
+            if rule in calls:
+                flagged_total += 1
         if clean:
-            bulk_id = f"{_BULK_PREFIX}{group.slug}"
-            lines += [_bulk_block(group.slug, clean, answers.get(bulk_id)), ""]
-        elif not flagged:
-            lines += ["(no rules need a call)", ""]
+            lines += [_bulk_block(group.slug, clean), ""]
     if flagged_total == 0:
         lines += ["No rule in this scope needs a call.", ""]
     lines += [
@@ -268,73 +283,100 @@ def build_packet(output_dir: Path, group_slug: str | None = None) -> tuple[str |
 # ingest
 
 
-def parse_packet(text: str, known_ids: set[str]) -> tuple[list[DispositionEntry], list[Finding]]:
-    """Parse an answered packet; trust only what markers delimit."""
+def _tampered(item_id: str, message: str) -> Finding:
+    return error("E_PACKET_TAMPERED", f"item {item_id}: {message}", element=item_id)
+
+
+def _item_bodies(text: str) -> tuple[list[tuple[str, str]], list[Finding]]:
+    """Each readable item's (id, body), in packet order. An id is readable when it
+    has exactly one begin and one end marker, in that order, and its body holds no
+    other item's marker; every other id is E_PACKET_TAMPERED."""
+    markers = [m for m in _MARKER_RE.finditer(text) if m.group("kind") == "item"]
+    by_id: dict[str, list[re.Match[str]]] = {}
+    for marker in markers:
+        by_id.setdefault(marker.group("id"), []).append(marker)
+    bodies: list[tuple[int, str, str]] = []
     findings: list[Finding] = []
+    for item_id, found in by_id.items():
+        sides = [marker.group("side") for marker in found]
+        if sides != ["begin", "end"]:
+            findings.append(
+                _tampered(
+                    item_id,
+                    f"{sides.count('begin')} begin and {sides.count('end')} end marker(s) "
+                    "(expected one of each, in that order)",
+                )
+            )
+            continue
+        begin, end = found
+        if any(begin.end() <= marker.start() < end.start() for marker in markers):
+            findings.append(_tampered(item_id, "holds another item's marker"))
+            continue
+        bodies.append((begin.start(), item_id, text[begin.end() : end.start()]))
+    return [(item_id, body) for _start, item_id, body in sorted(bodies)], findings
+
+
+def _read_item(item_id: str, body: str) -> tuple[str | None, str, list[Finding]]:
+    """(the one ticked box or None, the note verbatim, findings) — boxes are read
+    outside the notes span only, against the item kind's own vocabulary."""
+    notes = [m for m in _MARKER_RE.finditer(body) if m.group("kind") == "notes"]
+    if [(m.group("id"), m.group("side")) for m in notes] != [(item_id, "begin"), (item_id, "end")]:
+        return None, "", [_tampered(item_id, "its notes markers are missing, duplicated, or foreign")]
+    begin, end = notes
+    note = body[begin.end() : end.start()].strip("\n")  # verbatim: only the wrapping newlines go
+    outside = body[: begin.start()] + "\n" + body[end.end() :]
+    vocabulary = _BULK_OPTIONS if item_id.startswith(_BULK_PREFIX) else _OPTIONS
+    findings: list[Finding] = []
+    checked: list[str] = []
+    for box in _BOX_RE.finditer(outside):
+        tick, label = box.group(1), box.group(2)
+        if tick.lower() != "x":
+            continue
+        if label not in vocabulary:
+            findings.append(
+                error(
+                    "E_PACKET_VOCAB", f"item {item_id}: '{label}' is not in the vocabulary", element=item_id
+                )
+            )
+            continue
+        checked.append(label)
+    if not findings and len(checked) > 1:
+        findings.append(
+            error(
+                "E_PACKET_ANSWER",
+                f"item {item_id}: {len(checked)} boxes checked (tick exactly one)",
+                element=item_id,
+            )
+        )
+    return (checked[0] if checked and not findings else None), note, findings
+
+
+def parse_packet(text: str, known_ids: set[str]) -> tuple[list[DispositionEntry], list[Finding]]:
+    """Parse an answered packet; trust only what markers delimit. An item with any
+    finding records nothing; the other items still record their answers."""
     entries: list[DispositionEntry] = []
+    text = text.replace("\r\n", "\n").replace("\r", "\n")  # a packet saved on Windows reads the same
     if _HEADER_BEGIN not in text or _HEADER_END not in text:
         return [], [error("E_PACKET_TAMPERED", "the packet header markers are missing")]
 
     packet_sha = sha256_text(text)
-    for match in _ITEM_RE.finditer(text):
-        item_id, body = match.group("id"), match.group("body")
-        if match.group("end") != item_id:
-            findings.append(
-                error("E_PACKET_TAMPERED", f"item {item_id}: begin/end markers disagree", element=item_id)
-            )
-            continue
-
-        notes_match = None
-        for notes in _NOTES_RE.finditer(body):
-            if notes.group("id") == item_id and notes.group("end") == item_id:
-                if notes_match is not None:
-                    findings.append(
-                        error(
-                            "E_PACKET_TAMPERED", f"item {item_id}: duplicated notes markers", element=item_id
-                        )
-                    )
-                notes_match = notes
-        if notes_match is not None:
-            note = notes_match.group("note").strip("\n")  # verbatim: only the wrapping newlines go
-        else:
-            note = ""
-
-        checked: list[str] = []
-        for box in _BOX_RE.finditer(body):
-            tick, label = box.group(1), box.group(2)
-            if tick.lower() != "x":
-                continue
-            if label not in (*_OPTIONS, *_BULK_OPTIONS):
-                findings.append(
-                    error(
-                        "E_PACKET_VOCAB",
-                        f"item {item_id}: '{label}' is not in the vocabulary",
-                        element=item_id,
-                    )
-                )
-                continue
-            checked.append(label)
-        if not checked:
+    bodies, findings = _item_bodies(text)
+    if not bodies:
+        findings.append(
+            error("E_PACKET_TAMPERED", "the packet holds its header but no item that can be read")
+        )
+    for item_id, body in bodies:
+        answer, note, item_findings = _read_item(item_id, body)
+        findings += item_findings
+        if answer is None:
             continue  # undecided items are not findings
-        if len(checked) > 1:
-            findings.append(
-                error(
-                    "E_PACKET_ANSWER",
-                    f"item {item_id}: {len(checked)} boxes checked (tick exactly one)",
-                    element=item_id,
-                )
-            )
-            continue
 
-        answer = checked[0]
         if item_id.startswith(_BULK_PREFIX):
-            bulk_match = _BULK_RE.search(body)
-            if bulk_match is None:
-                findings.append(
-                    error("E_PACKET_TAMPERED", f"item {item_id}: bulk ids marker missing", element=item_id)
-                )
+            bulk = list(_BULK_RE.finditer(body))
+            if len(bulk) != 1:
+                findings.append(_tampered(item_id, "its bulk ids marker is missing or duplicated"))
                 continue
-            ids = [chunk for chunk in bulk_match.group("ids").split() if chunk]
+            ids = [chunk for chunk in bulk[0].group("ids").split() if chunk]
             unknown = [rid for rid in ids if rid not in known_ids]
             for rid in unknown:
                 findings.append(
@@ -379,18 +421,33 @@ def parse_packet(text: str, known_ids: set[str]) -> tuple[list[DispositionEntry]
 # set: one disposition, one command
 
 
+def known_keys(
+    output_dir: Path, catalog: RuleCatalog, target: Path | None = None
+) -> tuple[set[str] | None, list[Finding]]:
+    """The keys an answer may name: the run's catalog ids and, for a handed-off run,
+    every key of the target's port changes — so a hand-added `<change-id>/hN` key
+    can carry its disposition too. None (with findings) when the target cannot be read."""
+    from derive_spec_v2.models.handoff import is_handed_off
+    from derive_spec_v2.reconcile import reconcile, resolve_pair
+
+    known = {rule.ruleId or "" for rule in catalog.confirmed}
+    if is_handed_off(output_dir):
+        pair, findings = resolve_pair(target or output_dir)
+        if pair is None:
+            return None, findings
+        try:
+            known |= {key for change in reconcile(pair).changes for key in change.keys}
+        except UnreadableStoreError as exc:
+            return None, [exc.finding]
+    return known, []
+
+
 def set_disposition(
     output_dir: Path, key: str, disposition: str, note: str = "", *, target: Path | None = None
 ) -> tuple[DispositionEntry | None, list[Finding]]:
-    """Validate one answer as ingest would and append it (provenance `set`).
-
-    Known keys are the run's catalog ids and, for a handed-off run, every key of
-    the target's port changes — so a hand-added `<change-id>/hN` key can carry
-    its disposition too.
-    """
+    """Validate one answer as ingest would and append it (provenance `set`); the key
+    must be one of ``known_keys``."""
     from derive_spec_v2.models.disposition import VOCABULARY, append_entries
-    from derive_spec_v2.models.handoff import is_handed_off
-    from derive_spec_v2.reconcile import reconcile, resolve_pair
 
     try:
         catalog = load_catalog(output_dir)
@@ -398,12 +455,13 @@ def set_disposition(
         return None, [error("E_CONFIG", f"no readable catalog: {exc}", where=str(output_dir))]
     if (partial := partial_finding(catalog, output_dir)) is not None:
         return None, [partial]
-    known = {rule.ruleId or "" for rule in catalog.confirmed}
-    if is_handed_off(output_dir):
-        pair, findings = resolve_pair(target or output_dir)
-        if pair is None:
-            return None, findings
-        known |= {key for change in reconcile(pair).changes for key in change.keys}
+    try:
+        load_store(output_dir)  # never append over a store that cannot be read (D15)
+    except UnreadableStoreError as exc:
+        return None, [exc.finding]
+    known, findings = known_keys(output_dir, catalog, target)
+    if known is None:
+        return None, findings
     if key not in known:
         return None, [
             error("E_PACKET_UNKNOWN", f"{key} is not in this run's catalog or reconciled keys", element=key)
@@ -424,7 +482,8 @@ def set_disposition(
 
 
 def packet_status(output_dir: Path) -> tuple[dict[str, Any] | None, list[Finding]]:
-    """Per group: calls needed / decided / open; plus stale store ids."""
+    """Per group: calls needed / decided / open; plus stale store ids (answers for
+    keys outside ``known_keys``)."""
     try:
         catalog = load_catalog(output_dir)
         groupings = GroupingsFile.model_validate_json(
@@ -434,8 +493,14 @@ def packet_status(output_dir: Path) -> tuple[dict[str, Any] | None, list[Finding
         return None, [error("E_CONFIG", f"packet needs a grouped run: {exc}", where=str(output_dir))]
     if (partial := partial_finding(catalog, output_dir)) is not None:
         return None, [partial]
-    answers = latest_answers(load_store(output_dir))
-    known = {rule.ruleId or "" for rule in catalog.confirmed}
+    try:
+        store = load_store(output_dir)
+    except UnreadableStoreError as exc:
+        return None, [exc.finding]
+    answers = latest_answers(store)
+    known, findings = known_keys(output_dir, catalog)
+    if known is None:
+        return None, findings
     by_id = {rule.ruleId: rule for rule in catalog.confirmed}
     carried = carried_ids(output_dir)
     groups: list[dict[str, Any]] = []
@@ -454,7 +519,7 @@ def packet_status(output_dir: Path) -> tuple[dict[str, Any] | None, list[Finding
         )
     return {
         "groups": groups,
-        "stale": stale_ids(load_store(output_dir), known),
+        "stale": stale_ids(store, known),
         "totalCallsNeeded": sum(g["callsNeeded"] for g in groups),
         "totalDecided": sum(g["decided"] for g in groups),
         "carried": {

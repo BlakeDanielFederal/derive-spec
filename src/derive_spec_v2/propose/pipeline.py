@@ -21,7 +21,12 @@ from derive_spec_v2.budgets import Budgets
 from derive_spec_v2.config import Config
 from derive_spec_v2.findings import Finding, error, warning
 from derive_spec_v2.group import GROUPINGS_FILENAME, load_catalog, partial_finding
-from derive_spec_v2.models.disposition import DispositionEntry, latest_answers, load_store
+from derive_spec_v2.models.disposition import (
+    DispositionEntry,
+    UnreadableStoreError,
+    latest_answers,
+    load_store,
+)
 from derive_spec_v2.models.grouping import Grouping, GroupingsFile
 from derive_spec_v2.models.rules import RuleCard
 from derive_spec_v2.models.state import ChangeStatus, RunStateDoc, StageStatus, TargetInput
@@ -242,7 +247,9 @@ def _has_content(change_dir: Path, artifact: dict[str, Any]) -> bool:
 def propose_refusal(state: RunStateDoc, output_dir: Path, only: str | None = None) -> Finding | None:
     """Why nothing may be drafted, decided before anything is written (and before
     ``--redraft`` removes a change): the group stage failed, the catalog is a
-    mid-run checkpoint (E_EXTRACT_PARTIAL), or ``--only`` names no group (E_CONFIG).
+    mid-run checkpoint (E_EXTRACT_PARTIAL), the dispositions store exists but
+    cannot be read (E_CONFIG — drafting as if nothing were answered would drop
+    every recorded answer, D15), or ``--only`` names no group (E_CONFIG).
     Missing files are left for ``run_propose`` to report."""
     if (refusal := group_failed_finding(state, output_dir)) is not None:
         return refusal
@@ -252,6 +259,10 @@ def propose_refusal(state: RunStateDoc, output_dir: Path, only: str | None = Non
         catalog = None
     if catalog is not None and (partial := partial_finding(catalog, output_dir)) is not None:
         return partial
+    try:
+        load_store(output_dir)
+    except UnreadableStoreError as exc:
+        return exc.finding
     if only:
         try:
             slugs = [group.slug for group in load_groupings(output_dir).groups]

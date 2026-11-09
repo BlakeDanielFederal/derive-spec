@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 from conftest import FakeOpenSpec
 from test_handoff import make_run, make_target, tree
 from test_parity import make_run_dir, run_harness
@@ -13,7 +14,7 @@ from typer.testing import CliRunner
 from derive_spec_v2.cli import app
 from derive_spec_v2.extract.pipeline import MODULES_FILENAME
 from derive_spec_v2.handoff import run_handoff
-from derive_spec_v2.models.disposition import DispositionEntry, append_entries, load_store
+from derive_spec_v2.models.disposition import DispositionEntry, append_entries, load_store, store_path
 from derive_spec_v2.models.parity import parity_path
 from derive_spec_v2.parity import load_run, prepare
 from derive_spec_v2.reconcile import (
@@ -254,6 +255,19 @@ def edit(path: Path, old: str, new: str) -> None:
     path.write_text(text.replace(old, new, 1), encoding="utf-8")
 
 
+def move_rule_001(target: Path, into: str = "derive-alpha", capability: str = "cap") -> None:
+    """The operator moves RULE-001's requirement and entry, unedited, out of derive-setup."""
+    setup_spec, setup_acc = spec_file(target), acceptance_file(target)
+    head, requirement = setup_spec.read_text(encoding="utf-8").split("### Requirement:", 1)
+    setup_spec.write_text(head, encoding="utf-8")
+    spec = spec_file(target, into, capability)
+    spec.write_text(spec.read_text(encoding="utf-8") + "\n### Requirement:" + requirement, encoding="utf-8")
+    head, entry = setup_acc.read_text(encoding="utf-8").split("## RULE-001", 1)
+    setup_acc.write_text(head, encoding="utf-8")
+    acc = acceptance_file(target, into)
+    acc.write_text(acc.read_text(encoding="utf-8") + "\n## RULE-001" + entry, encoding="utf-8")
+
+
 def check(path: Path) -> Reconciliation:
     pair, findings = resolve_pair(path)
     assert pair is not None, [f.render() for f in findings]
@@ -412,6 +426,26 @@ def test_a_missed_rule_added_in_place(tmp_path: Path, fake: FakeOpenSpec) -> Non
     assert (added.classification, added.tier, added.derived) == ("added", "resolved", False)
     assert result_for(rec, "RULE-001").classification == "untouched"
     assert codes_for(rec) == []
+
+
+def test_a_moved_key_is_judged_moved_across_the_target(
+    tmp_path: Path, fake: FakeOpenSpec, port_order: str
+) -> None:
+    """8.8 (D24): per change, reconcile still reads the move as refuted + added; across
+    the target (the rule carry and the tracker share) both sides are `moved`."""
+    run, target = handed_off(tmp_path)
+    move_rule_001(target)
+    _add_hand_key(target)
+    rec = check(run)
+    assert result_for(rec, "RULE-001").classification == "refuted"
+    assert result_for(rec, "RULE-001", "derive-alpha").classification == "added"
+    judged = {(change.change_id, key): judgment for change, key, _result, judgment in rec.judged()}
+    assert judged == {
+        ("derive-alpha", "RULE-001"): "moved",
+        ("derive-alpha", "RULE-002"): "untouched",
+        ("derive-setup", "RULE-001"): "moved",
+        ("derive-setup", "derive-setup/h1"): "added",
+    }
 
 
 def test_removing_only_the_evidence_is_a_key_error(tmp_path: Path, fake: FakeOpenSpec) -> None:
@@ -764,6 +798,18 @@ def test_a_hand_key_takes_a_disposition(tmp_path: Path, fake: FakeOpenSpec) -> N
     assert [(e.ruleId, e.disposition) for e in load_store(run).entries] == [("derive-setup/h1", "skip")]
 
 
+def test_a_hand_key_answer_is_not_stale(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    """fix-review-findings 8.6: `packet status` knows a handed-off run's reconciled keys."""
+    run, target = handed_off(tmp_path)
+    _add_hand_key(target)
+    result, _ = _set(str(target), "derive-setup/h1", "skip", "--note", "not ported")
+    assert result.exit_code == 0, result.output
+    back(run, "RULE-099", "keep")  # a key neither the catalog nor the target holds
+    status = CliRunner().invoke(app, ["packet", "status", str(run), "--json"])
+    assert status.exit_code == 0, status.output
+    assert json.loads(status.output)["stale"] == ["RULE-099"]
+
+
 def test_a_bare_skip_is_refused(tmp_path: Path) -> None:
     run = make_run(tmp_path, failed=False)
     result, payload = _set(str(run), "RULE-001", "skip")
@@ -899,6 +945,20 @@ def test_an_added_key_citing_a_path_with_spaces_covers_that_file(tmp_path: Path,
     assert pricing.rung == "proposed" and pricing.keyTiers == {f"run-a:{key}": "resolved"}
 
 
+def test_a_moved_rule_keeps_its_file(tmp_path: Path, fake: FakeOpenSpec, port_order: str) -> None:
+    """8.8 (D24): the tracker's half of the shared rule — a moved key is neither refuted
+    nor an added key, whichever change the target lists first."""
+    run, target, config = tracked(tmp_path)
+    move_rule_001(target)
+    core = _items(tmp_path, config)["modA/core.py"]
+    assert (core.rung, core.refutedKeys) == ("proposed", [])
+    assert core.keyTiers == {"run-a:RULE-001": "resolved"}
+    # its entry now cites another file: a derived key is still covered by its catalog citation
+    edit(acceptance_file(target, "derive-alpha"), "modA/core.py:1-2", "modA/other.py:1-2")
+    items = _items(tmp_path, config)
+    assert items["modA/core.py"].rung == "proposed" and items["modA/other.py"].rung == "mined"
+
+
 def test_the_views_carry_reconciliation_counts(tmp_path: Path, fake: FakeOpenSpec) -> None:
     run, target, config = tracked(tmp_path)
     changes = target / "openspec" / "changes"
@@ -943,3 +1003,62 @@ def test_watch_sees_a_refutation_in_the_target(tmp_path: Path, fake: FakeOpenSpe
     outcome = watch(home, config, interval=0, sleep=refute, max_passes=2, emit=lambda _line: None)
     assert outcome.rebuilds == 2
     assert "run-a: -1 untouched, +1 refuted" in outcome.lines[-1]
+
+
+# ---------------------------------------------------------------------------
+# fix-review-findings 8.5: an unreadable store (D15)
+
+BAD_STORE = '{"entries": [{"ruleId": "RULE-001", "disposition": "Keep"}]}'
+
+
+def _bad_store(run: Path) -> str:
+    store_path(run).parent.mkdir(parents=True, exist_ok=True)
+    store_path(run).write_text(BAD_STORE, encoding="utf-8")
+    return BAD_STORE
+
+
+def _store_refusal(result) -> None:  # noqa: ANN001
+    assert result.exit_code == 2, result.output
+    assert any(
+        f["code"] == "E_CONFIG" and "dispositions.json" in f["message"]
+        for f in json.loads(result.output)["findings"]
+    ), result.output
+
+
+def test_the_reconciled_readers_refuse_an_unreadable_store(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run, target = handed_off(tmp_path)
+    _bad_store(run)
+    cli = CliRunner()
+    for args in (
+        ["handoff", "check", str(target)],
+        ["parity", "status", str(target)],
+        ["packet", "set", str(target), "RULE-001", "keep"],
+    ):
+        _store_refusal(cli.invoke(app, [*args, "--json"]))
+    _store_refusal(_record(target, [_verdict("RULE-001")]))
+    assert store_path(run).read_text(encoding="utf-8") == BAD_STORE
+    assert not parity_path(run).exists()
+
+
+def test_parity_record_refuses_an_unreadable_store(tmp_path: Path) -> None:
+    run, _target, _config = tracked(tmp_path, handoff=False)
+    ctx, _ = load_run(run)
+    assert ctx is not None
+    prepare(ctx)
+    _bad_store(run)
+    _store_refusal(_record(run, [_verdict("RULE-001")]))
+    assert not parity_path(run).exists()
+
+
+@pytest.mark.parametrize("handoff", [False, True])
+def test_the_tracker_joins_nothing_from_an_unreadable_store(
+    tmp_path: Path, fake: FakeOpenSpec, handoff: bool
+) -> None:
+    run, _target, config = tracked(tmp_path, handoff=handoff)
+    _bad_store(run)
+    result = build_rollup(config, discover_runs(tmp_path))
+    assert any(
+        f.code == "W_TRACKER_RUN_SKIPPED" and "dispositions.json" in f.message for f in result.health
+    ), [f.render() for f in result.health]
+    core = {item.path: item for item in result.items}["modA/core.py"]
+    assert core.dispositions == {} and core.rung == "proposed"

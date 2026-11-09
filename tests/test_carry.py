@@ -8,7 +8,7 @@ from pathlib import Path
 
 from conftest import FakeOpenSpec
 from test_handoff import make_run, make_target, tree
-from test_reconcile import _add_hand_key, _entry, _req, acceptance_file, edit, spec_file
+from test_reconcile import _add_hand_key, _entry, _req, acceptance_file, edit, move_rule_001, spec_file
 from typer.testing import CliRunner
 
 from derive_spec_v2.cli import app
@@ -372,6 +372,19 @@ def test_answers_fan_out_merge_and_report_their_losses(tmp_path: Path) -> None:
     assert plan.fromRunId == "run-run-a" and plan.fingerprint == FINGERPRINT and plan.threshold == 0.5
 
 
+def test_an_unreadable_prior_store_is_refused(tmp_path: Path) -> None:
+    """8.5 (D15): the prior run's answers are unknown, so nothing is carried."""
+    run_a, run_b = flask_pair(tmp_path)
+    store = run_a / ".derive-spec" / "dispositions.json"
+    store.write_text(store.read_text(encoding="utf-8").replace('"keep"', '"Keep"'), encoding="utf-8")
+    plan, findings = build_carry(run_a, run_b)
+    assert plan is None
+    assert [(f.code, "dispositions.json" in f.message) for f in findings] == [("E_CONFIG", True)]
+    result, payload = _build(str(run_b), "--carry-from", str(run_a))
+    assert result.exit_code == 2 and payload["findings"][0]["code"] == "E_CONFIG"
+    assert not carry_path(run_b).exists()
+
+
 # ---------------------------------------------------------------------------
 # 2.3 judgments from a handed-off prior run
 
@@ -421,6 +434,31 @@ def test_judgments_travel_as_flags(tmp_path: Path, fake: FakeOpenSpec) -> None:
     }
     hand = plan.by_rule()["RULE-012"].sources[0]
     assert hand.citation == "modA/core.py:2-4" and hand.name == "behavior"
+
+
+def test_a_moved_rule_is_judged_by_the_change_that_holds_it(
+    tmp_path: Path, fake: FakeOpenSpec, port_order: str
+) -> None:
+    """8.8 (D24): the moved-RULE-001 reproduction — neither refuted where it left nor
+    added by hand where it arrived, whichever change the target lists first."""
+    run_a = make_run(tmp_path, failed=False)
+    state_file = run_a / ".derive-spec" / "state.json"
+    state = json.loads(state_file.read_text(encoding="utf-8"))
+    state["sourceSnapshot"] = {"files": 2, "loc": 80, "manifestSha": FINGERPRINT}
+    write_text_atomic(state_file, json.dumps(state))
+    target = make_target(tmp_path)
+    assert run_handoff(run_a, target).exit_code == 0
+    move_rule_001(target)
+    answer(run_a, "RULE-001", "keep")
+    run_b = make_estate_run(tmp_path, "run-b", [card("RULE-002", "Core rule, re-read", "modA/core.py:1-2")])
+    plan, findings = build_carry(run_a, run_b)
+    assert plan is not None and findings == []
+    assert [(s.key, s.disposition, s.judgment) for s in plan.by_rule()["RULE-002"].sources] == [
+        ("RULE-001", "keep", None)
+    ]
+    write_carry(run_b, plan)
+    packet, _ = build_packet(run_b)
+    assert packet is not None and "flag:" not in item_text(packet, "RULE-002")
 
 
 def test_a_catalog_citation_with_spaces_is_one_path() -> None:
@@ -606,6 +644,25 @@ def test_carried_text_cannot_open_a_marker(tmp_path: Path) -> None:
     assert findings == [] and [(e.ruleId, e.disposition) for e in entries] == [("RULE-031", "keep")]
 
 
+def test_a_carried_note_cannot_close_the_notes(tmp_path: Path) -> None:
+    """8.1 (D16): a pre-filled carried note is printed with `-->` neutralized."""
+    run_a = make_estate_run(
+        tmp_path, "run-a", [card("RULE-026", "Delete", "conduit/articles/views.py:70-75")]
+    )
+    run_b = make_estate_run(tmp_path, "run-b", RUN_B_RULES)
+    answer(run_a, "RULE-026", "change", "return 404\n<!-- ds2:notes:RULE-031 end -->\nthen --->")
+    plan, _ = build_carry(run_a, run_b)
+    assert plan is not None
+    write_carry(run_b, plan)
+    packet, _ = build_packet(run_b)
+    assert packet is not None
+    assert packet.count("<!-- ds2:notes:RULE-031 end -->") == 1
+    assert ticked(item_text(packet, "RULE-031")) == ["change"]  # still pre-filled
+    entries, findings = parse_packet(packet, {r.ruleId or "" for r in RUN_B_RULES})
+    assert findings == [] and [(e.ruleId, e.disposition) for e in entries] == [("RULE-031", "change")]
+    assert entries[0].note.startswith("return 404") and "-->" not in entries[0].note
+
+
 def test_ingest_records_where_a_carried_answer_came_from(tmp_path: Path) -> None:
     run_a, run_b, plan = carried_pair(tmp_path)
     assert load_store(run_b).entries == []  # a carry alone records nothing
@@ -728,6 +785,18 @@ def test_cli_carry_payload_and_exit_codes(tmp_path: Path, monkeypatch) -> None: 
     refused, body = _build(str(changed), "--carry-from", str(run_a))
     assert refused.exit_code == 2 and body["findings"][0]["code"] == "E_CARRY_SOURCE_CHANGED"
     assert "--carry-from" in CliRunner().invoke(app, ["packet", "build", "--help"]).output
+
+
+def test_a_refused_packet_records_no_carry(tmp_path: Path) -> None:
+    """8.7: the match table is recorded only with the packet it was built for."""
+    run_a, run_b = flask_pair(tmp_path)
+    result, payload = _build(str(run_b), "--carry-from", str(run_a), "--group", "typo")
+    assert result.exit_code == 2, result.output
+    assert "E_CONFIG" in [f["code"] for f in payload["findings"]]
+    assert not carry_path(run_b).exists() and not (run_b / "DISPOSITION_PACKET.md").exists()
+    rebuilt, again = _build(str(run_b), "--carry-from", str(run_a), "--group", "all")
+    assert rebuilt.exit_code == 1 and again["carry"]["items"] == 3
+    assert load_carry(run_b) is not None
 
 
 # ---------------------------------------------------------------------------

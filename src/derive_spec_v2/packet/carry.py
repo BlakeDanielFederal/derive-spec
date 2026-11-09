@@ -24,7 +24,7 @@ from derive_spec_v2.models.carry import (
     CarryPlan,
     UnmatchedAnswer,
 )
-from derive_spec_v2.models.disposition import latest_answers, load_store
+from derive_spec_v2.models.disposition import UnreadableStoreError, latest_answers, load_store
 from derive_spec_v2.models.grouping import GroupingsFile
 from derive_spec_v2.models.handoff import is_handed_off
 from derive_spec_v2.models.rules import RuleCard, RuleCatalog, citation_range
@@ -97,7 +97,8 @@ def _load(run: Path, label: str) -> tuple[RunStateDoc | None, RuleCatalog | None
 def _judged_sources(prior: Path, catalog: RuleCatalog, findings: list[Finding]) -> dict[str, _Source]:
     """What the prior run's operator did in its target, as carriable sources:
     refuted / corrected / evidence-only derived keys (located by the prior
-    catalog's citation) and hand-added keys (located by their entry's citation)."""
+    catalog's citation) and hand-added keys (located by their entry's citation).
+    Judged across the target (``Reconciliation.judged``): a moved key is neither."""
     sources: dict[str, _Source] = {}
     if not is_handed_off(prior):
         return sources
@@ -115,32 +116,31 @@ def _judged_sources(prior: Path, catalog: RuleCatalog, findings: list[Finding]) 
         return sources
     by_id = {rule.ruleId: rule for rule in catalog.confirmed}
     legacy_root = Path(pair.state.source).expanduser()  # where hand entries' citations resolve
-    for change in reconcile(pair).changes:
-        for key, result in change.keys.items():
-            if result.classification in ("refuted", "correction", "evidence-only") and key in by_id:
-                rule = by_id[key]
-                sources[key] = _Source(
-                    key=key,
-                    ranges=rule_ranges(rule),
-                    name=rule.name,
-                    given=rule.given,
-                    when=rule.when,
-                    then=rule.then,
-                    citation=rule.source,
-                    judgment=result.classification,
-                )
-            elif result.classification == "added" and result.entry is not None:
-                entry = result.entry
-                sources[key] = _Source(
-                    key=key,
-                    ranges=citation_ranges(entry.citation, legacy_root),
-                    name=entry.name,
-                    given=entry.given,
-                    when=entry.when,
-                    then=entry.then,
-                    citation=entry.citation.strip("`"),
-                    judgment="added",
-                )
+    for _change, key, result, judgment in reconcile(pair).judged():
+        if judgment in ("refuted", "correction", "evidence-only") and key in by_id:
+            rule = by_id[key]
+            sources[key] = _Source(
+                key=key,
+                ranges=rule_ranges(rule),
+                name=rule.name,
+                given=rule.given,
+                when=rule.when,
+                then=rule.then,
+                citation=rule.source,
+                judgment=judgment,
+            )
+        elif judgment == "added" and result.entry is not None:
+            entry = result.entry
+            sources[key] = _Source(
+                key=key,
+                ranges=citation_ranges(entry.citation, legacy_root),
+                name=entry.name,
+                given=entry.given,
+                when=entry.when,
+                then=entry.then,
+                citation=entry.citation.strip("`"),
+                judgment="added",
+            )
     return sources
 
 
@@ -168,10 +168,14 @@ def build_carry(prior: Path, run: Path) -> tuple[CarryPlan | None, list[Finding]
             )
         ]
 
+    try:
+        prior_answers = latest_answers(load_store(prior))  # unknown answers carry nothing (D15)
+    except UnreadableStoreError as exc:
+        return None, [exc.finding]
     findings = []
     sources = _judged_sources(prior, prior_catalog, findings)
     by_id = {rule.ruleId: rule for rule in prior_catalog.confirmed}
-    for key, answer in latest_answers(load_store(prior)).items():
+    for key, answer in prior_answers.items():
         source = sources.get(key)
         if source is None:
             rule = by_id.get(key)

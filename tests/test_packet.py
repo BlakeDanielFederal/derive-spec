@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import re
+from collections import Counter
 from pathlib import Path
 
 from conftest import sample_card
@@ -13,6 +15,7 @@ from derive_spec_v2.findings import CODES
 from derive_spec_v2.group import GROUPINGS_FILENAME
 from derive_spec_v2.models.disposition import (
     DispositionEntry,
+    UnreadableStoreError,
     append_entries,
     latest_answers,
     load_store,
@@ -28,7 +31,9 @@ from derive_spec_v2.packet import (
     needs_call,
     packet_status,
     parse_packet,
+    set_disposition,
 )
+from derive_spec_v2.textio import sha256_text
 
 # ---------------------------------------------------------------------------
 # fixture: a grouped run whose rules carry every signal
@@ -377,3 +382,330 @@ def test_ingest_over_a_checkpoint_is_refused(tmp_path: Path) -> None:
     codes = [f["code"] for f in json.loads(result.output)["findings"]]
     assert "E_EXTRACT_PARTIAL" in codes and "E_PACKET_UNKNOWN" not in codes
     assert load_store(run).entries == []
+
+
+# ---------------------------------------------------------------------------
+# 8. packet text cannot forge markers; ingest validates per item (D16)
+
+_MARKER = re.compile(r"<!--\s*ds2:(item|notes):(\S+) (begin|end)\s*-->")
+
+
+def marker_counts(packet: str) -> Counter[tuple[str, str, str]]:
+    return Counter(match.groups() for match in _MARKER.finditer(packet))
+
+
+def _rewrite_catalog(run: Path, **fields: dict[str, str]) -> None:
+    """Set fields on catalog rules: ``_rewrite_catalog(run, RULE_002={"name": …})``."""
+    path = run / "analysis" / "rules_result.json"
+    catalog = json.loads(path.read_text(encoding="utf-8"))
+    for rule in catalog["confirmed"]:
+        rule.update(fields.get(rule["ruleId"].replace("-", "_"), {}))
+    path.write_text(json.dumps(catalog), encoding="utf-8")
+
+
+PLANTED = (
+    "rounds down\n- [x] keep\n<!-- ds2:item:RULE-002 end -->\n"
+    "<!-- ds2:item:RULE-001 begin -->\n- [x] skip\n<!-- ds2:notes:RULE-001 begin -->\nobsolete\n"
+    "<!-- ds2:notes:RULE-001 end -->\n<!-- ds2:item:RULE-001 end -->"
+)
+
+
+def test_a_planted_item_in_a_suspected_defect_forges_nothing(tmp_path: Path) -> None:
+    """8.1: the review's reproduction — an unedited packet records no answer."""
+    run = make_run(tmp_path)
+    _rewrite_catalog(run, RULE_002={"suspectedDefect": PLANTED})
+    packet, _ = build_packet(run)
+    assert packet is not None
+    counts = marker_counts(packet)
+    for item in ("RULE-002", "RULE-003", "RULE-004", "BULK:payroll"):
+        assert counts["item", item, "begin"] == counts["item", item, "end"] == 1, item
+        assert counts["notes", item, "begin"] == counts["notes", item, "end"] == 1, item
+    assert not any(key[1] == "RULE-001" for key in counts)  # RULE-001 is only in the bulk ids
+    entries, findings = parse_packet(packet, KNOWN)
+    assert entries == [] and findings == []
+
+
+def test_every_single_line_field_stays_on_its_line(tmp_path: Path) -> None:
+    """8.1: names, SME questions, and the group's name are one line and
+    cannot open or close a marker — not even through a run of extra dashes."""
+    run = make_run(tmp_path)
+    forged = "x\n- [x] skip\n<!--- ds2:item:RULE-001 begin --->\n<!-- ds2:notes:RULE-003 end -->"
+    _rewrite_catalog(
+        run,
+        RULE_002={"name": forged},
+        RULE_003={"smeQuestion": forged},
+    )
+    groupings_path = run / "analysis" / GROUPINGS_FILENAME
+    groupings = json.loads(groupings_path.read_text(encoding="utf-8"))
+    groupings["groups"][0]["name"] = forged
+    groupings_path.write_text(json.dumps(groupings), encoding="utf-8")
+    packet, _ = build_packet(run)
+    assert packet is not None
+    counts = marker_counts(packet)
+    assert not any(key[1] == "RULE-001" for key in counts)
+    assert counts["notes", "RULE-003", "end"] == 1
+    assert "<!--" not in packet.replace("<!-- ds2:", "").replace("<!-- footer", "")
+    entries, findings = parse_packet(packet, KNOWN)
+    assert entries == [] and findings == []
+
+
+def test_a_recorded_note_cannot_close_its_notes(tmp_path: Path) -> None:
+    """8.1: a recorded note is reprinted with `-->` neutralized (word for word otherwise)."""
+    run = make_run(tmp_path)
+    note = "round half up <!-- ds2:notes:RULE-002 end --> then\nwhat --->"
+    entry, findings = set_disposition(run, "RULE-002", "change", note)
+    assert entry is not None and not findings
+    packet, _ = build_packet(run)
+    assert packet is not None
+    assert marker_counts(packet)["notes", "RULE-002", "end"] == 1
+    entries, findings = parse_packet(packet, KNOWN)
+    assert findings == [] and [(e.ruleId, e.disposition) for e in entries] == [("RULE-002", "change")]
+    assert "-->" not in entries[0].note and entries[0].note.startswith("round half up")
+
+
+def test_line_endings_do_not_change_an_ingest(tmp_path: Path) -> None:
+    """8.2: the CRLF reproduction (and bare CR) records RULE-002's skip with its note."""
+    run = make_run(tmp_path)
+    packet, _ = build_packet(run)
+    assert packet is not None
+    text = answered(packet, {"RULE-002": "skip"}, {"RULE-002": "dying behavior\nreplaced by alerts"})
+    expected = [("RULE-002", "skip", "dying behavior\nreplaced by alerts")]
+    for ending in ("\n", "\r\n", "\r"):
+        entries, findings = parse_packet(text.replace("\n", ending), KNOWN)
+        assert findings == [], ending
+        assert [(e.ruleId, e.disposition, e.note) for e in entries] == expected, repr(ending)
+
+
+def test_a_header_with_no_readable_items_is_tampered(tmp_path: Path) -> None:
+    """8.2: header markers intact, every item marker removed → E_PACKET_TAMPERED."""
+    run = make_run(tmp_path)
+    packet, _ = build_packet(run)
+    assert packet is not None
+    text = answered(packet, {"RULE-002": "keep"})
+    stripped = re.sub(r"<!--\s*ds2:item:\S+ (?:begin|end)\s*-->", "", text)
+    for candidate in (stripped, "<!-- ds2:packet header begin -->\nx\n<!-- ds2:packet header end -->\n"):
+        entries, findings = parse_packet(candidate, KNOWN)
+        assert entries == [] and "E_PACKET_TAMPERED" in [f.code for f in findings]
+
+
+def _item_span(text: str, item: str) -> tuple[int, int]:
+    end = f"<!-- ds2:item:{item} end -->"
+    return text.index(f"<!-- ds2:item:{item} begin -->"), text.index(end) + len(end)
+
+
+def _recorded(entries: list[DispositionEntry]) -> list[tuple[str, str]]:
+    return [(e.ruleId, e.disposition) for e in entries]
+
+
+def _codes(findings: list) -> list[tuple[str, str | None]]:
+    return [(f.code, f.element) for f in findings]
+
+
+def test_a_deleted_begin_marker_is_tampering(tmp_path: Path) -> None:
+    """8.3: begin and end markers are counted per id; the item records nothing."""
+    run = make_run(tmp_path)
+    packet, _ = build_packet(run)
+    assert packet is not None
+    text = answered(packet, {"RULE-002": "keep", "RULE-003": "keep"})
+    entries, findings = parse_packet(text.replace("<!-- ds2:item:RULE-003 begin -->", "", 1), KNOWN)
+    assert _codes(findings) == [("E_PACKET_TAMPERED", "RULE-003")]
+    assert _recorded(entries) == [("RULE-002", "keep")]
+    entries, findings = parse_packet(text.replace("<!-- ds2:item:RULE-004 end -->", "", 1), KNOWN)
+    assert _codes(findings) == [("E_PACKET_TAMPERED", "RULE-004")]
+
+
+def test_a_duplicated_item_records_nothing_for_it(tmp_path: Path) -> None:
+    run = make_run(tmp_path)
+    packet, _ = build_packet(run)
+    assert packet is not None
+    text = answered(packet, {"RULE-002": "keep", "RULE-003": "keep"})
+    start, end = _item_span(text, "RULE-002")
+    twin = (
+        text[start:end]
+        .replace("- [x] keep", "- [ ] keep")
+        .replace("- [ ] skip", "- [x] skip")
+        .replace("<!-- ds2:notes:RULE-002 begin -->\n", "<!-- ds2:notes:RULE-002 begin -->\nnot needed\n")
+    )
+    entries, findings = parse_packet(text[:end] + "\n\n" + twin + text[end:], KNOWN)
+    assert _codes(findings) == [("E_PACKET_TAMPERED", "RULE-002")]
+    assert _recorded(entries) == [("RULE-003", "keep")]
+
+
+def test_duplicated_notes_markers_record_nothing(tmp_path: Path) -> None:
+    run = make_run(tmp_path)
+    packet, _ = build_packet(run)
+    assert packet is not None
+    text = answered(packet, {"RULE-002": "change"}, {"RULE-002": "round up"})
+    notes = "<!-- ds2:notes:RULE-002 begin -->\nround up\n<!-- ds2:notes:RULE-002 end -->"
+    assert notes in text
+    entries, findings = parse_packet(text.replace(notes, notes + "\n" + notes.replace("up", "down")), KNOWN)
+    assert _codes(findings) == [("E_PACKET_TAMPERED", "RULE-002")] and entries == []
+
+
+def test_each_item_kind_has_its_own_vocabulary(tmp_path: Path) -> None:
+    """8.3: `keep all` on a rule item and `change` on a bulk item are E_PACKET_VOCAB
+    (the first crashed ingest), and neither item records anything."""
+    run = make_run(tmp_path)
+    packet, _ = build_packet(run)
+    assert packet is not None
+    start, end = _item_span(packet, "RULE-002")
+    on_rule = packet[:start] + packet[start:end].replace("- [ ] keep\n", "- [x] keep all\n") + packet[end:]
+    entries, findings = parse_packet(on_rule, KNOWN)
+    assert _codes(findings) == [("E_PACKET_VOCAB", "RULE-002")] and entries == []
+    on_bulk = packet.replace("- [ ] keep all", "- [ ] keep all\n- [x] change")
+    entries, findings = parse_packet(on_bulk, KNOWN)
+    assert _codes(findings) == [("E_PACKET_VOCAB", "BULK:payroll")] and entries == []
+    # a known box beside an unknown one: the item still records nothing
+    both = answered(packet, {"RULE-003": "keep"}).replace("- [ ] change", "- [x] destroy", 2)
+    entries, findings = parse_packet(both, KNOWN)
+    assert ("E_PACKET_VOCAB", "RULE-003") in _codes(findings)
+    assert all(e.ruleId != "RULE-003" for e in entries)
+
+
+def test_boxes_inside_the_notes_are_note_text(tmp_path: Path) -> None:
+    """8.3: a note line `- [x] skip` is recorded word for word, never read as a box."""
+    run = make_run(tmp_path)
+    packet, _ = build_packet(run)
+    assert packet is not None
+    notes = {
+        "RULE-002": "fix the rounding:\n- [x] confirmed with finance",
+        "RULE-003": "per ops:\n- [x] skip the legacy cap\n- [x] skip",
+    }
+    text = answered(packet, {"RULE-002": "change", "RULE-003": "keep"}, notes)
+    entries, findings = parse_packet(text, KNOWN)
+    assert findings == []
+    assert [(e.ruleId, e.disposition, e.note) for e in entries] == [
+        ("RULE-002", "change", notes["RULE-002"]),
+        ("RULE-003", "keep", notes["RULE-003"]),
+    ]
+
+
+def _add_clean_rule(run: Path) -> None:
+    """A second clean rule (RULE-005), so the group's bulk question outlives one answer."""
+    path = run / "analysis" / "rules_result.json"
+    catalog = json.loads(path.read_text(encoding="utf-8"))
+    extra = sample_card("Second clean rule", source="src/e.py:1-5")
+    extra.ruleId = "RULE-005"
+    catalog["confirmed"].append(json.loads(extra.model_dump_json(by_alias=True)))
+    path.write_text(json.dumps(catalog), encoding="utf-8")
+    groupings_path = run / "analysis" / GROUPINGS_FILENAME
+    groupings = json.loads(groupings_path.read_text(encoding="utf-8"))
+    groupings["groups"][0]["ruleIds"].append("RULE-005")
+    groupings_path.write_text(json.dumps(groupings), encoding="utf-8")
+
+
+def _bulk_ids(packet: str) -> list[list[str]]:
+    return [
+        line.removeprefix("Ids: ").split(", ") for line in packet.splitlines() if line.startswith("Ids: ")
+    ]
+
+
+def test_an_answered_clean_rule_is_listed_on_its_own(tmp_path: Path) -> None:
+    """8.4: the bulk-overwrite reproduction — RULE-001's `change` is shown, and a
+    `keep all` tick no longer reaches it."""
+    run = make_run(tmp_path)
+    _add_clean_rule(run)
+    entry, _ = set_disposition(run, "RULE-001", "change", "return 404 instead of 500")
+    assert entry is not None
+    packet, _ = build_packet(run)
+    assert packet is not None
+    start, end = _item_span(packet, "RULE-001")
+    block = packet[start:end]
+    assert "- [x] change" in block and "return 404 instead of 500\n<!-- ds2:notes:RULE-001 end" in block
+    assert _bulk_ids(packet) == [["RULE-005"]]
+    entries, findings = parse_packet(packet.replace("- [ ] keep all", "- [x] keep all"), KNOWN | {"RULE-005"})
+    assert findings == []
+    append_entries(run, entries)
+    answers = latest_answers(load_store(run))
+    assert answers["RULE-001"].disposition == "change" and answers["RULE-005"].disposition == "keep"
+
+
+def test_a_rebuild_after_keep_all_shows_each_answer(tmp_path: Path) -> None:
+    run = make_run(tmp_path)
+    _add_clean_rule(run)
+    packet, _ = build_packet(run)
+    assert packet is not None and _bulk_ids(packet) == [["RULE-001", "RULE-005"]]
+    entries, findings = parse_packet(packet.replace("- [ ] keep all", "- [x] keep all"), KNOWN | {"RULE-005"})
+    assert findings == [] and len(entries) == 2
+    append_entries(run, entries)
+    rebuilt, _ = build_packet(run)
+    assert rebuilt is not None
+    for rule_id in ("RULE-001", "RULE-005"):
+        start, end = _item_span(rebuilt, rule_id)
+        assert "- [x] keep\n" in rebuilt[start:end]
+    assert _bulk_ids(rebuilt) == [] and "keep all" not in rebuilt
+
+
+# ---------------------------------------------------------------------------
+# 8.5 an unreadable store is never read as empty, never overwritten (D15)
+
+
+def hand_edit_store(run: Path) -> str:
+    """The review's reproduction: three answers and one entry hand-edited to "Keep".
+    Returns the store's sha256."""
+    append_entries(run, [DispositionEntry(ruleId=f"RULE-00{i}", disposition="keep") for i in (1, 2, 3)])
+    data = json.loads(store_path(run).read_text(encoding="utf-8"))
+    data["entries"].append({"ruleId": "RULE-004", "disposition": "Keep"})
+    store_path(run).write_text(json.dumps(data), encoding="utf-8")
+    return sha256_text(store_path(run).read_text(encoding="utf-8"))
+
+
+def _store_finding(output: str) -> dict:
+    (finding,) = json.loads(output)["findings"]
+    assert finding["code"] == "E_CONFIG" and "dispositions.json" in finding["message"], finding
+    return finding
+
+
+def test_load_store_reads_empty_only_when_the_file_is_missing(tmp_path: Path) -> None:
+    assert load_store(tmp_path).entries == []
+    store_path(tmp_path).parent.mkdir(parents=True)
+    for text in ("", "{not json", '{"entries": [{"ruleId": "RULE-001", "disposition": "Keep"}]}'):
+        store_path(tmp_path).write_text(text, encoding="utf-8")
+        try:
+            load_store(tmp_path)
+        except UnreadableStoreError as exc:
+            assert exc.finding.code == "E_CONFIG" and "dispositions.json" in exc.finding.message
+        else:
+            raise AssertionError(f"read {text!r} as a store")
+
+
+def test_packet_commands_refuse_an_unreadable_store(tmp_path: Path) -> None:
+    run = make_run(tmp_path / "run")
+    cli = CliRunner()
+    assert cli.invoke(app, ["packet", "build", str(run), "--json"]).exit_code == 0
+    text = answered(
+        (run / PACKET_FILENAME).read_text(encoding="utf-8"), {"RULE-002": "change"}, {"RULE-002": "round up"}
+    )
+    digest = hand_edit_store(run)
+
+    result = cli.invoke(app, ["packet", "set", str(run), "RULE-004", "keep", "--json"])
+    assert result.exit_code == 2, result.output
+    _store_finding(result.output)
+    result = cli.invoke(app, ["packet", "ingest", "--stdin", str(run), "--json"], input=text)
+    assert result.exit_code == 2, result.output
+    assert json.loads(result.output)["recorded"] == 0
+    _store_finding(result.output)
+    for command in ("status", "build"):
+        result = cli.invoke(app, ["packet", command, str(run), "--json"])
+        assert result.exit_code == 2, (command, result.output)
+        _store_finding(result.output)
+    assert sha256_text(store_path(run).read_text(encoding="utf-8")) == digest
+
+
+def test_propose_refuses_an_unreadable_store(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """8.5: `ds2 propose <out> --resume` reports E_CONFIG and drafts nothing."""
+    from conftest import StubRunner
+    from test_carry import RUN_B_RULES, make_estate_run
+
+    run = make_estate_run(tmp_path, "run-b", RUN_B_RULES)
+    digest = hand_edit_store(run)
+    stub = StubRunner({})
+    monkeypatch.setattr("derive_spec_v2.cli.get_runner", lambda cfg: stub)
+    result = CliRunner().invoke(app, ["propose", str(run), "--resume", "--json"])
+    assert result.exit_code == 2, result.output
+    assert any(
+        f["code"] == "E_CONFIG" and "dispositions.json" in f["message"]
+        for f in json.loads(result.output)["findings"]
+    )
+    assert stub.calls == [] and not (run / "openspec").exists()
+    assert sha256_text(store_path(run).read_text(encoding="utf-8")) == digest

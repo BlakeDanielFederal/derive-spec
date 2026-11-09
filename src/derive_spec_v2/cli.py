@@ -701,13 +701,18 @@ def handoff_check(
     json_output: bool = JsonOpt,
 ) -> None:
     """Classify every edit in the target's port changes against the run's frozen copies (writes nothing)."""
+    from derive_spec_v2.models.disposition import UnreadableStoreError
     from derive_spec_v2.reconcile import reconcile, resolve_pair
 
     pair, findings = resolve_pair(path)
     if pair is None:
         _emit({"path": str(path)}, findings, as_json=json_output, exit_code=2)
         return
-    result = reconcile(pair)
+    try:
+        result = reconcile(pair)
+    except UnreadableStoreError as exc:
+        _emit({"path": str(path)}, [exc.finding], as_json=json_output, exit_code=2)
+        return
     if change is not None and not any(c.change_id == change for c in result.changes):
         _emit(
             {"path": str(path)},
@@ -743,27 +748,30 @@ def packet_build(
     json_output: bool = JsonOpt,
 ) -> None:
     """Generate the disposition packet for a grouped run (after group, before propose)."""
-    from derive_spec_v2.models.carry import load_carry, write_carry
+    from derive_spec_v2.models.carry import CarryPlan, load_carry, write_carry
     from derive_spec_v2.packet import PACKET_FILENAME, build_packet, prefill
     from derive_spec_v2.packet.carry import after_propose_findings, build_carry
     from derive_spec_v2.textio import write_text_atomic
 
     carry_findings: list[Finding] = []
+    plan: CarryPlan | None = None
     if carry_from is not None:
         plan, carry_findings = build_carry(Path(carry_from).expanduser(), output)
         if plan is None:
             _emit({"output": str(output)}, carry_findings, as_json=json_output, exit_code=2)
             return
-        write_carry(output, plan)
-        carry_findings += after_propose_findings(output, {i.ruleId for i in plan.items if i.answers()})
-    markdown, findings = build_packet(output, group)
-    if markdown is None:
+    markdown, findings = build_packet(output, group, plan)
+    if markdown is None:  # the match table is recorded only with the packet it was built for
         _emit({"output": str(output)}, carry_findings + findings, as_json=json_output, exit_code=2)
         return
+    if plan is not None:
+        write_carry(output, plan)
+        carry_findings += after_propose_findings(output, {i.ruleId for i in plan.items if i.answers()})
     path = output / PACKET_FILENAME
     write_text_atomic(path, markdown)
     payload: dict = {"packet": str(path), "groups": None if group else "all"}
-    plan = load_carry(output)
+    if plan is None:
+        plan = load_carry(output)
     if plan is not None:
         payload["carry"] = {
             "from": plan.fromRun,
@@ -788,7 +796,7 @@ def packet_ingest(
     import sys
 
     from derive_spec_v2.group import load_catalog, partial_finding
-    from derive_spec_v2.models.disposition import append_entries
+    from derive_spec_v2.models.disposition import UnreadableStoreError, append_entries, load_store
     from derive_spec_v2.packet import attach_carried_from, parse_packet
 
     try:
@@ -803,6 +811,11 @@ def packet_ingest(
         return
     if (partial := partial_finding(catalog, output)) is not None:  # no ids to answer yet
         _emit({"recorded": 0}, [partial], as_json=json_output, exit_code=2)
+        return
+    try:
+        load_store(output)  # never append over a store that cannot be read (D15)
+    except UnreadableStoreError as exc:
+        _emit({"recorded": 0}, [exc.finding], as_json=json_output, exit_code=2)
         return
     known = {rule.ruleId or "" for rule in catalog.confirmed}
     text = sys.stdin.read()
