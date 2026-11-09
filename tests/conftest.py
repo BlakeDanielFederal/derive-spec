@@ -19,6 +19,8 @@ from derive_spec_v2.propose import openspec_cli as osc
 from derive_spec_v2.runner.base import Runner, RunnerCall, RunnerResult
 from derive_spec_v2.state import Journal
 
+_REAL_RUN = subprocess.run  # bound before any fixture patches subprocess.run
+
 
 def minimal_reply(model: type[BaseModel] | None) -> dict[str, Any]:
     """The smallest reply a result schema accepts: every required field present and empty.
@@ -164,6 +166,8 @@ class FakeOpenSpec:
         return [call for call in self.calls if call and call[0] == first]
 
     def __call__(self, argv, cwd=None, **kwargs):  # noqa: ANN001, ANN003
+        if Path(str(argv[0])).name != "openspec":  # the fake stands in for openspec only (git etc. run)
+            return _REAL_RUN(argv, cwd=cwd, **kwargs)
         args = list(argv[1:])
         self.calls.append(args)
         if args == ["--version"]:

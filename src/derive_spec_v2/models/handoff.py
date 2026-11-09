@@ -69,6 +69,7 @@ class RunPointer(BaseModel):
     runId: str
     run: str
     legacyRoot: str = ""
+    legacyCommit: str = ""  # the legacy repo's HEAD at run start; citations resolve against it (D9)
 
 
 def record_path(run_dir: Path) -> Path:

@@ -28,6 +28,10 @@ class SourceSnapshot(BaseModel):
     # the same files in the filesystem's listing order — what runs fingerprinted
     # before the sorted walk recorded as manifestSha; kept only when it differs (D29)
     legacyManifestSha: str = ""
+    # the legacy repo's git HEAD when the run started, and whether its tracked files had
+    # uncommitted edits; empty / False for a plain directory or no git (D9)
+    commit: str = ""
+    dirty: bool = False
 
     def same_source(self, other: SourceSnapshot) -> bool:
         """Either recorded fingerprint of one equals either of the other's (D29)."""

@@ -37,6 +37,7 @@ from derive_spec_v2.extract.shards import (
     count_lines,
 )
 from derive_spec_v2.findings import Finding, error, warning
+from derive_spec_v2.gitinfo import head_commit
 from derive_spec_v2.models.rules import (
     ConsolidateGroups,
     DataObjectsResult,
@@ -114,8 +115,14 @@ def snapshot_source(source: Path) -> SourceSnapshot:
             listed.append((rel, f"{rel}:{size}"))
     walked = sha256_text("\n".join(entry for _rel, entry in listed))
     ordered = sha256_text("\n".join(entry for _rel, entry in sorted(listed, key=_sorted_walk_key)))
+    commit, dirty = head_commit(source)
     return SourceSnapshot(
-        files=files, loc=loc, manifestSha=ordered, legacyManifestSha="" if walked == ordered else walked
+        files=files,
+        loc=loc,
+        manifestSha=ordered,
+        legacyManifestSha="" if walked == ordered else walked,
+        commit=commit,
+        dirty=dirty,
     )
 
 

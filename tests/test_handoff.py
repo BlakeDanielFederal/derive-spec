@@ -691,7 +691,12 @@ def test_machine_local_paths_stay_in_the_pointer(tmp_path: Path, fake: FakeOpenS
     outcome = run_handoff(run, target)
     pointer = json.loads(pointer_path(target).read_text(encoding="utf-8"))
     legacy_root = str(tmp_path / "legacy-src")
-    assert pointer == {"runId": "run-run-a", "run": str(run.resolve()), "legacyRoot": legacy_root}
+    assert pointer == {
+        "runId": "run-run-a",
+        "run": str(run.resolve()),
+        "legacyRoot": legacy_root,
+        "legacyCommit": "",  # the fixture's snapshot recorded no commit (a run before D9, or no git)
+    }
     assert (target / ".gitignore").read_text(encoding="utf-8") == "node_modules/\n.derive-spec/run.json\n"
     written_in_target = [p for p in outcome.written if target.resolve() in p.resolve().parents]
     assert written_in_target

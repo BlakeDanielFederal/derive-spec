@@ -667,7 +667,12 @@ def _ensure_gitignored(target: Path) -> Path | None:
 
 
 def _write_pointer(target: Path, run: Path, state: RunStateDoc) -> Path | None:
-    pointer = RunPointer(runId=state.runId, run=str(run.resolve()), legacyRoot=state.source)
+    pointer = RunPointer(
+        runId=state.runId,
+        run=str(run.resolve()),
+        legacyRoot=state.source,
+        legacyCommit=state.sourceSnapshot.commit,
+    )
     path = pointer_path(target)
     text = pointer.model_dump_json(indent=1) + "\n"
     if path.is_file() and path.read_text(encoding="utf-8") == text:

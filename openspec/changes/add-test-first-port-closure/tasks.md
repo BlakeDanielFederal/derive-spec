@@ -37,10 +37,10 @@
 
 ## 6. Legacy commit and citation fallback (D9)
 
-- [ ] 6.1 Add `SourceSnapshot.commit: str = ""` and `dirty: bool = False`; record them in `cli._prepare` for a new run via `git rev-parse HEAD` / `git status --porcelain` with `shutil.which("git")`, never re-recorded on resume; verify tests with a temp git repo (commit + dirty) and a plain directory.
-- [ ] 6.2 Add `RunPointer.legacyCommit: str = ""`, write it in `handoff._write_pointer`; verify `test_handoff` asserts the pointer field and that no other written file contains the commit alongside the paths rule.
+- [x] 6.1 Add `SourceSnapshot.commit: str = ""` and `dirty: bool = False`; record them in `cli._prepare` for a new run via `git rev-parse HEAD` / `git status --porcelain` with `shutil.which("git")`, never re-recorded on resume; verify tests with a temp git repo (commit + dirty) and a plain directory.
+- [x] 6.2 Add `RunPointer.legacyCommit: str = ""`, write it in `handoff._write_pointer`; verify `test_handoff` asserts the pointer field and that no other written file contains the commit alongside the paths rule.
 - [ ] 6.3 Extend `reconcile.unresolved_ranges(..., commit="")` with the `git show <commit>:<path>` fallback and a `resolvedAt` marker on the key result, wiring `legacyCommit` from the pointer in `resolve_pair`; include `Also cited:` ranges in the check; verify tests: moved file resolves at commit, past-EOF stays unresolved, no commit → tree only, also-cited failure → asserted.
-- [ ] 6.4 Green gate: `uv run pytest -q tests/test_reconcile.py tests/test_handoff.py tests/test_cli.py`.
+- [x] 6.4 Green gate: `uv run pytest -q tests/test_reconcile.py tests/test_handoff.py tests/test_cli.py`.
 
 ## 7. Anchor and alsoCited through the pipeline (D10, D11)
 

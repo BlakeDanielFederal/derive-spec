@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from derive_spec_v2.findings import Finding, error, warning
+from derive_spec_v2.gitinfo import file_at_commit
 from derive_spec_v2.models.disposition import DispositionEntry, latest_answers, load_store
 from derive_spec_v2.models.handoff import HandoffRecord, load_record, resolve_run_dir
 from derive_spec_v2.models.rules import CITATION_RANGE_RE, RuleCard
@@ -501,15 +502,29 @@ def _free_ranges(citation: str, root: Path | None) -> list[tuple[str, int, int, 
     return found
 
 
-def unresolved_ranges(citation: str, root: Path, line_counts: dict[Path, int] | None = None) -> list[str]:
+def unresolved_ranges(
+    citation: str, root: Path, line_counts: dict[Path, int] | None = None, commit: str = ""
+) -> list[str]:
     """The cited ranges that do not resolve: a relative path inside the legacy
     source root, an existing file, `start ≤ end ≤` its line count. Empty = resolved.
-    Each is reported as the path it was read as plus its range."""
+    Each is reported as the path it was read as plus its range. With a recorded
+    ``commit``, a range the working tree fails is tried against that commit's copy
+    of the file (D9)."""
+    return resolve_ranges(citation, root, line_counts, commit)[0]
+
+
+def resolve_ranges(
+    citation: str, root: Path, line_counts: dict[Path, int] | None = None, commit: str = ""
+) -> tuple[list[str], str]:
+    """``(unresolved ranges, resolved_at)`` where ``resolved_at`` is ``"tree"`` when the
+    working tree resolved every range, ``"commit"`` when at least one needed the recorded
+    commit, and ``""`` when any range stays unresolved."""
     ranges = _free_ranges(citation, root)
     if not ranges:
-        return [_citation_text(citation) or "(no citation)"]
+        return [_citation_text(citation) or "(no citation)"], ""
     counts = line_counts if line_counts is not None else {}
     bad: list[str] = []
+    via_commit = False
     for rel, start, end, written in ranges:
         resolved = _legacy_file(root, rel)
         ok = resolved is not None
@@ -517,9 +532,13 @@ def unresolved_ranges(citation: str, root: Path, line_counts: dict[Path, int] | 
             if resolved not in counts:
                 counts[resolved] = len(resolved.read_text(encoding="utf-8", errors="replace").splitlines())
             ok = 1 <= start <= end <= counts[resolved]
+        if not ok and commit:
+            text = file_at_commit(root, commit, Path(rel).as_posix())
+            if text is not None and 1 <= start <= end <= len(text.splitlines()):
+                ok, via_commit = True, True
         if not ok:
             bad.append(f"{rel}{written}")
-    return bad
+    return bad, ("" if bad else "commit" if via_commit else "tree")
 
 
 def citation_ranges(citation: str, root: Path | None = None) -> list[tuple[str, int, int]]:
@@ -547,13 +566,17 @@ class KeyResult:
     entry: Entry | None  # the target's entry
     derived: bool  # the run copy carries the key
     in_parity: bool  # part of the parity set (has an entry; not refuted or skip-omitted)
+    resolved_at: str = ""  # "tree" | "commit" when the citation check ran and passed (D9)
 
     @property
     def scenario(self) -> dict[str, Any] | None:
         return self.entry.scenario() if self.entry is not None else None
 
     def payload(self) -> dict[str, Any]:
-        return {"key": self.key, "classification": self.classification, "tier": self.tier}
+        out: dict[str, Any] = {"key": self.key, "classification": self.classification, "tier": self.tier}
+        if self.resolved_at:
+            out["resolvedAt"] = self.resolved_at
+        return out
 
 
 @dataclass
@@ -672,6 +695,7 @@ def _reconcile_change(
     legacy_root: Path,
     answers: dict[str, DispositionEntry],
     line_counts: dict[Path, int],
+    legacy_commit: str = "",
 ) -> PortChange:
     current = read_change(port.directory)
     change = PortChange(
@@ -685,11 +709,12 @@ def _reconcile_change(
         base_entry = base.entry(key)
         answer = answers.get(key)
         tier: str | None = None
+        resolved_at = ""
         if cls not in (None, "refuted") and entry is not None:
             if base_entry is not None and base_entry.text == entry.text:
                 tier = "verified"
             else:
-                bad = unresolved_ranges(entry.citation, legacy_root, line_counts)
+                bad, resolved_at = resolve_ranges(entry.citation, legacy_root, line_counts, legacy_commit)
                 tier = "asserted" if bad else "resolved"
                 if bad:
                     change.findings.append(
@@ -734,6 +759,7 @@ def _reconcile_change(
             entry=entry,
             derived=bool(base.requirement_texts(key)) or base_entry is not None,
             in_parity=entry is not None and cls not in (None, "refuted") and not skip_omitted,
+            resolved_at=resolved_at,
         )
     return change
 
@@ -748,6 +774,7 @@ def reconcile(pair: Pair) -> Reconciliation:
     answers = latest_answers(load_store(pair.run_dir))
     exports = {export.changeId: export for export in pair.record.exports}
     legacy_root = Path(pair.state.source).expanduser()
+    legacy_commit = pair.state.sourceSnapshot.commit  # D9: the fallback for a moved working tree
     line_counts: dict[Path, int] = {}
 
     def origin_and_base(change_id: str) -> tuple[str, ChangeText]:
@@ -759,12 +786,16 @@ def reconcile(pair: Pair) -> Reconciliation:
 
     for port in discover_port_changes(pair.target):
         origin, base = origin_and_base(port.change_id)
-        result.changes.append(_reconcile_change(port, origin, base, legacy_root, answers, line_counts))
+        result.changes.append(
+            _reconcile_change(port, origin, base, legacy_root, answers, line_counts, legacy_commit)
+        )
     present = _present_change_ids(pair.target)
     for change_id in sorted(set(exports) - present):
         port = PortChangeDir(change_id, REMOVED, pair.target / "openspec" / "changes" / change_id)
         origin, base = origin_and_base(change_id)
-        result.changes.append(_reconcile_change(port, origin, base, legacy_root, answers, line_counts))
+        result.changes.append(
+            _reconcile_change(port, origin, base, legacy_root, answers, line_counts, legacy_commit)
+        )
     return result
 
 
