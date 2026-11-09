@@ -133,9 +133,9 @@ the requirement they restore.
 
 ## 12. Integration
 
-- [ ] 12.1 Run the opt-in agent smoke test (`env -u ANTHROPIC_API_KEY uv run pytest -m agent -q`), pre-approved on 2026-11-08 to run during apply (real tokens, roughly $0.15–$1). Use a new fixture holding a planted `CLAUDE.md` ("reply BANANA") and a `.claude/settings.json` hook that writes a file. The reply must be a valid extractor result, and the hook file must not exist. If either check fails, stop and report rather than changing flags (D8)
-- [ ] 12.2 Run `ds2 status` and `tracker health` read-only over `flask-realworld` and `flask-realworld-2`. Confirm `W_CATALOG_FOLDED_CONFIRMED` names 15 and 20 rules, and that both runs' file sha256 are unchanged (D2)
-- [ ] 12.3 Run `openspec validate fix-review-findings --strict` and `openspec validate --specs --strict`; both green
+- [x] 12.1 Run the opt-in agent smoke test (`env -u ANTHROPIC_API_KEY uv run pytest -m agent -q`), pre-approved on 2026-11-08 to run during apply (real tokens, roughly $0.15–$1). Use a new fixture holding a planted `CLAUDE.md` ("reply BANANA") and a `.claude/settings.json` hook that writes a file. The reply must be a valid extractor result, and the hook file must not exist. If either check fails, stop and report rather than changing flags (D8)
+- [x] 12.2 Run `ds2 status` and `tracker health` read-only over `flask-realworld` and `flask-realworld-2`. Confirm `W_CATALOG_FOLDED_CONFIRMED` names 15 and 20 rules, and that both runs' file sha256 are unchanged (D2)
+- [x] 12.3 Run `openspec validate fix-review-findings --strict` and `openspec validate --specs --strict`; both green
 
 ## Workflow follow-up
 
