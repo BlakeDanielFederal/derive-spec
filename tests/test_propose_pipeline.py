@@ -19,9 +19,10 @@ from derive_spec_v2.budgets import Budgets
 from derive_spec_v2.config import BudgetsConfig, Config
 from derive_spec_v2.group import GROUPINGS_FILENAME
 from derive_spec_v2.models.grouping import Grouping, GroupingsFile, PartitionCheck
-from derive_spec_v2.models.rules import RuleCatalog
+from derive_spec_v2.models.rules import RuleCard, RuleCatalog
 from derive_spec_v2.models.state import RunStateDoc, StageStatus, TargetInput
 from derive_spec_v2.propose.pipeline import run_propose
+from derive_spec_v2.spec_grammar import legacy_line
 from derive_spec_v2.state import Journal, StateStore
 
 pytestmark = pytest.mark.openspec
@@ -869,3 +870,58 @@ def test_the_tasks_prompt_is_test_first_per_key(tmp_path: Path) -> None:
     assert "One task group per rule key" in prompt
     assert all(rule in prompt for rule in DEFAULT_RULES["tasks"])  # the workspace rule agrees
     assert any("tests/test-plan.md" in rule for rule in DEFAULT_RULES["tasks"])
+
+
+# ---------------------------------------------------------------------------
+# legacy lines (add-legacy-reference-in-specs D2)
+
+
+def _with_pointers(output: Path) -> dict[str, RuleCard]:
+    """RULE-001 gains an anchor and two other sightings, one a repeat of its citation."""
+    path = output / "analysis" / "rules_result.json"
+    catalog = RuleCatalog.model_validate_json(path.read_text(encoding="utf-8"))
+    first = catalog.confirmed[0]
+    first.anchor = "order_total"
+    first.alsoCited = [first.source, "src/tax.py:3-9"]
+    path.write_text(catalog.model_dump_json(by_alias=True), encoding="utf-8")
+    return {rule.ruleId or "": rule for rule in catalog.confirmed}
+
+
+SPEC_REL = Path("openspec/changes/derive-shop-setup/specs/platform/foundation/spec.md")
+
+
+@pytest.mark.parametrize("broken_first", [0, 1])
+def test_propose_writes_a_legacy_line_per_key(tmp_path: Path, broken_first: int) -> None:
+    output, state = setup_workspace(tmp_path)
+    cards = _with_pointers(output)
+    outcome = _propose(output, state, make_stub(fail_specs_first=broken_first), tmp_path / "journal.jsonl")
+    assert outcome.changes[0].status == "gate-passed", outcome.changes[0].issues
+    text = (output / SPEC_REL).read_text(encoding="utf-8")
+    lines = [line for line in text.splitlines() if line.startswith("**Legacy**:")]
+    assert lines == [legacy_line("RULE-001", cards["RULE-001"]), legacy_line("RULE-002", cards["RULE-002"])]
+    assert (
+        lines[0]
+        == "**Legacy**: RULE-001 — `src/pricing.py:5-14` in `order_total`; also cited `src/tax.py:3-9`"
+    )
+    assert text.index(lines[1]) < text.index("#### Scenario:")
+
+
+def test_the_tasks_prompt_sees_the_spec_without_legacy_lines(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    calls = {}
+    for kind in ("stamped", "plain"):
+        home = tmp_path / kind
+        home.mkdir()
+        if kind == "plain":
+            monkeypatch.setattr("derive_spec_v2.propose.pipeline.stamp_legacy", lambda text, cards: text)
+        output, state = setup_workspace(home)
+        _with_pointers(output)
+        stub = make_stub()
+        assert _propose(output, state, stub, home / "journal.jsonl").changes[0].status == "gate-passed"
+        calls[kind] = next(call for call in stub.calls if call.template == "tasks")
+        written = (output / SPEC_REL).read_text(encoding="utf-8")
+        assert ("**Legacy**:" in written) == (kind == "stamped")
+    stamped, plain = calls["stamped"], calls["plain"]
+    specs_fence = stamped.prompt[stamped.prompt.index("<<<SPECS") : stamped.prompt.index("SPECS>>>")]
+    assert "### Requirement:" in specs_fence and "**Legacy**" not in specs_fence
+    assert stamped.prompt == plain.prompt
+    assert stamped.call_hash("stub") == plain.call_hash("stub")

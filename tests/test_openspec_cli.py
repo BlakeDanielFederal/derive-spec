@@ -161,3 +161,43 @@ def test_missing_binary_raises(monkeypatch, tmp_path: Path) -> None:  # type: ig
     monkeypatch.setattr(shutil, "which", lambda name: None)
     with pytest.raises(osc.OpenSpecError, match="not on PATH"):
         osc.new_change(tmp_path, "x")
+
+
+# ---------------------------------------------------------------------------
+# the legacy line is metadata to openspec (add-legacy-reference-in-specs D3)
+
+DESCRIPTION_480 = (
+    "The system SHALL keep every profile field a request leaves out exactly as it was stored. " * 6
+)[:479].rstrip() + "."
+
+
+@pytest.mark.parametrize(
+    ("extra", "passes"),
+    [
+        (
+            "**Legacy**: RULE-012 — `conduit/user/views.py:63-64` in `update_user`; "
+            "also cited `conduit/user/views.py:57-66`",
+            True,
+        ),
+        ("Twenty-five more chars x.", False),
+    ],
+)
+def test_a_legacy_line_is_outside_the_500_character_requirement_text(
+    workspace: Path, extra: str, passes: bool
+) -> None:
+    assert len(DESCRIPTION_480) == 480 and len("Twenty-five more chars x.") == 25
+    write_valid_package(workspace)
+    spec = workspace / "openspec/changes/derive-demo-setup/specs/platform/foundation/spec.md"
+    spec.write_text(
+        spec.read_text(encoding="utf-8").replace(
+            "### Requirement: Unique record identity\n"
+            "The system SHALL assign a unique identifier to every record at creation.\n",
+            f"### Requirement: Unique record identity (RULE-012)\n\n{DESCRIPTION_480}\n\n{extra}\n",
+        ),
+        encoding="utf-8",
+    )
+    assert DESCRIPTION_480 in spec.read_text(encoding="utf-8")
+    ok, issues, _findings = osc.validate_result(osc.validate(workspace, "derive-demo-setup"))
+    assert ok is passes, issues
+    if not passes:
+        assert any("500" in issue for issue in issues), issues

@@ -47,6 +47,8 @@ from derive_spec_v2.propose.mapping import (
     workspace_block,
 )
 from derive_spec_v2.runner import Runner, RunnerCall, run_keyed
+from derive_spec_v2.spec_grammar import stamp as stamp_legacy
+from derive_spec_v2.spec_grammar import strip as strip_legacy
 from derive_spec_v2.state import Journal
 from derive_spec_v2.textio import fence, write_text_atomic
 
@@ -148,9 +150,10 @@ def _dependencies_block(change_dir: Path, artifact: str) -> str:
 
 def _read_dependency(change_dir: Path, artifact: str) -> str:
     if artifact == "specs":
-        # the single capability spec this pipeline writes
+        # the single capability spec this pipeline writes, without ds2's legacy lines:
+        # the prompt (and its call key) is the same as for the spec as drafted (D2)
         for spec in sorted((change_dir / "specs").rglob("spec.md")):
-            return spec.read_text(encoding="utf-8")
+            return strip_legacy(spec.read_text(encoding="utf-8"))
         return ""
     path = change_dir / f"{artifact}.md"
     return path.read_text(encoding="utf-8") if path.is_file() else ""
@@ -449,6 +452,7 @@ def _propose_one(
         ),
     }
     rules = active
+    cards = {r.ruleId: r for r in rules if r.ruleId}  # the keys this change holds
     existing = next((c for c in state.propose.changes if c.changeId == change_id), None)
     status = existing or ChangeStatus(
         changeId=change_id,
@@ -491,7 +495,11 @@ def _propose_one(
             retries=cfg.runner.retries,
         )
         if isinstance(payload, ArtifactContent) and payload.content.strip():
-            write_text_atomic(output_path, payload.content.strip() + "\n")
+            content = payload.content.strip() + "\n"
+            if artifact_id == "specs":
+                # D2: ds2 writes each requirement's legacy lines from the cards, never the model
+                content = stamp_legacy(content, cards)
+            write_text_atomic(output_path, content)
             notes.pop(artifact_id, None)
             if artifact_id not in status.artifacts:
                 status.artifacts.append(artifact_id)

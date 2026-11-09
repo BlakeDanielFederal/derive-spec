@@ -7,12 +7,12 @@
 
 ## 2. Propose writes the line (D2, D3)
 
-- [ ] 2.1 In `_propose_one.draft()`, pass specs content through `stamp` with the group's cards before `write_text_atomic`; verify a stub propose writes one line per key into every drafted spec, with values equal to the cards', and that the gate passes.
-- [ ] 2.2 Make `_read_dependency("specs")` return `strip(file)`; verify a test captures the tasks call's prompt and key for a change and shows no `**Legacy**:` line in its `SPECS` fence and the same key as a draft of the same content without stamping.
-- [ ] 2.3 Verify the free backfill: a stub run proposed with stamping disabled (monkeypatched `stamp` = identity), then `ds2 propose <run> --only <slug> --redraft` with stamping on, makes zero runner calls (status `calls` replay count only), passes the gate, and writes the lines; and a resume of a done run changes no spec sha256.
-- [ ] 2.4 Verify a spec line and the acceptance entry `parity prepare` writes for the same key name the same ranges (set equal) on the stub run, so the run itself never drifts (D5 alternative c).
-- [ ] 2.5 Add an `-m openspec` test: a change whose requirement has a 480-character description plus its legacy line passes `openspec validate <change> --strict`, and the same description plus 25 characters of prose fails it; verify on the real CLI.
-- [ ] 2.6 Green gate: `uv run pytest -q tests/test_propose_pipeline.py tests/test_e2e_stub.py tests/test_prompts.py && uv run pytest -m openspec -q -k legacy && uv run ruff check` (prompt pins must not move).
+- [x] 2.1 In `_propose_one.draft()`, pass specs content through `stamp` with the group's cards before `write_text_atomic`; verify a stub propose writes one line per key into every drafted spec, with values equal to the cards', and that the gate passes.
+- [x] 2.2 Make `_read_dependency("specs")` return `strip(file)`; verify a test captures the tasks call's prompt and key for a change and shows no `**Legacy**:` line in its `SPECS` fence and the same key as a draft of the same content without stamping.
+- [x] 2.3 Verify the free backfill: a stub run proposed with stamping disabled (monkeypatched `stamp` = identity), then `ds2 propose <run> --only <slug> --redraft` with stamping on, makes zero runner calls (status `calls` replay count only), passes the gate, and writes the lines; and a resume of a done run changes no spec sha256.
+- [x] 2.4 Verify a spec line and the acceptance entry `parity prepare` writes for the same key name the same ranges (set equal) on the stub run, so the run itself never drifts (D5 alternative c).
+- [x] 2.5 Add an `-m openspec` test: a change whose requirement has a 480-character description plus its legacy line passes `openspec validate <change> --strict`, and the same description plus 25 characters of prose fails it; verify on the real CLI.
+- [x] 2.6 Green gate: `uv run pytest -q tests/test_propose_pipeline.py tests/test_e2e_stub.py tests/test_prompts.py && uv run pytest -m openspec -q -k legacy && uv run ruff check` (prompt pins must not move).
 
 ## 3. Reconcile reads the line, reports drift, and quiets citation-only fixes (D4, D5, D9)
 
