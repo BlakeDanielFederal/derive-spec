@@ -80,12 +80,14 @@ def make_run(
     no_catalog: bool = False,
     no_modules: bool = False,
     verdicts: dict[str, str] | None = None,
+    folded: list[dict] | None = None,
 ) -> Path:
     """A synthetic run output directory under `parent` (the tracker home's sibling).
 
     `partial` freezes it mid-extraction: confirmed rules carry no ids, `pending`
     lists candidates awaiting their referee, `mined_files` is the checkpoint's
-    mined list (lens-mode runs have no shard list file: `no_modules`).
+    mined list (lens-mode runs have no shard list file: `no_modules`). `folded`
+    lists the catalog's folded entries (name, source, into).
     """
     run_dir = parent / name
     analysis = run_dir / "analysis"
@@ -136,6 +138,7 @@ def make_run(
         "confirmed": [_card(c) for c in confirmed or []],
         "partial": partial,
         "pending": [_card(c) for c in pending or []],
+        "folded": folded or [],
     }
     if partial or mined_files is not None:
         catalog["progress"] = {
@@ -787,3 +790,125 @@ def test_a_carried_rule_counts_as_a_call(tmp_path: Path) -> None:
     alpha = next(r for r in result.rollups if r.feature == "Alpha")
     assert (alpha.callsNeeded, alpha.decided) == (1, 0)
     assert next(i for i in result.items if i.path == "modA/core.py").flaggedRuleIds == ["run-b:RULE-001"]
+
+
+# ---------------------------------------------------------------------------
+# fix-review-findings 9: failed stages, journal decoding, toml types, pages, folded rules
+
+
+def test_a_failed_stage_is_not_a_stall(tmp_path: Path) -> None:
+    import os
+    import time
+
+    estate = make_estate(tmp_path)
+    run = make_run(
+        tmp_path / "runs",
+        "broke",
+        partial=True,
+        no_modules=True,
+        mined_files=["modA/core.py"],
+        phase="mining",
+        extract_status="failed",
+        propose_status="pending",
+    )
+    two_hours_ago = time.time() - 2 * 60 * 60
+    for path in (run / "analysis" / "rules_result.json", run / ".derive-spec" / "state.json"):
+        os.utime(path, (two_hours_ago, two_hours_ago))
+    result = build_rollup(config_for(estate), discover_runs(tmp_path / "runs"))
+    assert not [f for f in result.health if f.code == "W_TRACKER_RUN_STALLED"]
+    assert result.runs[0].stalled_minutes is None
+    write_views(tmp_path / "runs" / "home", result)
+    status = (tmp_path / "runs" / "home" / STATUS_FILENAME).read_text(encoding="utf-8")
+    assert "| `broke` | failed / pending / pending |" in status and "stalled" not in status
+
+
+def test_tracker_toml_types_are_setup_errors(tmp_path: Path) -> None:
+    estate = make_estate(tmp_path)
+    home = tmp_path / "home"
+    home.mkdir()
+    toml = home / TOML_FILENAME
+    cli = CliRunner()
+    feature = f'[source]\nroot = "{estate}"\n\n[[features]]\nname = "Alpha"\n'
+    cases = {
+        # a string selection would be read per character ("*" matches the whole estate)
+        feature + 'selection = "modA/*"\n': "selection",
+        feature + 'selection = ["modA/*", 3]\n': "selection",
+        f'source = "{estate}"\n': "[source]",
+    }
+    for text, named in cases.items():
+        toml.write_text(text, encoding="utf-8")
+        config, findings = read_tracker_toml(toml)
+        assert config is None and [f.code for f in findings] == ["E_CONFIG"], text
+        assert named in findings[0].message, findings[0].message
+        for command in ("build", "health", "watch"):
+            args = ["tracker", command, "--home", str(home), "--json"] + (
+                ["--once"] if command == "watch" else []
+            )
+            result = cli.invoke(app, args)
+            assert result.exit_code == 2, (command, text, result.output)
+            assert [f["code"] for f in json.loads(result.output)["findings"]] == ["E_CONFIG"]
+
+
+def test_feature_pages_are_unique_and_current(tmp_path: Path) -> None:
+    estate = make_estate(tmp_path)
+    make_run(tmp_path / "runs", "slice", mined=["modA/core.py"])
+    runs = discover_runs(tmp_path / "runs")
+    home = tmp_path / "home"
+    features = home / "features"
+    two_names = config_for(
+        estate,
+        features=[
+            Feature(name="Auth API", selection=["modA/*"]),
+            Feature(name="auth_api", selection=["modB/*"]),
+            Feature(name="billing", selection=["shared/*"]),
+        ],
+    )
+    write_views(home, build_rollup(two_names, runs))
+    assert sorted(p.name for p in features.iterdir()) == ["auth-api-2.md", "auth-api.md", "billing.md"]
+    assert "# Feature — Auth API" in (features / "auth-api.md").read_text(encoding="utf-8")
+    page = (features / "auth-api-2.md").read_text(encoding="utf-8")
+    assert "# Feature — auth_api" in page and "`modB/service.py`" in page
+
+    # billing leaves tracker.toml: its page goes; a hand-written note (no banner) stays
+    (features / "notes.md").write_text("# my notes\n", encoding="utf-8")
+    two_names.features = two_names.features[:2]
+    write_views(home, build_rollup(two_names, discover_runs(tmp_path / "runs")), only_if_changed=True)
+    assert sorted(p.name for p in features.iterdir()) == ["auth-api-2.md", "auth-api.md", "notes.md"]
+    assert (features / "notes.md").read_text(encoding="utf-8") == "# my notes\n"
+
+
+def test_folded_rules_still_confirmed_are_flagged_per_run(tmp_path: Path) -> None:
+    estate = make_estate(tmp_path)
+    confirmed = [{"ruleId": f"RULE-{i:03d}", "source": f"modA/core.py:{i}-{i}"} for i in range(1, 22)]
+    folded = [
+        {"name": f"Rule RULE-{i:03d}", "source": f"modA/core.py:{i}-{i}", "into": "RULE-001"}
+        for i in range(2, 22)
+    ]
+    make_run(tmp_path, "pre-fix", mined=["modA/core.py"], confirmed=confirmed, folded=folded)
+    make_run(tmp_path, "clean", mined=["modA/core.py"], confirmed=confirmed[:1])
+    home = tmp_path / "home"
+    cli = CliRunner()
+    assert cli.invoke(app, ["tracker", "init", str(estate), "--home", str(home)]).exit_code == 0
+
+    health = cli.invoke(app, ["tracker", "health", "--home", str(home), "--json"])
+    assert health.exit_code == 1, health.output
+    flagged = [f for f in json.loads(health.output)["findings"] if f["code"] == "W_CATALOG_FOLDED_CONFIRMED"]
+    assert len(flagged) == 1 and flagged[0]["message"].startswith("pre-fix: 20 rule(s)")
+    assert "RULE-002" in flagged[0]["message"] and "RULE-001," not in flagged[0]["message"]
+
+    build = cli.invoke(app, ["tracker", "build", "--home", str(home), "--json"])
+    assert build.exit_code == 0, build.output
+    assert any(f["code"] == "W_CATALOG_FOLDED_CONFIRMED" for f in json.loads(build.output)["findings"])
+    assert "W_CATALOG_FOLDED_CONFIRMED: pre-fix: 20 rule(s)" in (home / STATUS_FILENAME).read_text(
+        encoding="utf-8"
+    )
+
+
+def test_a_tracker_toml_that_is_not_utf8_is_a_setup_error(tmp_path: Path) -> None:
+    from derive_spec_v2.tracker import read_tracker_toml
+
+    home = tmp_path / "tracker"
+    home.mkdir()
+    (home / "tracker.toml").write_bytes(b'[source]\nroot = "caf\xe9"\n')
+    config, findings = read_tracker_toml(home / "tracker.toml")
+    assert config is None and [f.code for f in findings] == ["E_CONFIG"]

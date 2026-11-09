@@ -13,6 +13,7 @@ Two layers:
 from __future__ import annotations
 
 import json
+import os
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -52,7 +53,8 @@ class Journal:
         self._prior: dict[str, tuple[int, float]] = {}  # results earlier invocations journaled
         self._exists = path.exists()
         if self._exists:
-            with open(path, encoding="utf-8") as handle:
+            # decoded with replacement: an append caught mid-character never blocks a resume
+            with open(path, encoding="utf-8", errors="replace") as handle:
                 for line in handle:
                     line = line.strip()
                     if not line:
@@ -93,8 +95,15 @@ class Journal:
             line = json.dumps(record, ensure_ascii=True)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with FileLock(str(self.path) + ".lock"):
+            # a run killed mid-append leaves a torn line with no newline: start on a fresh
+            # line, so this record is never glued onto those bytes and lost on the next read
+            torn_tail = False
+            if self.path.is_file() and self.path.stat().st_size:
+                with open(self.path, "rb") as tail:
+                    tail.seek(-1, os.SEEK_END)
+                    torn_tail = tail.read(1) != b"\n"
             with open(self.path, "a", encoding="utf-8") as handle:
-                handle.write(line + "\n")
+                handle.write(("\n" if torn_tail else "") + line + "\n")
                 handle.flush()
 
     def append_call(self, key: str, **meta: Any) -> None:
@@ -110,7 +119,7 @@ class Journal:
     def stats(self) -> dict[str, int]:
         calls = results = 0
         if self.path.exists():
-            with open(self.path, encoding="utf-8") as handle:
+            with open(self.path, encoding="utf-8", errors="replace") as handle:
                 for line in handle:
                     try:
                         record = json.loads(line)

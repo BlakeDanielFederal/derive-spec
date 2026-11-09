@@ -96,14 +96,14 @@ the requirement they restore.
 
 ## 9. Tracker
 
-- [ ] 9.1 Add `floor(age / stall)` per unfinished run and `carry.json` to the watch signature. Verified by the 80-simulated-minute reproduction (a rebuild, then STATUS.md shows `W_TRACKER_RUN_STALLED`) and the carry reproduction (the Calls column matches `tracker build`) (D17)
-- [ ] 9.2 Replace `_torn`'s message matching with a structured flag that holds only while the failing file's `(mtime, size)` keeps changing, for at most 3 passes. Verified by the schema-invalid sibling reproduction (STATUS.md rewritten with that run skipped, other runs current) and a run directory named `unreadable-x` (D17)
-- [ ] 9.3 Exclude runs with a failed stage from the stall lint, and count them as finished for `--until-done`. Verified by a failed-extract fixture (no stall warning; watch exits) (D17)
-- [ ] 9.4 Decode journal lines with replacement in `_newest_call` and in `Journal.__init__`. Verified by the torn multi-byte reproduction (`build_rollup` and watch keep going; resume reads the journal)
-- [ ] 9.5 Type-check `tracker.toml`'s `selection` (a list of strings) and `source` (a table), returning `E_CONFIG` with exit 2. Restores `extraction-tracker` "CLI surface"; verified by the two reproductions
-- [ ] 9.6 Make feature page slugs unique and prune bannered pages for features no longer defined. Verified by `Auth API` plus `auth_api` (two pages) and a removed feature (page gone); a hand-written file under `features/` without the banner survives
-- [ ] 9.7 Warn `W_CATALOG_FOLDED_CONFIRMED` per included run in `tracker build` and `tracker health`. Verified by a `make_run` fixture with 20 folded-and-confirmed rules (`health` exits 1; `build` exits 0 and shows it) (D2)
-- [ ] 9.8 Run `uv run pytest -q` and `uv run ruff check && uv run ruff format --check`; all green
+- [x] 9.1 Add `floor(age / stall)` per unfinished run and `carry.json` to the watch signature. Verified by the 80-simulated-minute reproduction (a rebuild, then STATUS.md shows `W_TRACKER_RUN_STALLED`) and the carry reproduction (the Calls column matches `tracker build`) (D17)
+- [x] 9.2 Replace `_torn`'s message matching with a structured flag that holds only while the failing file's `(mtime, size)` keeps changing, for at most 3 passes. Verified by the schema-invalid sibling reproduction (STATUS.md rewritten with that run skipped, other runs current) and a run directory named `unreadable-x` (D17)
+- [x] 9.3 Exclude runs with a failed stage from the stall lint, and count them as finished for `--until-done`. Verified by a failed-extract fixture (no stall warning; watch exits) (D17)
+- [x] 9.4 Decode journal lines with replacement in `_newest_call` and in `Journal.__init__`. Verified by the torn multi-byte reproduction (`build_rollup` and watch keep going; resume reads the journal)
+- [x] 9.5 Type-check `tracker.toml`'s `selection` (a list of strings) and `source` (a table), returning `E_CONFIG` with exit 2. Restores `extraction-tracker` "CLI surface"; verified by the two reproductions
+- [x] 9.6 Make feature page slugs unique and prune bannered pages for features no longer defined. Verified by `Auth API` plus `auth_api` (two pages) and a removed feature (page gone); a hand-written file under `features/` without the banner survives
+- [x] 9.7 Warn `W_CATALOG_FOLDED_CONFIRMED` per included run in `tracker build` and `tracker health`. Verified by a `make_run` fixture with 20 folded-and-confirmed rules (`health` exits 1; `build` exits 0 and shows it) (D2)
+- [x] 9.8 Run `uv run pytest -q` and `uv run ruff check && uv run ruff format --check`; all green
 
 ## 10. Reconcile and handoff
 

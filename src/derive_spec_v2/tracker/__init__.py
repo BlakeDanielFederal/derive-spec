@@ -27,7 +27,7 @@ from derive_spec_v2.models.disposition import UnreadableStoreError, latest_answe
 from derive_spec_v2.models.grouping import GroupingsFile
 from derive_spec_v2.models.handoff import is_handed_off
 from derive_spec_v2.models.parity import latest_verdicts, load_parity
-from derive_spec_v2.models.rules import RuleCatalog
+from derive_spec_v2.models.rules import RuleCatalog, folded_still_confirmed
 from derive_spec_v2.models.state import RunStateDoc
 from derive_spec_v2.packet import needs_call
 from derive_spec_v2.reconcile import (
@@ -138,11 +138,16 @@ def read_tracker_toml(path: Path) -> tuple[TrackerConfig | None, list[Finding]]:
         ]
     try:
         data = tomllib.loads(path.read_text(encoding="utf-8"))
-    except tomllib.TOMLDecodeError as exc:
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as exc:
         return None, [error("E_CONFIG", f"tracker.toml does not parse: {exc}", where=str(path))]
 
     findings: list[Finding] = []
-    root = data.get("source", {}).get("root")
+    source = data.get("source", {})
+    if not isinstance(source, dict):
+        return None, [
+            error("E_CONFIG", 'tracker.toml\'s source must be a table: [source] root = "…"', where=str(path))
+        ]
+    root = source.get("root")
     if not root:
         return None, [error("E_CONFIG", "tracker.toml needs [source] root", where=str(path))]
     features: list[Feature] = []
@@ -151,7 +156,19 @@ def read_tracker_toml(path: Path) -> tuple[TrackerConfig | None, list[Finding]]:
             findings.append(error("E_CONFIG", f"feature #{index} is not a table", where=str(path)))
             continue
         name = str(raw.get("name") or "").strip()
-        selection = [str(s).strip() for s in raw.get("selection", []) if str(s).strip()]
+        raw_selection = raw.get("selection", [])
+        if not isinstance(raw_selection, list) or not all(isinstance(s, str) for s in raw_selection):
+            # a string would be read per character, and "*" matches the whole estate
+            findings.append(
+                error(
+                    "E_CONFIG",
+                    f"feature '{name or index}': selection must be a list of strings "
+                    '(selection = ["dir/*"])',
+                    where=str(path),
+                )
+            )
+            continue
+        selection = [s.strip() for s in raw_selection if s.strip()]
         if not name:
             findings.append(error("E_CONFIG", f"feature #{index} has no name", where=str(path)))
         if not selection:
@@ -191,6 +208,20 @@ def read_tracker_toml(path: Path) -> tuple[TrackerConfig | None, list[Finding]]:
 # runs, items, rollup
 
 
+@dataclass(frozen=True)
+class RunSkip:
+    """One ``W_TRACKER_RUN_SKIPPED`` a build reported for a run, kept structured so
+    the watch never reads a message (D17). ``path`` is the run file that failed to
+    read; ``torn`` says the failure may be a write in progress (a file written in
+    place that did not parse), and the watch then decides by that file's (mtime,
+    size) whether it is. A lasting skip — a mismatched system, unreadable state, an
+    unreadable dispositions store, an unjoined target — is never torn."""
+
+    finding: Finding
+    path: Path | None = None
+    torn: bool = False
+
+
 @dataclass
 class TrackerRun:
     directory: Path
@@ -209,10 +240,22 @@ class TrackerRun:
     stalled_minutes: int | None = None  # set when stages are not done and the last write is old
     # handed-off runs: keys per classification in the linked target, plus "archived"
     reconciliation: dict[str, int] | None = None
+    skips: list[RunSkip] = field(default_factory=list)  # this build's W_TRACKER_RUN_SKIPPED
 
     @property
     def done(self) -> bool:
         return self.stages.get("propose") == "done"
+
+    @property
+    def failed(self) -> bool:
+        """A stage recorded ``failed`` — terminal (D17)."""
+        return "failed" in self.stages.values()
+
+    @property
+    def finished(self) -> bool:
+        """Nothing more will happen without the operator: propose is done, or a stage
+        failed. A finished run is never a stall and ends ``watch --until-done``."""
+        return self.done or self.failed
 
     @property
     def phase(self) -> str:
@@ -325,13 +368,22 @@ def build_inventory(
     return sorted(items, key=lambda i: i.path)
 
 
+def _skip(
+    run: TrackerRun, health: list[Finding], message: str, *, path: Path | None = None, torn: bool = False
+) -> None:
+    """Report ``W_TRACKER_RUN_SKIPPED`` for ``run`` and record it on the run (``RunSkip``)."""
+    finding = warning("W_TRACKER_RUN_SKIPPED", f"{run.directory.name}: {message}")
+    health.append(finding)
+    run.skips.append(RunSkip(finding=finding, path=path, torn=torn))
+
+
 def _read_json(path: Path, health: list[Finding], run: TrackerRun) -> Any | None:
     if not path.is_file():
         return None
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except ValueError:
-        health.append(warning("W_TRACKER_RUN_SKIPPED", f"{run.directory.name}: unreadable {path.name}"))
+        _skip(run, health, f"unreadable {path.name}", path=path, torn=True)
         return None
 
 
@@ -341,15 +393,18 @@ def _rung_rank(rung: str) -> int:
 
 def _newest_call(run_dir: Path) -> dict[str, Any] | None:
     """The newest journaled call and whether its result landed — the liveness
-    signal a reader wants beside the checkpoint (a torn last line is skipped)."""
+    signal a reader wants beside the checkpoint (a torn last line is skipped; lines
+    decode with replacement, so a half-written multi-byte character cannot crash)."""
     path = run_dir / STATE_DIRNAME / JOURNAL_FILENAME
-    if not path.is_file():
+    try:
+        raw = path.read_bytes()
+    except OSError:
         return None
     last: dict[str, Any] | None = None
     results: dict[str, bool] = {}
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for line in raw.splitlines():
         try:
-            record = json.loads(line)
+            record = json.loads(line.decode("utf-8", errors="replace"))
         except ValueError:
             continue
         if record.get("type") == "call":
@@ -367,7 +422,7 @@ def _newest_call(run_dir: Path) -> dict[str, Any] | None:
     }
 
 
-def _newest_write(run_dir: Path) -> float:
+def newest_write(run_dir: Path) -> float:
     """Epoch of the newest checkpoint or state write, 0.0 when neither exists."""
     stamps: list[float] = []
     for path in (
@@ -400,23 +455,15 @@ def _reconciliation(run: TrackerRun, health: list[Finding]) -> Reconciliation | 
     pair, findings = resolve_pair(run.directory)
     if pair is None:
         code = findings[0].code if findings else "?"
-        health.append(
-            warning(
-                "W_TRACKER_RUN_SKIPPED",
-                f"{run.directory.name}: its handoff target was not joined ({code}); "
-                "counted from the run alone",
-            )
-        )
+        _skip(run, health, f"its handoff target was not joined ({code}); counted from the run alone")
         return None
     try:
         return reconcile(pair)
     except UnreadableStoreError as exc:  # the store is reported where join_run reads it
-        health.append(
-            warning(
-                "W_TRACKER_RUN_SKIPPED",
-                f"{run.directory.name}: its handoff target was not joined ({exc.finding.code}); "
-                "counted from the run alone",
-            )
+        _skip(
+            run,
+            health,
+            f"its handoff target was not joined ({exc.finding.code}); counted from the run alone",
         )
         return None
 
@@ -473,10 +520,20 @@ def join_run(items: list[TrackerItem], run: TrackerRun, health: list[Finding], a
         try:
             catalog = RuleCatalog.model_validate(rules_result)
         except ValueError as exc:
-            health.append(warning("W_TRACKER_RUN_SKIPPED", f"{run.directory.name}: unreadable rules ({exc})"))
+            _skip(run, health, f"unreadable rules ({exc})", path=analysis / RULES_RESULT_FILENAME, torn=True)
             catalog = None
         else:
             run.partial = catalog.partial
+            if duplicates := folded_still_confirmed(catalog):
+                # flagged, never rewritten: renumbering would break every id-keyed record (D2)
+                health.append(
+                    warning(
+                        "W_CATALOG_FOLDED_CONFIRMED",
+                        f"{run.directory.name}: {len(duplicates)} rule(s) are both folded into another "
+                        "rule and still confirmed (extracted before merged duplicates were removed): "
+                        f"{', '.join(duplicates)}; re-derive for a clean catalog",
+                    )
+                )
             if catalog.progress is not None:
                 # the checkpoint's mined list: lens-mode runs have no shard list file
                 for rel in catalog.progress.minedFiles:
@@ -500,7 +557,7 @@ def join_run(items: list[TrackerItem], run: TrackerRun, health: list[Finding], a
                 confirmed[rule_id] = citation
                 resolve(citation, "confirmed", rule_id)
     run.last_call = _newest_call(run.directory)
-    run.last_write_epoch = _newest_write(run.directory)
+    run.last_write_epoch = newest_write(run.directory)
     if run.last_write_epoch:
         run.last_write = datetime.fromtimestamp(run.last_write_epoch, UTC).isoformat(timespec="seconds")
 
@@ -535,14 +592,13 @@ def join_run(items: list[TrackerItem], run: TrackerRun, health: list[Finding], a
 
     try:
         answers = latest_answers(load_store(run.directory))
-    except UnreadableStoreError as exc:  # joined as no answers, and said so (D15)
+    except UnreadableStoreError as exc:  # joined as no answers, and said so (D15): lasting
         answers = {}
-        health.append(
-            warning(
-                "W_TRACKER_RUN_SKIPPED",
-                f"{run.directory.name}: {exc.path.name} is not a readable dispositions store "
-                f"({exc.reason}); none of its answers are joined",
-            )
+        _skip(
+            run,
+            health,
+            f"{exc.path.name} is not a readable dispositions store ({exc.reason}); "
+            "none of its answers are joined",
         )
     carried = carried_rule_ids(run.directory)  # read once: rules carrying a prior run's answers
     flagged_rules = (
@@ -624,6 +680,7 @@ def build_rollup(
     source_name = config.source_root.name
     retired = {entry.run: entry.reason for entry in config.retired}
     for run in runs:
+        run.skips.clear()  # this build's skips only
         if run.directory.name in retired:
             run.included, run.retired = False, True
             run.reason = "retired" + (
@@ -639,7 +696,7 @@ def build_rollup(
     for run in runs:
         if not run.included:
             if not run.retired:  # a retired run is a decision, not a problem
-                health.append(warning("W_TRACKER_RUN_SKIPPED", f"{run.directory.name}: {run.reason}"))
+                _skip(run, health, run.reason)
             continue
         join_run(items, run, health, anomalies)
 
@@ -656,7 +713,7 @@ def build_rollup(
 
     clock = time.time() if now is None else now
     for run in runs:
-        if not run.included or run.done or not run.last_write_epoch:
+        if not run.included or run.finished or not run.last_write_epoch:
             continue
         age_minutes = (clock - run.last_write_epoch) / 60
         if age_minutes > stall_minutes:

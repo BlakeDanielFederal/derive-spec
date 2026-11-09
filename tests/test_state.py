@@ -60,6 +60,19 @@ def test_journal_tolerates_torn_last_line(tmp_path: Path) -> None:
     assert again.lookup("k3") == {"ok": True}
 
 
+def test_journal_tolerates_a_torn_multibyte_character(tmp_path: Path) -> None:
+    p = tmp_path / "journal.jsonl"
+    j = Journal(p)
+    j.append_result("k3", {"ok": True})
+    torn = json.dumps({"type": "result", "key": "k4", "payload": {"name": "Total → tax"}}, ensure_ascii=False)
+    encoded = torn.encode("utf-8")
+    with open(p, "ab") as handle:  # an append caught half-way through "→"
+        handle.write(encoded[: encoded.index("→".encode()) + 1])
+    again = Journal(p)  # as on resume: the torn tail never blocks it
+    assert again.lookup("k3") == {"ok": True} and not again.completed("k4")
+    assert again.stats() == {"calls": 0, "results": 1, "keys": 1}
+
+
 def test_journal_stats(tmp_path: Path) -> None:
     j = Journal(tmp_path / "journal.jsonl")
     j.append_call("a")
@@ -118,3 +131,17 @@ def test_journal_appends_a_payload_holding_a_lone_surrogate(tmp_path: Path) -> N
     text = (tmp_path / "journal.jsonl").read_text(encoding="utf-8")  # still valid utf-8
     assert "\\ud83d" in text and '"note": "café"' in text  # only the surrogate line is escaped
     assert Journal(tmp_path / "journal.jsonl").lookup("k1") == payload
+
+
+def test_an_append_after_a_torn_tail_starts_on_its_own_line(tmp_path: Path) -> None:
+    # a run killed mid-append leaves a line with no newline; the next append must not
+    # glue its record onto those bytes, or a resume loses it and re-spends the call
+    path = tmp_path / "journal.jsonl"
+    journal = Journal(path)
+    journal.append_result("k1", {"a": 1}, ok=True)
+    with open(path, "ab") as handle:
+        handle.write(b'{"type": "result", "key": "k2", "pay')  # torn: no closing, no newline
+    Journal(path).append_result("k3", {"c": 3}, ok=True)
+    reread = Journal(path)
+    assert reread.lookup("k1") == {"a": 1} and reread.lookup("k3") == {"c": 3}
+    assert not reread.completed("k2")

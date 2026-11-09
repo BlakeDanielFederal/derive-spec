@@ -990,7 +990,9 @@ def tracker_watch(
     stall_minutes: float = StallOpt,
     once: bool = typer.Option(False, "--once", help="one pass, then exit"),
     until_done: bool = typer.Option(
-        False, "--until-done", help="exit after the rebuild in which every included run's propose is done"
+        False,
+        "--until-done",
+        help="exit after the rebuild in which every included run's propose is done or a stage failed",
     ),
     json_output: bool = JsonOpt,
 ) -> None:

@@ -156,3 +156,196 @@ def test_cli_watch_once_and_missing_home(tmp_path: Path) -> None:
     missing = cli.invoke(app, ["tracker", "watch", "--home", str(tmp_path / "nowhere"), "--once", "--json"])
     assert missing.exit_code == 2
     assert any(f["code"] == "E_CONFIG" for f in json.loads(missing.output)["findings"])
+
+
+# ---------------------------------------------------------------------------
+# fix-review-findings 9: watch signals, torn reads, failed stages (D17)
+
+
+def _live(runs: Path, name: str = "live", **extra: object) -> Path:
+    """A run mid-extraction: a partial checkpoint, extract running."""
+    live: dict = dict(
+        partial=True,
+        no_modules=True,
+        mined_files=["modA/core.py"],
+        phase="mining",
+        extract_status="running",
+        propose_status="pending",
+    )
+    return make_run(runs, name, **(live | extra))
+
+
+def test_a_quiet_run_turns_stalled_with_no_file_changed(tmp_path: Path) -> None:
+    import time
+
+    from derive_spec_v2.tracker import build_rollup, discover_runs
+
+    estate = make_estate(tmp_path)
+    runs = tmp_path / "runs"
+    _live(runs)
+    home = runs / "home"
+    start = time.time()
+    offset = [0.0]
+
+    def forty_minutes_pass(_seconds: float) -> None:
+        offset[0] += 40 * 60  # the run writes nothing
+
+    outcome = watch(
+        home,
+        config_for(estate),
+        max_passes=3,
+        emit=lambda _l: None,
+        sleep=forty_minutes_pass,
+        now=lambda: start + offset[0],
+    )
+    assert outcome.rebuilds == 3  # 0, 40, 80 minutes: each crosses a stall multiple
+    status = (home / STATUS_FILENAME).read_text(encoding="utf-8")
+    assert "W_TRACKER_RUN_STALLED" in status and "for 80 min" in status and "⚠ stalled" in status
+    # what tracker build shows at the same moment
+    fresh = build_rollup(config_for(estate), discover_runs(runs), now=start + offset[0])
+    assert [f.render() for f in fresh.health if f.code == "W_TRACKER_RUN_STALLED"] == [
+        line.strip() for line in status.splitlines() if "W_TRACKER_RUN_STALLED" in line
+    ]
+
+
+def test_a_carry_rebuilds_and_the_calls_column_matches_a_build(tmp_path: Path) -> None:
+    from derive_spec_v2.models.carry import CarriedSource, CarryItem, CarryPlan, write_carry
+    from derive_spec_v2.tracker import build_rollup, discover_runs
+
+    estate = make_estate(tmp_path)
+    runs = tmp_path / "runs"
+    run = make_run(
+        runs,
+        "b",
+        mined=["modA/core.py"],
+        confirmed=[{"source": "modA/core.py:1-2", "ruleId": "RULE-001"}],
+        groups=[{"name": "g", "ruleIds": ["RULE-001"]}],
+        passed_changes=[["RULE-001"]],
+    )
+    home = runs / "home"
+
+    def carry(_seconds: float) -> None:
+        source = CarriedSource(key="RULE-007", overlap=1.0, disposition="skip", note="n")
+        items = [CarryItem(ruleId="RULE-001", sources=[source])]
+        write_carry(run, CarryPlan(fromRun="/x", fromRunId="run-a", fingerprint="f", items=items))
+
+    outcome = watch(home, config_for(estate), max_passes=2, emit=lambda _l: None, sleep=carry)
+    assert outcome.rebuilds == 2
+    watched = json.loads((home / "data" / "tracker.json").read_text(encoding="utf-8"))["rollups"]
+    fresh = build_rollup(config_for(estate), discover_runs(runs)).rollups
+    assert [r["callsNeeded"] for r in watched] == [r.callsNeeded for r in fresh]
+    assert fresh[0].callsNeeded == 1
+
+
+def _schema_invalid(run: Path) -> None:
+    """A catalog that parses as JSON but fails the catalog shape (a card missing ruleId's peers)."""
+    path = run / "analysis" / "rules_result.json"
+    catalog = json.loads(path.read_text(encoding="utf-8"))
+    catalog["confirmed"] = [{"name": "x", "source": "modB/service.py lines 1-2"}]
+    path.write_text(json.dumps(catalog), encoding="utf-8")
+
+
+def test_a_lasting_unreadable_catalog_does_not_freeze_the_views(tmp_path: Path) -> None:
+    estate = make_estate(tmp_path)
+    runs = tmp_path / "runs"
+    _live(runs, "good")
+    _schema_invalid(make_run(runs, "old", mined=["modB/service.py"]))
+    home = runs / "home"
+    advanced = []
+
+    def advance(_seconds: float) -> None:
+        if not advanced:  # the good run checkpoints once; the bad catalog never changes
+            advanced.append(True)
+            _live(runs, "good", phase="refereeing")
+
+    lines: list[str] = []
+    outcome = watch(home, config_for(estate), max_passes=3, emit=lines.append, sleep=advance)
+    assert "views kept, retrying" in lines[0]  # first seen: maybe a write in progress
+    assert outcome.rebuilds == 1 and outcome.passes == 3  # unchanged since: lasting, rebuilt once
+    status = (home / STATUS_FILENAME).read_text(encoding="utf-8")
+    assert "W_TRACKER_RUN_SKIPPED: old: unreadable rules" in status
+    assert "| `good` | running / pending / pending | refereeing (partial) |" in status
+
+
+def test_a_file_that_keeps_changing_is_torn_for_at_most_three_passes(tmp_path: Path) -> None:
+    estate = make_estate(tmp_path)
+    runs = tmp_path / "runs"
+    run = make_run(runs, "slice", mined=["modA/core.py"])
+    catalog_path = run / "analysis" / "rules_result.json"
+    home = runs / "home"
+    tears = iter(range(1, 10))
+
+    def tear_again(_seconds: float) -> None:  # a different torn write every pass
+        catalog_path.write_text('{"system": "estate", "confirmed": [' + "{" * next(tears), encoding="utf-8")
+
+    lines: list[str] = []
+    outcome = watch(home, config_for(estate), max_passes=5, emit=lines.append, sleep=tear_again)
+    assert sum("views kept, retrying" in line for line in lines) == 3  # passes 2, 3, 4
+    assert outcome.rebuilds == 2 and "rebuilt" in lines[-1]  # pass 5: reported skipped
+    assert "slice: unreadable rules_result.json" in (home / STATUS_FILENAME).read_text(encoding="utf-8")
+
+
+def test_a_run_named_unreadable_and_a_bad_store_do_not_freeze_the_views(tmp_path: Path) -> None:
+    estate = make_estate(tmp_path)
+    runs = tmp_path / "runs"
+    make_run(runs, "good", mined=["modA/core.py"])
+    make_run(runs, "unreadable-x", system="other-system")
+    stored = make_run(runs, "unreadable-store", mined=["modA/core.py"])
+    (stored / ".derive-spec" / "dispositions.json").write_text(
+        '{"entries": [{"ruleId": 1}]}', encoding="utf-8"
+    )
+    home = runs / "home"
+    lines: list[str] = []
+    outcome = watch(home, config_for(estate), max_passes=2, emit=lines.append, sleep=lambda _s: None)
+    assert outcome.rebuilds == 1 and not outcome.findings  # lasting skips: no retry, no freeze
+    assert not any("views kept" in line for line in lines)
+    status = (home / STATUS_FILENAME).read_text(encoding="utf-8")
+    assert "unreadable-x: system 'other-system' does not match" in status
+    assert "unreadable-store: dispositions.json is not a readable dispositions store" in status
+
+
+def test_until_done_counts_a_failed_run_as_finished(tmp_path: Path) -> None:
+    import time
+
+    estate = make_estate(tmp_path)
+    runs = tmp_path / "runs"
+    make_run(runs, "slice", mined=["modA/core.py"])  # propose done
+    make_run(runs, "broke", mined=["modA/core.py"], extract_status="failed", propose_status="pending")
+    later = time.time() + 2 * 60 * 60  # long past the stall threshold: still no stall signal
+    outcome = watch(
+        runs / "home",
+        config_for(estate),
+        until_done=True,
+        emit=lambda _l: None,
+        sleep=_no_sleep,
+        now=lambda: later,
+    )
+    assert outcome.stopped == "done" and outcome.rebuilds == 1
+    assert "W_TRACKER_RUN_STALLED" not in (runs / "home" / STATUS_FILENAME).read_text(encoding="utf-8")
+    assert "broke/stall" not in signal_signature(runs, stall_minutes=15, now=later)
+
+
+def test_a_torn_multibyte_journal_tail_keeps_the_build_and_the_watch_going(tmp_path: Path) -> None:
+    from derive_spec_v2.tracker import build_rollup, discover_runs
+
+    estate = make_estate(tmp_path)
+    runs = tmp_path / "runs"
+    run = _live(runs)
+    journal = run / ".derive-spec" / "journal.jsonl"
+    call = json.dumps({"type": "call", "key": "k1", "label": "extract modA — core"}, ensure_ascii=False)
+    payload = {"name": "Total → tax"}  # utf-8 on disk, as the journal writes it
+    result = json.dumps({"type": "result", "key": "k1", "payload": payload, "ok": True}, ensure_ascii=False)
+    encoded = result.encode("utf-8")
+    journal.write_bytes((call + "\n").encode("utf-8") + encoded[: encoded.index("→".encode()) + 1])
+
+    built = build_rollup(config_for(estate), discover_runs(runs))
+    assert built.runs[0].last_call == {"label": "extract modA — core", "at": "", "done": False, "ok": None}
+
+    def complete(_seconds: float) -> None:
+        journal.write_bytes((call + "\n" + result + "\n").encode("utf-8"))
+
+    lines: list[str] = []
+    outcome = watch(runs / "home", config_for(estate), max_passes=2, emit=lines.append, sleep=complete)
+    assert outcome.rebuilds == 2 and outcome.stopped == "passes"
+    data = json.loads((runs / "home" / "data" / "tracker.json").read_text(encoding="utf-8"))
+    assert data["runs"][0]["lastCall"]["done"] is True  # the next poll read the completed line
