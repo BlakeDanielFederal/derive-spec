@@ -83,7 +83,7 @@ Every run A answer whose rule matches no run B rule SHALL be reported `W_CARRY_U
 - **THEN** the packet build reports `W_CARRY_UNMATCHED` naming RULE-040 and `skip`
 
 ### Requirement: Prior target judgments are flagged
-For a handed-off run A, a run B packet item SHALL flag each matching run A key that run A's target classifies `refuted`, `correction`, or `evidence-only`, and SHALL flag a run A hand-added key whose citation matches the run B rule; no judgment SHALL be recorded as an answer.
+For a handed-off run A, a run B packet item SHALL flag each matching run A key that run A's target classifies `refuted`, `correction`, or `evidence-only`, and SHALL flag a run A hand-added key whose citation matches the run B rule; no judgment SHALL be recorded as an answer. A derived key that the operator moved from one port change to another SHALL be judged by the change that holds it now: it SHALL NOT be flagged as refuted or as added by hand.
 
 #### Scenario: A refutation travels as a flag
 - **WHEN** run A's operator refuted RULE-033 in the target and run B's RULE-029 cites the same lines
@@ -92,6 +92,10 @@ For a handed-off run A, a run B packet item SHALL flag each matching run A key t
 #### Scenario: A hand-added rule is found again
 - **WHEN** run A's target holds hand key `derive-article-favorites/h1` citing `models.py:103-110` and run B's RULE-044 cites `models.py:104-110`
 - **THEN** RULE-044's packet item says run B found what run A's operator added by hand
+
+#### Scenario: A rule moved between port changes
+- **WHEN** run A's operator moved RULE-001's requirement and entry from `derive-setup` to `derive-alpha`, unedited, and run B's RULE-002 cites the same lines
+- **THEN** RULE-002's packet item carries no refuted flag and no added-by-hand flag
 
 ### Requirement: An unreadable prior target is a warning
 When run A has a handoff record but its target cannot be read, the carry SHALL warn `W_CARRY_TARGET_UNREAD` and SHALL still carry run A's answers.

@@ -47,5 +47,5 @@ all gate-passed.
 - **THEN** the named first implementable change is the first one in index order whose dependencies are all gate-passed
 
 #### Scenario: A frozen checklist does not go stale
-- **WHEN** `derive-alpha` was prepared and handed off after this change, and a repaired change `derive-aaa` is later prepared and sorts before it in `INDEX.md`
+- **WHEN** `derive-alpha` was prepared and handed off, and a repaired change `derive-aaa` is later prepared and sorts before it in `INDEX.md`
 - **THEN** alpha's acceptance checklist, in the run and in the target, still states its dependencies correctly and names no index position
