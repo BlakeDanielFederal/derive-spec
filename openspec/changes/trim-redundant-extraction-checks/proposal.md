@@ -49,11 +49,19 @@ same. What changes is how many calls and how many file reads it takes to get the
   deterministic and recorded on the card.
 - The three prompt pins (referee, fidelity, compliance) move on purpose; extractor and
   lens prompts and keys are unchanged.
+- **Cost by template** in PIPELINE_REPORT.md and `ds2 status`: calls, repairs and cost
+  per call template from the journal, so the expected effect (D8) is checked on the
+  next real run without a script.
+- **Referee default batch of 6** (was 8): each card now carries its excerpt, so the
+  default shrinks a little; `referee_batch_size` stays tunable.
+- **A one-time warning on a mid-panel resume**: a run whose journal holds per-rule
+  compliance results under the old keys warns `W_PANEL_REKEYED` once and re-runs the
+  panel; nothing is replayed from the old keys.
 
 Out of scope: data objects stay a separate pass; deterministic propose-stage drafts
 (dropped by the user); a replay shim for per-rule panel results already journaled —
 new runs only, finished stages never re-run, a run stopped mid-extract re-spends its
-panel and referee calls once (D7). Design decisions D1–D8.
+panel and referee calls once with a warning (D7, D11). Design decisions D1–D11.
 
 ## Capabilities
 
@@ -65,6 +73,8 @@ _None._
   survivors, cited lines embedded in referee and fidelity prompts, the two card
   coercions.
 - `runner-calls`: repair reasons journaled on every result record.
+- `run-report`: calls, repairs and cost per template in the report and status payload.
+- `run-lifecycle`: the one-time `W_PANEL_REKEYED` warning on a mid-panel resume.
 
 ## Impact
 

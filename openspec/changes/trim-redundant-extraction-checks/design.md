@@ -38,6 +38,10 @@
 
 ## Decisions
 
+User-confirmed 2026-11-08: D1 fixed cap of 32; D3 demoted rules keep their confidence;
+D4 ±3 lines inside the RULE fence; D5 error lines only; plus D9–D11 below, chosen over
+the drafted defaults.
+
 **D1 — One compliance call over all P0 cards; verdicts by `ruleRef`.**
 `compliance_call(rules)` renders `p0_compliance.md` with the cards fenced and numbered
 (`_rule_block(full=True)` each, like consolidation) and validates
@@ -98,6 +102,24 @@ calls, ~$5.6 → ~$1.0; referee/fidelity tool reads mostly gone; one lens re-min
 avoided wherever the two coerced validators were the cause. The catalog's rules,
 priorities and confidences are unchanged by construction (D2 removes one evidence-free
 demotion path, which may *raise* a confidence that compliance alone had lowered).
+
+**D9 — Cost by template in the report and status.** `report.render_report` and the
+`status` payload read the journal's result records joined to their call records and
+show, per template: calls, replayed, repaired, cost. This is how D8 gets checked after
+the next real run. Rejected: an ad-hoc script (measured twice already this way; it
+should be a product surface).
+
+**D10 — Referee default batch 6.** `ExtractConfig.referee_batch_size` default 8 → 6 so
+the excerpt-bearing cards keep the referee prompt about the size it is today; the
+knob and its 1–32 bounds are unchanged; README and the example config follow. Two more
+referee calls on a Flask-sized run, each smaller.
+
+**D11 — Warn once on a mid-panel resume.** At the start of `_p0_panel`, if the journal
+holds a call record labelled `p0:<name>:j1` (the old per-rule compliance key), extract
+records `W_PANEL_REKEYED` once ("journaled per-rule P0 panel results were not reusable;
+the panel runs again") and proceeds. No result is read from the old keys. Rejected: a
+replay shim mapping old `j1` verdicts into the batch (more code for runs stopped in a
+~2-minute window).
 
 ## Risks / Trade-offs
 
