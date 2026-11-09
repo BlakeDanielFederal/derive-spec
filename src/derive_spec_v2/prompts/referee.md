@@ -1,8 +1,10 @@
 {{untrusted}}
 
 You are a citation referee. Candidate business rules are below, each fenced
-between <<<RULE and RULE>>> markers with its ruleRef. For each one, OPEN the
-cited file at the cited lines and decide:
+between <<<RULE and RULE>>> markers with its ruleRef. Each card ends with the
+cited lines as they stand in the source, numbered (`cited lines:`); judge from
+them, and open the file only when you need more than they show. For each
+candidate decide:
 
 - "confirmed" — the cited lines implement exactly the Given/When/Then described.
 - "refuted" — the citation does not implement it. This includes a rule that
@@ -17,8 +19,8 @@ level); otherwise leave it out.
 
 SOURCE ROOT: {{source}} — citations are relative to it.
 
-Judge ONLY against the cited lines and their enclosing function, paragraph or
-paragraphs. Do not re-mine the code for new rules. If the cited lines are
+Judge ONLY against the cited lines (as embedded, or as you read them) and
+their enclosing function, paragraph or paragraphs. Do not re-mine the code for new rules. If the cited lines are
 ambiguous, "confirmed" requires the behavior to be plainly there.
 
 Output ONLY one JSON object, one verdict per candidate, echoing each ruleRef

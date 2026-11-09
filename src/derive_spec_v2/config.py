@@ -46,7 +46,7 @@ class RunnerConfig(BaseModel):
 
 class ExtractConfig(BaseModel):
     batch_size: int = 8  # extractor calls per ordered barrier; plugin cap 16
-    referee_batch_size: int = 8  # rules per referee call; 1 reproduces plugin fidelity
+    referee_batch_size: int = 6  # rules per referee call (cards carry their cited lines); 1 = plugin fidelity
     max_rounds: int = 2  # lens mode; plugin cap 8
     # Slice a big estate: a glob matched against shard names and file paths
     # (a plain name also matches what lies beneath it). Empty = whole tree.

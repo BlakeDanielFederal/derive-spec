@@ -17,10 +17,10 @@
 
 ## 3. Cited-line excerpts (D4)
 
-- [ ] 3.1 Add `cited_excerpt(root, citation, context=3) -> str` in `extract/pipeline.py` (or a small `extract/excerpt.py`): numbered lines clamped to the file, replacement decoding, one-line note for a missing/unreadable file or an out-of-range start; verify unit tests for the middle of a file, the first lines, past EOF, a missing file, and a line holding `RULE>>>`.
-- [ ] 3.2 Extend `_rule_block(…, excerpt: str | None)` to append `cited lines:` and the excerpt inside the fence, and pass it from `referee_call`; update `referee.md` to say the lines are below and the file is the fallback; update the referee pin in `tests/test_prompts.py` on purpose; verify the rendered referee prompt holds the numbered lines inside the RULE fence and no fence marker from the source survives.
-- [ ] 3.3 Change `ExtractConfig.referee_batch_size` default to 6 (bounds unchanged) and update README and `derive-spec.yaml.example` (D10); verify the config default test and that a 13-rule stub run issues three referee calls.
-- [ ] 3.4 Green gate: `uv run pytest -q tests/test_extract*.py tests/test_prompts.py tests/test_config*.py`.
+- [x] 3.1 Add `cited_excerpt(root, citation, context=3) -> str` in `extract/pipeline.py` (or a small `extract/excerpt.py`): numbered lines clamped to the file, replacement decoding, one-line note for a missing/unreadable file or an out-of-range start; verify unit tests for the middle of a file, the first lines, past EOF, a missing file, and a line holding `RULE>>>`.
+- [x] 3.2 Extend `_rule_block(…, excerpt: str | None)` to append `cited lines:` and the excerpt inside the fence, and pass it from `referee_call`; update `referee.md` to say the lines are below and the file is the fallback; update the referee pin in `tests/test_prompts.py` on purpose; verify the rendered referee prompt holds the numbered lines inside the RULE fence and no fence marker from the source survives.
+- [x] 3.3 Change `ExtractConfig.referee_batch_size` default to 6 (bounds unchanged) and update README and `derive-spec.yaml.example` (D10); verify the config default test and that a 13-rule stub run issues three referee calls.
+- [x] 3.4 Green gate: `uv run pytest -q tests/test_extract*.py tests/test_prompts.py tests/test_config*.py`.
 
 ## 4. The P0 panel (D1, D2, D3)
 

@@ -13,6 +13,7 @@ def test_defaults_are_sane() -> None:
     cfg = Config()
     assert cfg.runner.type == "claude"
     assert cfg.extract.batch_size == 8
+    assert cfg.extract.referee_batch_size == 6  # trim-redundant-extraction-checks (D10)
     assert cfg.budgets.max_calls == 600
     assert cfg.runner.max_parallel == 4
 

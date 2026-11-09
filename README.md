@@ -670,7 +670,7 @@ runner:
   env: {}               # merged over the process environment for runner calls
 extract:
   batch_size: 8         # extractor calls per barrier (max 16)
-  referee_batch_size: 8 # rules per referee call (1 = one-call-per-rule fidelity)
+  referee_batch_size: 6 # rules per referee call (1 = one-call-per-rule fidelity)
   max_rounds: 2         # lens-mode rounds on tiny estates (max 8)
   module_pattern: ""    # slice the estate (the --pattern flag)
 budgets:

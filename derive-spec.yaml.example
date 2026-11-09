@@ -35,8 +35,9 @@ extract:
   # extractor calls per ordered barrier (plugin cap: 16)
   batch_size: 8
   # rules per referee call — 1 reproduces the plugin's one-agent-per-rule
-  # fidelity at 8x the cost; 8 is the default compromise
-  referee_batch_size: 8
+  # fidelity at 6x the cost; 6 is the default compromise (each card carries its
+  # cited lines, so the prompt stays about the size it was at 8)
+  referee_batch_size: 6
   # lens-mode rounds on tiny estates (< 30 source files); loop-until-dry stops
   # earlier; plugin cap: 8
   max_rounds: 2

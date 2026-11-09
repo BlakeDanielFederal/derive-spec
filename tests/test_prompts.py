@@ -50,6 +50,7 @@ TEMPLATES = sorted(p.name for p in files("derive_spec_v2.prompts").iterdir() if 
 # add-test-first-port-closure (D11): extract_module/extract_lens ask for `anchor` and referee.md for
 # `correctedAnchor` — the three renderings and the extractor/lens/referee call keys changed once.
 # (D12): artifact_tasks.md drafts test-first per key — its rendering changed once too.
+# trim-redundant-extraction-checks (D4): referee.md judges from embedded cited lines — re-keyed once.
 RENDERED_BEFORE = {
     "artifact_design.md": "5345ddd99a81b5f253704b809a383d44b8e917176a239a977d161791d40f354c",
     "artifact_proposal.md": "a2857371cb439e0e8c79e438f3ae7d69b862feb428ffc451e7fff3a7aa67a7e7",
@@ -63,7 +64,7 @@ RENDERED_BEFORE = {
     "group_rules.md": "8e10cc90677834dd78fa5a3cbd2479b16c9ddf3c0ab6c6e0ee0a87d9261a6c61",
     "p0_compliance.md": "79d84d4bf6869125982bdb5752250d959dfd3385f324693b820d8cc0a61e3b86",
     "p0_fidelity.md": "6664b03671476ef3686629374bbd7302fa75286df23f9802aa5b3e33803ae105",
-    "referee.md": "6b9fd8d65b0f77ecb90bf9e8997cf92c786b6c342732547522a77b0a7cfccb80",
+    "referee.md": "975abe51a624b428091ddafdda1b3d919b9aea22d1f58cec61720c9500f2aa07",
     "repair_schema.md": "55501c9bae21ee7527b54e372386ee93f7f304fab9bffa9600471ac5b789fae1",
     "untrusted.md": "d8f10a6bdbba36e758846111dfef727fa7bf5f2225f0514cb2810e88a6383df8",
 }
@@ -267,7 +268,7 @@ PROMPTS_BEFORE = {
     "extractor": "4731f5b931ad372c1bd1de7900a9be6b62d5a7193ea251d48b79e25330721367",
     "lens-round-1": "6c613ba20595a02df608d0d5e573fdaf32cb58aa7a954231ed0a038b06cbfbb4",
     "data-objects-empty": "e704674eb8339adb63a42909c40e5e4c11769bd6d39319a5d8d8421cf01d56a4",
-    "referee": "759be9fe0755d12494e8d1161f2565d2abdb4f1ee464405b1f86984da412a998",
+    "referee": "47fc4e2ba38c15320715c4f1e33f081f42bfbbc94fb6691677f3b86ceda8c4ae",
     "p0": "ea13a9abe42948210cf2fce38493003038b78c768f66ab3cb5f77ccdf907579f",
     "rule-card": "ca59a1ef673e05920d9eba9022487a172f59096c942281181826f7b618a1649a",
 }

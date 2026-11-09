@@ -23,6 +23,7 @@ from typing import Any
 from derive_spec_v2.budgets import Budgets
 from derive_spec_v2.config import Config
 from derive_spec_v2.extract.catalog import Catalog, renderer_sort_key, rule_ref
+from derive_spec_v2.extract.excerpt import cited_excerpt
 from derive_spec_v2.extract.render import (
     BUSINESS_RULES_FILENAME,
     DATA_OBJECTS_FILENAME,
@@ -137,7 +138,7 @@ def _sorted_walk_key(item: tuple[str, str]) -> tuple[tuple[int, str], ...]:
 # prompt/call builders
 
 
-def _rule_block(rule: RuleCard, *, full: bool = False) -> str:
+def _rule_block(rule: RuleCard, *, full: bool = False, excerpt: str | None = None) -> str:
     lines = [
         f"ruleRef: {rule_ref(rule)}",
         f"name: {rule.name}",
@@ -159,6 +160,8 @@ def _rule_block(rule: RuleCard, *, full: bool = False) -> str:
         lines.append(f"confidence: {rule.confidence}")
         if rule.smeQuestion:
             lines.append(f"smeQuestion: {rule.smeQuestion}")
+    if excerpt is not None:  # the cited lines, read by ds2 (D4); inside the fence: mined text is data
+        lines += ["cited lines:", excerpt]
     return fence("RULE", "\n".join(lines))
 
 
@@ -236,7 +239,7 @@ def lens_call(
 
 
 def referee_call(rules: list[RuleCard], source: Path, cfg: Config) -> RunnerCall:
-    blocks = "\n\n".join(_rule_block(rule) for rule in rules)
+    blocks = "\n\n".join(_rule_block(rule, excerpt=cited_excerpt(source, rule.source)) for rule in rules)
     prompt = render("referee.md", untrusted=untrusted_block(), source=str(source), rules=blocks)
     return _call(
         "referee", prompt, {"refs": [rule_ref(r) for r in rules]}, source, cfg, RefereeBatch, "referee"
