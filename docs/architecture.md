@@ -216,6 +216,28 @@ flowchart LR
     HP --> FX["fix-review-findings<br/>change 10 — APPLIED & ARCHIVED<br/>7 new main specs · ~68 review bugs"]
     FX --> TF["add-test-first-port-closure<br/>change 11 — APPLIED & ARCHIVED<br/>openspec/specs/test-plan-ledger (new) · legacy-port v2 (test-plan + verify artifacts) · closed = verdicts + proven rows · legacyCommit · anchors"]
     TF --> TR["trim-redundant-extraction-checks<br/>change 12 — APPLIED & ARCHIVED<br/>rule-extraction + runner-calls + run-report + run-lifecycle (merged deltas) · one compliance call · fidelity for survivors · cited lines embedded · repairs journaled"]
+    TR -.-> LR["add-legacy-reference-in-specs<br/>PROPOSED (branch add-legacy-reference-in-specs)<br/>change-drafting + handoff-reconciliation + legacy-port-schema (deltas) · **Legacy**: line per key · W_SPEC_CITATION_DRIFT"]
+```
+
+### Legacy reference lines in specs (proposed — branch `add-legacy-reference-in-specs`)
+
+Each drafted requirement gains one `**Legacy**:` line per key (citation, anchor,
+other sightings), written by ds2 from the catalog after the specs call returns.
+openspec reads bold-label lines as metadata, so the line is outside requirement
+text; ds2 strips it from every prompt copy, so no call key moves and a redraft
+replays for free; reconcile leaves it out of the compared text and warns
+`W_SPEC_CITATION_DRIFT` when a target's line disagrees with its acceptance entry.
+
+```mermaid
+flowchart LR
+    CAT["rule cards<br/>source · anchor · alsoCited"] --> ST["stamp after each<br/>specs draft"]
+    DR["specs drafting call"] --> ST --> SPEC["spec.md<br/>**Legacy**: line per key"]
+    SPEC -->|"strip"| TP["tasks prompt<br/>(key unchanged)"]
+    SPEC --> OV["openspec validate<br/>(metadata, not text)"]
+    SPEC -->|"handoff export"| TGT["target spec"]
+    TGT --> RC["reconcile<br/>line outside compared text"]
+    ACC["tests/acceptance.md<br/>Citation · Also cited"] --> RC
+    RC -->|"ranges differ"| W["W_SPEC_CITATION_DRIFT"]
 ```
 
 ### Live extraction tracking (applied — change 5)
