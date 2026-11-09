@@ -105,11 +105,22 @@ class Config(BaseModel):
 
 
 def load_config(path: Path) -> Config:
-    """Load and validate a config file; errors become E_CONFIG findings upstream."""
-    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    """Load and validate a config file; errors become E_CONFIG findings upstream.
+
+    Every failure — unreadable, not YAML, not a mapping, not the config's shape —
+    raises ``ValueError`` naming the file."""
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ValueError(f"{path}: cannot read the config file: {exc}") from exc
+    except yaml.YAMLError as exc:
+        raise ValueError(f"{path}: not valid YAML: {exc}") from exc
     if not isinstance(data, dict):
         raise ValueError(f"{path}: config must be a YAML mapping")
-    return Config.model_validate(data)
+    try:
+        return Config.model_validate(data)
+    except ValueError as exc:  # pydantic's ValidationError
+        raise ValueError(f"{path}: {exc}") from exc
 
 
 def find_config(start: Path) -> Path | None:

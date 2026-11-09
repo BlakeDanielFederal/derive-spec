@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from derive_spec_v2.findings import Finding, render_findings
+from derive_spec_v2.findings import Finding, Level, render_findings
 from derive_spec_v2.models.grouping import GroupingsFile
 from derive_spec_v2.models.rules import RuleCatalog
 from derive_spec_v2.models.state import RunStateDoc
@@ -13,26 +13,97 @@ from derive_spec_v2.textio import one_line, write_text_atomic
 REPORT_FILENAME = "PIPELINE_REPORT.md"
 
 
+GAP_ITEMS_SHOWN = 10
+
+
+def _target_line(state: RunStateDoc) -> str:
+    """Names the stack and says an architecture document was given, whichever was
+    recorded; target-agnostic only when neither was."""
+    stack = state.target.stack if state.target else None
+    architecture = bool(state.target and state.target.architectureMd)
+    if stack and architecture:
+        return f"- target: {one_line(stack, 120)} (a target architecture document was given)"
+    if stack:
+        return f"- target: {one_line(stack, 120)}"
+    if architecture:
+        return "- target: a target architecture document was given (no stack named)"
+    return "- target: not specified (setup package stays target-agnostic)"
+
+
+def _gap_line(catalog: RuleCatalog) -> str | None:
+    """Every recorded coverage gap, counted and named; None when there is none."""
+    coverage = catalog.coverage
+    gaps = [
+        ("never attempted", coverage.skippedModules),
+        ("extractor returned nothing", coverage.failedModules),
+        ("dropped", coverage.droppedModules),
+        ("phases cut short", coverage.skippedPhases),
+        ("P0 unjudged", coverage.p0Unjudged),
+    ]
+    parts = []
+    for label, items in gaps:
+        if not items:
+            continue
+        shown = ", ".join(one_line(item, 80) for item in items[:GAP_ITEMS_SHOWN])
+        more = ", …" if len(items) > GAP_ITEMS_SHOWN else ""
+        parts.append(f"{len(items)} {label} ({shown}{more})")
+    return "- coverage gaps: " + "; ".join(parts) if parts else None
+
+
+def _recorded(entry: dict[str, str | None]) -> Finding:
+    level: Level = "warning" if entry.get("level") == "warning" else "error"
+    return Finding(
+        level,
+        entry.get("code") or "",
+        entry.get("message") or "",
+        element=entry.get("element"),
+        where=entry.get("where"),
+    )
+
+
+def _findings_section(state: RunStateDoc) -> list[str]:
+    """Every stage invocation's recorded findings. The run is called clean only when
+    invocations were recorded and none of them reported a finding."""
+    lines = ["## Findings", ""]
+    reported = [invocation for invocation in state.invocations if invocation.findings]
+    if not state.invocations:
+        return [
+            *lines,
+            "None recorded: no stage invocation of this run has recorded its findings (one was "
+            "stopped mid-stage, or the state was written before findings were recorded).",
+            "",
+        ]
+    if not reported:
+        return [*lines, "None — the run was clean.", ""]
+    for invocation in reported:
+        lines += [
+            f"### `ds2 {one_line(invocation.command, 120)}` at {invocation.at} "
+            f"({invocation.calls} runner call(s))",
+            "",
+            "```",
+            render_findings([_recorded(entry) for entry in invocation.findings]),
+            "```",
+            "",
+        ]
+    return lines
+
+
 def render_report(
     *,
     state: RunStateDoc,
     catalog: RuleCatalog | None,
     groupings: GroupingsFile | None,
-    findings: list[Finding],
-    calls: int = 0,
 ) -> str:
+    """The report from what the run recorded: the same text at the end of a run,
+    from `ds2 report`, or from a resume over a finished run."""
     lines: list[str] = [f"# Pipeline Report — {one_line(state.system, 80)}", ""]
     lines += [
         f"- run: `{state.runId}` (created {state.created})",
         f"- source: `{state.source}`",
         f"- output: `{state.outputDir}`",
         f"- runner: `{state.runner}`" + (f" (model `{state.model}`)" if state.model else ""),
-        "- target: "
-        + (
-            state.target.stack or "not specified (setup package stays target-agnostic)"
-            if state.target
-            else "not specified (setup package stays target-agnostic)"
-        ),
+        _target_line(state),
+        *([f"- module pattern: `{one_line(state.modulePattern, 120)}`"] if state.modulePattern else []),
         "",
     ]
 
@@ -71,24 +142,8 @@ def render_report(
             f"- last checkpoint: {progress.updatedAt}",
         ]
     if catalog:
-        if (
-            catalog.coverage.skippedModules
-            or catalog.coverage.failedModules
-            or catalog.coverage.skippedPhases
-        ):
-            lines += [
-                "- coverage gaps: "
-                + "; ".join(
-                    f"{len(items)} {label}"
-                    for label, items in [
-                        ("never attempted", catalog.coverage.skippedModules),
-                        ("extractor returned nothing", catalog.coverage.failedModules),
-                        ("phases cut short", catalog.coverage.skippedPhases),
-                        ("P0 unjudged", catalog.coverage.p0Unjudged),
-                    ]
-                    if items
-                )
-            ]
+        if (gap_line := _gap_line(catalog)) is not None:
+            lines.append(gap_line)
         if catalog.injectionFlags:
             lines += [
                 "",
@@ -155,12 +210,15 @@ def render_report(
             *(f"- `{one_line(slug, 80)}`" for slug in state.propose.outOfScope),
         ]
 
-    lines += ["", "## Budgets", "", f"- runner calls: {calls}", ""]
+    lines += [
+        "",
+        "## Budgets",
+        "",
+        f"- runner calls: {state.calls} (the run's total; journal replays are free)",
+        "",
+    ]
 
-    if findings:
-        lines += ["## Findings", "", "```", render_findings(findings), "```", ""]
-    else:
-        lines += ["## Findings", "", "None — the run was clean.", ""]
+    lines += _findings_section(state)
 
     lines += ["## Resume / next steps", ""]
     lines += [

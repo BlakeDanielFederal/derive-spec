@@ -62,9 +62,18 @@ uv run ds2 run /path/to/legacy-repo --pattern 'billing/*'
 ```
 
 An existing output directory is never silently overwritten: `--resume` continues
-a stopped run (or use `ds2 resume <output>`), `--force` starts it over — it deletes
-the run's state and call journal, so every call is paid again, and it is refused
-once the run has been handed off. To re-draft one change, use `propose --redraft`
+a stopped run (or use `ds2 resume <output>`), and `ds2 run|extract --force` starts it
+over. Force moves everything the earlier run generated or recorded into
+`.derive-spec/previous/<old-runId>/` (`-2`, `-3` when taken), keeping relative paths:
+its state, call journal, dispositions, carry table, parity verdicts, everything under
+`analysis/` except your own inputs `analysis/topology.json` and `analysis/depends.json`
+(they stay, so the new run shards and orders the same way), `PIPELINE_REPORT.md`, `DISPOSITION_PACKET.md`,
+`openspec/INDEX.md`, and `openspec/changes/derive-*`. The filled parity adapters
+(`.derive-spec/parity/`) and `openspec/config.yaml` stay. The payload's `movedAside`
+names the directory; nothing is deleted, and every call of the new run is paid again.
+`ds2 group|propose --force` are refused with `E_CONFIG` (one stage cannot be reset in
+an append-only journal), and any `--force` is refused once the run has been handed off
+(`E_HANDOFF_FROZEN`). To re-draft one change, use `propose --only <slug> --redraft`
 (see [Steering a run](#steering-a-run-with-dispositions-optional)).
 
 Output lands in `./derived-specs/<source-name>/` (override with `--output`):
@@ -88,6 +97,7 @@ derived-specs/<system>/
 │   ├── state.json, journal.jsonl     # stage state + call journal (resume)
 │   ├── dispositions.json, parity.json  # recorded answers and verdicts (append-only)
 │   ├── parity/                       # the harness + adapter seams (upgraded while untouched)
+│   ├── previous/<runId>/             # earlier runs `--force` moved aside, paths kept
 │   └── handoff.json                  # what was handed off; its presence freezes the run
 ├── DISPOSITION_PACKET.md       # when you build one
 └── PIPELINE_REPORT.md          # the human record of the run
@@ -105,9 +115,9 @@ ds2 run <source>        the full pipeline (extract → group → propose → rep
 ds2 extract <source>    Stage A alone
 ds2 group <output>      Stage B alone
 ds2 propose <output>    Stage C alone (--only <slug> for one group; add --redraft to draft it again)
-ds2 status <output>     stage statuses, change gates, next command
+ds2 status <output>     stage statuses, change gates, next command (runnable as printed)
 ds2 resume <output>     continue a stopped run (stage states + call journal replay)
-ds2 report <output>     re-render PIPELINE_REPORT.md
+ds2 report <output>     re-render PIPELINE_REPORT.md (every invocation's findings, the call total)
 ds2 doctor              environment checks (python, openspec, runner CLIs)
 ds2 version             print the version
 
@@ -119,8 +129,13 @@ ds2 handoff check <run|target>           classify every edit in the target again
 ```
 
 Every command except `version` takes `--json`. Exit codes: `0` clean · `1` findings or failed
-gates (partial results still produced) · `2` setup error (bad source, no
-shards, missing CLI).
+gates (partial results still produced) · `2` setup error (bad source, no shards, missing
+CLI, an unknown runner, a missing or malformed config file, a run that already exists
+without `--resume`, `--force` on a stage command). A setup error writes no run state,
+and under `--json` it is a JSON payload on stdout whose `findings` name it (`E_CONFIG`,
+`E_SOURCE_MISSING`, …). `ds2 status` warns `W_CATALOG_FOLDED_CONFIRMED` (still exit 0,
+nothing written) when a catalog extracted before merged duplicates were removed lists a
+rule as both folded and confirmed; re-derive for a clean catalog.
 
 ## Autonomy & failure behavior
 
@@ -145,11 +160,21 @@ There are no human gates. Failures degrade, never abort:
   (see [Runners](#runners)).
 
 Resume is exact: every runner call is journaled by a deterministic hash, so
-`ds2 resume` replays completed calls without re-spending them. The hash covers
-the runner and model, so a resume continues on the run's recorded pair; a
-`-r`/`-m` (or a config file that sets them) switches with `W_CONFIG_CHANGED`,
-and calls made under the new pair are paid again. A `--pattern` slice is not
-recorded: resume a sliced run with `ds2 run <source> --pattern '…' --resume`.
+`ds2 resume` replays completed calls without re-spending them. A run records the
+settings its calls depend on — the runner and model (both in the hash), the target
+stack and architecture, and the `--pattern` slice — and a resume keeps each one unless
+it is asked for: a flag, or a value the config file itself sets. An asked-for value
+that differs replaces the recorded one with `W_CONFIG_CHANGED`, and calls made under it
+are paid again. Switching `-r` without `-m` drops the recorded model (it named the old
+runner's model), so the new runner uses its own default, and both changes are warned.
+A target stack or architecture given on resume applies to the changes not drafted yet;
+drafted changes keep their drafts. A run recorded before the pattern was recorded
+resumes over the whole estate, as before. The `next` command `ds2 status` prints
+always carries `--resume`, so it runs as printed. PIPELINE_REPORT.md lists the findings
+every stage invocation recorded in `state.json` and the run's runner-call total,
+whether written at the end of a run or re-rendered by `ds2 report` or a resume; it
+calls the run clean only when no invocation recorded a finding. A gate-failed change
+is reported as `E_GATE_FAILED`.
 
 ## Tracking coverage across runs (the tracker)
 
@@ -230,6 +255,9 @@ prompts now carry the new answers cost tokens (a handed-off run is refused):
 ```bash
 uv run ds2 propose derived-specs/<system> --only <slug> --redraft
 ```
+
+A redraft reopens the propose stage until that change is recorded again, so a
+redraft stopped partway (a runner outage) is finished by `ds2 resume <run-dir>`.
 
 ### Carrying answers to a re-derived run
 

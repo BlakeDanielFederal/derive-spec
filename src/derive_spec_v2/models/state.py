@@ -74,6 +74,17 @@ class ProposeStageState(BaseModel):
     outOfScope: list[str] = Field(default_factory=list)
 
 
+class InvocationRecord(BaseModel):
+    """One stage command over the run (additive): what ran, when, the runner calls it
+    spent (journal replays are free), and the findings it reported — PIPELINE_REPORT.md
+    lists every invocation's findings however often it is re-rendered."""
+
+    command: str
+    at: str
+    calls: int = 0
+    findings: list[dict[str, str | None]] = Field(default_factory=list)
+
+
 class RunStateDoc(BaseModel):
     """``<out>/.derive-spec/state.json`` — the resumable record of one run."""
 
@@ -86,9 +97,14 @@ class RunStateDoc(BaseModel):
     runner: str = ""
     model: str | None = None
     target: TargetInput | None = None
+    # the --pattern slice the run started with ("" = the whole estate); None = recorded
+    # before D27, which also means the whole estate. A resume keeps it unless asked.
+    modulePattern: str | None = None
     sourceSnapshot: SourceSnapshot = Field(default_factory=SourceSnapshot)
     extract: ExtractStageState = Field(default_factory=ExtractStageState)
     group: GroupStageState = Field(default_factory=GroupStageState)
     propose: ProposeStageState = Field(default_factory=ProposeStageState)
     openItems: list[str] = Field(default_factory=list)
-    findings: list[dict[str, str | None]] = Field(default_factory=list)
+    findings: list[dict[str, str | None]] = Field(default_factory=list)  # never written; see invocations
+    calls: int = 0  # every runner call the run's stage invocations spent (additive)
+    invocations: list[InvocationRecord] = Field(default_factory=list)  # additive

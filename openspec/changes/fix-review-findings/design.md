@@ -188,7 +188,9 @@ directory exists):
 - `openspec/changes/derive-*` and `openspec/INDEX.md`.
 
 `.derive-spec/parity/`, which holds the filled adapters, and `openspec/config.yaml` stay where
-they are. The payload gains `movedAside`.
+they are. So do the operator's own inputs under `analysis/`, namely `topology.json` (read when
+sharding) and `depends.json` (authored edges); everything else in `analysis/` moves. That
+exception was found during apply. The payload gains `movedAside`.
 
 `ds2 group|propose --force` exit 2 with `E_CONFIG` naming `ds2 run <src> --force` and `propose
 --only <slug> --redraft`. The handed-off check runs first, so `E_HANDOFF_FROZEN` still wins.
@@ -302,6 +304,9 @@ fails, the stage reports `E_GROUP_PARTITION` and is recorded as failed, and `pro
 - **The config:** `write_config` merges `{**existing, "schema", "context", "rules"}`.
 - **Steering:** the steering block is computed once per artifact and passed to the draft and to
   every repair.
+- **A redraft reopens the stage:** found during apply. `--only <slug> --redraft` deletes the
+  change and its record, so an outage partway through left a done stage missing a change. The
+  redraft now marks the propose stage not done until the change is recorded again.
 - **Repairs show the failures:** found during apply. The four drafting templates had no
   `{{feedback}}` placeholder, so a gate repair never showed the model which issues failed; they
   were only part of the call key. The templates gain `{{feedback}}`, rendered as a header

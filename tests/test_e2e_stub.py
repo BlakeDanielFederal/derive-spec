@@ -388,3 +388,224 @@ def test_a_group_with_every_rule_skipped_is_out_of_scope(tmp_path: Path, monkeyp
     report = (output / "PIPELINE_REPORT.md").read_text(encoding="utf-8")
     out_of_scope = report[report.index("## Out of scope") :]
     assert "`payroll-guards`" in out_of_scope.split("\n## ")[0]
+
+
+# ---------------------------------------------------------------------------
+# run lifecycle and report (fix-review-findings group 7)
+
+
+def _outage():  # noqa: ANN202
+    from derive_spec_v2.runner.base import RunnerResult
+
+    return RunnerResult(1, "", "API Error: Request rejected (429) · session usage limit", 0.0)
+
+
+def _tree(root: Path) -> dict[str, str]:
+    return {p.relative_to(root).as_posix(): _sha(p) for p in sorted(root.rglob("*")) if p.is_file()}
+
+
+def _gate_failing_stub() -> StubRunner:
+    stub = make_full_stub()
+    stub.scripts["specs"] = lambda call: {"content": "# Nothing\n\nNo requirements here.\n"}
+    return stub
+
+
+def test_target_inputs_given_on_resume_apply(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    import json
+
+    from derive_spec_v2.state import StateStore
+
+    output = _grouped_run(tmp_path, monkeypatch)
+    architecture = tmp_path / "arch.md"
+    architecture.write_text("# Target\nHexagonal services behind one gateway.\n", encoding="utf-8")
+    stub = make_full_stub()
+    monkeypatch.setattr("derive_spec_v2.cli.get_runner", lambda cfg: stub)
+    argv = ["run", str(FIXTURE), "--output", str(output), "--resume", "--json"]
+    flags = ["--target-stack", "go", "--target-architecture", str(architecture)]
+    result = CliRunner().invoke(app, [*argv, *flags])
+    assert result.exit_code == 0, result.output
+    changed = [f["message"] for f in json.loads(result.stdout)["findings"] if f["code"] == "W_CONFIG_CHANGED"]
+    assert changed == [
+        "target stack changed: none → go",
+        f"target architecture changed: none → {architecture}",
+    ]
+    state = StateStore(output).load()
+    assert state is not None and state.target is not None
+    assert state.target.stack == "go" and state.target.architectureMd == architecture.read_text(
+        encoding="utf-8"
+    )
+    bootstrap = [
+        c.prompt
+        for c in stub.calls
+        if c.template == "proposal" and c.inputs["change"] == "derive-tiny-cobol-setup"
+    ]
+    assert bootstrap and all("go" in p and "Hexagonal services behind one gateway." in p for p in bootstrap)
+
+
+def _stopped_at(stage: str, tmp_path: Path, monkeypatch) -> Path:  # type: ignore[no-untyped-def]
+    output = tmp_path / "derived"
+    cli = CliRunner()
+    if stage == "propose":
+        return _grouped_run(tmp_path, monkeypatch)
+    if stage == "gate":
+        monkeypatch.setattr("derive_spec_v2.cli.get_runner", lambda cfg: _gate_failing_stub())
+        result = cli.invoke(app, ["run", str(FIXTURE), "--output", str(output), "-r", "claude"])
+        assert result.exit_code == 1, result.output
+        return output
+    stub = make_full_stub()
+    if stage == "extract":
+        stub.scripts["extract_lens"] = lambda call: _outage()
+    monkeypatch.setattr("derive_spec_v2.cli.get_runner", lambda cfg: stub)
+    result = cli.invoke(app, ["extract", str(FIXTURE), "--output", str(output), "-r", "claude"])
+    assert result.exit_code == (2 if stage == "extract" else 0), result.output
+    return output
+
+
+@pytest.mark.parametrize("stage", ["extract", "group", "propose", "gate"])
+def test_every_next_step_hint_runs_as_printed(tmp_path: Path, monkeypatch, stage: str) -> None:  # type: ignore[no-untyped-def]
+    import json
+    import shlex
+
+    output = _stopped_at(stage, tmp_path, monkeypatch)
+    cli = CliRunner()
+    status = cli.invoke(app, ["status", str(output), "--json"])
+    assert status.exit_code == 0, status.output
+    hint = json.loads(status.stdout)["next"].split("  #")[0]
+    argv = shlex.split(hint)
+    assert argv[0] == "ds2" and "--resume" in argv, hint
+
+    monkeypatch.setattr("derive_spec_v2.cli.get_runner", lambda cfg: make_full_stub())
+    result = cli.invoke(app, [*argv[1:], "--json"])
+    assert result.exit_code in (0, 1), result.output  # never refused (2)
+    assert "E_CONFIG" not in {f["code"] for f in json.loads(result.stdout)["findings"]}
+
+
+def test_force_moves_the_earlier_run_aside_and_starts_clean(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    import json
+
+    from derive_spec_v2.models.disposition import DispositionEntry, append_entries
+    from derive_spec_v2.state import StateStore
+
+    output = _finished_run(tmp_path, monkeypatch)
+    cli = CliRunner()
+    append_entries(output, [DispositionEntry(ruleId="RULE-002", disposition="skip", note="run-1 decision")])
+    prepared = cli.invoke(app, ["parity", "prepare", str(output), "--json"])
+    assert prepared.exit_code in (0, 1), prepared.output
+    adapters = output / ".derive-spec" / "parity" / "adapters" / "act.py"
+    adapters.write_text(
+        adapters.read_text(encoding="utf-8") + "\n# filled in by the operator\n", encoding="utf-8"
+    )
+    old = StateStore(output).load()
+    assert old is not None
+    before = _tree(output)
+
+    second = make_full_stub()
+    second.scripts["proposal"] = lambda call: {
+        "content": valid_proposal(_cap(call)).replace("derived behaviors", "SECOND-RUN behaviors")
+    }
+    monkeypatch.setattr("derive_spec_v2.cli.get_runner", lambda cfg: second)
+    result = cli.invoke(
+        app, ["run", str(FIXTURE), "--output", str(output), "-r", "claude", "--force", "--json"]
+    )
+    assert result.exit_code == 0, result.output
+    aside = output / ".derive-spec" / "previous" / old.runId
+    assert json.loads(result.stdout)["movedAside"] == str(aside)
+
+    moved_prefixes = (
+        ".derive-spec/state.json",
+        ".derive-spec/journal.jsonl",
+        ".derive-spec/dispositions.json",
+        "analysis/",
+        "PIPELINE_REPORT.md",
+        "openspec/INDEX.md",
+        "openspec/changes/derive-",
+    )
+    moved = {
+        rel: sha
+        for rel, sha in before.items()
+        if rel.startswith(moved_prefixes) and not rel.endswith(".lock")
+    }
+    assert ".derive-spec/dispositions.json" in moved and "openspec/INDEX.md" in moved
+    assert {rel: _sha(aside / rel) for rel in moved} == moved  # every moved file keeps its sha256
+    stayed = {rel: sha for rel, sha in before.items() if rel.startswith(".derive-spec/parity/")}
+    assert stayed and {rel: _sha(output / rel) for rel in stayed} == stayed  # the filled adapters stay
+    assert (output / "openspec" / "config.yaml").is_file()
+
+    # the new run drafted for itself: its own propose calls, no earlier answer, no earlier draft
+    assert {c.inputs["change"] for c in second.calls if c.phase == "propose"} == {
+        "derive-payroll-guards",
+        "derive-tiny-cobol-setup",
+    }
+    assert not (output / ".derive-spec" / "dispositions.json").exists()
+    assert not any("run-1 decision" in c.prompt for c in second.calls)
+    for change in ("derive-payroll-guards", "derive-tiny-cobol-setup"):
+        proposal = output / "openspec" / "changes" / change / "proposal.md"
+        assert "SECOND-RUN" in proposal.read_text(encoding="utf-8")
+
+    # a second force onto a taken directory (same-second run ids) gets the -2 suffix
+    state = StateStore(output).load()
+    assert state is not None
+    state.runId = old.runId
+    StateStore(output).save(state)
+    monkeypatch.setattr("derive_spec_v2.cli.get_runner", lambda cfg: make_full_stub())
+    again = cli.invoke(
+        app, ["run", str(FIXTURE), "--output", str(output), "-r", "claude", "--force", "--json"]
+    )
+    assert again.exit_code == 0, again.output
+    assert json.loads(again.stdout)["movedAside"] == str(
+        output / ".derive-spec" / "previous" / f"{old.runId}-2"
+    )
+    assert {rel: _sha(aside / rel) for rel in moved} == moved  # the first set is untouched
+
+
+def test_a_re_rendered_report_keeps_the_findings_and_the_call_total(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    stub = _gate_failing_stub()
+    monkeypatch.setattr("derive_spec_v2.cli.get_runner", lambda cfg: stub)
+    output = tmp_path / "derived"
+    cli = CliRunner()
+    result = cli.invoke(app, ["run", str(FIXTURE), "--output", str(output), "-r", "claude"])
+    assert result.exit_code == 1, result.output
+    assert "E_GATE_FAILED" in result.output
+
+    for again in (["report", str(output)], ["resume", str(output)]):
+        rendered = cli.invoke(app, again)
+        assert rendered.exit_code in (0, 1), rendered.output
+        report = (output / "PIPELINE_REPORT.md").read_text(encoding="utf-8")
+        assert "E_GATE_FAILED" in report
+        assert f"- runner calls: {len(stub.calls)} " in report
+        assert "the run was clean" not in report
+
+
+def test_an_outage_mid_redraft_leaves_a_run_resume_finishes(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    import json
+
+    from derive_spec_v2.models.disposition import DispositionEntry, append_entries
+    from derive_spec_v2.state import StateStore
+
+    output = _finished_run(tmp_path, monkeypatch)
+    cli = CliRunner()
+    append_entries(
+        output, [DispositionEntry(ruleId="RULE-002", disposition="change", note="cap the deduction at 600")]
+    )
+    down = make_full_stub()
+    down.scripts["design"] = lambda call: _outage()  # the steered design is a new call: it meets the outage
+    monkeypatch.setattr("derive_spec_v2.cli.get_runner", lambda cfg: down)
+    redraft = cli.invoke(app, ["propose", str(output), "--only", "payroll-guards", "--redraft", "--json"])
+    assert redraft.exit_code == 2, redraft.output
+    assert "E_RUNNER_UNAVAILABLE" in {f["code"] for f in json.loads(redraft.stdout)["findings"]}
+
+    status = json.loads(cli.invoke(app, ["status", str(output), "--json"]).stdout)
+    assert status["stages"]["propose"] != "done"
+    assert status["next"] == f"ds2 propose {output} --resume"
+
+    healthy = make_full_stub()
+    monkeypatch.setattr("derive_spec_v2.cli.get_runner", lambda cfg: healthy)
+    resumed = cli.invoke(app, ["resume", str(output), "--json"])
+    assert resumed.exit_code == 0, resumed.output
+    assert healthy.calls and {c.inputs["change"] for c in healthy.calls} == {"derive-payroll-guards"}
+    state = StateStore(output).load()
+    assert state is not None and state.propose.status.value == "done"
+    assert sorted(c.changeId for c in state.propose.changes) == [
+        "derive-payroll-guards",
+        "derive-tiny-cobol-setup",
+    ]

@@ -10,21 +10,29 @@ report, honoring stage state so a stopped run resumes with
 from __future__ import annotations
 
 import json
+import re
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
+from typing import NoReturn, get_args
 
 import typer
 
 from derive_spec_v2 import __version__
 from derive_spec_v2.budgets import Budgets
-from derive_spec_v2.config import Config, find_config, load_config
+from derive_spec_v2.config import Config, RunnerType, find_config, load_config
 from derive_spec_v2.doctor import run_doctor
-from derive_spec_v2.findings import Finding, error, render_findings
+from derive_spec_v2.findings import Finding, error, render_findings, warning
 from derive_spec_v2.models.grouping import GroupingsFile
 from derive_spec_v2.models.handoff import is_handed_off, resolve_run_dir
-from derive_spec_v2.models.rules import RuleCatalog
-from derive_spec_v2.models.state import RunStateDoc, SourceSnapshot, StageStatus, TargetInput
+from derive_spec_v2.models.rules import RuleCatalog, folded_still_confirmed
+from derive_spec_v2.models.state import (
+    InvocationRecord,
+    RunStateDoc,
+    SourceSnapshot,
+    StageStatus,
+    TargetInput,
+)
 from derive_spec_v2.report import REPORT_FILENAME, render_report, write_report
 from derive_spec_v2.runner import RunnerUnavailable, get_runner
 from derive_spec_v2.state import Journal, StateStore, state_dir
@@ -69,6 +77,14 @@ def _emit(payload: dict, findings: list[Finding], *, as_json: bool, exit_code: i
     raise typer.Exit(exit_code)
 
 
+def _setup_error(code: str, message: str, *, as_json: bool, payload: dict | None = None) -> NoReturn:
+    """A setup error: exit 2 — under --json a payload on stdout whose findings name it."""
+    if as_json:
+        _emit(payload or {}, [error(code, message)], as_json=True, exit_code=2)
+    typer.echo(f"ERROR {code}: {message}", err=True)
+    raise typer.Exit(2)
+
+
 def _load_config(config_path: Path | None) -> Config:
     if config_path is not None:
         return load_config(config_path)
@@ -78,6 +94,103 @@ def _load_config(config_path: Path | None) -> Config:
 
 def _default_output(source: Path) -> Path:
     return Path.cwd() / "derived-specs" / source.name
+
+
+def _load_state(output: Path, *, as_json: bool) -> RunStateDoc | None:
+    """The run's state, or None when it has none; an unreadable one is a setup error."""
+    try:
+        return StateStore(output).load()
+    except (OSError, ValueError) as exc:
+        _setup_error("E_CONFIG", f"unreadable run state in {output}: {exc}", as_json=as_json)
+
+
+def _require_state(output: Path, *, as_json: bool) -> RunStateDoc:
+    state = _load_state(output, as_json=as_json)
+    if state is None:
+        _setup_error(
+            "E_CONFIG", f"no run state in {output}", as_json=as_json, payload={"output": str(output)}
+        )
+    return state
+
+
+RUNNER_TYPES: tuple[str, ...] = get_args(RunnerType)
+
+# What `ds2 run|extract --force` moves aside (D11): everything the earlier run generated
+# or recorded. The filled parity adapters (.derive-spec/parity/) and openspec/config.yaml
+# stay where they are; openspec/changes/derive-* is added by glob.
+MOVED_ASIDE = (
+    ".derive-spec/state.json",
+    ".derive-spec/journal.jsonl",
+    ".derive-spec/dispositions.json",
+    ".derive-spec/carry.json",
+    ".derive-spec/parity.json",
+    "PIPELINE_REPORT.md",
+    "DISPOSITION_PACKET.md",
+    "openspec/INDEX.md",
+)
+PREVIOUS_DIRNAME = "previous"
+# the operator's own inputs under analysis/ stay where the new run reads them (like the
+# parity adapters): the module map sharding reads, and the authored dependency edges
+KEPT_ANALYSIS_INPUTS = frozenset({"topology.json", "depends.json"})
+
+
+def _move_aside(output: Path, run_id: str) -> Path | None:
+    """Move the earlier run's files into ``.derive-spec/previous/<runId>/`` (``-2``,
+    ``-3`` when that directory exists), keeping their relative paths, so a forced
+    restart starts clean and loses no recorded answer. None when nothing was there."""
+    present = [output / rel for rel in MOVED_ASIDE if (output / rel).exists()]
+    analysis = output / "analysis"
+    if analysis.is_dir():
+        present += sorted(p for p in analysis.iterdir() if p.name not in KEPT_ANALYSIS_INPUTS)
+    present += sorted((output / "openspec" / "changes").glob("derive-*"))
+    if not present:
+        return None
+    name = re.sub(r"[^A-Za-z0-9._-]", "_", run_id).strip(".") or "run"
+    base = state_dir(output) / PREVIOUS_DIRNAME
+    dest, suffix = base / name, 1
+    while dest.exists():
+        suffix += 1
+        dest = base / f"{name}-{suffix}"
+    for path in present:
+        target = dest / path.relative_to(output)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        path.replace(target)
+    return dest
+
+
+def _frozen_message(output: Path) -> str:
+    return (
+        f"{output} was handed off (.derive-spec/handoff.json); its changes are frozen as the "
+        "handoff baseline and nothing was discarded — re-derive into a new output directory "
+        "(--output <new-dir>), or continue with --resume"
+    )
+
+
+def _refuse_stage_force(output: Path, *, as_json: bool) -> NoReturn:
+    """`ds2 group|propose --force` (D11): one stage cannot be reset — its journal lines
+    stay (the journal is append-only). Refused with nothing discarded; a handed-off
+    run keeps its E_HANDOFF_FROZEN."""
+    out = Path(output).expanduser().resolve()
+    if is_handed_off(out):
+        _setup_error("E_HANDOFF_FROZEN", _frozen_message(out), as_json=as_json)
+    state = _load_state(out, as_json=as_json)
+    source = state.source if state is not None else "<src>"
+    _setup_error(
+        "E_CONFIG",
+        "--force cannot reset one stage (the journal is append-only); nothing was discarded. "
+        f"`ds2 run {source} --output {out} --force` starts the whole run over (the earlier run "
+        f"moves aside under .derive-spec/{PREVIOUS_DIRNAME}/), and `ds2 propose {out} --only <slug> "
+        "--redraft` re-drafts one change",
+        as_json=as_json,
+    )
+
+
+def _model_name(model: str | None) -> str:
+    return model or "the runner's default"
+
+
+def _pattern_name(pattern: str | None) -> str:
+    return repr(pattern) if pattern else "the whole estate"
 
 
 def _prepare(
@@ -92,19 +205,31 @@ def _prepare(
     pattern: str | None = None,
     resume: bool,
     force: bool,
-) -> tuple[Config, Path, Path, Journal, Budgets, RunStateDoc, list[Finding]]:
-    """Resolve config, runner, state, journal, budgets. Raises typer.Exit(2) on setup errors."""
+    json_output: bool = False,
+) -> tuple[Config, Path, Path, Journal, Budgets, RunStateDoc, list[Finding], Path | None]:
+    """Resolve config, runner, state, journal, budgets. Setup errors exit 2 (a JSON
+    payload under --json) before any run state is written. The last element is where
+    `--force` moved an earlier run aside (D11), or None."""
     findings: list[Finding] = []
     try:
         cfg = _load_config(config_path)
     except (OSError, ValueError) as exc:
-        typer.echo(f"ERROR E_CONFIG: {exc}", err=True)
-        raise typer.Exit(2) from exc
+        _setup_error("E_CONFIG", str(exc), as_json=json_output)
     # asked for = a flag, or a value the config file itself sets (not a model default);
-    # an existing run keeps its recorded runner/model unless one is asked for
+    # an existing run keeps its recorded runner, model, target inputs, and module
+    # pattern unless one is asked for (D12, D27)
     runner_asked = bool(runner) or "type" in cfg.runner.model_fields_set
     model_asked = bool(model) or "model" in cfg.runner.model_fields_set
+    pattern_asked = bool(pattern) or "module_pattern" in cfg.extract.model_fields_set
+    stack_asked = bool(target_stack) or "stack" in cfg.target.model_fields_set
+    architecture_asked = target_architecture is not None or "architecture" in cfg.target.model_fields_set
     if runner:
+        if runner not in RUNNER_TYPES:
+            _setup_error(
+                "E_CONFIG",
+                f"unknown runner '{runner}' (one of {'|'.join(RUNNER_TYPES)})",
+                as_json=json_output,
+            )
         cfg.runner.type = runner  # type: ignore[assignment]
     if model:
         cfg.runner.model = model
@@ -119,47 +244,39 @@ def _prepare(
         source = cfg.source
     if source is None and output is not None:
         # a stage command over an existing run: the run remembers its source
-        remembered = StateStore(Path(output).expanduser().resolve()).load()
+        remembered = _load_state(Path(output).expanduser().resolve(), as_json=json_output)
         if remembered is not None:
             source = Path(remembered.source)
     if source is None:
-        typer.echo("ERROR E_CONFIG: no source repository given (argument or config)", err=True)
-        raise typer.Exit(2)
+        _setup_error("E_CONFIG", "no source repository given (argument or config)", as_json=json_output)
     source = Path(source).expanduser().resolve()
     if output is None:
         output = cfg.output_dir or _default_output(source)
     output = Path(output).expanduser().resolve()
 
-    store = StateStore(output)
-    existing = store.load()
-    if existing is not None and not resume:
-        if force and is_handed_off(output):
-            typer.echo(
-                f"ERROR E_HANDOFF_FROZEN: {output} was handed off (.derive-spec/handoff.json); its "
-                "changes are frozen as the handoff baseline and nothing was discarded — re-derive "
-                "into a new output directory (--output <new-dir>), or continue with --resume",
-                err=True,
-            )
-            raise typer.Exit(2)
-        if force:
-            (state_dir(output) / "state.json").unlink(missing_ok=True)
-            (state_dir(output) / "journal.jsonl").unlink(missing_ok=True)
-            existing = None
-        else:
-            typer.echo(
-                f"ERROR E_CONFIG: {output} already holds a run ({existing.runId}); "
-                "pass --resume to continue it or --force to start over",
-                err=True,
-            )
-            raise typer.Exit(2)
-
     architecture_md = None
     if cfg.target.architecture is not None:
         try:
             architecture_md = Path(cfg.target.architecture).expanduser().read_text(encoding="utf-8")
-        except OSError as exc:
-            typer.echo(f"ERROR E_CONFIG: cannot read --target-architecture: {exc}", err=True)
-            raise typer.Exit(2) from exc
+        except (OSError, UnicodeDecodeError) as exc:
+            _setup_error("E_CONFIG", f"cannot read --target-architecture: {exc}", as_json=json_output)
+
+    store = StateStore(output)
+    existing = _load_state(output, as_json=json_output)
+    moved: Path | None = None
+    if existing is not None and not resume:
+        if force and is_handed_off(output):
+            _setup_error("E_HANDOFF_FROZEN", _frozen_message(output), as_json=json_output)
+        if not force:
+            _setup_error(
+                "E_CONFIG",
+                f"{output} already holds a run ({existing.runId}); pass --resume to continue it or "
+                f"--force to start over (the earlier run moves aside under .derive-spec/{PREVIOUS_DIRNAME}/)",
+                as_json=json_output,
+            )
+        # every check passed: only now does the earlier run move (D11)
+        moved = _move_aside(output, existing.runId)
+        existing = None
 
     if existing is None:
         state = RunStateDoc(
@@ -172,6 +289,7 @@ def _prepare(
             runner=cfg.runner.type,
             model=cfg.runner.model,
             target=TargetInput(stack=cfg.target.stack, architectureMd=architecture_md),
+            modulePattern=cfg.extract.module_pattern,
             sourceSnapshot=SourceSnapshot(),
         )
     else:
@@ -179,40 +297,84 @@ def _prepare(
         # the call hash embeds runner + model: continuing on the recorded pair is what lets
         # the journal replay (a bare `ds2 resume <out>` used to fall back to claude + the
         # CLI's default model, silently re-running every call)
+        switched = runner_asked and bool(state.runner) and cfg.runner.type != state.runner
         if not runner_asked and state.runner:
             cfg.runner.type = state.runner  # type: ignore[assignment]
-        elif state.runner and cfg.runner.type != state.runner:
+        elif switched:
             findings.append(
-                Finding("warning", "W_CONFIG_CHANGED", f"runner changed: {state.runner} → {cfg.runner.type}")
+                warning("W_CONFIG_CHANGED", f"runner changed: {state.runner} → {cfg.runner.type}")
             )
             state.runner = cfg.runner.type
-        if not model_asked:
+        if model_asked or switched:
+            # a runner switch without a model drops the recorded one: it names the old
+            # runner's model, so the new runner gets its own default (D12)
+            if cfg.runner.model != state.model:
+                findings.append(
+                    warning(
+                        "W_CONFIG_CHANGED",
+                        f"model changed: {_model_name(state.model)} → {_model_name(cfg.runner.model)}",
+                    )
+                )
+                state.model = cfg.runner.model
+        else:
             cfg.runner.model = state.model
-        elif cfg.runner.model != state.model:
+        # target inputs asked for on an existing run replace the recorded ones; changes
+        # already drafted keep their drafts (D12)
+        target = state.target or TargetInput()
+        if stack_asked and cfg.target.stack != target.stack:
             findings.append(
-                Finding("warning", "W_CONFIG_CHANGED", f"model changed: {state.model} → {cfg.runner.model}")
+                warning(
+                    "W_CONFIG_CHANGED",
+                    f"target stack changed: {target.stack or 'none'} → {cfg.target.stack or 'none'}",
+                )
             )
-            state.model = cfg.runner.model
+            state.target = target
+            target.stack = cfg.target.stack
+        if architecture_asked and architecture_md != target.architectureMd:
+            given = "a different document" if target.architectureMd else "none"
+            findings.append(
+                warning(
+                    "W_CONFIG_CHANGED",
+                    f"target architecture changed: {given} → {cfg.target.architecture or 'none'}",
+                )
+            )
+            state.target = target
+            target.architectureMd = architecture_md
+        recorded = state.modulePattern or ""
+        if pattern_asked:
+            if cfg.extract.module_pattern != recorded:
+                findings.append(
+                    warning(
+                        "W_CONFIG_CHANGED",
+                        f"module pattern changed: {_pattern_name(recorded)} → "
+                        f"{_pattern_name(cfg.extract.module_pattern)}",
+                    )
+                )
+            state.modulePattern = cfg.extract.module_pattern
+        else:
+            cfg.extract.module_pattern = recorded
 
-    cfg_sha = cfg.model_dump_json(exclude={"source", "output_dir"})
-    if state.configSha256 and state.configSha256 != cfg_sha and not resume:
-        pass  # fresh run anyway
-    state.configSha256 = cfg_sha
+    state.configSha256 = cfg.model_dump_json(exclude={"source", "output_dir"})
 
     output.mkdir(parents=True, exist_ok=True)
     if existing is None:
         store.save(state)  # resumable from its first second: state exists before any call
     journal = Journal(state_dir(output) / "journal.jsonl")
     budgets = Budgets(cfg.budgets)
-    return cfg, source, output, journal, budgets, state, findings
+    return cfg, source, output, journal, budgets, state, findings, moved
 
 
-def _runner_for(cfg: Config):
+def _runner_for(cfg: Config, *, as_json: bool = False):
     try:
         return get_runner(cfg.runner)
     except ValueError as exc:
-        typer.echo(f"ERROR E_CONFIG: {exc}", err=True)
-        raise typer.Exit(2) from None
+        _setup_error("E_CONFIG", str(exc), as_json=as_json)
+    except KeyError:  # a runner type outside the vocabulary (a hand-edited state.json)
+        _setup_error(
+            "E_CONFIG",
+            f"unknown runner '{cfg.runner.type}' (one of {'|'.join(RUNNER_TYPES)})",
+            as_json=as_json,
+        )
 
 
 def _stage_done(state: RunStateDoc, stage: str, resume: bool) -> bool:
@@ -252,9 +414,10 @@ def _run_all_stages(
     state: RunStateDoc,
     resume: bool,
     findings: list[Finding],
+    as_json: bool = False,
 ) -> bool:
     """Run every stage not yet done; True when the runner stopped the run (exit 2)."""
-    runner = _runner_for(cfg)
+    runner = _runner_for(cfg, as_json=as_json)
     from derive_spec_v2.extract.pipeline import run_extract
     from derive_spec_v2.group import run_group
     from derive_spec_v2.propose.pipeline import run_propose
@@ -311,7 +474,36 @@ def _run_all_stages(
     return False
 
 
-def _report_for(output: Path, state: RunStateDoc, findings: list[Finding], calls: int = 0) -> str:
+def _record_invocation(
+    state: RunStateDoc, command: str, budgets: Budgets, findings: list[Finding], store: StateStore
+) -> None:
+    """Persist what this stage invocation spent and reported (additive state fields), so
+    PIPELINE_REPORT.md shows every invocation's findings and the run's call total
+    whenever it is rendered — at the end of a run, by `ds2 report`, or by a resume."""
+    state.calls += budgets.calls
+    state.invocations.append(
+        InvocationRecord(
+            command=command,
+            at=datetime.now(UTC).isoformat(timespec="seconds"),
+            calls=budgets.calls,
+            findings=[finding.to_dict() for finding in findings],
+        )
+    )
+    store.save(state)
+
+
+def _command_line(
+    command: str, *, resume: bool = False, only: str | None = None, redraft: bool = False
+) -> str:
+    return (
+        command
+        + (f" --only {only}" if only else "")
+        + (" --redraft" if redraft else "")
+        + (" --resume" if resume and not redraft else "")
+    )
+
+
+def _report_for(output: Path, state: RunStateDoc) -> str:
     from derive_spec_v2.extract.pipeline import ANALYSIS_SUBDIR
     from derive_spec_v2.group import GROUPINGS_FILENAME, load_catalog
 
@@ -327,7 +519,7 @@ def _report_for(output: Path, state: RunStateDoc, findings: list[Finding], calls
         )
     except (OSError, ValueError):
         pass
-    return render_report(state=state, catalog=catalog, groupings=groupings, findings=findings, calls=calls)
+    return render_report(state=state, catalog=catalog, groupings=groupings)
 
 
 def _exit_code(state: RunStateDoc, findings: list[Finding]) -> int:
@@ -702,8 +894,12 @@ def tracker_init(
 
     source = source.expanduser().resolve()
     if not source.is_dir():
-        typer.echo(f"ERROR E_SOURCE_MISSING: {source} does not exist", err=True)
-        raise typer.Exit(2)
+        _setup_error(
+            "E_SOURCE_MISSING",
+            f"{source} does not exist",
+            as_json=json_output,
+            payload={"source": str(source)},
+        )
     home_path = Path(home).expanduser() if home else DEFAULT_HOME
     home_path.mkdir(parents=True, exist_ok=True)
     toml_path = home_path / TOML_FILENAME
@@ -817,7 +1013,10 @@ def doctor(
     json_output: bool = JsonOpt,
 ) -> None:
     """Check the environment: python, openspec CLI, runner CLIs, config."""
-    cfg = _load_config(config)
+    try:
+        cfg = _load_config(config)
+    except (OSError, ValueError) as exc:
+        _setup_error("E_CONFIG", str(exc), as_json=json_output)
     findings, report = run_doctor(cfg)
     _emit(
         report,
@@ -844,11 +1043,15 @@ def run(
     ),
     config: Path | None = ConfigOpt,
     resume: bool = typer.Option(False, "--resume", help="continue an existing run in the output dir"),
-    force: bool = typer.Option(False, "--force", help="discard an existing run and start fresh"),
+    force: bool = typer.Option(
+        False,
+        "--force",
+        help="start over: the existing run's outputs move aside into .derive-spec/previous/<runId>/",
+    ),
     json_output: bool = JsonOpt,
 ) -> None:
     """The full pipeline: extract → group → propose → report (autonomous)."""
-    cfg, src, out, journal, budgets, state, findings = _prepare(
+    cfg, src, out, journal, budgets, state, findings, moved = _prepare(
         source=source,
         output=output,
         config_path=config,
@@ -859,11 +1062,11 @@ def run(
         pattern=pattern,
         resume=resume,
         force=force,
+        json_output=json_output,
     )
-    stopped = _run_all_stages(cfg, src, out, journal, budgets, state, resume, findings)
-    report_text = _report_for(out, state, findings, budgets.calls)
-    write_report(out, report_text)
-    StateStore(out).save(state)
+    stopped = _run_all_stages(cfg, src, out, journal, budgets, state, resume, findings, as_json=json_output)
+    _record_invocation(state, _command_line("run", resume=resume), budgets, findings, StateStore(out))
+    write_report(out, _report_for(out, state))
     payload = {
         "runId": state.runId,
         "system": state.system,
@@ -876,6 +1079,7 @@ def run(
         "changes": [{"id": c.changeId, "status": c.status} for c in state.propose.changes],
         "outOfScope": state.propose.outOfScope,
         "report": str(out / REPORT_FILENAME),
+        "movedAside": str(moved) if moved else None,
     }
     _emit(payload, findings, as_json=json_output, exit_code=2 if stopped else _exit_code(state, findings))
 
@@ -888,11 +1092,13 @@ def extract(
     model: str | None = ModelOpt,
     config: Path | None = ConfigOpt,
     resume: bool = typer.Option(False, "--resume"),
-    force: bool = typer.Option(False, "--force"),
+    force: bool = typer.Option(
+        False, "--force", help="start over: the existing run's outputs move aside into .derive-spec/previous/"
+    ),
     json_output: bool = JsonOpt,
 ) -> None:
     """Stage A alone: Method-A business-rule extraction."""
-    cfg, src, out, journal, budgets, state, findings = _prepare(
+    cfg, src, out, journal, budgets, state, findings, moved = _prepare(
         source=source,
         output=output,
         config_path=config,
@@ -902,9 +1108,13 @@ def extract(
         target_architecture=None,
         resume=resume,
         force=force,
+        json_output=json_output,
     )
-    runner_obj = _runner_for(cfg)
+    runner_obj = _runner_for(cfg, as_json=json_output)
     from derive_spec_v2.extract.pipeline import run_extract
+
+    store = StateStore(out)
+    command = _command_line("extract", resume=resume)
 
     try:
         outcome = run_extract(
@@ -917,12 +1127,24 @@ def extract(
             state=state,
         )
     except RunnerUnavailable as exc:
-        _stopped_by_runner(exc, findings, StateStore(out), state)
-        _emit({"stopped": "runner unavailable"}, findings, as_json=json_output, exit_code=2)
+        _stopped_by_runner(exc, findings, store, state)
+        _record_invocation(state, command, budgets, findings, store)
+        stopped = {"stopped": "runner unavailable", "movedAside": str(moved) if moved else None}
+        _emit(stopped, findings, as_json=json_output, exit_code=2)
     findings.extend(outcome.findings)
-    StateStore(out).save(state)
-    payload = {"mode": outcome.mode, "shards": len(outcome.shards), "counts": state.extract.counts}
+    _record_invocation(state, command, budgets, findings, store)
+    payload = {
+        "mode": outcome.mode,
+        "shards": len(outcome.shards),
+        "counts": state.extract.counts,
+        "movedAside": str(moved) if moved else None,
+    }
     _emit(payload, findings, as_json=json_output, exit_code=_exit_code(state, findings))
+
+
+STAGE_FORCE_HELP = (
+    "refused: one stage cannot be reset — use `ds2 run <src> --force` or `propose --only <slug> --redraft`"
+)
 
 
 @app.command()
@@ -932,11 +1154,13 @@ def group(
     model: str | None = ModelOpt,
     config: Path | None = ConfigOpt,
     resume: bool = typer.Option(False, "--resume"),
-    force: bool = typer.Option(False, "--force"),
+    force: bool = typer.Option(False, "--force", help=STAGE_FORCE_HELP),
     json_output: bool = JsonOpt,
 ) -> None:
     """Stage B alone: bootstrap-first logical grouping."""
-    cfg, _src, out, journal, budgets, state, findings = _prepare(
+    if force:
+        _refuse_stage_force(Path(output), as_json=json_output)
+    cfg, _src, out, journal, budgets, state, findings, _moved = _prepare(
         source=None,
         output=Path(output),
         config_path=config,
@@ -945,10 +1169,14 @@ def group(
         target_stack=None,
         target_architecture=None,
         resume=resume,
-        force=force,
+        force=False,
+        json_output=json_output,
     )
-    runner_obj = _runner_for(cfg)
+    runner_obj = _runner_for(cfg, as_json=json_output)
     from derive_spec_v2.group import run_group
+
+    store = StateStore(out)
+    command = _command_line("group", resume=resume)
 
     try:
         outcome = run_group(
@@ -961,10 +1189,11 @@ def group(
             state=state,
         )
     except RunnerUnavailable as exc:
-        _stopped_by_runner(exc, findings, StateStore(out), state)
+        _stopped_by_runner(exc, findings, store, state)
+        _record_invocation(state, command, budgets, findings, store)
         _emit({"stopped": "runner unavailable"}, findings, as_json=json_output, exit_code=2)
     findings.extend(outcome.findings)
-    StateStore(out).save(state)
+    _record_invocation(state, command, budgets, findings, store)
     payload = {"groups": state.group.counts}
     _emit(payload, findings, as_json=json_output, exit_code=_exit_code(state, findings))
 
@@ -977,7 +1206,7 @@ def propose(
     only: str | None = typer.Option(None, "--only", help="propose only this group slug"),
     config: Path | None = ConfigOpt,
     resume: bool = typer.Option(False, "--resume"),
-    force: bool = typer.Option(False, "--force"),
+    force: bool = typer.Option(False, "--force", help=STAGE_FORCE_HELP),
     redraft: bool = typer.Option(
         False,
         "--redraft",
@@ -987,6 +1216,8 @@ def propose(
     json_output: bool = JsonOpt,
 ) -> None:
     """Stage C alone: OpenSpec proposal packages (bootstrap change first)."""
+    if force:
+        _refuse_stage_force(Path(output), as_json=json_output)
     if redraft:
         if not only:
             _emit(
@@ -1008,7 +1239,7 @@ def propose(
                 exit_code=2,
             )
         resume = True
-    cfg, _src, out, journal, budgets, state, findings = _prepare(
+    cfg, _src, out, journal, budgets, state, findings, _moved = _prepare(
         source=None,
         output=Path(output),
         config_path=config,
@@ -1017,10 +1248,14 @@ def propose(
         target_stack=None,
         target_architecture=None,
         resume=resume,
-        force=force,
+        force=False,
+        json_output=json_output,
     )
-    runner_obj = _runner_for(cfg)
+    runner_obj = _runner_for(cfg, as_json=json_output)
     from derive_spec_v2.propose.pipeline import propose_refusal, reset_change, run_propose
+
+    store = StateStore(out)
+    command = _command_line("propose", resume=resume, only=only, redraft=redraft)
 
     # a failed group stage, a partial catalog, or an unknown --only slug: refused
     # before --redraft removes anything, with nothing written
@@ -1040,10 +1275,11 @@ def propose(
             only=only,
         )
     except RunnerUnavailable as exc:
-        _stopped_by_runner(exc, findings, StateStore(out), state)
+        _stopped_by_runner(exc, findings, store, state)
+        _record_invocation(state, command, budgets, findings, store)
         _emit({"stopped": "runner unavailable"}, findings, as_json=json_output, exit_code=2)
     findings.extend(outcome.findings)
-    StateStore(out).save(state)
+    _record_invocation(state, command, budgets, findings, store)
     payload = {
         "changes": [{"id": c.changeId, "status": c.status} for c in outcome.changes],
         "outOfScope": outcome.outOfScope,
@@ -1056,13 +1292,9 @@ def report(
     output: Path = typer.Argument(..., help="output workspace"),
     json_output: bool = JsonOpt,
 ) -> None:
-    """Re-render PIPELINE_REPORT.md from the recorded state."""
-    state = StateStore(Path(output)).load()
-    if state is None:
-        typer.echo(f"ERROR E_CONFIG: no run state in {output}", err=True)
-        raise typer.Exit(2)
-    text = _report_for(Path(output), state, [])
-    path = write_report(Path(output), text)
+    """Re-render PIPELINE_REPORT.md from the recorded state (findings and call totals included)."""
+    state = _require_state(Path(output), as_json=json_output)
+    path = write_report(Path(output), _report_for(Path(output), state))
     _emit({"report": str(path)}, [], as_json=json_output)
 
 
@@ -1071,13 +1303,22 @@ def status(
     output: Path = typer.Argument(..., help="output workspace"),
     json_output: bool = JsonOpt,
 ) -> None:
-    """Stage statuses, change gates, journal stats, and the next command."""
+    """Stage statuses, change gates, journal stats, and the next command (writes nothing)."""
     out = Path(output)
-    state = StateStore(out).load()
-    if state is None:
-        typer.echo(f"ERROR E_CONFIG: no run state in {out}", err=True)
-        raise typer.Exit(2)
+    state = _require_state(out, as_json=json_output)
     journal = Journal(state_dir(out) / "journal.jsonl")
+    catalog = _run_catalog(out)
+    findings: list[Finding] = []
+    if catalog is not None and (duplicates := folded_still_confirmed(catalog)):
+        # flagged, never rewritten: renumbering would break every id-keyed record (D2)
+        findings.append(
+            warning(
+                "W_CATALOG_FOLDED_CONFIRMED",
+                f"{len(duplicates)} rule(s) are both folded into another rule and still confirmed "
+                f"(extracted before merged duplicates were removed): {', '.join(duplicates)}; re-derive "
+                "into a new --output, or with `ds2 run --force`, for a clean catalog",
+            )
+        )
     payload = {
         "runId": state.runId,
         "system": state.system,
@@ -1091,22 +1332,28 @@ def status(
             {"id": c.changeId, "status": c.status, "bootstrap": c.bootstrap} for c in state.propose.changes
         ],
         "journal": journal.stats(),
-        "progress": _live_progress(out),
+        "progress": _live_progress(catalog),
         "next": _next_command(state, out),
     }
-    _emit(payload, [], as_json=json_output)
+    _emit(payload, findings, as_json=json_output)
 
 
-def _live_progress(out: Path) -> dict | None:
-    """The extract checkpoint's progress block, when a catalog exists (partial
-    or complete) — `ds2 status` mid-run shows the phase and the counts."""
+def _run_catalog(out: Path) -> RuleCatalog | None:
+    """The run's catalog (a checkpoint or complete), or None when absent or unreadable."""
     from derive_spec_v2.extract.pipeline import ANALYSIS_SUBDIR, RULES_RESULT_FILENAME
 
     try:
-        catalog = RuleCatalog.model_validate_json(
+        return RuleCatalog.model_validate_json(
             (out / ANALYSIS_SUBDIR / RULES_RESULT_FILENAME).read_text(encoding="utf-8")
         )
     except (OSError, ValueError):
+        return None
+
+
+def _live_progress(catalog: RuleCatalog | None) -> dict | None:
+    """The extract checkpoint's progress block, when a catalog exists (partial
+    or complete) — `ds2 status` mid-run shows the phase and the counts."""
+    if catalog is None:
         return None
     if catalog.progress is None:
         return {"partial": catalog.partial}
@@ -1115,12 +1362,14 @@ def _live_progress(out: Path) -> dict | None:
 
 
 def _next_command(state: RunStateDoc, out: Path) -> str:
+    """The next step, runnable as printed over this run: every stage hint continues
+    the existing run (``--resume``), which ds2 refuses to restart without it."""
     if state.extract.status is not StageStatus.DONE:
-        return f"ds2 extract {state.source} --output {out}"
+        return f"ds2 extract {state.source} --output {out} --resume"
     if state.group.status is not StageStatus.DONE:
-        return f"ds2 group {out}"
+        return f"ds2 group {out} --resume"
     if state.propose.status is not StageStatus.DONE:
-        return f"ds2 propose {out}"
+        return f"ds2 propose {out} --resume"
     failed = [c.changeId for c in state.propose.changes if c.status == "gate-failed"]
     if failed:
         return (
@@ -1137,11 +1386,8 @@ def resume(
     config: Path | None = ConfigOpt,
     json_output: bool = JsonOpt,
 ) -> None:
-    """Continue a stopped run from its recorded source and stage states."""
-    state = StateStore(Path(output)).load()
-    if state is None:
-        typer.echo(f"ERROR E_CONFIG: no run state in {output}", err=True)
-        raise typer.Exit(2)
+    """Continue a stopped run from its recorded source, settings, and stage states."""
+    state = _require_state(Path(output), as_json=json_output)
     run(
         source=Path(state.source),
         output=Path(output),

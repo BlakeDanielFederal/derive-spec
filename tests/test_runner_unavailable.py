@@ -330,3 +330,106 @@ def test_an_extract_whose_reply_holds_a_lone_surrogate_completes(tmp_path: Path,
     cards = (output / "analysis" / "BUSINESS_RULES.md").read_text(encoding="utf-8")
     assert "�" in cards
     assert "\\ud83d" not in (output / "analysis" / "rules_result.json").read_text(encoding="utf-8")
+
+
+def test_a_runner_switch_without_a_model_drops_the_recorded_model(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    # D12: `opus` belongs to claude; resumed on codex without -m, codex gets its own default
+    output = _stopped_extract(tmp_path, monkeypatch, "-r", "claude", "-m", "opus")
+    used, payload = _resume_extract(output, monkeypatch, "-r", "codex")
+    assert set(used) == {("codex", None)}
+    assert _changed(payload) == [
+        "runner changed: claude → codex",
+        "model changed: opus → the runner's default",
+    ]
+    state = StateStore(output).load()
+    assert state is not None and (state.runner, state.model) == ("codex", None)
+
+
+# ---------------------------------------------------------------------------
+# D27: the module pattern is recorded
+
+
+def _sliced_estate(tmp_path: Path) -> Path:
+    estate = tmp_path / "estate"
+    for module in ("payroll", "billing"):
+        (estate / module).mkdir(parents=True)
+        (estate / module / f"{module}.py").write_text(
+            "".join(f"def {module}_{n}(x):\n    return x + {n}\n" for n in range(5)), encoding="utf-8"
+        )
+    return estate
+
+
+def _extract_prompts(stub: StubRunner) -> list[str]:
+    return [call.prompt for call in stub.calls if call.phase == "extract"]
+
+
+def _sliced_run(tmp_path: Path, monkeypatch) -> tuple[Path, Path]:  # type: ignore[no-untyped-def]
+    estate = _sliced_estate(tmp_path)
+    down = StubRunner({"extract_lens": lambda call: RATE_LIMITED})
+    monkeypatch.setattr("derive_spec_v2.cli.get_runner", lambda cfg: down)
+    output = tmp_path / "derived"
+    argv = ["run", str(estate), "--output", str(output), "--pattern", "payroll/*", "--json"]
+    stopped = CliRunner().invoke(app, argv)
+    assert stopped.exit_code == 2, stopped.output
+    prompts = _extract_prompts(down)
+    assert prompts and all("payroll/payroll.py" in p and "billing" not in p for p in prompts)
+    return estate, output
+
+
+def test_a_sliced_run_resumed_bare_stays_on_its_slice(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    _estate, output = _sliced_run(tmp_path, monkeypatch)
+    state = StateStore(output).load()
+    assert state is not None and state.modulePattern == "payroll/*"
+
+    still_down = StubRunner({"extract_lens": lambda call: RATE_LIMITED})
+    monkeypatch.setattr("derive_spec_v2.cli.get_runner", lambda cfg: still_down)
+    resumed = CliRunner().invoke(app, ["resume", str(output), "--json"])
+    assert resumed.exit_code == 2, resumed.output
+    assert _changed(json.loads(resumed.stdout)) == []
+    prompts = _extract_prompts(still_down)
+    assert prompts and all("payroll/payroll.py" in p and "billing" not in p for p in prompts)
+
+
+def test_another_slice_asked_for_on_resume_warns_and_is_recorded(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    estate, output = _sliced_run(tmp_path, monkeypatch)
+    down = StubRunner({"extract_lens": lambda call: RATE_LIMITED})
+    monkeypatch.setattr("derive_spec_v2.cli.get_runner", lambda cfg: down)
+    argv = ["run", str(estate), "--output", str(output), "--pattern", "billing/*", "--resume", "--json"]
+    resumed = CliRunner().invoke(app, argv)
+    assert resumed.exit_code == 2, resumed.output
+    assert _changed(json.loads(resumed.stdout)) == ["module pattern changed: 'payroll/*' → 'billing/*'"]
+    state = StateStore(output).load()
+    assert state is not None and state.modulePattern == "billing/*"
+    prompts = _extract_prompts(down)
+    assert prompts and all("billing/billing.py" in p and "payroll" not in p for p in prompts)
+
+    # the config file's extract.module_pattern asks too
+    config = tmp_path / "slice.yaml"
+    config.write_text("extract:\n  module_pattern: payroll/*\n", encoding="utf-8")
+    argv = ["run", str(estate), "--output", str(output), "--config", str(config), "--resume", "--json"]
+    again = CliRunner().invoke(app, argv)
+    assert _changed(json.loads(again.stdout)) == ["module pattern changed: 'billing/*' → 'payroll/*'"]
+
+
+def test_a_state_recorded_before_the_pattern_field_resumes_over_the_whole_estate(  # type: ignore[no-untyped-def]
+    tmp_path: Path, monkeypatch
+) -> None:
+    estate = _sliced_estate(tmp_path)
+    output = tmp_path / "derived"
+    down = StubRunner({"extract_lens": lambda call: RATE_LIMITED})
+    monkeypatch.setattr("derive_spec_v2.cli.get_runner", lambda cfg: down)
+    assert CliRunner().invoke(app, ["run", str(estate), "--output", str(output)]).exit_code == 2
+    state_file = output / ".derive-spec" / "state.json"
+    recorded = json.loads(state_file.read_text(encoding="utf-8"))
+    recorded.pop("modulePattern", None)  # what a state written before D27 holds
+    state_file.write_text(json.dumps(recorded), encoding="utf-8")
+    state = StateStore(output).load()
+    assert state is not None and state.modulePattern is None
+
+    still_down = StubRunner({"extract_lens": lambda call: RATE_LIMITED})
+    monkeypatch.setattr("derive_spec_v2.cli.get_runner", lambda cfg: still_down)
+    resumed = CliRunner().invoke(app, ["resume", str(output), "--json"])
+    assert resumed.exit_code == 2, resumed.output
+    assert _changed(json.loads(resumed.stdout)) == []
+    prompts = _extract_prompts(still_down)
+    assert prompts and all("payroll/payroll.py" in p and "billing/billing.py" in p for p in prompts)

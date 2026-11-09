@@ -94,10 +94,14 @@ def change_id_for(group: Grouping) -> str:
 def reset_change(output_dir: Path, state: RunStateDoc, slug: str) -> str:
     """Forget one drafted change so the next ``run_propose(only=slug)`` drafts it
     again from the current dispositions: its directory and its state entry go;
-    the journal stays, so every call whose prompt is unchanged replays free."""
+    the journal stays, so every call whose prompt is unchanged replays free.
+
+    The stage reopens until the change is recorded again, so a redraft stopped
+    partway (an outage) leaves a run `ds2 resume` finishes (D21)."""
     change_id = f"derive-{slug}"
     shutil.rmtree(output_dir / "openspec" / "changes" / change_id, ignore_errors=True)
     state.propose.changes = [c for c in state.propose.changes if c.changeId != change_id]
+    state.propose.status = StageStatus.PENDING
     return change_id
 
 
@@ -350,6 +354,16 @@ def run_propose(
                 issues=[f"ERROR E_OPENSPEC_MISSING: {exc}"],
             )
             _record_change(state, change)
+        if change.status == "gate-failed":
+            # the gate's own finding: printed, recorded with the invocation, and in the report
+            out.findings.append(
+                error(
+                    "E_GATE_FAILED",
+                    f"{change.changeId}: the gate still fails after {change.gateAttempts} repair(s) "
+                    f"({len(change.issues)} issue(s), listed in the change's gate issues)",
+                    element=change.changeId,
+                )
+            )
         out.changes.append(change)
 
     if only:

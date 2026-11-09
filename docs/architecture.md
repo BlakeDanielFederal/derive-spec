@@ -95,16 +95,60 @@ resume and the journal replays completed calls without re-spawning.
   `ds2 resume <out>` re-runs exactly that call. `state.json` is written at run
   start, so even a run killed mid-stage has `ds2 status` / `ds2 resume`.
 - `ds2 resume <out>` re-enters `ds2 run --resume`. Any existing run continues
-  on its recorded source, target, runner and model (`state.json`): runner and
-  model are in the call hash, so that is what lets the journal replay. Asked
-  for = a `-r`/`-m` flag or a value the config file itself sets
-  (`model_fields_set`); that wins and warns `W_CONFIG_CHANGED`. The `--pattern`
-  slice is NOT recorded: resume a sliced run with `ds2 run <src> --pattern …
-  --resume` (or a `--config` carrying `extract.module_pattern`). Fixed:
-  resume crashed on every run from 5a429ac to dfc82d7; before the restore fix
-  a bare resume fell back to claude + the CLI's default model.
+  on its recorded source, runner, model, target inputs, and module pattern
+  (`state.json`): runner and model are in the call hash, so that is what lets the
+  journal replay. Asked for = a flag or a value the config file itself sets
+  (`model_fields_set`); an asked-for value that differs wins, is recorded, and
+  warns `W_CONFIG_CHANGED` (D12, D27):
+  - a runner switch without a model drops the recorded model (it named the old
+    runner's) — the new runner gets its own default, and both changes are warned;
+  - `--target-stack` / `--target-architecture` replace `state.target`; changes
+    already drafted keep their drafts;
+  - `state.modulePattern` (additive) is the `--pattern` slice recorded at run
+    start (`""` = the whole estate); a state written before the field reads as
+    `None`, which also means the whole estate.
+  Fixed: resume crashed on every run from 5a429ac to dfc82d7; before the restore
+  fix a bare resume fell back to claude + the CLI's default model.
+- Restart: `ds2 run|extract --force` (not handed off) moves every file the
+  earlier run generated or recorded into `.derive-spec/previous/<old-runId>/`
+  (`-2`, `-3` when taken), keeping relative paths — state, journal, dispositions,
+  carry, parity verdicts, `analysis/`, the report, the packet, `openspec/INDEX.md`,
+  `openspec/changes/derive-*` — then starts a clean run (payload `movedAside`).
+  `.derive-spec/parity/` (filled adapters) and `openspec/config.yaml` stay. The
+  tracker discovers only immediate children, so moved-aside runs are never
+  rolled up. `ds2 group|propose --force` exit 2 with `E_CONFIG` (a stage cannot be
+  reset in an append-only journal) after the handed-off check, so
+  `E_HANDOFF_FROZEN` still wins (D11). `propose --only <slug> --redraft` reopens
+  the propose stage until that change is recorded again (D21).
+- Recorded invocations: every stage command appends an `InvocationRecord`
+  (command, at, calls, findings) to `state.invocations` and adds its calls to
+  `state.calls` (both additive). PIPELINE_REPORT.md renders them, so a report
+  re-rendered by `ds2 report` or a resume keeps the findings and the call total;
+  it says "clean" only when invocations were recorded and none reported a finding.
+- Next-step hints: every stage hint `ds2 status` prints carries `--resume`, so it
+  runs as printed over the existing run.
 - Bounded degradation: per-call failures degrade to recorded gaps/open items;
-  only setup errors (bad source, 0 shards, missing binary) abort with exit 2.
+  only setup errors (bad source, 0 shards, missing binary, unknown runner,
+  malformed config, `--force` on a stage command) abort with exit 2 — before any
+  run state is written, and as a JSON payload under `--json`.
+
+```mermaid
+flowchart TD
+    CMD["ds2 run / extract over an output dir"] --> HAS{"state.json\nexists?"}
+    HAS -- no --> NEW["new run: state.json written first\nrecords runner, model, target, modulePattern"]
+    HAS -- "yes + --resume\n(ds2 resume)" --> KEEP["continue on the recorded settings;\nasked-for differences win + W_CONFIG_CHANGED"]
+    HAS -- "yes + --force" --> FROZEN{"handoff.json?"}
+    FROZEN -- yes --> HF["E_HANDOFF_FROZEN · exit 2\nnothing moved"]
+    FROZEN -- no --> ASIDE["move aside into\n.derive-spec/previous/&lt;old-runId&gt;/"]
+    ASIDE --> NEW
+    HAS -- "yes, neither flag" --> REFUSE["E_CONFIG · exit 2"]
+    STAGE["ds2 group / propose --force"] --> SF{"handoff.json?"}
+    SF -- yes --> HF
+    SF -- no --> SE["E_CONFIG · exit 2\nnames run --force and --only --redraft"]
+    KEEP --> INV["each stage invocation appends\nits calls + findings to state.json"]
+    NEW --> INV
+    INV --> REPORT["PIPELINE_REPORT.md\n(same text from ds2 report)"]
+```
 
 ## Stage contracts
 

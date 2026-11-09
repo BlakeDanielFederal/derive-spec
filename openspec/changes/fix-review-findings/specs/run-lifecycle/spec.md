@@ -34,7 +34,7 @@ Every next-step command that `ds2 status` prints for a run SHALL be accepted by 
 - **THEN** the printed command is `ds2 group <out> --resume`
 
 ### Requirement: Force moves the earlier run aside
-`ds2 run --force` and `ds2 extract --force` over an existing run that was not handed off SHALL first move everything that run generated or recorded (its state, journal, analysis directory, report, derived changes and index, and its disposition, carry, and parity stores) into `.derive-spec/previous/<old-runId>/`. The new run SHALL start with none of them. The parity adapters and the workspace config SHALL stay in place.
+`ds2 run --force` and `ds2 extract --force` over an existing run that was not handed off SHALL first move everything that run generated or recorded (its state, journal, analysis directory, report, derived changes and index, and its disposition, carry, and parity stores) into `.derive-spec/previous/<old-runId>/`. The new run SHALL start with none of them. The parity adapters, the workspace config, and the operator's `analysis/topology.json` and `analysis/depends.json` SHALL stay in place.
 
 #### Scenario: Restarting a finished run
 - **WHEN** `ds2 run <src> --output <out> --force` runs over a finished run `run-20261104-053913` with two gate-passed changes and a dispositions store
