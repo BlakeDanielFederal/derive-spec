@@ -42,6 +42,10 @@ requirement but is not part of what is compared.
   from its key's acceptance entry, or names a key the requirement does not carry
   (D5). A requirement with no line is not a finding, so existing targets and
   hand-written changes are unaffected.
+- **A citation fix is not a stale spec.** Fixing only an acceptance entry's
+  `Citation:` line keeps the key `evidence-only` but no longer warns
+  `W_HANDOFF_SPEC_STALE`: requirement text holds no citation, and a legacy line left
+  on the old range is reported as drift instead (D9).
 - **The legacy-port schema describes the line.** The specs instruction and template
   show it, state that it mirrors the acceptance entry, and allow the legacy anchor
   there while the rest of the spec still avoids internal names (D6).
@@ -49,11 +53,12 @@ requirement but is not part of what is compared.
   --redraft` replays every drafting call from the journal and writes the line (D7).
   Handed-off runs stay frozen; their targets are not rewritten.
 
-Out of scope: adding the anchor to the design's Rule Details line; rewriting specs
-already in a target (the Go RealWorld port keeps its specs as they are); changing how
-a citation-only acceptance edit is classified (it stays `evidence-only`, see the
-design's open questions); any change to extraction, the catalog, or parity verdicts;
-a new `ds2` command. Design decisions D1–D8.
+Out of scope: adding the anchor to the design's Rule Details line (the spec line
+carries it); rewriting specs already in a target (the Go RealWorld port keeps its specs
+as they are); a new classification for citation-only edits; any change to verdict
+currency (a citation fix still marks the key's recorded verdicts stale); any change to
+extraction, the catalog, or parity verdicts; a new `ds2` command. Design decisions
+D1–D9.
 
 ## Capabilities
 
@@ -67,7 +72,8 @@ None.
   ds2 from the catalog, invisible to dependent drafting prompts.
 - `handoff-reconciliation`: the requirement reader excludes legacy lines from the
   compared text and reads them onto the requirement; `W_SPEC_CITATION_DRIFT` reports a
-  line that disagrees with its acceptance entry.
+  line that disagrees with its acceptance entry; an entry edit confined to its
+  `Citation:` line no longer reports `W_HANDOFF_SPEC_STALE`.
 - `legacy-port-schema`: the specs instruction and template define the legacy line as
   evidence that mirrors the acceptance entry.
 
@@ -75,7 +81,8 @@ None.
 
 - Code: a small shared module for the line's grammar (write, remove, read);
   `propose/pipeline.py` (write after each specs draft, remove when embedding the spec
-  as a dependency); `reconcile.py` (`read_requirements`, the drift check);
+  as a dependency); `reconcile.py` (`read_requirements`, the drift check, `read_entries` and the
+  stale-spec condition);
   `findings.py` (`W_SPEC_CITATION_DRIFT`); the legacy-port bundle (`schema.yaml` specs
   instruction, `templates/spec.md`).
 - Runs: no prompt, journal, or call-key change. New runs and redrafted changes get the

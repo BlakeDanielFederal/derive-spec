@@ -14,11 +14,12 @@
 - [ ] 2.5 Add an `-m openspec` test: a change whose requirement has a 480-character description plus its legacy line passes `openspec validate <change> --strict`, and the same description plus 25 characters of prose fails it; verify on the real CLI.
 - [ ] 2.6 Green gate: `uv run pytest -q tests/test_propose_pipeline.py tests/test_e2e_stub.py tests/test_prompts.py && uv run pytest -m openspec -q -k legacy && uv run ruff check` (prompt pins must not move).
 
-## 3. Reconcile reads the line and reports drift (D4, D5)
+## 3. Reconcile reads the line, reports drift, and quiets citation-only fixes (D4, D5, D9)
 
 - [ ] 3.1 In `read_requirements`, read `**Legacy**:` lines outside fences into `Requirement.legacy` and leave them out of `text` and `scenarios`; verify `tests/test_reconcile.py`: lines added to every requirement of an exported change classify every key `untouched` with tier `verified`; editing only a line's range is `untouched`; `parity prepare <target>` regenerates the same ledger rows.
 - [ ] 3.2 Register `W_SPEC_CITATION_DRIFT` in `findings.py` and report it from `_reconcile_change` per D5 (set comparison with the entry's `Citation:` + `Also cited:`, anchor ignored; no key or a foreign key is drift; a key without an entry gets none); verify tests for the fixed-evidence case naming both ranges with exit 1, the line under the wrong requirement, specs without lines quiet, an anchor-only difference quiet, and the registry test.
-- [ ] 3.3 Green gate: `uv run pytest -q tests/test_reconcile.py tests/test_handoff.py tests/test_findings.py tests/test_parity_ledger.py && uv run ruff check`.
+- [ ] 3.3 Per D9, have `read_entries` keep each entry's compared text without its `Citation:` line beside `text`, and have `_reconcile_change` report `W_HANDOFF_SPEC_STALE` for an `evidence-only` key only when those differ between the run copy and the target copy; verify `tests/test_reconcile.py`: a `Citation:`-only fix with a matching `**Legacy**:` line is `evidence-only` with its ranges checked and no finding (check exits 0 when nothing else is found); the same fix with the line left on the old range reports only `W_SPEC_CITATION_DRIFT`; a fix to `Citation:` and `Then:` still warns `W_HANDOFF_SPEC_STALE`; the key's recorded verdict is no longer current (`verdict_is_current` false; `parity status` warns `W_PARITY_STALE`); the existing `Then:`-only stale test is unchanged.
+- [ ] 3.4 Green gate: `uv run pytest -q tests/test_reconcile.py tests/test_handoff.py tests/test_findings.py tests/test_parity_ledger.py && uv run ruff check`.
 
 ## 4. The legacy-port schema (D6)
 
@@ -29,7 +30,7 @@
 
 ## 5. Docs and a real-run check
 
-- [ ] 5.1 README: the line in the propose output description, the legacy-port section (artifact table note and the fork-additions list), `W_SPEC_CITATION_DRIFT` in the handoff check findings, and the redraft backfill with its two conditions; verify every command shown runs as written in a scratch workspace.
+- [ ] 5.1 README: the line in the propose output description, the legacy-port section (artifact table note and the fork-additions list), `W_SPEC_CITATION_DRIFT` in the handoff check findings, a citation-only entry fix no longer warning `W_HANDOFF_SPEC_STALE`, and the redraft backfill with its two conditions; verify every command shown runs as written in a scratch workspace.
 - [ ] 5.2 `docs/architecture.md`: the line in the propose and handoff-check diagrams and a section for this change; project CLAUDE.md module notes; verify the Mermaid renders.
 - [ ] 5.3 Dogfood on a scratch copy of the third Flask run (never the real run): redraft one change with `--only <slug> --redraft`, confirm zero runner calls in `ds2 status --json`, a legacy line per key matching `analysis/rules_result.json`, and `openspec validate <change> --strict` passing; record the result in the PR description, not in the run.
 - [ ] 5.4 Full green gate: `uv run pytest -q && uv run pytest -m openspec -q && uv run ruff check && uv run ruff format --check`.

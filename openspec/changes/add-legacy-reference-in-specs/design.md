@@ -33,10 +33,16 @@
   line by a free redraft.
 - The line can be added, fixed, or removed in a target without changing any key's
   classification, and a line that disagrees with the acceptance entry is reported.
+- A citation-only fix to an acceptance entry is not reported as a stale spec:
+  requirement text holds no citation, and the spec's line is checked by drift.
 
 **Non-Goals:**
 - Making the spec line the evidence of record: the acceptance entry stays the source
   that parity, the ledger, and the citation check read.
+- Changing verdict currency: the scenario hash includes the citation, so a citation
+  fix still marks the key's recorded parity verdicts stale until the harness runs again.
+- The design's Rule Details line: it stays as the model drafts it (settled
+  2026-11-09); the spec line carries the anchor next to the requirement.
 - Checking a line's ranges against the legacy tree separately: a line that agrees
   with its entry is covered by the entry's existing `W_CITATION_UNRESOLVED` check, and
   one that disagrees is already a drift finding.
@@ -131,7 +137,26 @@ propose closes; it does not own specs.
 **D8 — Compatibility.** Additive everywhere: no prompt, template pin, journal, or
 call-key change; finished runs keep their files byte-for-byte until redrafted; a target
 spec without lines reads, classifies, and hashes as before; ledgers are unchanged
-because scenarios are unchanged. The only new finding is `W_SPEC_CITATION_DRIFT`.
+because scenarios are unchanged. The only new finding is `W_SPEC_CITATION_DRIFT`. One
+finding goes away (D9): a target whose only finding was `W_HANDOFF_SPEC_STALE` from a
+citation-only fix now checks clean (exit 0 where it was 1).
+
+**D9 — A citation-only entry fix is not a stale spec.** When a key's requirement side
+is unchanged and its entry differs from the run copy only in its `Citation:` line
+(heading, Given, When, Then, and Edge cases equal after normalization; `Anchor:` and
+`Also cited:` are already outside the compared text), the key stays `evidence-only`,
+with its ranges checked and its tier `resolved` or `asserted` as today, but
+`W_HANDOFF_SPEC_STALE` is not reported: requirement text names no legacy paths, so
+nothing in it can be stale, and a `**Legacy**:` line still on the old range is reported
+by D5. `read_entries` keeps each entry's compared text without its `Citation:` line
+beside `text`, and `_reconcile_change` compares those two. The scenario hash still
+includes the citation, so recorded verdicts for the key go stale (`W_PARITY_STALE`)
+until the harness runs again. Alternatives: (a) a new classification for range-only
+edits. Rejected: the class list feeds the tracker's reconciliation counts, STATUS.md,
+and carry-over judgments, for no difference in what the operator does next.
+(b) Silence the warning only when the spec carries a matching legacy line. Rejected: a
+spec without lines (hand-written, or exported before this change) holds no citation
+either, so the warning would be just as wrong there.
 
 ## Risks / Trade-offs
 
@@ -147,6 +172,10 @@ because scenarios are unchanged. The only new finding is `W_SPEC_CITATION_DRIFT`
   backticked citation; a line it cannot key is reported as drift rather than ignored.
 - [Two copies of a citation can disagree] → D5 reports it on every `handoff check`;
   the acceptance entry stays the one parity trusts.
+- [A citation-only fix hides a spec that really is stale] → requirement text names no
+  paths (the schema's rule), the spec's line is checked by D5, the new ranges are
+  still resolved, and the key's recorded verdicts go stale through the scenario hash,
+  so the harness re-runs the scenario against the corrected evidence (D9).
 
 ## Migration Plan
 
@@ -157,8 +186,10 @@ exclusion is the only thing that keeps added lines `untouched` in a target.
 
 ## Open Questions
 
-- A citation-only fix to an acceptance entry is still `evidence-only` with
-  `W_HANDOFF_SPEC_STALE`, though no requirement text needs to change. A follow-up could
-  classify a ranges-only entry edit on its own; it does not change this design.
-- Adding the anchor to the design's Rule Details line was left out by request; it is a
-  one-prompt follow-up if the spec line proves useful.
+None. Both were settled on 2026-11-09:
+
+- A citation-only fix to an acceptance entry no longer warns `W_HANDOFF_SPEC_STALE`; the
+  key stays `evidence-only` (D9).
+- The design's Rule Details line does not gain the anchor: the spec line already shows
+  it next to the requirement, and asking the design prompt for it would move the design
+  call key, so a backfill redraft would no longer be free.
