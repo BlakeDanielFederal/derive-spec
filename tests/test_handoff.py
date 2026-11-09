@@ -1166,3 +1166,101 @@ def test_a_first_export_of_a_filled_set_keeps_it_whole(tmp_path: Path, fake: Fak
     target = _http_target(tmp_path)
     run_handoff(run, target)
     assert tree(target / ".derive-spec" / "parity") == tree(run_home)
+
+
+# ---------------------------------------------------------------------------
+# add-test-first-port-closure 10: guidance entries, the ledger on export, the v2 upgrade
+
+
+def test_an_earlier_target_gains_only_the_new_guidance(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    target = make_target(tmp_path)
+    run_handoff(run, target)
+    config = target / "openspec" / "config.yaml"
+    data = yaml.safe_load(config.read_text(encoding="utf-8"))
+    # roll the target back to the version-1 guidance: everything but the ledger entries
+    v1_apply = [g for g in APPLY_GUIDANCE if "test-plan" not in g]
+    v1_archive = [g for g in ARCHIVE_GUIDANCE if "test-plan" not in g]
+    data["operations"] = {"apply": {"guidance": v1_apply}, "archive": {"guidance": v1_archive}}
+    config.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    outcome = run_handoff(run, target)
+    assert outcome.exit_code == 0, [f.render() for f in outcome.findings]
+    after = yaml.safe_load(config.read_text(encoding="utf-8"))["operations"]
+    assert after["apply"]["guidance"] == [*v1_apply, *(g for g in APPLY_GUIDANCE if "test-plan" in g)]
+    assert after["archive"]["guidance"] == [*v1_archive, *(g for g in ARCHIVE_GUIDANCE if "test-plan" in g)]
+    assert any("red" in g and "green" in g for g in after["apply"]["guidance"])
+    assert any("closed: true" in g for g in after["archive"]["guidance"])
+
+
+def test_the_exported_ledger_is_write_once(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path, failed=False)
+    target = make_target(tmp_path)
+    run_handoff(run, target)
+    ledger = target / "openspec" / "changes" / "derive-setup" / "tests" / "test-plan.md"
+    assert ledger.is_file() and "| RULE-001 |" in ledger.read_text(encoding="utf-8")
+    ledger.write_text(
+        ledger.read_text(encoding="utf-8").replace(
+            "| red |", "| green | pytest -q |".replace(" | pytest -q |", " |")
+        ),
+        "utf-8",
+    )
+    filled = ledger.read_text(encoding="utf-8").replace(
+        "|  |  | green |  |", "| tests/t.py | test_it | green | pytest -q |"
+    )
+    ledger.write_text(filled, encoding="utf-8")
+    before = hashlib.sha256(ledger.read_bytes()).hexdigest()
+    outcome = run_handoff(run, target)
+    assert outcome.kept == ["derive-setup", "derive-alpha"] or set(outcome.kept) == {
+        "derive-setup",
+        "derive-alpha",
+    }
+    assert hashlib.sha256(ledger.read_bytes()).hexdigest() == before
+
+
+def test_an_untouched_version_1_schema_copy_is_upgraded(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run = make_run(tmp_path)
+    target = make_target(tmp_path)
+    run_handoff(run, target)
+    # a target exported by version 1: schema.yaml says version 1, the two new templates do not exist,
+    # and the record knows only the files version 1 shipped
+    schema_dir = _schema_dir(target)
+    v1_schema = schema_bundle()["schema.yaml"].replace(b"version: 2", b"version: 1")
+    (schema_dir / "schema.yaml").write_bytes(v1_schema)
+    for new in ("templates/test-plan.md", "templates/verify.md"):
+        (schema_dir / new).unlink()
+    record_file = record_path(run)
+    record = json.loads(record_file.read_text(encoding="utf-8"))
+    record["files"][f"openspec/schemas/{SCHEMA_NAME}/schema.yaml"] = hashlib.sha256(v1_schema).hexdigest()
+    for new in ("templates/test-plan.md", "templates/verify.md"):
+        record["files"].pop(f"openspec/schemas/{SCHEMA_NAME}/{new}")
+    write_text_atomic(record_file, json.dumps(record))
+    outcome = run_handoff(run, target)
+    assert "W_HANDOFF_KEPT" not in codes(outcome), [f.render() for f in outcome.findings]
+    for rel, data in schema_bundle().items():
+        assert (schema_dir / rel).read_bytes() == data, rel
+    assert (schema_dir / "templates" / "test-plan.md").is_file()
+
+
+def test_an_edited_version_1_schema_copy_is_kept_and_still_reconciles(
+    tmp_path: Path, fake: FakeOpenSpec
+) -> None:
+    run = make_run(tmp_path, failed=False)
+    target = make_target(tmp_path)
+    run_handoff(run, target)
+    schema_dir = _schema_dir(target)
+    edited = schema_bundle()["schema.yaml"].replace(b"version: 2", b"version: 1") + b"# our note\n"
+    (schema_dir / "schema.yaml").write_bytes(edited)
+    record_file = record_path(run)
+    record = json.loads(record_file.read_text(encoding="utf-8"))
+    for new in ("templates/test-plan.md", "templates/verify.md"):  # a version-1 record never had them
+        (schema_dir / new).unlink()
+        record["files"].pop(f"openspec/schemas/{SCHEMA_NAME}/{new}")
+    write_text_atomic(record_file, json.dumps(record))
+    outcome = run_handoff(run, target)
+    kept = [f.element for f in outcome.findings if f.code == "W_HANDOFF_KEPT"]
+    assert kept == [f"openspec/schemas/{SCHEMA_NAME}/schema.yaml"]
+    assert (schema_dir / "schema.yaml").read_bytes() == edited
+    assert not (schema_dir / "templates" / "test-plan.md").exists()  # the whole copy is kept
+    pair, findings = resolve_pair(target)
+    assert pair is not None and not findings
+    assert not [f for f in reconcile(pair).findings if f.code == "E_HANDOFF_KEY"]

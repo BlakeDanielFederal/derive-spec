@@ -125,8 +125,13 @@ def test_handoff_end_to_end(tmp_path: Path, monkeypatch) -> None:  # type: ignor
     change = exported[0]
     status = openspec(target, "status", "--change", change)
     assert status["schemaName"] == SCHEMA_NAME
-    assert len(status["artifacts"]) == 5 and all(a["status"] == "done" for a in status["artifacts"])
-    assert sorted(status["applyRequires"]) == ["parity", "tasks"]
+    states = {a["id"]: a["status"] for a in status["artifacts"]}
+    assert len(states) == 7  # add-test-first-port-closure: test-plan is exported done, verify waits for apply
+    assert (
+        all(state == "done" for aid, state in states.items() if aid != "verify")
+        and states["verify"] == "ready"
+    )
+    assert sorted(status["applyRequires"]) == ["parity", "tasks", "test-plan"]
 
     apply = openspec(target, "instructions", "apply", "--change", change)
     text = apply["instruction"] + "\n".join(apply.get("operationGuidance") or [])
@@ -220,6 +225,23 @@ def test_reconciliation_end_to_end(tmp_path: Path, monkeypatch) -> None:  # type
     fresh = cli.invoke(app, ["handoff", "check", str(target), "--json"])
     assert fresh.exit_code == 0, fresh.output
     assert json.loads(fresh.output)["counts"]["untouched"] == 4
+
+    # add-test-first-port-closure (D1-D3): the real CLI sees schema version 2 in the target
+    valid = openspec(target, "schema", "validate", "legacy-port")
+    assert valid["valid"] is True, valid
+    exported_status = openspec(target, "status", "--change", "derive-tiny-cobol-setup")
+    assert exported_status["schemaName"] == "legacy-port"
+    artifact_states = {a["id"]: a["status"] for a in exported_status["artifacts"]}
+    assert artifact_states["test-plan"] == "done" and artifact_states["verify"] == "ready"
+    assert sorted(exported_status["applyRequires"]) == ["parity", "tasks", "test-plan"]
+    apply = openspec(target, "instructions", "apply", "--change", "derive-tiny-cobol-setup")
+    assert apply["state"] == "ready"
+    assert any("tests/test-plan.md" in g for g in apply.get("operationGuidance", []))
+    ledger_instr = openspec(target, "instructions", "test-plan", "--change", "derive-tiny-cobol-setup")
+    assert (
+        "Proof" in ledger_instr["instruction"]
+        and "| Key | Requirement | Scenario |" in ledger_instr["template"]
+    )
 
     # a verdict recorded before the operator touches anything
     pre = {"verdicts": [{"ruleId": "RULE-001", "change": "derive-tiny-cobol-setup", "verdict": "same"}]}

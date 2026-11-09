@@ -87,9 +87,16 @@ APPLY_GUIDANCE = [
     "with a change disposition, checks.py for each accepted difference. Never edit harness.py.",
     "Under parity.interface: http, set DS2_PARITY_LEGACY_URL and DS2_PARITY_MODERN_URL first. "
     "Harness exit 2 is a setup error with no verdicts: fix what it names, then run it again.",
+    # add-test-first-port-closure (D2, D5): tests before code, proven rows
+    "For each key of a legacy-port change, before writing implementation code, write the tests its "
+    "tests/test-plan.md rows name and run them red; after implementing, record each row green with the "
+    "exact command that passed. A row counts only as green or n/a with a proof command.",
 ]
 ARCHIVE_GUIDANCE = [
     "Archive a legacy-port change only when ds2 parity status . reports no missing verdict for it.",
+    # add-test-first-port-closure (D5, D6)
+    "A legacy-port change also needs every tests/test-plan.md row proven: archive only when "
+    "ds2 parity status . reports closed: true for it (no missing verdict and no open row).",
 ]
 GUIDANCE = {"apply": APPLY_GUIDANCE, "archive": ARCHIVE_GUIDANCE}
 
@@ -505,7 +512,13 @@ def install_schema(
         current = {name: _sha(schema_dir / name) for name in bundle}
         last = {name: (record.files.get(rel_of[name]) if record else None) for name in bundle}
         baseline = last if any(last.values()) else bundled  # never exported by us: compare with ours
-        edited = [name for name in bundle if current[name] != baseline[name]]
+        # a bundle file the target never had and no export recorded is NEW (a later schema
+        # version added it), not an edit: it must not keep an untouched copy from upgrading
+        edited = [
+            name
+            for name in bundle
+            if current[name] != baseline[name] and not (current[name] is None and last[name] is None)
+        ]
         if edited:
             findings = [
                 warning(

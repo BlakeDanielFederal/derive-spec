@@ -63,10 +63,10 @@
 
 ## 10. Handoff guidance, export, and the target (D1, D3, D8)
 
-- [ ] 10.1 Extend `APPLY_GUIDANCE` (tests red before implementation, `tests/test-plan.md`) and `ARCHIVE_GUIDANCE` (no missing verdict and no open row); verify `test_handoff` asserts the new entries are appended to a v1 config and existing entries keep their text.
-- [ ] 10.2 Verify `export_change` copies `tests/test-plan.md` and never overwrites an existing one (test: filled target ledger keeps sha256 on re-export), and that `install_schema` upgrades an untouched v1 copy to v2 while an edited copy is kept with `W_HANDOFF_KEPT`.
-- [ ] 10.3 Extend `test_handoff_openspec.py::test_reconciliation_end_to_end` (`-m openspec`) to run `openspec status` on an exported change and assert `applyRequires` names `test-plan`, `verify` is ready, and `openspec schema validate legacy-port` reports v2 valid.
-- [ ] 10.4 Green gate: `uv run pytest -q tests/test_handoff*.py && uv run pytest -m openspec -q -k handoff`.
+- [x] 10.1 Extend `APPLY_GUIDANCE` (tests red before implementation, `tests/test-plan.md`) and `ARCHIVE_GUIDANCE` (no missing verdict and no open row); verify `test_handoff` asserts the new entries are appended to a v1 config and existing entries keep their text.
+- [x] 10.2 Verify `export_change` copies `tests/test-plan.md` and never overwrites an existing one (test: filled target ledger keeps sha256 on re-export), and that `install_schema` upgrades an untouched v1 copy to v2 while an edited copy is kept with `W_HANDOFF_KEPT`.
+- [x] 10.3 Extend `test_handoff_openspec.py::test_reconciliation_end_to_end` (`-m openspec`) to run `openspec status` on an exported change and assert `applyRequires` names `test-plan`, `verify` is ready, and `openspec schema validate legacy-port` reports v2 valid.
+- [x] 10.4 Green gate: `uv run pytest -q tests/test_handoff*.py && uv run pytest -m openspec -q -k handoff`.
 
 ## 11. Docs and integration
 
