@@ -1,6 +1,12 @@
 # derive-spec v2 configuration — copy to derive-spec.yaml (or pass --config).
 # Every key is optional; CLI flags override these values.
 
+# The legacy repository, used when `ds2 run` / `ds2 extract` name no source.
+#   source: /path/to/legacy-repo
+# Where the run's workspace goes; --output wins. Default:
+# ./derived-specs/<source-name>/
+#   output_dir: derived-specs/my-system
+
 # The pipeline's AI coding CLI.
 runner:
   # claude | copilot | codex | gemini | custom

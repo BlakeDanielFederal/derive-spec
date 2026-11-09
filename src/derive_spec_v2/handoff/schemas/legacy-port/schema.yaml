@@ -118,9 +118,11 @@ artifacts:
       - Every requirement name ends with its evidence key in parentheses:
         `### Requirement: <name> (RULE-NNN)` for a derived behavior, or
         `### Requirement: <name> (<change-id>/h<N>)` for a behavior added by
-        hand. Each key matches exactly one acceptance entry
-        `## <KEY> — <name>` in this change's `tests/acceptance.md`, and every
-        requirement has one.
+        hand. A requirement that covers several behaviors ends with all
+        their keys, comma-separated: `(RULE-017, RULE-039)`; one key may also
+        end several requirements. Each key matches
+        exactly one acceptance entry `## <KEY> — <name>` in this change's
+        `tests/acceptance.md`, and every requirement has at least one key.
       - The acceptance entry is the evidence (what the legacy system does);
         the requirement is the contract (what the new system SHALL do).
       - Correcting a misread legacy behavior edits both: the acceptance entry
@@ -246,9 +248,10 @@ artifacts:
       Edge cases: <semicolon-separated, or none>
       Citation: `<path>:<start>-<end>`
       ```
-      - `<KEY>` is the evidence key its requirement's name ends with:
+      - `<KEY>` is an evidence key a requirement's name ends with:
         `RULE-NNN` for a derived behavior, `<change-id>/h<N>` for one added
-        by hand. One entry per key, one key per requirement.
+        by hand. One entry per key, even when the key ends several
+        requirements or a requirement ends with several keys.
       - The citation is a `path:start-end` line range relative to the legacy
         source root, which is recorded as `legacyRoot` in
         `.derive-spec/run.json`. Read the cited lines before writing the

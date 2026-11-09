@@ -37,8 +37,12 @@ orchestrator is the sole filesystem writer, and the legacy repo is read-only.
 ```bash
 uv sync                       # python 3.12+; installs the ds2 CLI
 uv run ds2 doctor             # check python, the openspec CLI, runner CLIs
-npm install -g @fission-ai/openspec   # if doctor reports it missing; handoff needs 1.15.0+
+npm install -g @fission-ai/openspec   # if doctor reports it missing
 ```
+
+Propose is tested against openspec 1.14.0 and 1.15.0; `ds2 handoff export` needs
+1.15.0 or newer. Doctor prints the installed version but does not check it: an
+older openspec passes doctor, and handoff refuses it with `E_OPENSPEC_VERSION`.
 
 ## Quick start
 
@@ -96,6 +100,7 @@ derived-specs/<system>/
 ├── .derive-spec/
 │   ├── state.json, journal.jsonl     # stage state + call journal (resume)
 │   ├── dispositions.json, parity.json  # recorded answers and verdicts (append-only)
+│   ├── carry.json                    # answers matched from a prior run (packet build --carry-from)
 │   ├── parity/                       # the harness + adapter seams (upgraded while untouched)
 │   ├── previous/<runId>/             # earlier runs `--force` moved aside, paths kept
 │   └── handoff.json                  # what was handed off; its presence freezes the run
@@ -472,8 +477,12 @@ Propose drafts the four `spec-driven` artifacts through the runner. Each prompt
 embeds openspec's `spec-driven` instruction and template for the artifact, the
 fenced rule cards (`ruleId`, `name`, `category`, `priority`, `source`,
 `given`/`when`/`then`, `parameters`, `edgeCases`, `suspectedDefect`,
-`confidence`, `smeQuestion`), and the artifacts it depends on as already
-written. For the bootstrap change, the
+`confidence`, `smeQuestion`), the group's `name` and `rationale` (fenced too,
+since the grouping reply wrote them), the workspace's "Project context" and
+"Artifact rules" (see [Configuration](#configuration-derive-specyaml-optional)),
+the recorded answers that apply (proposal and design), and the artifacts it
+depends on as already written. A gate-repair prompt repeats all of it and adds
+the gate's issues, fenced. For the bootstrap change, the
 proposal, design and tasks prompts also carry `--target-stack` and
 `--target-architecture` (binding). Without them, those prompts say to stay
 target-agnostic and leave the stack choice as an open question in `design.md`.
@@ -610,6 +619,8 @@ rebuilds when a file in one of the target's port changes changes.
 ## Configuration (`derive-spec.yaml`, optional)
 
 ```yaml
+source: /path/to/legacy-repo   # used when the command names no source
+output_dir: null        # default ./derived-specs/<source-name>; --output wins
 runner:
   type: claude          # claude | copilot | codex | gemini | custom
   model: null           # model override where the CLI supports it
@@ -672,6 +683,12 @@ skills, plugins or MCP servers load — neither the legacy repo's nor your own
 own login), model selection and the built-in tools work as usual; `--bare` is
 not used because it skips the keychain login. `ds2 doctor` warns
 `W_RUNNER_ISOLATION` when `claude --help` lacks `--tools` or `--safe-mode`.
+
+**Claude auth.** When `ANTHROPIC_API_KEY` is set, `claude -p` uses that key
+instead of your claude login. If the key cannot make calls (one with no workspace,
+say), every call fails with a 400 and the run stops with `E_RUNNER_UNAVAILABLE`.
+To use the login, unset the key for the run:
+`env -u ANTHROPIC_API_KEY uv run ds2 run …`.
 
 **Model failure vs runner failure.** A reply is the model's answer only when it
 validates against the call's result shape (every required top-level field;
