@@ -11,17 +11,17 @@
 
 ## 2. Ledger model and parser (D4, D5, D6)
 
-- [ ] 2.1 Add `parity/ledger.py`: `Row` (key, requirement, scenario, test_file, test_name, state, proof, orphaned, line), `parse_ledger(text) -> list[Row]` accepting escaped pipes and the trailing orphan comment, raising `LedgerError(line, reason)` for a wrong header, column count, state outside `red|green|n/a`, or a non-key Key; verify unit tests cover each error and a round trip.
-- [ ] 2.2 Add `render_ledger(banner, rows)` producing the exact table shape and `Row.proven` (`green`/`n/a` with non-empty proof); verify `parse(render(rows)) == rows` and the proven rule in tests.
-- [ ] 2.3 Register `W_TESTPLAN_OPEN`, `W_TESTPLAN_ORPHAN`, `E_TESTPLAN` in `findings.py:CODES`; verify the registry test passes.
-- [ ] 2.4 Green gate: `uv run pytest -q tests/test_parity_ledger.py && uv run ruff check`.
+- [x] 2.1 Add `parity/ledger.py`: `Row` (key, requirement, scenario, test_file, test_name, state, proof, orphaned, line), `parse_ledger(text) -> list[Row]` accepting escaped pipes and the trailing orphan comment, raising `LedgerError(line, reason)` for a wrong header, column count, state outside `red|green|n/a`, or a non-key Key; verify unit tests cover each error and a round trip.
+- [x] 2.2 Add `render_ledger(banner, rows)` producing the exact table shape and `Row.proven` (`green`/`n/a` with non-empty proof); verify `parse(render(rows)) == rows` and the proven rule in tests.
+- [x] 2.3 Register `W_TESTPLAN_OPEN`, `W_TESTPLAN_ORPHAN`, `E_TESTPLAN` in `findings.py:CODES`; verify the registry test passes.
+- [x] 2.4 Green gate: `uv run pytest -q tests/test_parity_ledger.py && uv run ruff check`.
 
 ## 3. Scenario listing from specs (D7)
 
-- [ ] 3.1 Extend `reconcile.Requirement` with `scenarios: tuple[str, ...]` filled by `read_requirements` from `#### Scenario:` headings inside the block (fence-aware, whitespace-collapsed), leaving `text`, `keys` and the hash untouched; verify existing reconcile tests pass unchanged and new tests list scenarios for single- and multi-key requirements.
-- [ ] 3.2 Add `ledger.generated_rows(change_dir) -> list[Row]` reading `specs/**/*.md`, one row per key per scenario, one empty-scenario row for a keyed requirement with none; verify tests on a fixture spec.
-- [ ] 3.3 Add `ledger.merge(existing, generated) -> list[Row]` per D7 (keep by (key, scenario); append new red; keep filled vanished rows as orphaned; drop unfilled vanished rows); verify tests for each branch including byte-identical preservation of a filled row.
-- [ ] 3.4 Green gate: `uv run pytest -q tests/test_reconcile.py tests/test_parity_ledger.py`.
+- [x] 3.1 Extend `reconcile.Requirement` with `scenarios: tuple[str, ...]` filled by `read_requirements` from `#### Scenario:` headings inside the block (fence-aware, whitespace-collapsed), leaving `text`, `keys` and the hash untouched; verify existing reconcile tests pass unchanged and new tests list scenarios for single- and multi-key requirements.
+- [x] 3.2 Add `ledger.generated_rows(change_dir) -> list[Row]` reading `specs/**/*.md`, one row per key per scenario, one empty-scenario row for a keyed requirement with none; verify tests on a fixture spec.
+- [x] 3.3 Add `ledger.merge(existing, generated) -> list[Row]` per D7 (keep by (key, scenario); append new red; keep filled vanished rows as orphaned; drop unfilled vanished rows); verify tests for each branch including byte-identical preservation of a filled row.
+- [x] 3.4 Green gate: `uv run pytest -q tests/test_reconcile.py tests/test_parity_ledger.py`.
 
 ## 4. Prepare writes and merges the ledger (D7, D8)
 

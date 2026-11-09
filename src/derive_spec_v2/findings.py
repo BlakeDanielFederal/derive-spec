@@ -41,6 +41,7 @@ CODES: dict[str, str] = {
     "E_PARITY_VOCAB": "a parity verdict is outside the same/meets/expected_diff/failed vocabulary",
     "E_PARITY_UNBACKED": "an expected_diff verdict lacks a recorded change disposition",
     "E_PLAN_CYCLE": "authored dependency edges form a cycle",
+    "E_TESTPLAN": "tests/test-plan.md cannot be read as a ledger (columns, cell count, state, or key)",
     "E_OPENSPEC_MISSING": "the openspec CLI is not available",
     "E_OPENSPEC_VERSION": "the openspec CLI is older than the version this command needs",
     "E_GATE_FAILED": "openspec validate --strict failed for a change",
@@ -84,6 +85,9 @@ CODES: dict[str, str] = {
     "W_CITATION_UNRESOLVED": "an edited or added acceptance entry cites a range that does not resolve "
     "inside the legacy source root",
     "W_PARITY_STALE": "a parity verdict witnessed a scenario that has since changed; it no longer counts",
+    "W_TESTPLAN_OPEN": "a test-plan row is red, unproven (green or n/a with no proof command), or a key "
+    "has no row; the change stays open",
+    "W_TESTPLAN_ORPHAN": "a filled test-plan row names a scenario the spec no longer has",
     "W_PARITY_HARNESS_KEPT": "the parity harness set was edited (a filled adapter or the harness itself) "
     "and a newer harness is not installed; all its files were kept",
     "W_CARRY_UNMATCHED": "a prior run's answer matched no rule of the new run (no citation overlap)",

@@ -50,6 +50,7 @@ KEY_PATTERN = r"RULE-\d+|[a-z0-9][a-z0-9-]*/h\d+"
 _KEY_RE = re.compile(rf"^(?:{KEY_PATTERN})$")
 _HAND_KEY_RE = re.compile(r"^(?P<change>[a-z0-9][a-z0-9-]*)/h\d+$")
 _REQUIREMENT_RE = re.compile(r"^###\s+Requirement:\s*(?P<name>.+?)\s*$")
+_SCENARIO_RE = re.compile(r"^####\s+Scenario:\s*(?P<name>.+?)\s*$")
 _SUFFIX_RE = re.compile(r"\((?P<keys>[^()]*)\)\s*$")
 _ENTRY_RE = re.compile(r"^##\s+(?P<key>\S+)\s+[—–-]\s+(?P<name>.+?)\s*$")
 _LABELS = {
@@ -149,6 +150,7 @@ class Requirement:
     keys: tuple[str, ...]
     text: str  # the normalized block: heading through its scenarios
     path: str = ""  # spec file, change-relative
+    scenarios: tuple[str, ...] = ()  # `#### Scenario:` names, whitespace-collapsed, in order (ledger rows)
 
 
 @dataclass(frozen=True)
@@ -193,11 +195,17 @@ def read_requirements(text: str, path: str = "") -> list[Requirement]:
     current: list[str] | None = None
     name = ""
 
+    scenarios: list[str] = []
+
     def close() -> None:
         if current is not None:
             blocks.append(
                 Requirement(
-                    name=name, keys=requirement_keys(name), text=normalize("\n".join(current)), path=path
+                    name=name,
+                    keys=requirement_keys(name),
+                    text=normalize("\n".join(current)),
+                    path=path,
+                    scenarios=tuple(scenarios),
                 )
             )
 
@@ -210,12 +218,14 @@ def read_requirements(text: str, path: str = "") -> list[Requirement]:
         match = _REQUIREMENT_RE.match(line)
         if match:
             close()
-            name, current = match.group("name"), [line]
+            name, current, scenarios = match.group("name"), [line], []
         elif _ends_block(line):
             close()
             current = None
         elif current is not None:
             current.append(line)
+            if (scenario := _SCENARIO_RE.match(line)) is not None:
+                scenarios.append(normalize(scenario.group("name")))
     close()
     return blocks
 
