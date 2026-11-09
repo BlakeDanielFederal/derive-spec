@@ -1264,3 +1264,33 @@ def test_an_edited_version_1_schema_copy_is_kept_and_still_reconciles(
     pair, findings = resolve_pair(target)
     assert pair is not None and not findings
     assert not [f for f in reconcile(pair).findings if f.code == "E_HANDOFF_KEY"]
+
+
+def test_a_pre_legacy_spec_template_is_upgraded_and_an_edited_one_kept(
+    tmp_path: Path, fake: FakeOpenSpec
+) -> None:
+    """add-legacy-reference-in-specs 4.2: the same install record that upgraded version 1
+    copies carries the `**Legacy**:` template line into an untouched target copy."""
+    import re
+
+    run = make_run(tmp_path)
+    target = make_target(tmp_path)
+    run_handoff(run, target)
+    rel = f"openspec/schemas/{SCHEMA_NAME}/templates/spec.md"
+    template = schema_bundle()["templates/spec.md"]
+    before = re.sub(rb"\n\*\*Legacy\*\*: [^\n]*\n", b"", template)  # the template this change edits
+    assert before != template and b"**Legacy**" not in before
+    (target / rel).write_bytes(before)
+    record_file = record_path(run)
+    record = json.loads(record_file.read_text(encoding="utf-8"))
+    record["files"][rel] = hashlib.sha256(before).hexdigest()
+    write_text_atomic(record_file, json.dumps(record))
+    outcome = run_handoff(run, target)
+    assert "W_HANDOFF_KEPT" not in codes(outcome), [f.render() for f in outcome.findings]
+    assert (target / rel).read_bytes() == template
+
+    edited = before + b"<!-- our own note -->\n"
+    (target / rel).write_bytes(edited)
+    outcome = run_handoff(run, target)
+    assert [f.element for f in outcome.findings if f.code == "W_HANDOFF_KEPT"] == [rel]
+    assert (target / rel).read_bytes() == edited

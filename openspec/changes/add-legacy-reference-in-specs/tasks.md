@@ -23,10 +23,10 @@
 
 ## 4. The legacy-port schema (D6)
 
-- [ ] 4.1 Edit the bundle: a port-rules bullet in the specs instruction (shape, one per key, mirrors the acceptance entry, not requirement text, a citation fix updates both), the anchor clause on the "Avoid in specs" bullet, and the `**Legacy**:` line in `templates/spec.md` between requirement text and scenario; `version` stays 2; verify `tests/test_legacy_port_schema.py` asserts the bullet, the clause, and the template line, and `openspec schema validate legacy-port` passes on the real CLI (`-m openspec`).
-- [ ] 4.2 Verify `tests/test_handoff.py`: an export into a target whose installed schema files match the record replaces them with the new bundle; an edited copy is kept with `W_HANDOFF_KEPT`.
-- [ ] 4.3 Add an `-m openspec` test: a hand-written port change in a handed-off target with a `**Legacy**:` line and a 480-character description passes `openspec validate <change> --strict`; verify on the real CLI.
-- [ ] 4.4 Green gate: `uv run pytest -q tests/test_legacy_port_schema.py tests/test_handoff.py && uv run pytest -m openspec -q && uv run ruff check`.
+- [x] 4.1 Edit the bundle: a port-rules bullet in the specs instruction (shape, one per key, mirrors the acceptance entry, not requirement text, a citation fix updates both), the anchor clause on the "Avoid in specs" bullet, and the `**Legacy**:` line in `templates/spec.md` between requirement text and scenario; `version` stays 2; verify `tests/test_legacy_port_schema.py` asserts the bullet, the clause, and the template line, and `openspec schema validate legacy-port` passes on the real CLI (`-m openspec`).
+- [x] 4.2 Verify `tests/test_handoff.py`: an export into a target whose installed schema files match the record replaces them with the new bundle; an edited copy is kept with `W_HANDOFF_KEPT`.
+- [x] 4.3 Add an `-m openspec` test: a hand-written port change in a handed-off target with a `**Legacy**:` line and a 480-character description passes `openspec validate <change> --strict`; verify on the real CLI.
+- [x] 4.4 Green gate: `uv run pytest -q tests/test_legacy_port_schema.py tests/test_handoff.py && uv run pytest -m openspec -q && uv run ruff check`.
 
 ## 5. Docs and a real-run check
 
