@@ -211,7 +211,7 @@ flowchart LR
     R --> C["add-answer-carry-over<br/>change 8 — APPLIED & ARCHIVED<br/>openspec/specs/answer-carry-over (new) · disposition-packets + extraction-tracker + tracker-inventory (merged deltas)"]
     C --> HP["add-http-response-parity<br/>change 9 — APPLIED & ARCHIVED<br/>parity-harness + target-handoff (merged deltas) · responses as outcomes (--interface http) · strict verdict rule · re-seed per scenario · untouched harness upgraded"]
     HP --> FX["fix-review-findings<br/>change 10 — APPLIED & ARCHIVED<br/>7 new main specs · ~68 review bugs"]
-    FX --> TF["add-test-first-port-closure<br/>change 11 — APPLIED<br/>test-plan-ledger (new) · legacy-port v2 (test-plan + verify artifacts) · closed = verdicts + proven rows · legacyCommit · anchors"]
+    FX --> TF["add-test-first-port-closure<br/>change 11 — APPLIED & ARCHIVED<br/>openspec/specs/test-plan-ledger (new) · legacy-port v2 (test-plan + verify artifacts) · closed = verdicts + proven rows · legacyCommit · anchors"]
 ```
 
 ### Live extraction tracking (applied — change 5)
