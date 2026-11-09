@@ -2,11 +2,11 @@
 
 ## 1. Repair reasons in the journal (D5)
 
-- [ ] 1.1 In `run_keyed`, collect each failed reply's `E_SCHEMA` messages as `{"attempt": n, "errors": [...]}` and pass `repairs=` to `journal.append_result` (an empty list on a first-attempt success); verify a unit test with a stub whose first reply is invalid journals one entry with the field path and `attempts == 2`, and a clean call journals `[]`.
-- [ ] 1.2 Make every journal reader tolerate a missing `repairs` key (`result_stats`, tracker `last_call`, replay); verify the existing journals under `tests/fixtures` and a pre-field record replay with no repairs reported.
-- [ ] 1.3 Surface repaired-call counts and the top error prefixes in `report.py`'s extraction section and the `ds2 status` payload; verify the stub e2e report shows `0 repaired calls` and a scripted repair shows the validator name.
-- [ ] 1.4 Add cost-by-template to `report.py` and the `ds2 status` payload — per template: calls, replayed, repaired, cost — joining result records to their call records (D9); verify a stub e2e report lists every template with its call count and `$0.00`, and a scripted journal with costs sums per template.
-- [ ] 1.5 Green gate: `uv run pytest -q tests/test_runner*.py tests/test_report*.py tests/test_cli.py && uv run ruff check`.
+- [x] 1.1 In `run_keyed`, collect each failed reply's `E_SCHEMA` messages as `{"attempt": n, "errors": [...]}` and pass `repairs=` to `journal.append_result` (an empty list on a first-attempt success); verify a unit test with a stub whose first reply is invalid journals one entry with the field path and `attempts == 2`, and a clean call journals `[]`.
+- [x] 1.2 Make every journal reader tolerate a missing `repairs` key (`result_stats`, tracker `last_call`, replay); verify the existing journals under `tests/fixtures` and a pre-field record replay with no repairs reported.
+- [x] 1.3 Surface repaired-call counts and the top error prefixes in `report.py`'s extraction section and the `ds2 status` payload; verify the stub e2e report shows `0 repaired calls` and a scripted repair shows the validator name.
+- [x] 1.4 Add cost-by-template to `report.py` and the `ds2 status` payload — per template: calls, replayed, repaired, cost — joining result records to their call records (D9); verify a stub e2e report lists every template with its call count and `$0.00`, and a scripted journal with costs sums per template.
+- [x] 1.5 Green gate: `uv run pytest -q tests/test_runner*.py tests/test_report*.py tests/test_cli.py && uv run ruff check`.
 
 ## 2. Card coercions (D6)
 

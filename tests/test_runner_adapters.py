@@ -467,3 +467,88 @@ def test_a_reply_with_a_lone_surrogate_is_journaled_and_replays(tmp_path: Path, 
     replayed, _ = run_keyed(stub, call, journal=Journal(tmp_path / "journal.jsonl"), budgets=budgets)
     assert isinstance(replayed, ExtractorResult) and replayed.rules[0].name == "Emoji cut \ufffd"
     assert len(stub.calls) == 1
+
+
+# ---------------------------------------------------------------------------
+# trim-redundant-extraction-checks (D5, D9): repair reasons and replays by template
+
+
+def test_repairs_are_journaled_with_their_schema_errors(tmp_path: Path, budgets) -> None:  # noqa: ANN001
+    import json
+
+    def flaky(call):  # noqa: ANN001, ANN202 - a card with two citations in `source`, then a clean reply
+        if len(stub.calls) == 1:
+            return {
+                "rules": [
+                    {
+                        "name": "r",
+                        "category": "Policy",
+                        "priority": "P1",
+                        "plainEnglish": "p",
+                        "given": "g",
+                        "when": "w",
+                        "then": "t",
+                        "confidence": "High",
+                        "source": "the login module",
+                    }
+                ]
+            }
+        return {"rules": []}
+
+    stub = StubRunner({"t": flaky})
+    call = make_call(tmp_path, template="t", schema_model=ExtractorResult)
+    journal_path = tmp_path / "j.jsonl"
+    run_keyed(stub, call, journal=Journal(journal_path), budgets=budgets)
+    result = next(json.loads(ln) for ln in journal_path.read_text().splitlines() if '"type": "result"' in ln)
+    assert result["attempts"] == 2
+    assert len(result["repairs"]) == 1 and result["repairs"][0]["attempt"] == 1
+    assert result["repairs"][0]["errors"] and result["repairs"][0]["errors"][0].startswith("rules/0/source:")
+    # a clean call records an empty list
+    clean = StubRunner({"u": lambda call: {"rules": []}})
+    run_keyed(
+        clean,
+        make_call(tmp_path, template="u", schema_model=ExtractorResult),
+        journal=Journal(journal_path),
+        budgets=budgets,
+    )
+    results = [json.loads(ln) for ln in journal_path.read_text().splitlines() if '"type": "result"' in ln]
+    assert results[-1]["repairs"] == []
+    by_template = Journal(journal_path).by_template()
+    assert by_template["t"] == {"calls": 1, "repaired": 1, "costUsd": 0.0, "topErrors": ["rules/0/source"]}
+    assert by_template["u"] == {"calls": 1, "repaired": 0, "costUsd": 0.0, "topErrors": []}
+
+
+def test_old_result_records_read_as_unrepaired(tmp_path: Path) -> None:
+    import json
+
+    path = tmp_path / "j.jsonl"
+    path.write_text(
+        json.dumps({"type": "call", "key": "k", "template": "extract_lens", "phase": "extract"})
+        + "\n"
+        + json.dumps(
+            {
+                "type": "result",
+                "key": "k",
+                "payload": {"rules": []},
+                "ok": True,
+                "attempts": 2,
+                "cost_usd": 0.3,
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    journal = Journal(path)
+    assert journal.completed("k")
+    assert journal.by_template() == {
+        "extract_lens": {"calls": 1, "repaired": 0, "costUsd": 0.3, "topErrors": []}
+    }
+
+
+def test_replays_are_counted_per_template(tmp_path: Path) -> None:
+    stub = StubRunner({"t": lambda call: {"rules": []}})
+    call = make_call(tmp_path, template="t", schema_model=ExtractorResult)
+    run_keyed(stub, call, journal=Journal(tmp_path / "j.jsonl"), budgets=Budgets(BudgetsConfig()))
+    budgets = Budgets(BudgetsConfig())
+    run_keyed(stub, call, journal=Journal(tmp_path / "j.jsonl"), budgets=budgets)
+    assert budgets.replayed_by_template == {"t": 1}

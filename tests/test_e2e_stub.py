@@ -181,6 +181,10 @@ def test_full_run_end_to_end(tmp_path: Path, monkeypatch) -> None:  # type: igno
 
     # report
     report = (output / "PIPELINE_REPORT.md").read_text(encoding="utf-8")
+    # trim-redundant-extraction-checks (D9): every template used, no repairs, no cost
+    assert "### Calls by template" in report
+    assert "| `extract_lens` |" in report or "| `extract_module` |" in report
+    assert "| 0 | $0.00 |" in report
     assert "derive-tiny-cobol-setup" in report and "✅ passed" in report
 
     # status shows the next command

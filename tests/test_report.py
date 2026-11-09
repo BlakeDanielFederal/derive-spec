@@ -87,3 +87,31 @@ def test_the_run_is_clean_only_when_no_recorded_invocation_reported_a_finding() 
     assert "ERROR E_GATE_FAILED [derive-x]: derive-x: the gate still fails" in reported
     assert "WARNING W_CONFIG_CHANGED: model changed: a → b" in reported
     assert "`ds2 run` at 2026-11-08T00:00:00+00:00 (32 runner call(s))" in reported
+
+
+# -- trim-redundant-extraction-checks (D9): calls by template
+
+
+def test_the_report_shows_calls_by_template() -> None:
+    state = _state(
+        invocations=[InvocationRecord(command="extract", at="t", calls=3, replayed={"referee": 2})]
+    )
+    text = render_report(
+        state=state,
+        catalog=None,
+        groupings=None,
+        by_template={
+            "p0_fidelity": {
+                "calls": 2,
+                "replayed": 0,
+                "repaired": 1,
+                "costUsd": 0.38,
+                "topErrors": ["reason"],
+            },
+            "referee": {"calls": 0, "replayed": 2, "repaired": 0, "costUsd": 0.0, "topErrors": []},
+        },
+    )
+    assert "### Calls by template" in text
+    assert "| `p0_fidelity` | 2 | 0 | 1 | $0.38 | reason |" in text
+    assert "| `referee` | 0 | 2 | 0 | $0.00 | — |" in text
+    assert "### Calls by template" not in _render()  # nothing journaled, no table

@@ -116,6 +116,47 @@ class Journal:
     def append_stage(self, stage: str, status: str, **meta: Any) -> None:
         self.append({"type": "stage", "stage": stage, "status": status, **meta})
 
+    def by_template(self) -> dict[str, dict[str, Any]]:
+        """Per call template: results journaled, how many needed a repair, their cost, and
+        the most frequent schema-error prefixes (the text before the first ':') — result
+        records joined to their call records by key (D9). A record without `repairs`
+        (written before the field existed) counts as unrepaired."""
+        templates: dict[str, str] = {}
+        out: dict[str, dict[str, Any]] = {}
+        errors: dict[str, dict[str, int]] = {}
+        if not self.path.exists():
+            return out
+        with open(self.path, encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                try:
+                    record = json.loads(line)
+                except ValueError:
+                    continue
+                if not isinstance(record, dict):
+                    continue
+                if record.get("type") == "call":
+                    templates[str(record.get("key"))] = str(record.get("template") or "?")
+                elif record.get("type") == "result":
+                    template = templates.get(str(record.get("key")), "?")
+                    stats = out.setdefault(template, {"calls": 0, "repaired": 0, "costUsd": 0.0})
+                    stats["calls"] += 1
+                    attempts, cost = _spent(record)
+                    stats["costUsd"] = round(stats["costUsd"] + cost, 4)
+                    repairs = record.get("repairs")
+                    if isinstance(repairs, list) and repairs:
+                        stats["repaired"] += 1
+                        for repair in repairs:
+                            for message in (
+                                (repair or {}).get("errors", []) if isinstance(repair, dict) else []
+                            ):
+                                prefix = str(message).split(":", 1)[0].strip() or "?"
+                                counts = errors.setdefault(template, {})
+                                counts[prefix] = counts.get(prefix, 0) + 1
+        for template, stats in out.items():
+            ranked = sorted(errors.get(template, {}).items(), key=lambda item: (-item[1], item[0]))
+            stats["topErrors"] = [prefix for prefix, _count in ranked[:3]]
+        return out
+
     def stats(self) -> dict[str, int]:
         calls = results = 0
         if self.path.exists():

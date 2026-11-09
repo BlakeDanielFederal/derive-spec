@@ -107,7 +107,7 @@ def run_keyed(
     if journal.completed(key):
         prior = journal.prior_result(key)
         if prior is not None:  # an earlier invocation's call: the run's totals, not a budget
-            budgets.count_replay(key, *prior)
+            budgets.count_replay(key, *prior, template=call.template)
         replayed, findings = validate_payload(journal.lookup(key), call.schema_model, element=call.label)
         return replayed, findings
 
@@ -117,6 +117,7 @@ def run_keyed(
     prompt = call.prompt
     replies = 0  # attempts the model answered (well or badly)
     silent = 0  # attempts the runner never delivered
+    repairs: list[dict[str, Any]] = []  # each reply that failed validation: attempt + schema errors (D5)
     payload: BaseModel | dict[str, Any] | None = None
     all_findings: list[Finding] = []
     cost_usd_total = 0.0
@@ -157,6 +158,9 @@ def run_keyed(
         if candidate is not None:
             payload = candidate
             break
+        repairs.append(
+            {"attempt": replies + silent, "errors": [f.message for f in findings if f.code == "E_SCHEMA"]}
+        )
         if replies < max_attempts:  # a repair attempt is left
             prompt = (
                 call.prompt
@@ -190,6 +194,7 @@ def run_keyed(
         attempts=replies + silent,
         cost_usd=round(cost_usd_total, 4),
         duration_s=round(duration_total, 1),
+        repairs=repairs,
     )
     return payload, all_findings
 

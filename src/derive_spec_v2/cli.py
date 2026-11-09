@@ -14,7 +14,7 @@ import re
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import NoReturn, get_args
+from typing import Any, NoReturn, get_args
 
 import typer
 
@@ -488,6 +488,7 @@ def _record_invocation(
             at=datetime.now(UTC).isoformat(timespec="seconds"),
             calls=budgets.calls,
             findings=[finding.to_dict() for finding in findings],
+            replayed=dict(budgets.replayed_by_template),
         )
     )
     store.save(state)
@@ -502,6 +503,28 @@ def _command_line(
         + (" --redraft" if redraft else "")
         + (" --resume" if resume and not redraft else "")
     )
+
+
+def _cost_by_template(
+    by_template: dict[str, dict[str, Any]], state: RunStateDoc
+) -> dict[str, dict[str, Any]]:
+    """The journal's per-template calls/repairs/cost joined with the replays every
+    invocation recorded (D9): what `ds2 status --json` and the report show."""
+    replayed: dict[str, int] = {}
+    for invocation in state.invocations:
+        for template, count in invocation.replayed.items():
+            replayed[template] = replayed.get(template, 0) + count
+    out: dict[str, dict[str, Any]] = {}
+    for template in sorted(set(by_template) | set(replayed)):
+        stats = by_template.get(template, {})
+        out[template] = {
+            "calls": int(stats.get("calls", 0)),
+            "replayed": replayed.get(template, 0),
+            "repaired": int(stats.get("repaired", 0)),
+            "costUsd": round(float(stats.get("costUsd", 0.0)), 4),
+            "topErrors": list(stats.get("topErrors", [])),
+        }
+    return out
 
 
 def _report_for(output: Path, state: RunStateDoc) -> str:
@@ -520,7 +543,10 @@ def _report_for(output: Path, state: RunStateDoc) -> str:
         )
     except (OSError, ValueError):
         pass
-    return render_report(state=state, catalog=catalog, groupings=groupings)
+    by_template = Journal(state_dir(output) / "journal.jsonl").by_template()
+    return render_report(
+        state=state, catalog=catalog, groupings=groupings, by_template=_cost_by_template(by_template, state)
+    )
 
 
 def _exit_code(state: RunStateDoc, findings: list[Finding]) -> int:
@@ -1347,6 +1373,7 @@ def status(
             {"id": c.changeId, "status": c.status, "bootstrap": c.bootstrap} for c in state.propose.changes
         ],
         "journal": journal.stats(),
+        "costByTemplate": _cost_by_template(journal.by_template(), state),
         "progress": _live_progress(catalog),
         "next": _next_command(state, out),
     }

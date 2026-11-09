@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 from derive_spec_v2.findings import Finding, Level, render_findings
 from derive_spec_v2.models.grouping import GroupingsFile
@@ -93,6 +94,7 @@ def render_report(
     state: RunStateDoc,
     catalog: RuleCatalog | None,
     groupings: GroupingsFile | None,
+    by_template: dict[str, dict[str, Any]] | None = None,
 ) -> str:
     """The report from what the run recorded: the same text at the end of a run,
     from `ds2 report`, or from a resume over a finished run."""
@@ -217,6 +219,20 @@ def render_report(
         f"- runner calls: {state.calls} (the run's total; journal replays are free)",
         "",
     ]
+    if by_template:
+        lines += [
+            "### Calls by template",
+            "",
+            "| Template | Calls | Replayed | Repaired | Cost (USD) | Top schema errors |",
+            "|---|---|---|---|---|---|",
+        ]
+        for template, stats in by_template.items():
+            errors = ", ".join(one_line(str(e), 40) for e in stats.get("topErrors", [])) or "—"
+            lines.append(
+                f"| `{one_line(template, 40)}` | {stats.get('calls', 0)} | {stats.get('replayed', 0)} | "
+                f"{stats.get('repaired', 0)} | ${float(stats.get('costUsd', 0.0)):.2f} | {errors} |"
+            )
+        lines.append("")
 
     lines += _findings_section(state)
 

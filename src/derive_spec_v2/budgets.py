@@ -33,6 +33,7 @@ class Budgets:
         self.replayed_calls = 0
         self.replayed_cost_usd = 0.0
         self._replayed: set[str] = set()
+        self.replayed_by_template: dict[str, int] = {}  # per call template, for the report (D9)
 
     @property
     def remaining_calls(self) -> int:
@@ -56,7 +57,7 @@ class Budgets:
             if cost_usd is not None:
                 self.cost_usd += cost_usd
 
-    def count_replay(self, key: str, calls: int, cost_usd: float) -> None:
+    def count_replay(self, key: str, calls: int, cost_usd: float, template: str = "") -> None:
         """A call an earlier invocation journaled, replayed by this one."""
         with self._lock:
             if key in self._replayed:
@@ -64,6 +65,8 @@ class Budgets:
             self._replayed.add(key)
             self.replayed_calls += calls
             self.replayed_cost_usd += cost_usd
+            if template:
+                self.replayed_by_template[template] = self.replayed_by_template.get(template, 0) + 1
 
     @property
     def run_calls(self) -> int:

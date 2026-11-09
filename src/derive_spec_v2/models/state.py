@@ -87,6 +87,7 @@ class InvocationRecord(BaseModel):
     at: str
     calls: int = 0
     findings: list[dict[str, str | None]] = Field(default_factory=list)
+    replayed: dict[str, int] = Field(default_factory=dict)  # journal replays per call template (D9)
 
 
 class RunStateDoc(BaseModel):
