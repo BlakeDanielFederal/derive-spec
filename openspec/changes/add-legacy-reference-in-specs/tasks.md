@@ -30,10 +30,10 @@
 
 ## 5. Docs and a real-run check
 
-- [ ] 5.1 README: the line in the propose output description, the legacy-port section (artifact table note and the fork-additions list), `W_SPEC_CITATION_DRIFT` in the handoff check findings, a citation-only entry fix no longer warning `W_HANDOFF_SPEC_STALE`, and the redraft backfill with its two conditions; verify every command shown runs as written in a scratch workspace.
-- [ ] 5.2 `docs/architecture.md`: the line in the propose and handoff-check diagrams and a section for this change; project CLAUDE.md module notes; verify the Mermaid renders.
-- [ ] 5.3 Dogfood on a scratch copy of the third Flask run (never the real run): redraft one change with `--only <slug> --redraft`, confirm zero runner calls in `ds2 status --json`, a legacy line per key matching `analysis/rules_result.json`, and `openspec validate <change> --strict` passing; record the result in the PR description, not in the run.
-- [ ] 5.4 Full green gate: `uv run pytest -q && uv run pytest -m openspec -q && uv run ruff check && uv run ruff format --check`.
+- [x] 5.1 README: the line in the propose output description, the legacy-port section (artifact table note and the fork-additions list), `W_SPEC_CITATION_DRIFT` in the handoff check findings, a citation-only entry fix no longer warning `W_HANDOFF_SPEC_STALE`, and the redraft backfill with its two conditions; verify every command shown runs as written in a scratch workspace.
+- [x] 5.2 `docs/architecture.md`: the line in the propose and handoff-check diagrams and a section for this change; project CLAUDE.md module notes; verify the Mermaid renders.
+- [x] 5.3 Dogfood on a scratch copy of the third Flask run (never the real run): redraft one change with `--only <slug> --redraft`, confirm zero runner calls in `ds2 status --json`, a legacy line per key matching `analysis/rules_result.json`, and `openspec validate <change> --strict` passing; record the result in the PR description, not in the run. (Done 2026-11-09 on `user-account-management`: 0 paid calls, 4 journal replays, 11/11 lines equal to the catalog's, strict validate green, other changes byte-identical; the result is kept in the local CLAUDE.md for the PR description, which the workflow follow-up writes.)
+- [x] 5.4 Full green gate: `uv run pytest -q && uv run pytest -m openspec -q && uv run ruff check && uv run ruff format --check`.
 
 ## Workflow follow-up
 

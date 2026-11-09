@@ -108,6 +108,19 @@ derived-specs/<system>/
 └── PIPELINE_REPORT.md          # the human record of the run
 ```
 
+Each drafted requirement shows where its behavior lives in the legacy code, one line
+per key between its description and its first scenario:
+
+```markdown
+**Legacy**: RULE-012 — `conduit/user/views.py:63-64` in `update_user`; also cited `conduit/user/views.py:57-66`
+```
+
+ds2 writes the line from the rule card after the specs draft returns, and leaves it
+out of the copy of the spec the tasks prompt embeds, so no prompt or call key changes.
+openspec reads a `**Label**:` line as metadata, so it is not part of the requirement's
+text (or its 500-character limit). A rule with no other sightings ends after its anchor;
+one with no recorded anchor has no `in` part.
+
 The **first change** is the setup/scaffolding package: the rules that define the
 foundation (core records, create/persist lifecycle, initialization, identity).
 With a target stack/architecture its tasks are concrete scaffold steps; without,
@@ -268,6 +281,14 @@ uv run ds2 propose derived-specs/<system> --only <slug> --redraft
 
 A redraft reopens the propose stage until that change is recorded again, so a
 redraft stopped partway (a runner outage) is finished by `ds2 resume <run-dir>`.
+
+A run proposed before ds2 wrote `**Legacy**:` lines gets them the same way, one change
+at a time, with no runner call at all — as long as the installed openspec gives the
+same instructions it gave when the run drafted (their text is in every drafting
+prompt) and no disposition was recorded since. Otherwise the calls whose prompts
+changed are paid again, as for any redraft. A handed-off run is refused; add lines to
+its target's specs by hand if you want them (`handoff check` does not count them as an
+edit).
 
 ### Carrying answers to a re-derived run
 
@@ -476,6 +497,11 @@ Compared with `spec-driven`, it adds:
   requirement name ends with its evidence key, `(RULE-NNN)` or `(<change-id>/hN)`,
   and each key has one acceptance entry. The entry is the evidence (what legacy
   does); the requirement is the contract (what the new system SHALL do);
+- the `**Legacy**:` line in the `specs` instruction and the `spec.md` template: one
+  per key, before the first scenario, repeating the acceptance entry's citation,
+  anchor and other ranges; evidence, not requirement text, and the one place the
+  legacy function name may appear in a spec; a citation fix updates the entry and
+  the line together;
 - a `proposal` instruction that explains the keys and sends work with no legacy
   counterpart to `spec-driven`;
 - an apply step that requires `parity` and `test-plan` as well as `tasks` and
@@ -529,7 +555,7 @@ relative to the target root.
 |---|---|---|
 | `.openspec.yaml` | `openspec new change`, during propose | `schema: spec-driven` and `created` |
 | `proposal.md` | propose | the group's `name`, `rationale` and `capability`; the rule cards; rules answered `skip` in `.derive-spec/dispositions.json`, listed as out of scope with their notes |
-| `specs/<capability>/spec.md` | propose | one requirement per rule card, its name carrying `(RULE-NNN)`, scenarios from given/when/then; `proposal.md` |
+| `specs/<capability>/spec.md` | propose | one requirement per rule card, its name carrying `(RULE-NNN)`, scenarios from given/when/then; `proposal.md`; under each requirement's description, one `**Legacy**:` line per key, written by ds2 from the card after the draft returns (never by the model): the citation, the anchor, and other sightings — the values `tests/acceptance.md` gets |
 | `design.md` | propose | the rule cards and `proposal.md`; `change` answers as Decisions, `not-sure` answers as Open Questions; each `suspectedDefect` and each below-High rule's `smeQuestion` as Open Questions; a `Rule Details` section (rule id → requirement → citation) |
 | `tasks.md` | propose | the rule cards, the spec and `design.md`; one group per rule key in test-first order (tests red → implement → rows green with their proof → the harness), naming `tests/test-plan.md`; for the bootstrap change with `--target-stack`, concrete scaffold steps |
 | `tests/acceptance.md` | `parity prepare` | per rule: `name`, `given`, `when`, `then`, `edgeCases` (`none` when empty), `source` as the citation, and — when the card recorded them — `anchor` as `Anchor:` and `alsoCited` as `Also cited:`; the change's dependencies, each `gate-passed` or `pending`, and a pointer to `openspec/INDEX.md` |
@@ -577,7 +603,7 @@ the target's config.
 | File | You edit it to | `ds2 handoff check` reads it as |
 |---|---|---|
 | `tests/acceptance.md` | correct what legacy does (and the requirement with it), add a hand entry `## <change-id>/hN — <name>` with its requirement, or remove an entry and its requirement for a behavior legacy does not have | legacy evidence; an edited or added entry's citation is checked against the legacy source |
-| `specs/**/spec.md` | change a requirement on purpose (record `change`) or drop one (record `skip`) with `ds2 packet set` | the contract |
+| `specs/**/spec.md` | change a requirement on purpose (record `change`) or drop one (record `skip`) with `ds2 packet set`; keep each `**Legacy**:` line in step with its acceptance entry | the contract; `**Legacy**:` lines are read beside it, not as part of it |
 | `tasks.md` | tick tasks as you go | not read; ticked tasks do not close a change |
 | `tests/test-plan.md` | fill Test file, Test name, State and Proof per row; never the Key or Scenario cells | `ds2 parity status` reads it: proven rows close the change with the verdicts |
 | `tests/verify.md` | write it after apply | not read by ds2 |
@@ -621,7 +647,7 @@ uv run ds2 handoff check ../modern-repo          # or the run directory; --chang
 | nothing | `untouched` | — |
 | requirement and entry | `correction` (legacy was misread) | — |
 | requirement only | `deviation` (the port changes behavior on purpose) | `W_HANDOFF_DEVIATION_UNBACKED` until a `change` disposition is recorded |
-| entry only | `evidence-only` | `W_HANDOFF_SPEC_STALE` |
+| entry only | `evidence-only` | `W_HANDOFF_SPEC_STALE`, unless only its `Citation:` line changed |
 | removed both | `refuted` (leaves parity) | — |
 | deleted an exported or adopted change | its keys `refuted`, unless another port change holds them | — |
 | removed the requirement | `omitted` | `W_HANDOFF_DEVIATION_UNBACKED` until a `skip` disposition is recorded |
@@ -633,6 +659,16 @@ Untouched derived entries keep tier `verified`; an edited or added entry's
 no longer has is tried at `legacyCommit` (the repo's commit at run start, from
 `run.json`); one that resolves only there is `resolved` with `resolvedAt: commit`
 in the payload. Adding `Anchor:` or `Also cited:` lines to an entry is not an edit.
+Fixing only an entry's `Citation:` line is `evidence-only` without
+`W_HANDOFF_SPEC_STALE`: requirement text names no legacy path, so nothing in it is
+stale. Its parity verdicts do go stale, since the scenario hash includes the citation.
+
+A requirement's `**Legacy**:` lines are not part of what is compared: adding, editing
+or removing one leaves the key `untouched`. They are checked against the key's
+entry instead — `W_SPEC_CITATION_DRIFT` when a line names other ranges than the
+entry's `Citation:` and `Also cited:` (order, repeats and the anchor do not count),
+or names no key or a key its requirement does not end with. A spec without such
+lines is never a finding.
 A requirement whose evidence entry is gone is `E_HANDOFF_KEY`. Back a deviation or omission with one command:
 
 ```bash

@@ -57,7 +57,9 @@
 
 One line per key, in the order of the name's keys, each followed by a blank line,
 placed directly before the block's first `####` heading outside a fence (at the
-block's end when it has none). Values are the ones `parity prepare` writes into the
+block's end when it has none). Where the description runs straight into the heading
+(no blank line between), each line is preceded by a blank line instead, so `strip`
+restores the draft byte for byte either way. Values are the ones `parity prepare` writes into the
 key's acceptance entry: the citation as the card holds it, the anchor through
 `one_line(…, 160)`, other ranges through `one_line(…, 200)` with backticks stripped and
 repeats of the citation dropped (duplicates too, first occurrence kept). An anchor
@@ -92,9 +94,11 @@ rule fails the suite before it ships. Alternative: a label without bold
 
 **D4 — The reader keeps the line out of the comparison.** `read_requirements` reads
 each `**Legacy**:` line outside a fence into `Requirement.legacy` (key, ranges, anchor)
-and leaves it out of `text` and `scenarios`. The grammar lives in one small module
-imported by both propose (write, strip) and reconcile (read); it imports models only,
-so reconcile keeps its models-only rule. Reading is tolerant of hand edits: the key is
+and leaves it out of `text` and `scenarios`. The grammar lives in one small module,
+`spec_grammar.py`, imported by both propose (write, strip) and reconcile (read); it
+imports models and textio only, so reconcile keeps its models-only rule. It also
+holds the requirement-key grammar `stamp` needs (moved from reconcile, which
+re-exports it), and the fence tracker moved to `textio`. Reading is tolerant of hand edits: the key is
 the first evidence-key token after the label, ranges are the backticked spans that
 parse as one citation under `models.rules.CITATION_RE`, the anchor is the backticked
 span after ` in `. Alternative: exclude the line from comparison but not
