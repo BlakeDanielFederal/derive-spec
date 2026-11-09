@@ -8,6 +8,7 @@ standard-library servers stand in for the legacy and the modernized system.
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import json
 import socket
@@ -15,6 +16,7 @@ import subprocess
 import sys
 import textwrap
 import threading
+from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -67,10 +69,22 @@ class Handler(BaseHTTPRequestHandler):
             return (
                 self._send(200, {"cookie": cookie}) if cookie else self._send(401, {"errors": "signed out"})
             )
+        if self.path == "/following":  # a boolean that became a number
+            return self._send(200, {"following": 1 if side == "legacy" else True})
+        if self.path == "/count":  # an integer that became a float
+            return self._send(200, {"count": 3 if side == "legacy" else 3.0})
+        if self.path in ("/home", "/dashboard"):  # equal pages behind different redirects
+            return self._send(200, {"page": "welcome"})
+        if self.path == "/away":  # a redirect to a host nobody can reach
+            return self._send(302, {"moved": True}, headers={"Location": refused_url() + "/elsewhere"})
         return self._send(200, {"path": self.path})
 
     def do_POST(self) -> None:  # noqa: N802
         data = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if self.path == "/login":
+            side = self.server.side  # type: ignore[attr-defined]
+            code, page = (302, "/home") if side == "legacy" else (303, "/dashboard")
+            return self._send(code, {"redirecting": True}, headers={"Location": page})
         self._send(
             201,
             {
@@ -142,6 +156,7 @@ def perform(client, side, scenario):
         data["items"] = []
     save(side, data)
     calls = [client.call("GET", path) for path in plan.get("get", [])] if client else []
+    calls += [client.call("POST", path, json={}) for path in plan.get("post", [])] if client else []
     return calls + plan.get("return", [])
 """,
     "read_db.py": COMMON
@@ -543,6 +558,145 @@ def test_an_adapter_that_raises_is_a_setup_error(tmp_path, monkeypatch, capsys) 
     home, change = workspace(tmp_path, "state", plan={})
     write(home, "checks.py", 'CHECKS = {"RULE-001": lambda l, m: 1 / 0}\n')
     assert "adapters/checks.py raised on RULE-001" in setup_error(home, change, monkeypatch, capsys)
+
+
+# ---------------------------------------------------------------------------
+# fix-review-findings 11.1: responses compare with their JSON types (D13)
+
+
+def test_a_boolean_that_became_a_number_fails(tmp_path, systems, monkeypatch, capsys) -> None:  # noqa: ANN001
+    home, change = workspace(tmp_path, "http", plan={"RULE-001": both(get=["/following"])})
+    code, out, _ = run(home, [change], monkeypatch, capsys)
+    assert code == 1
+    verdict = verdicts(out)["RULE-001"]
+    assert verdict["verdict"] == "failed"
+    assert verdict["reason"] == "responses[0].body.following: legacy 1 (integer), modernized True (boolean)"
+
+
+def test_an_integer_that_became_a_float_fails(tmp_path, systems, monkeypatch, capsys) -> None:  # noqa: ANN001
+    home, change = workspace(tmp_path, "http", plan={"RULE-001": both(get=["/count"])})
+    code, out, _ = run(home, [change], monkeypatch, capsys)
+    assert code == 1
+    verdict = verdicts(out)["RULE-001"]
+    assert verdict["verdict"] == "failed"
+    assert verdict["reason"] == "responses[0].body.count: legacy 3 (integer), modernized 3.0 (float)"
+
+
+def test_state_compares_as_the_adapter_returns_it(tmp_path, systems, monkeypatch, capsys) -> None:  # noqa: ANN001
+    # an SQLite 1 against a Postgres true: the read-state adapter's types, not a difference
+    plan = {
+        "RULE-001": {
+            "legacy": {"get": ["/json"], "add": [{"id": 2, "active": 1}]},
+            "modernized": {"get": ["/json"], "add": [{"id": 2, "active": True}]},
+        }
+    }
+    home, change = workspace(tmp_path, "http", plan=plan)
+    code, out, _ = run(home, [change], monkeypatch, capsys)
+    assert code == 0 and verdicts(out)["RULE-001"]["verdict"] == "same"
+
+
+def test_a_type_difference_is_named_only_where_types_count(tmp_path, monkeypatch) -> None:  # noqa: ANN001
+    home, _ = workspace(tmp_path, "http")
+    harness = load(home, monkeypatch)
+    assert harness.first_difference({"a": [1]}, {"a": [True]}, "state") == ""  # state: plain equality
+    assert harness.first_difference({"a": [1]}, {"a": [True]}, "r", typed=True) == (
+        "r.a[0]: legacy 1 (integer), modernized True (boolean)"
+    )
+    assert (
+        harness.first_difference({"a": None}, {"a": "x"}, "r", typed=True)
+        == "r.a: legacy None, modernized 'x'"
+    )
+
+
+# ---------------------------------------------------------------------------
+# fix-review-findings 11.2: redirects are compared, not followed (D14)
+
+
+def test_a_redirect_is_the_response(tmp_path, systems, monkeypatch) -> None:  # noqa: ANN001
+    home, _ = workspace(tmp_path, "http")
+    client = load(home, monkeypatch).Client(systems["legacy"])
+    status, body = client.call("POST", "/login", json={"user": "u"})
+    assert (status, body) == (302, {"location": "/home"})  # the redirect body is ignored
+    assert client.last_headers["location"] == "/home"
+
+
+def test_different_redirects_to_equal_pages_fail(tmp_path, systems, monkeypatch, capsys) -> None:  # noqa: ANN001
+    home, change = workspace(tmp_path, "http", plan={"RULE-001": both(post=["/login"])})
+    code, out, _ = run(home, [change], monkeypatch, capsys)
+    assert code == 1
+    verdict = verdicts(out)["RULE-001"]
+    assert (verdict["verdict"], verdict["reason"]) == (
+        "failed",
+        "responses[0].status: legacy 302, modernized 303",
+    )
+
+
+def test_a_redirect_to_an_unreachable_host_is_recorded(tmp_path, systems, monkeypatch, capsys) -> None:  # noqa: ANN001
+    home, change = workspace(tmp_path, "http", plan={"RULE-001": both(get=["/away"])})
+    write(
+        home,
+        "checks.py",
+        """
+def _redirected(legacy, modern):
+    old, new = legacy["responses"][0], modern["responses"][0]
+    ok = old.status == new.status == 302 and old.body["location"].endswith("/elsewhere")
+    return ok, f"both redirect: {old.status} {new.status}"
+
+CHECKS = {"RULE-001": _redirected}
+""",
+    )
+    code, out, err = run(home, [change], monkeypatch, capsys)
+    assert code == 0, err
+    assert verdicts(out)["RULE-001"]["verdict"] in ("same", "meets")
+    assert "setup error" not in err
+
+
+# ---------------------------------------------------------------------------
+# fix-review-findings 11.3: an endpoint that is not HTTP is a setup error
+
+
+@contextlib.contextmanager
+def non_http_server() -> Iterator[str]:
+    """A service that answers any connection with a Redis-style error line."""
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen(5)
+    server.settimeout(0.05)
+    stop = threading.Event()
+
+    def serve() -> None:
+        while not stop.is_set():
+            try:
+                connection, _ = server.accept()
+            except OSError:
+                continue
+            with connection:
+                connection.recv(4096)
+                connection.sendall(b"-ERR unknown command\r\n")
+
+    thread = threading.Thread(target=serve, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.getsockname()[1]}"
+    finally:
+        stop.set()
+        thread.join()
+        server.close()
+
+
+def test_a_url_with_a_bad_port_is_a_setup_error(tmp_path, systems, monkeypatch, capsys) -> None:  # noqa: ANN001
+    home, change = workspace(tmp_path, "http", plan={"RULE-001": both(get=["/json"])})
+    monkeypatch.setenv("DS2_PARITY_LEGACY_URL", "http://localhost:abc")
+    err = setup_error(home, change, monkeypatch, capsys)
+    assert "http://localhost:abc" in err and "nonnumeric port" in err
+
+
+def test_a_non_http_endpoint_is_a_setup_error(tmp_path, systems, monkeypatch, capsys) -> None:  # noqa: ANN001
+    home, change = workspace(tmp_path, "http", plan={"RULE-001": both(get=["/json"])})
+    with non_http_server() as url:
+        monkeypatch.setenv("DS2_PARITY_LEGACY_URL", url)
+        err = setup_error(home, change, monkeypatch, capsys)
+    assert url in err and "BadStatusLine" in err
 
 
 def test_the_harness_runs_as_a_script(tmp_path) -> None:  # noqa: ANN001

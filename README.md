@@ -336,7 +336,8 @@ changes. The harness is generated and never edited. The seams in
 `side` is `legacy` or `modernized`. `legacy` and `modern` are each system's raw
 outcome, `{"responses": [...], "state": {...}}`. Under `http`, `client` is bound
 to that system: `client.call(method, path, json=None, body=None, headers=None)`
-returns `(status, body)` (the body parsed when it is JSON), `client.last_headers`
+returns `(status, body)` (the body parsed when it is JSON; a redirect is never
+followed, so a 3xx returns `(status, {"location": <Location>})`), `client.last_headers`
 holds the last answer's headers, and each system's cookies are cleared before
 every scenario. Under `state`, `client` is `None` and the return value is
 ignored. The harness needs Python 3 and nothing else; reaching the databases is
@@ -348,7 +349,8 @@ the adapters' job. A helper module beside them in `adapters/` can be imported.
    declared behavior, else `failed`. `parity record` still requires a recorded
    `change` disposition for an `expected_diff`;
 2. a `CHECKS` entry that rejects: `failed`, even when the outcomes match;
-3. outcomes equal after normalization: `same`;
+3. outcomes equal after normalization: `same`. Responses must also match in JSON
+   type (`true`, `1` and `1.0` differ); state compares as `read_db` returns it;
 4. a difference the rule's check accepts: `meets`;
 5. any other difference: `failed`, naming the first one, state before responses
    (for example `responses[0].status: legacy 403, modernized 200`).
@@ -363,10 +365,12 @@ fail what normalization made equal.
 [--run-id ID]` prints `{"verdicts": [...]}` on stdout, each verdict carrying its
 change id, the hash of the scenario it ran, and a `reason`, plus a one-line
 summary per key on stderr. It exits `0` when no verdict failed and `1` when one
-did. It exits `2` on a setup error (an unfilled seam, a missing or unreachable
-base URL, an unreadable scenario or seed file, an adapter that raised), and then
-prints nothing on stdout. `parity record` rejects malformed or unknown verdicts
-(exit 2) and warns when a verdict's scenario has changed since (exit 1).
+did. It exits `2` on a setup error (an unfilled seam, a missing, malformed or unreachable
+base URL, one that does not answer HTTP, an unreadable scenario or seed file, an
+adapter that raised), and then prints nothing on stdout. `parity record` rejects
+malformed or unknown verdicts (exit 2) and warns when a verdict's scenario has
+changed since (exit 1). A `.derive-spec/parity.json` it cannot read is never
+written over: `parity record` refuses it and `parity status` reports it (`E_CONFIG`, exit 2).
 
 **Upgrades.** Prepare replaces the harness and the stub adapters only while every
 one of them is still a text ds2 shipped. Once you fill in an adapter, the whole
@@ -377,7 +381,10 @@ harness raise no warning. `ds2 parity prepare` exits `1` on any warning and `2`
 on an error.
 
 The bootstrap change leads the INDEX by construction; authored edges may be added
-in an optional `analysis/depends.json` (`{"slug": ["other-slug"]}`). Execution
+in an optional `analysis/depends.json` (`{"slug": ["other-slug"]}`); any other
+shape is `E_CONFIG` and nothing is written. Edges are kept to every proposed change,
+gate-failed ones included: each acceptance checklist names its dependencies as
+`gate-passed` or `pending` and points at `openspec/INDEX.md`. Execution
 stays with the project's runtime: ds2 generates, records, and reports, and never
 runs the harness or touches a database.
 
@@ -481,7 +488,7 @@ relative to the target root.
 | `specs/<capability>/spec.md` | propose | one requirement per rule card, its name carrying `(RULE-NNN)`, scenarios from given/when/then; `proposal.md` |
 | `design.md` | propose | the rule cards and `proposal.md`; `change` answers as Decisions, `not-sure` answers as Open Questions; each `suspectedDefect` and each below-High rule's `smeQuestion` as Open Questions; a `Rule Details` section (rule id → requirement → citation) |
 | `tasks.md` | propose | the rule cards, the spec and `design.md`; for the bootstrap change with `--target-stack`, concrete scaffold steps |
-| `tests/acceptance.md` | `parity prepare` | per rule: `name`, `given`, `when`, `then`, `edgeCases` (`none` when empty), and `source` as the citation; the change's INDEX position and dependencies |
+| `tests/acceptance.md` | `parity prepare` | per rule: `name`, `given`, `when`, `then`, `edgeCases` (`none` when empty), and `source` as the citation; the change's dependencies, each `gate-passed` or `pending`, and a pointer to `openspec/INDEX.md` |
 | `parity/scenarios.json` | `parity prepare` | the same fields as `key`, `given`, `act` (WHEN), `expected` (THEN), `edgeCases`, `citation`, plus a `hash` over them |
 | `parity/seed.sql` | `parity prepare` | each `dataObjects` entry whose `consumedBy` names one of the change's rules: a commented `INSERT` skeleton from its name, source and fields |
 | `openspec/INDEX.md` | `parity prepare`; copied by export | the dependency order: every change depends on the bootstrap change, plus edges from `analysis/depends.json` |
@@ -539,8 +546,9 @@ a requirement may carry `(RULE-017, RULE-039)` and a key may span requirements,
 and check accepts both. A requirement whose name ends with no key is
 `E_HANDOFF_KEY`. A change opted in by hand has no run copy, so all its
 keys are `added`. For such a change, `ds2 parity prepare <target>` writes
-`parity/scenarios.json` from its entries but writes no `seed.sql`; the generated
-harness reads both, so write one yourself.
+`parity/scenarios.json` from its entries and, when it has none, a comment-only
+`parity/seed.sql` placeholder the harness can read; fill in seed rows by hand. An
+existing seed is never replaced.
 
 ### Reconciling the target with its run
 

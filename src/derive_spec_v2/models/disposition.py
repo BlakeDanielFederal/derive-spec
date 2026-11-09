@@ -44,17 +44,28 @@ class DispositionsFile(BaseModel):
 
 
 class UnreadableStoreError(Exception):
-    """``dispositions.json`` exists but is not a dispositions store (D15)."""
+    """A run store (``dispositions.json``, or ``parity.json`` with ``store="parity"``)
+    exists but is not that store (D15)."""
 
-    def __init__(self, path: Path, reason: str) -> None:
+    def __init__(self, path: Path, reason: str, store: str = "dispositions") -> None:
         super().__init__(f"{path}: {reason}")
-        self.path, self.reason = path, reason
+        self.path, self.reason, self.store = path, reason, store
+
+    @classmethod
+    def reading(cls, path: Path, exc: Exception, store: str = "dispositions") -> UnreadableStoreError:
+        """The error for ``exc``, raised while reading ``path``: a validation error names
+        its first problem's location."""
+        if isinstance(exc, ValidationError):
+            problem = exc.errors()[0]
+            at = ".".join(str(part) for part in problem["loc"])
+            return cls(path, one_line(f"{at}: {problem['msg']}" if at else problem["msg"]), store)
+        return cls(path, one_line(exc), store)
 
     @property
     def finding(self) -> Finding:
         return error(
             "E_CONFIG",
-            f"{self.path.name} is not a readable dispositions store ({self.reason}); fix or restore it "
+            f"{self.path.name} is not a readable {self.store} store ({self.reason}); fix or restore it "
             "by hand — ds2 neither reads it as empty nor writes over it",
             where=str(self.path),
         )
@@ -73,14 +84,8 @@ def load_store(output_dir: Path) -> DispositionsFile:
         return DispositionsFile()
     try:
         return DispositionsFile.model_validate_json(path.read_text(encoding="utf-8"))
-    except ValidationError as exc:
-        problem = exc.errors()[0]
-        at = ".".join(str(part) for part in problem["loc"])
-        raise UnreadableStoreError(
-            path, one_line(f"{at}: {problem['msg']}" if at else problem["msg"])
-        ) from exc
-    except (OSError, ValueError) as exc:
-        raise UnreadableStoreError(path, one_line(exc)) from exc
+    except (OSError, ValueError) as exc:  # a pydantic ValidationError is a ValueError
+        raise UnreadableStoreError.reading(path, exc) from exc
 
 
 def latest_answers(store: DispositionsFile) -> dict[str, DispositionEntry]:

@@ -97,3 +97,9 @@ def test_prepare_writes_the_template_entry_shape(tmp_path) -> None:  # type: ign
     assert ENTRY_HEADING.search(generated).group(1) == "RULE-001"  # type: ignore[union-attr]
     assert _entry_labels(generated) == [list(LABELS)]  # edge cases present even when empty
     assert "Edge cases: none" in generated
+
+
+def test_no_bundled_text_numbers_the_index() -> None:
+    # fix-review-findings 11.10 (D19): dependencies are named and INDEX.md holds the order
+    for rel, data in schema_bundle().items():
+        assert "INDEX position" not in data.decode("utf-8"), rel

@@ -616,7 +616,16 @@ def join_run(items: list[TrackerItem], run: TrackerRun, health: list[Finding], a
             item.flaggedRuleIds.append(q(rid))
     # only verdicts that witnessed today's scenario count
     verdicts: dict[str, str] = {}
-    for (change_id, rule_id), record in latest_verdicts(load_parity(run.directory)).items():
+    try:
+        recorded = latest_verdicts(load_parity(run.directory))
+    except UnreadableStoreError as exc:  # joined as no verdicts, and said so (D15): lasting
+        recorded = {}
+        _skip(
+            run,
+            health,
+            f"{exc.path.name} is not a readable parity store ({exc.reason}); none of its verdicts are joined",
+        )
+    for (change_id, rule_id), record in recorded.items():
         if rec is not None:
             joined = parity_keys.get(rule_id)
             if joined is None or joined[0] != change_id or joined[1].scenario is None:

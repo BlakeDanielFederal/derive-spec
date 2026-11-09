@@ -58,17 +58,23 @@ def empty_value(line: str) -> bool:
     return not value or value.startswith("#")
 
 
+# a mapping child with no value: nothing, `~` or `null`, then perhaps a comment
+_NULL_CHILD = re.compile(r"^\s*[^\s:#][^:#]*:\s*(?:~|null|Null|NULL)?\s*(?P<comment>#.*)?$")
+
+
 def insert_scalar_keys(text: str, key: str, missing: dict[str, str]) -> str | None:
     """Add ``missing`` scalar keys under the top-level block ``key`` at the indent its
-    children use, or append the whole block when there is none. None when the block's
-    value is inline or flow-style (not one this edits)."""
+    children use, or append the whole block when there is none. A missing key already
+    present with no value (empty, ``~``, ``null``) is filled in place, keeping its
+    comment, so no key is written twice. None when the block's value is inline or
+    flow-style, or a present key holds a value (not one this edits)."""
     lines = text.splitlines(keepends=True)
     if lines and not lines[-1].endswith("\n"):
         lines[-1] += "\n"
 
-    def rendered(indent: int) -> list[str]:
+    def rendered(keys: dict[str, str], indent: int) -> list[str]:
         return [
-            " " * indent + yaml.safe_dump({k: v}, allow_unicode=True, width=1000) for k, v in missing.items()
+            " " * indent + yaml.safe_dump({k: v}, allow_unicode=True, width=1000) for k, v in keys.items()
         ]
 
     top = next(
@@ -76,9 +82,20 @@ def insert_scalar_keys(text: str, key: str, missing: dict[str, str]) -> str | No
     )
     if top is None:
         prefix = "".join(lines)
-        return prefix + ("\n" if prefix.strip() else "") + f"{key}:\n" + "".join(rendered(2))
+        return prefix + ("\n" if prefix.strip() else "") + f"{key}:\n" + "".join(rendered(missing, 2))
     if not empty_value(lines[top]):
         return None
     end = block_end(lines, top, 0)
-    lines[end:end] = rendered(child_indent(lines, top, end, 2))
+    added: dict[str, str] = {}
+    for name, value in missing.items():
+        at = child_line(lines, top, end, name)
+        if at is None:
+            added[name] = value
+            continue
+        match = _NULL_CHILD.match(lines[at].rstrip("\n"))
+        if match is None:
+            return None
+        comment = f"  {match.group('comment')}" if match.group("comment") else ""
+        lines[at] = rendered({name: value}, indent_of(lines[at]))[0].rstrip("\n") + comment + "\n"
+    lines[end:end] = rendered(added, child_indent(lines, top, end, 2))
     return "".join(lines)

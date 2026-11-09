@@ -1217,3 +1217,77 @@ def test_a_latin_1_byte_in_a_target_file_is_read_with_replacement(tmp_path: Path
     assert json.loads(result.output)["counts"]["untouched"] == 2
     result, payload = _set(str(target), "RULE-001", "keep")
     assert result.exit_code == 0, payload
+
+
+# ---------------------------------------------------------------------------
+# fix-review-findings 11.5: a placeholder seed for a port change without one (D18)
+
+
+def _hand_change(target: Path) -> Path:
+    hand = target / "openspec" / "changes" / "derive-hand"
+    write_text_atomic(hand / ".openspec.yaml", "schema: legacy-port\n")
+    write_text_atomic(
+        hand / "specs" / "cap" / "spec.md", "## ADDED Requirements\n\n" + _req("One (derive-hand/h1)")
+    )
+    write_text_atomic(hand / "tests" / "acceptance.md", _entry("derive-hand/h1", citation="modA/core.py:1-3"))
+    return hand
+
+
+def test_a_hand_written_port_change_becomes_runnable(
+    tmp_path: Path, fake: FakeOpenSpec, monkeypatch, capsys
+) -> None:
+    _run, target = handed_off(tmp_path)
+    hand = _hand_change(target)
+    exported_seed = target / "openspec" / "changes" / "derive-setup" / "parity" / "seed.sql"
+    before = exported_seed.read_bytes()
+    result = CliRunner().invoke(app, ["parity", "prepare", str(target), "--json"])
+    assert result.exit_code == 0, result.output
+    seed = hand / "parity" / "seed.sql"
+    assert seed.read_text(encoding="utf-8") == (
+        "-- ds2: no data objects recorded for derive-hand; add seed rows by hand\n"
+    )
+    assert str(seed) in json.loads(result.output)["written"]
+    assert exported_seed.read_bytes() == before  # an existing seed is never replaced
+    output = run_harness(target / ".derive-spec" / "parity" / "harness.py", hand, monkeypatch, capsys)
+    assert [v["ruleId"] for v in json.loads(output)["verdicts"]] == ["derive-hand/h1"]
+    seed.write_text("-- rows by hand\nINSERT INTO T VALUES (1);\n", encoding="utf-8")
+    edited = seed.read_bytes()
+    assert CliRunner().invoke(app, ["parity", "prepare", str(target), "--json"]).exit_code == 0
+    assert seed.read_bytes() == edited  # the placeholder, once filled in, is the operator's
+
+
+# ---------------------------------------------------------------------------
+# fix-review-findings 11.6: an unreadable verdict store (D15)
+
+
+@pytest.mark.parametrize("handoff", [False, True])
+def test_the_tracker_joins_no_verdicts_from_an_unreadable_store(
+    tmp_path: Path, fake: FakeOpenSpec, handoff: bool
+) -> None:
+    run, _target, config = tracked(tmp_path, handoff=handoff)
+    parity_path(run).write_text(
+        '{"records": [{"ruleId": "RULE-001", "change": "derive-setup", "verdict": "Same"}]}'
+    )
+    result = build_rollup(config, discover_runs(tmp_path))
+    assert any(f.code == "W_TRACKER_RUN_SKIPPED" and "parity.json" in f.message for f in result.health), [
+        f.render() for f in result.health
+    ]
+    core = {item.path: item for item in result.items}["modA/core.py"]
+    assert core.parityVerdicts == {}
+
+
+# ---------------------------------------------------------------------------
+# fix-review-findings 11.7: handed-off status reports key errors
+
+
+def test_an_entry_deleted_while_its_requirement_stays(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    _run, target = handed_off(tmp_path)
+    acc = acceptance_file(target)
+    acc.write_text(acc.read_text(encoding="utf-8").partition("## RULE-001")[0], encoding="utf-8")
+    result, status = _status(target)
+    assert result.exit_code == 1, result.output
+    setup_change = next(c for c in status["changes"] if c["change"] == "derive-setup")
+    assert (setup_change["rules"], setup_change["covered"], setup_change["missing"]) == (1, 0, ["RULE-001"])
+    (key_error,) = [f for f in status["findings"] if f["code"] == "E_HANDOFF_KEY"]
+    assert "derive-setup" in key_error["message"] and key_error["element"] == "RULE-001"
+    assert status["missing"] == 2  # RULE-001 here, and derive-alpha's RULE-002 (no verdict yet)

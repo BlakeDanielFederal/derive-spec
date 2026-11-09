@@ -26,7 +26,8 @@ outcomes; state: the database state alone).
 Run it from the workspace root, once per change:
     python .derive-spec/parity/harness.py openspec/changes/<change-id> [--scenario KEY] [--run-id ID]
 Under http, set DS2_PARITY_LEGACY_URL and DS2_PARITY_MODERN_URL to the base URLs
-of the legacy and the modernized system.
+of the legacy and the modernized system. The client never follows a redirect: a
+3xx answer is the response, as (status, {"location": <its Location header>}).
 
 The loop is fixed; the seams are yours (adapters/, never overwritten once edited):
     act.py         perform(client, side, scenario) -> list of the values to compare
@@ -45,6 +46,8 @@ modernized one, read both states, normalize, compare. The verdict, in order:
     the outcomes match     same
     a CHECKS entry accepts meets
     any other difference   failed, naming the first difference
+Responses match only when equal and of the same JSON type at every position
+(true, 1 and 1.0 are three values); state compares as read_db returns it.
 Normalized before comparing: created_at/updated_at/createdAt/updatedAt values
 (any case) become <ts>, bcrypt hashes keep only their cost, JWT-shaped strings
 become <jwt>, and VOLATILE_KEYS values become <volatile>.
@@ -60,6 +63,7 @@ from __future__ import annotations
 
 import contextlib
 import datetime
+import http.client
 import http.cookiejar
 import importlib.util
 import json as _json
@@ -93,6 +97,13 @@ class Response(NamedTuple):
     body: Any
 
 
+class _KeepRedirects(urllib.request.HTTPRedirectHandler):
+    """Never follow a redirect: the 3xx answer itself is the response."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001, ANN201
+        return None
+
+
 class Client:
     """One system's HTTP client: JSON or raw bodies, headers, and a cookie jar."""
 
@@ -100,7 +111,9 @@ class Client:
         self.base = base.rstrip("/")
         self.last_headers: dict[str, str] = {}
         self.cookies = http.cookiejar.CookieJar()
-        self._opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.cookies))
+        self._opener = urllib.request.build_opener(
+            urllib.request.HTTPCookieProcessor(self.cookies), _KeepRedirects()
+        )
 
     def reset(self) -> None:
         """Forget cookies and headers: every scenario starts signed out."""
@@ -115,20 +128,25 @@ class Client:
             sent.setdefault("Content-Type", "application/json")
         elif body is not None:
             data = body if isinstance(body, bytes) else str(body).encode("utf-8")
-        request = urllib.request.Request(self.base + path, data=data, method=method.upper(), headers=sent)
         try:
-            with self._opener.open(request, timeout=TIMEOUT) as answer:
-                status, raw, received = answer.status, answer.read(), answer.headers
-        except urllib.error.HTTPError as answer:
-            status, raw, received = answer.code, answer.read(), answer.headers
-            answer.close()
+            request = urllib.request.Request(self.base + path, data=data, method=method.upper(), headers=sent)
+            try:
+                with self._opener.open(request, timeout=TIMEOUT) as answer:
+                    status, raw, received = answer.status, answer.read(), answer.headers
+            except urllib.error.HTTPError as answer:  # a 4xx/5xx, or a 3xx never followed
+                status, raw, received = answer.code, answer.read(), answer.headers
+                answer.close()
         except (urllib.error.URLError, OSError) as exc:
             raise SetupError(f"{self.base} is unreachable: {getattr(exc, 'reason', exc)}") from exc
+        except (http.client.HTTPException, ValueError) as exc:  # a bad URL, or no HTTP answer
+            raise SetupError(f"cannot call {self.base} over HTTP: {type(exc).__name__}: {exc}") from exc
         self.last_headers = {}
         for name, value in received.items():
             name = name.lower()
             seen = self.last_headers.get(name)
             self.last_headers[name] = value if seen is None else f"{seen}, {value}"
+        if 300 <= status < 400:  # the redirect is the answer; its body is ignored
+            return Response(status, {"location": received.get("Location")})
         text = raw.decode("utf-8", "replace")
         if not text.strip():
             return Response(status, None)
@@ -171,23 +189,53 @@ def _show(value: Any) -> str:
     return text if len(text) <= 120 else text[:117] + "..."
 
 
-def first_difference(legacy: Any, modern: Any, label: str) -> str:
+def kind(value: Any) -> str:
+    """The JSON type of a value; true, 1 and 1.0 are three kinds."""
+    if value is None:
+        return "null"
+    for python, name in ((bool, "boolean"), (int, "integer"), (float, "float"), (str, "string")):
+        if isinstance(value, python):
+            return name
+    if isinstance(value, (list, tuple)):
+        return "array"
+    return "object" if isinstance(value, dict) else type(value).__name__
+
+
+def encoded(value: Any) -> Any:
+    """A type-preserving encoding: two encodings are equal only when the values are
+    equal and of the same JSON type at every position."""
+    if isinstance(value, dict):
+        return {key: encoded(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [encoded(item) for item in value]
+    return (kind(value), value)
+
+
+def _differ(legacy: Any, modern: Any, typed: bool) -> bool:
+    return encoded(legacy) != encoded(modern) if typed else legacy != modern
+
+
+def first_difference(legacy: Any, modern: Any, label: str, typed: bool = False) -> str:
+    """The first difference, by path; ``typed`` also names a JSON-type difference."""
     if isinstance(legacy, dict) and isinstance(modern, dict):
         for key in [*legacy, *(k for k in modern if k not in legacy)]:  # status before body
             if key not in legacy or key not in modern:
                 return f"{label}.{key}: only on {'legacy' if key in legacy else 'modernized'}"
-            if legacy[key] != modern[key]:
-                return first_difference(legacy[key], modern[key], f"{label}.{key}")
+            if _differ(legacy[key], modern[key], typed):
+                return first_difference(legacy[key], modern[key], f"{label}.{key}", typed)
         return ""
     if isinstance(legacy, list) and isinstance(modern, list):
         if len(legacy) != len(modern):
             return f"{label}: legacy has {len(legacy)} item(s), modernized {len(modern)}"
         for index, (left, right) in enumerate(zip(legacy, modern)):
-            if left != right:
-                return first_difference(left, right, f"{label}[{index}]")
+            if _differ(left, right, typed):
+                return first_difference(left, right, f"{label}[{index}]", typed)
         return ""
     if legacy != modern:
         return f"{label}: legacy {_show(legacy)}, modernized {_show(modern)}"
+    if typed and kind(legacy) != kind(modern):
+        old, new = f"{_show(legacy)} ({kind(legacy)})", f"{_show(modern)} ({kind(modern)})"
+        return f"{label}: legacy {old}, modernized {new}"
     return ""
 
 
@@ -355,10 +403,11 @@ def evaluate(key: str, legacy: dict, modern: dict, seams: Seams) -> tuple[str, s
             return "failed", reason
     left = {part: normalize(legacy[part], seams.volatile) for part in ("state", "responses")}
     right = {part: normalize(modern[part], seams.volatile) for part in ("state", "responses")}
-    if left == right:
+    # state as read_db returns it (driver types); responses by JSON type as well as value
+    if left["state"] == right["state"] and not _differ(left["responses"], right["responses"], True):
         return "same", ""
     difference = first_difference(left["state"], right["state"], "state") or first_difference(
-        left["responses"], right["responses"], "responses"
+        left["responses"], right["responses"], "responses", typed=True
     )
     if check is not None:
         return "meets", reason or difference
@@ -542,6 +591,10 @@ SHIPPED_DIGESTS: dict[str, frozenset[str]] = {
             # change 9: the seam-calling loop, `state` and `http` variants.
             "ea6f79c9d7323b5e2243a4fa2d698340b2525cf2ff37bd4f3193a2aa3edfaca0",
             "bb50902068e127c508083f8a0305bd794fef5b70dfaea618e6b3acbed7eb823e",
+            # fix-review-findings 11 (D13, D14): typed responses, redirects never followed,
+            # a bad URL or a non-HTTP answer is a setup error; `state` and `http` variants.
+            "b1ed57ac37fb674416f922ba63e8f0d2e3cde479f2a102665779939bf33c7be1",
+            "e42513a37f6391af202b2724542102984c487878637af670bd67c63e8223c270",
         }
     ),
     # 2b73a71 through 516e81b shipped the same three stubs; change 9 rewrote them.

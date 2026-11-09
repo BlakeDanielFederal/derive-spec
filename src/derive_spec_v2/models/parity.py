@@ -13,6 +13,7 @@ from typing import Literal
 from filelock import FileLock
 from pydantic import BaseModel, Field
 
+from derive_spec_v2.models.disposition import UnreadableStoreError
 from derive_spec_v2.state import STATE_DIRNAME
 from derive_spec_v2.textio import write_text_atomic
 
@@ -41,13 +42,16 @@ def parity_path(output_dir: Path) -> Path:
 
 
 def load_parity(output_dir: Path) -> ParityFile:
+    """The run's verdicts; empty only when the file is missing. A file that exists but
+    is not a parity store raises ``UnreadableStoreError``: reading it as empty would hide
+    every recorded verdict, and the next append would write over them (D15)."""
     path = parity_path(output_dir)
-    if not path.is_file():
+    if not path.exists():
         return ParityFile()
     try:
         return ParityFile.model_validate_json(path.read_text(encoding="utf-8"))
-    except ValueError:
-        return ParityFile()
+    except (OSError, ValueError) as exc:  # a pydantic ValidationError is a ValueError
+        raise UnreadableStoreError.reading(path, exc, store="parity") from exc
 
 
 def latest_verdicts(store: ParityFile) -> dict[tuple[str, str], ParityVerdict]:
@@ -59,6 +63,8 @@ def latest_verdicts(store: ParityFile) -> dict[tuple[str, str], ParityVerdict]:
 
 
 def append_verdicts(output_dir: Path, records: list[ParityVerdict]) -> None:
+    """Append under the workspace lock; atomic rewrite so readers never see partial.
+    Raises ``UnreadableStoreError`` (writing nothing) over a store it cannot read."""
     if not records:
         return
     path = parity_path(output_dir)

@@ -33,6 +33,7 @@ from derive_spec_v2.models.state import (
     StageStatus,
     TargetInput,
 )
+from derive_spec_v2.parity.templates import INTERFACES
 from derive_spec_v2.report import REPORT_FILENAME, render_report, write_report
 from derive_spec_v2.runner import RunnerUnavailable, get_runner
 from derive_spec_v2.state import Journal, StateStore, state_dir
@@ -559,9 +560,8 @@ parity_app = typer.Typer(help="Parity skeletons, recorded verdicts, and the impl
 app.add_typer(parity_app, name="parity")
 
 
-class ParityInterface(StrEnum):
-    state = "state"
-    http = "http"
+# the --interface choices: the harness templates' interfaces, one list (state, http)
+ParityInterface = StrEnum("ParityInterface", [(name, name) for name in INTERFACES])
 
 
 @parity_app.command("prepare")

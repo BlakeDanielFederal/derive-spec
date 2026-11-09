@@ -354,8 +354,11 @@ def test_ingest_accepts_the_documented_stdin_flag(tmp_path: Path) -> None:
         result = runner.invoke(app, ["packet", "ingest", *args, str(run), "--json"], input=text)
         assert result.exit_code == 0, result.output
         assert json.loads(result.output)["recorded"] == 1
-        stores.append([e.model_dump(exclude={"at"}) for e in load_store(run).entries])
+        # `packet` is the sha256 of the ingested text, whose header carries the build time:
+        # two builds a second apart differ there, so compare the answers, not the provenance
+        stores.append([e.model_dump(exclude={"at", "packet"}) for e in load_store(run).entries])
     assert stores[0] == stores[1] and stores[0]
+    assert all(len(e.packet) == 64 for e in load_store(run).entries)
 
 
 def test_ingest_over_a_checkpoint_is_refused(tmp_path: Path) -> None:

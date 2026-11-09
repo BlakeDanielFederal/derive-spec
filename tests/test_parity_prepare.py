@@ -5,9 +5,13 @@ warnings."""
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
+import pytest
+import typer.main
 import yaml
 from conftest import FakeOpenSpec
 from test_handoff import tree
@@ -17,7 +21,13 @@ from typer.testing import CliRunner
 
 from derive_spec_v2.cli import app
 from derive_spec_v2.parity import load_run, prepare
-from derive_spec_v2.parity.templates import SHIPPED_DIGESTS, digest, harness_files, harness_template
+from derive_spec_v2.parity.templates import (
+    INTERFACES,
+    SHIPPED_DIGESTS,
+    digest,
+    harness_files,
+    harness_template,
+)
 
 OLD_SET = Path(__file__).parent / "fixtures" / "parity-harness-2b73a71"
 FILLED = '"""FILLED by the port team: see parity/run_parity.py."""\n\n\ndef perform(scenario):\n    ...\n'
@@ -166,6 +176,30 @@ def test_an_existing_block_gains_only_the_missing_keys(tmp_path: Path) -> None:
     assert (run / "openspec" / "config.yaml").read_text(encoding="utf-8") == text  # nothing more to add
 
 
+@pytest.mark.parametrize(
+    ("line", "filled"),
+    [
+        (
+            "  interface:   # http or state, decided later\n",
+            "  interface: http  # http or state, decided later\n",
+        ),
+        ("  interface: null\n", "  interface: http\n"),
+        ("  interface: ~  # later\n", "  interface: http  # later\n"),
+    ],
+)
+def test_a_null_interface_is_filled_in_place(tmp_path: Path, line: str, filled: str) -> None:
+    # fix-review-findings 11.8: a present-but-null declaration is recorded, never duplicated
+    run = run_with_config(tmp_path, "schema: spec-driven\nparity:\n" + line)
+    code, payload = cli(run, "--interface", "http")
+    assert (code, payload["interface"]) == (0, "http"), payload
+    text = (run / "openspec" / "config.yaml").read_text(encoding="utf-8")
+    assert filled in text and text.count("interface:") == 1, text
+    assert set(parity_config(run)) == BASE_KEYS | HTTP_KEYS and parity_config(run)["interface"] == "http"
+    code, payload = cli(run)  # the next prepare stays http
+    assert (code, payload["interface"]) == (0, "http")
+    assert harness_text(run) == harness_template("http")
+
+
 def test_a_flow_style_block_falls_back_and_still_parses(tmp_path: Path) -> None:
     run = run_with_config(tmp_path, "schema: spec-driven\nparity: {harness: custom/h.py}\n")
     code, _ = cli(run, "--interface", "http")
@@ -225,6 +259,24 @@ def test_an_edited_harness_alone_is_kept(tmp_path: Path) -> None:
     assert code == 1 and codes(payload) == ["W_PARITY_HARNESS_KEPT"]
     assert "harness.py" in payload["findings"][0]["message"]
     assert harness_text(run) == "# edited by the project\n"
+
+
+CHANGE_9_HARNESS = Path(__file__).parent / "fixtures" / "parity-harness-87f619f" / "harness.py.txt"
+
+
+def test_an_untouched_change_9_set_is_upgraded(tmp_path: Path) -> None:
+    # fix-review-findings 11.4: the change-9 http harness, its stubs as shipped, is replaced
+    old = CHANGE_9_HARNESS.read_bytes()
+    assert digest(old) in SHIPPED_DIGESTS["harness.py"] and old != harness_template("http").encode()
+    run = run_with_config(tmp_path, "schema: spec-driven\nparity:\n  interface: http\n")
+    for rel, text in harness_files("http").items():
+        (home(run) / rel).parent.mkdir(parents=True, exist_ok=True)
+        (home(run) / rel).write_text(text, encoding="utf-8")
+    (home(run) / "harness.py").write_bytes(old)
+    code, payload = cli(run)
+    assert (code, payload["findings"]) == (0, [])
+    assert harness_text(run) == harness_template("http")
+    assert str(home(run) / "harness.py") in payload["written"]
 
 
 def test_an_extra_helper_in_adapters_is_ignored(tmp_path: Path) -> None:
@@ -317,3 +369,25 @@ def test_install_harness_writes_through_the_atomic_writer(tmp_path: Path, monkey
     assert sorted(written) == sorted(outcome.written) and len(written) == len(harness_files("http"))
     templates = harness_files("http")
     assert tree(parity_home) == {rel: digest(text.encode("utf-8")) for rel, text in templates.items()}
+
+
+# ---------------------------------------------------------------------------
+# fix-review-findings 11.11: one list of interfaces
+
+CHOICES = """
+import derive_spec_v2.parity.templates as templates
+templates.INTERFACES = ("state", "http", "grpc")
+import typer.main
+from derive_spec_v2.cli import app
+prepare = typer.main.get_command(app).commands["parity"].commands["prepare"]
+print(",".join(next(p for p in prepare.params if p.name == "interface").type.choices))
+"""
+
+
+def test_the_interface_choices_are_the_templates_interfaces() -> None:
+    prepare_command = typer.main.get_command(app).commands["parity"].commands["prepare"]  # type: ignore[attr-defined]
+    (option,) = [param for param in prepare_command.params if param.name == "interface"]
+    assert tuple(option.type.choices) == INTERFACES
+    # the enum is built from INTERFACES, not a second copy of it
+    result = subprocess.run([sys.executable, "-c", CHOICES], capture_output=True, text=True, check=True)
+    assert result.stdout.strip() == "state,http,grpc"

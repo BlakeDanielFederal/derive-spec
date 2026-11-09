@@ -7,14 +7,16 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
 from derive_spec_v2.cli import app
 from derive_spec_v2.findings import CODES
 from derive_spec_v2.models.disposition import store_path
+from derive_spec_v2.models.handoff import HandoffExport, HandoffRecord, record_path
 from derive_spec_v2.models.parity import parity_path
 from derive_spec_v2.parity import load_run, parity_status, prepare, record_verdicts
-from derive_spec_v2.reconcile import scenario_hash
+from derive_spec_v2.reconcile import read_entries, scenario_hash
 from derive_spec_v2.textio import write_text_atomic
 
 
@@ -433,3 +435,156 @@ def test_record_accepts_the_documented_stdin_flag(tmp_path: Path) -> None:
         assert result.exit_code == 0, result.output
         assert json.loads(result.output)["recorded"] == 1
     assert parity_path(with_flag).read_bytes() == parity_path(without).read_bytes()
+
+
+# ---------------------------------------------------------------------------
+# fix-review-findings 11.6: an unreadable verdict store is never overwritten (D15)
+
+
+def test_an_unreadable_verdict_store_is_refused(tmp_path: Path) -> None:
+    run, ctx = setup(tmp_path)
+    prepare(ctx)
+    assert record_verdicts(ctx, _verdicts(run, "derive-setup"))[0] == 1
+    assert record_verdicts(ctx, _verdicts(run, "derive-alpha", ruleId="RULE-002"))[0] == 1
+    store = json.loads(parity_path(run).read_text(encoding="utf-8"))
+    store["records"][0]["verdict"] = "Same"  # the operator hand-fixes one record and mistypes it
+    parity_path(run).write_text(json.dumps(store, indent=1), encoding="utf-8")
+    before = parity_path(run).read_bytes()
+    runner = CliRunner()
+    third = _verdicts(run, "derive-alpha", ruleId="RULE-002", verdict="failed")
+    for args, stdin in ((["parity", "record", "--stdin"], third), (["parity", "status"], None)):
+        result = runner.invoke(app, [*args, str(run), "--json"], input=stdin)
+        assert result.exit_code == 2, result.output
+        (finding,) = json.loads(result.output)["findings"]
+        assert finding["code"] == "E_CONFIG" and "parity.json" in finding["message"], finding
+        assert "records.0.verdict" in finding["message"]
+    assert parity_path(run).read_bytes() == before
+
+
+# ---------------------------------------------------------------------------
+# fix-review-findings 11.9: dependencies are named, not numbered (D19)
+
+
+def _set_status(run: Path, **statuses: str) -> None:
+    path = run / ".derive-spec" / "state.json"
+    state = json.loads(path.read_text(encoding="utf-8"))
+    for change in state["propose"]["changes"]:
+        change["status"] = statuses.get(change["slug"], change["status"])
+    write_text_atomic(path, json.dumps(state))
+
+
+def _add_change(run: Path, slug: str, status: str, rule_id: str = "RULE-002") -> None:
+    path = run / ".derive-spec" / "state.json"
+    state = json.loads(path.read_text(encoding="utf-8"))
+    state["propose"]["changes"].append(
+        {
+            "changeId": f"derive-{slug}",
+            "slug": slug,
+            "capability": slug,
+            "bootstrap": False,
+            "status": status,
+            "ruleIds": [rule_id],
+        }
+    )
+    write_text_atomic(path, json.dumps(state))
+
+
+def _acceptance(run: Path, change: str) -> str:
+    return (run / "openspec" / "changes" / change / "tests" / "acceptance.md").read_text(encoding="utf-8")
+
+
+def _index_entries(run: Path) -> list[str]:
+    index = (run / "openspec" / "INDEX.md").read_text(encoding="utf-8")
+    return [line for line in index.splitlines() if line[:1].isdigit()]
+
+
+def test_a_failed_bootstrap_still_leads(tmp_path: Path) -> None:
+    run = make_run_dir(tmp_path, "r")
+    _set_status(run, setup="gate-failed")
+    ctx = load_run(run)[0]
+    assert ctx is not None
+    result = prepare(ctx)
+    assert result.findings == []
+    alpha = _acceptance(run, "derive-alpha")
+    assert "`derive-setup` (pending)" in alpha and "`openspec/INDEX.md`" in alpha
+    assert "INDEX position" not in alpha
+    assert _index_entries(run) == ["1. `derive-alpha`"]  # the index lists gate-passed changes only
+    status, _ = parity_status(ctx)
+    assert status is not None and status["next"] is None  # alpha waits on its bootstrap
+
+
+def test_an_edge_to_a_gate_failed_change_is_kept(tmp_path: Path) -> None:
+    run = make_run_dir(tmp_path, "r")
+    _add_change(run, "beta", "gate-failed")
+    (run / "analysis" / "depends.json").write_text('{"alpha": ["beta"]}', encoding="utf-8")
+    ctx = load_run(run)[0]
+    assert ctx is not None
+    result = prepare(ctx)
+    assert result.findings == []  # beta is a proposed change: not an unknown slug
+    alpha = _acceptance(run, "derive-alpha")
+    assert "`derive-beta` (pending), `derive-setup` (gate-passed)" in alpha
+    assert "`derive-beta`" not in (run / "openspec" / "INDEX.md").read_text(encoding="utf-8")
+    status, _ = parity_status(ctx)
+    assert status is not None and status["next"] == "derive-setup"
+
+
+@pytest.mark.parametrize(
+    "content", ['{"alpha": [["setup"]]}', '{"alpha": "setup"}', '{"alpha": [', '["alpha"]']
+)
+def test_a_malformed_edge_file_is_refused(tmp_path: Path, content: str) -> None:
+    run = make_run_dir(tmp_path, "r")
+    (run / "analysis" / "depends.json").write_text(content, encoding="utf-8")
+    result = CliRunner().invoke(app, ["parity", "prepare", str(run), "--json"])
+    assert result.exit_code == 2, result.output
+    (finding,) = json.loads(result.output)["findings"]
+    assert finding["code"] == "E_CONFIG" and "depends.json" in finding["message"], finding
+    assert not (run / "openspec" / "INDEX.md").exists()
+    assert not list(run.rglob("acceptance.md"))
+    status = CliRunner().invoke(app, ["parity", "status", str(run), "--json"])
+    assert status.exit_code == 2 and json.loads(status.output)["findings"][0]["code"] == "E_CONFIG"
+
+
+def test_a_frozen_checklist_names_no_position(tmp_path: Path) -> None:
+    run = make_run_dir(tmp_path, "r")
+    _add_change(run, "aaa", "gate-failed")
+    ctx = load_run(run)[0]
+    assert ctx is not None
+    prepare(ctx)
+    alpha_path = run / "openspec" / "changes" / "derive-alpha" / "tests" / "acceptance.md"
+    first = alpha_path.read_text(encoding="utf-8")
+    state = json.loads((run / ".derive-spec" / "state.json").read_text(encoding="utf-8"))
+    record = HandoffRecord(
+        runId=state["runId"],
+        target=str(tmp_path / "t"),
+        exports=[HandoffExport(changeId=c, at="x") for c in ("derive-setup", "derive-alpha")],
+    )
+    write_text_atomic(record_path(run), record.model_dump_json())
+    _set_status(run, aaa="gate-passed")  # repaired: it sorts before alpha now
+    prepare(load_run(run)[0])  # type: ignore[arg-type]
+    assert _index_entries(run) == ["1. `derive-setup` — bootstrap", "2. `derive-aaa`", "3. `derive-alpha`"]
+    assert alpha_path.read_text(encoding="utf-8") == first  # frozen, and still correct
+    assert "INDEX position" not in first and "`derive-setup` (gate-passed)" in first
+
+
+def test_recorded_verdicts_stay_current_after_a_re_prepare(tmp_path: Path, monkeypatch, capsys) -> None:
+    run, ctx = setup(tmp_path)
+    prepare(ctx)
+    harness = run / ".derive-spec" / "parity" / "harness.py"
+    for change in ("derive-setup", "derive-alpha"):
+        output = run_harness(harness, run / "openspec" / "changes" / change, monkeypatch, capsys)
+        assert record_verdicts(ctx, output) == (1, [])
+    before = _acceptance(run, "derive-alpha")
+    _add_change(run, "beta", "gate-failed")  # alpha's confirm-deps change, its entries do not
+    (run / "analysis" / "depends.json").write_text('{"alpha": ["beta"]}', encoding="utf-8")
+    ctx = load_run(run)[0]
+    assert ctx is not None
+    prepare(ctx)
+    after = _acceptance(run, "derive-alpha")
+    assert after != before and "`derive-beta` (pending)" in after
+    assert [e.hash for e in read_entries(after)] == [e.hash for e in read_entries(before)]
+    status, _ = parity_status(ctx)
+    assert status is not None
+    assert [(c["change"], c["covered"], c["stale"]) for c in status["changes"]] == [
+        ("derive-setup", 1, []),
+        ("derive-alpha", 1, []),
+    ]
