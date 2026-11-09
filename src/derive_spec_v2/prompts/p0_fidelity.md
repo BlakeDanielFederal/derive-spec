@@ -10,8 +10,10 @@ THE RULE:
 
 {{rule}}
 
-Open the cited file at the cited lines (paths are relative to the source root)
-and re-derive what the code does. Then:
+The card ends with the cited lines as they stand in the source, numbered
+(`cited lines:`). Re-derive what the code does from them; open the file
+(paths are relative to the source root) only when you need more than they
+show. Then:
 
 - faithful: true when the rule's Given/When/Then matches your re-derivation —
   including parameters and edge cases. false when it differs in any

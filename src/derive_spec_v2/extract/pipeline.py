@@ -40,6 +40,8 @@ from derive_spec_v2.extract.shards import (
 from derive_spec_v2.findings import Finding, error, warning
 from derive_spec_v2.gitinfo import head_commit
 from derive_spec_v2.models.rules import (
+    ComplianceVerdict,
+    ComplianceVerdicts,
     ConsolidateGroups,
     DataObjectsResult,
     ExtractorResult,
@@ -262,19 +264,41 @@ def consolidate_call(chunk: list[RuleCard], source: Path, cfg: Config) -> Runner
     )
 
 
-def p0_call(rule: RuleCard, judge: int, source: Path, cfg: Config) -> RunnerCall:
-    name = "p0_compliance" if judge == 1 else "p0_fidelity"
+P0_COMPLIANCE_BATCH = 32  # cards per compliance call: a safety cap, not a knob (D1)
+
+
+def compliance_call(rules: list[RuleCard], source: Path, cfg: Config) -> RunnerCall:
+    """Judge ONE (compliance) over every P0 card at once: the judge reads no code, so
+    one prompt carries them all, fenced and numbered like consolidation (D1, D2)."""
+    blocks = "\n\n".join(_rule_block(rule, full=True) for rule in rules)
+    prompt = render("p0_compliance.md", untrusted=untrusted_block(), rules=blocks)
+    return _call(
+        "p0_compliance",
+        prompt,
+        {"rules": [rule_ref(r) for r in rules], "judge": 1},
+        source,
+        cfg,
+        ComplianceVerdicts,
+        "p0:compliance",
+    )
+
+
+def fidelity_call(rule: RuleCard, source: Path, cfg: Config) -> RunnerCall:
+    """Judge TWO (fidelity) on one surviving P0 card, with its cited lines embedded (D3, D4)."""
     prompt = render(
-        f"{name}.md", untrusted=untrusted_block(), rule=_rule_block(rule, full=True), source=str(source)
+        "p0_fidelity.md",
+        untrusted=untrusted_block(),
+        rule=_rule_block(rule, full=True, excerpt=cited_excerpt(source, rule.source)),
+        source=str(source),
     )
     return _call(
-        name,
+        "p0_fidelity",
         prompt,
-        {"rule": rule_ref(rule), "judge": judge},
+        {"rule": rule_ref(rule), "judge": 2},
         source,
         cfg,
         P0Judgement,
-        f"p0:{rule.name}:j{judge}",
+        f"p0:{rule.name}:j2",
     )
 
 
@@ -470,7 +494,7 @@ def run_extract(
         _extract_lenses(live, shard_result, source, cfg, runner, journal, out)
 
     _consolidate(live, source, cfg, runner, journal)
-    _p0_panel(live, source, cfg, runner, journal)
+    _p0_panel(live, source, cfg, runner, journal, out)
     _catalog_data_objects(live, source, cfg, runner, journal)
 
     final = catalog.to_catalog()
@@ -654,24 +678,47 @@ def _p0_panel(
     cfg: Config,
     runner: Runner,
     journal: Journal,
+    out: ExtractOutcome,
 ) -> None:
+    """The two-judge panel (trim-redundant-extraction-checks D1–D3, D11): one compliance
+    call over every P0 card, then a fidelity call for each card compliance kept at P0.
+    A rule compliance demoted gets no fidelity read; `p0_judged` counts rules, not calls."""
     catalog, budgets = live.catalog, live.budgets
     p0_rules = [r for r in catalog.confirmed if r.priority == "P0"]
     if not p0_rules:
         return
+    if any(label.startswith("p0:") and label.endswith(":j1") for label in journal.call_labels()):
+        out.findings.append(
+            warning(
+                "W_PANEL_REKEYED",
+                "this run's journal holds per-rule P0 compliance results from before the panel was "
+                "batched; they are not reused and the panel runs again",
+                element="p0-panel",
+            )
+        )
     live.p0_total = len(p0_rules)
     live.checkpoint("p0-panel")
+
+    verdicts: dict[str, ComplianceVerdict] = {}
+    for chunk in chunked(p0_rules, P0_COMPLIANCE_BATCH):
+        if not budgets.can_spawn(1):
+            break
+        reply = _one(compliance_call(chunk, source, cfg), runner, journal, budgets, cfg)
+        if isinstance(reply, ComplianceVerdicts):
+            verdicts.update({v.ruleRef: v for v in reply.verdicts})
+    live.checkpoint("p0-panel")
+
     for rule in p0_rules:
-        if not budgets.can_spawn(2):
-            catalog.apply_p0_panel(rule, None, None)
+        compliance = verdicts.get(rule_ref(rule))
+        if compliance is None or not compliance.p0Justified:
+            catalog.apply_p0_panel(rule, compliance, None)  # unjudged, or demoted without a read
+            live.p0_judged += 1
             continue
-        compliance = _one(p0_call(rule, 1, source, cfg), runner, journal, budgets, cfg)
-        fidelity = _one(p0_call(rule, 2, source, cfg), runner, journal, budgets, cfg)
-        catalog.apply_p0_panel(
-            rule,
-            compliance if isinstance(compliance, P0Judgement) else None,
-            fidelity if isinstance(fidelity, P0Judgement) else None,
-        )
+        fidelity = None
+        if budgets.can_spawn(1):
+            reply = _one(fidelity_call(rule, source, cfg), runner, journal, budgets, cfg)
+            fidelity = reply if isinstance(reply, P0Judgement) else None
+        catalog.apply_p0_panel(rule, compliance, fidelity)
         live.p0_judged += 1
         live.checkpoint("p0-panel")
 

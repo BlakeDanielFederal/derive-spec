@@ -12,6 +12,7 @@ from derive_spec_v2.models.rules import (
     CATEGORIES,
     CITATION_RE,
     CatalogStats,
+    ComplianceVerdict,
     ConsolidateGroup,
     CoverageGaps,
     DataObject,
@@ -203,33 +204,52 @@ class Catalog:
     # -- P0 panel ---------------------------------------------------------
 
     def apply_p0_panel(
-        self, rule: RuleCard, compliance: P0Judgement | None, fidelity: P0Judgement | None
+        self,
+        rule: RuleCard,
+        compliance: ComplianceVerdict | None,
+        fidelity: P0Judgement | None,
     ) -> None:
-        """The plugin's panel rules, applied per rule:
+        """The panel rules, applied per rule (trim-redundant-extraction-checks D1–D3):
 
-        - not all judges justify P0 → demote to P1 + SME question
-        - not all judges find the rule faithful → confidence Medium + SME question
-        - either judge missing → keep P0 (never silently demote), confidence at
-          most Medium, SME question, recorded in coverage.p0Unjudged
+        - compliance missing → keep P0 (never silently demote), confidence at most
+          Medium, SME question, recorded in coverage.p0Unjudged
+        - compliance does not justify P0 → demote to P1 + SME question; no fidelity
+          read was spent and the confidence stands (a P1 rule never had one)
+        - compliance justifies, fidelity missing → keep P0, confidence at most Medium,
+          SME question, p0Unjudged
+        - fidelity does not justify → demote to P1 + SME question
+        - fidelity finds the card unfaithful → confidence Medium + SME question
         """
-        if compliance is None or fidelity is None:
-            rule.confidence = self._worst_confidence(rule.confidence, "Medium")
-            if not rule.smeQuestion:
-                rule.smeQuestion = (
-                    "The P0 panel did not judge this rule (budget or failure); "
-                    "confirm its priority with someone who knows the system."
-                )
-            self.coverage.p0Unjudged.append(rule.name)
+        if compliance is None:
+            self._unjudged(rule)
             return
-        if not (compliance.p0Justified and fidelity.p0Justified):
+        if not compliance.p0Justified:
             rule.priority = "P1"
-            reason = compliance.reason if not compliance.p0Justified else fidelity.reason
-            rule.smeQuestion = f"P0 demoted by the panel: {reason}. Confirm the priority with an SME."
-        if not (compliance.faithful and fidelity.faithful):
+            rule.smeQuestion = (
+                f"P0 demoted by the panel: {compliance.reason}. Confirm the priority with an SME."
+            )
+            return
+        if fidelity is None:
+            self._unjudged(rule)
+            return
+        if not fidelity.p0Justified:
+            rule.priority = "P1"
+            rule.smeQuestion = (
+                f"P0 demoted by the panel: {fidelity.reason}. Confirm the priority with an SME."
+            )
+        if not fidelity.faithful:
             rule.confidence = self._worst_confidence(rule.confidence, "Medium")
-            reason = fidelity.reason if not fidelity.faithful else compliance.reason
-            extra = f"Panel questioned fidelity: {reason}."
+            extra = f"Panel questioned fidelity: {fidelity.reason}."
             rule.smeQuestion = f"{rule.smeQuestion} {extra}".strip() if rule.smeQuestion else extra
+
+    def _unjudged(self, rule: RuleCard) -> None:
+        rule.confidence = self._worst_confidence(rule.confidence, "Medium")
+        if not rule.smeQuestion:
+            rule.smeQuestion = (
+                "The P0 panel did not judge this rule (budget or failure); "
+                "confirm its priority with someone who knows the system."
+            )
+        self.coverage.p0Unjudged.append(rule.name)
 
     @staticmethod
     def _worst_confidence(current: str, floor: str) -> str:

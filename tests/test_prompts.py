@@ -18,11 +18,12 @@ from derive_spec_v2 import prompts
 from derive_spec_v2.budgets import Budgets
 from derive_spec_v2.config import BudgetsConfig, Config
 from derive_spec_v2.extract.pipeline import (
+    compliance_call,
     consolidate_call,
     dto_call,
     extractor_call,
+    fidelity_call,
     lens_call,
-    p0_call,
     referee_call,
     run_extract,
 )
@@ -50,7 +51,8 @@ TEMPLATES = sorted(p.name for p in files("derive_spec_v2.prompts").iterdir() if 
 # add-test-first-port-closure (D11): extract_module/extract_lens ask for `anchor` and referee.md for
 # `correctedAnchor` — the three renderings and the extractor/lens/referee call keys changed once.
 # (D12): artifact_tasks.md drafts test-first per key — its rendering changed once too.
-# trim-redundant-extraction-checks (D4): referee.md judges from embedded cited lines — re-keyed once.
+# trim-redundant-extraction-checks (D1–D4): referee.md judges from embedded cited lines; p0_compliance.md
+# is one batched call with no fidelity vote; p0_fidelity.md carries the cited lines — each re-keyed once.
 RENDERED_BEFORE = {
     "artifact_design.md": "5345ddd99a81b5f253704b809a383d44b8e917176a239a977d161791d40f354c",
     "artifact_proposal.md": "a2857371cb439e0e8c79e438f3ae7d69b862feb428ffc451e7fff3a7aa67a7e7",
@@ -62,8 +64,8 @@ RENDERED_BEFORE = {
     "extract_lens.md": "e9650187426edb1d0f10cdd77f7a6743d9803e450ae3455018956160e8a7fd1b",
     "extract_module.md": "88297be243430aff3b6a1049e66d1639cd28af55332bbff59f14501c1fbbec96",
     "group_rules.md": "8e10cc90677834dd78fa5a3cbd2479b16c9ddf3c0ab6c6e0ee0a87d9261a6c61",
-    "p0_compliance.md": "79d84d4bf6869125982bdb5752250d959dfd3385f324693b820d8cc0a61e3b86",
-    "p0_fidelity.md": "6664b03671476ef3686629374bbd7302fa75286df23f9802aa5b3e33803ae105",
+    "p0_compliance.md": "9b954e037a298e81a123d225b4ac3a9f5a2dcd27c3d6ffdf30cebc98085ccefb",
+    "p0_fidelity.md": "5eaff335782fb21e40c8c7d16c4e8138462aad1117e2935db59576a0a0c7db9f",
     "referee.md": "975abe51a624b428091ddafdda1b3d919b9aea22d1f58cec61720c9500f2aa07",
     "repair_schema.md": "55501c9bae21ee7527b54e372386ee93f7f304fab9bffa9600471ac5b789fae1",
     "untrusted.md": "d8f10a6bdbba36e758846111dfef727fa7bf5f2225f0514cb2810e88a6383df8",
@@ -269,7 +271,8 @@ PROMPTS_BEFORE = {
     "lens-round-1": "6c613ba20595a02df608d0d5e573fdaf32cb58aa7a954231ed0a038b06cbfbb4",
     "data-objects-empty": "e704674eb8339adb63a42909c40e5e4c11769bd6d39319a5d8d8421cf01d56a4",
     "referee": "47fc4e2ba38c15320715c4f1e33f081f42bfbbc94fb6691677f3b86ceda8c4ae",
-    "p0": "ea13a9abe42948210cf2fce38493003038b78c768f66ab3cb5f77ccdf907579f",
+    "p0-compliance": "fbd792eec561f6edd744309839ceea6afa92d2aba677e14e03160fa56a74c625",
+    "p0-fidelity": "7f6f2c3e32e2fa1a6a4e8cf9ccb2247b28c35cc00cb0256e84c9f046bad6d0da",
     "rule-card": "ca59a1ef673e05920d9eba9022487a172f59096c942281181826f7b618a1649a",
 }
 
@@ -284,8 +287,10 @@ def _ordinary_prompt(kind: str) -> str:
         return dto_call([], SOURCE, cfg).prompt
     if kind == "referee":
         return referee_call(ORDINARY_RULES, SOURCE, cfg).prompt
-    if kind == "p0":
-        return p0_call(ORDINARY_RULES[1], 1, SOURCE, cfg).prompt
+    if kind == "p0-compliance":
+        return compliance_call(ORDINARY_RULES, SOURCE, cfg).prompt
+    if kind == "p0-fidelity":
+        return fidelity_call(ORDINARY_RULES[1], SOURCE, cfg).prompt
     return rule_card_block(ORDINARY_RULES[1].model_copy(update={"ruleId": "RULE-002"}))
 
 

@@ -55,7 +55,12 @@ def scripts_for(cards: list[dict], judges: tuple[bool, bool] = (True, True)) -> 
         "extract_lens": lambda call: {"rules": cards, "coveredAreas": ["all"], "injectionSuspects": []},
         "extract_module": lambda call: {"rules": cards, "coveredAreas": ["all"], "injectionSuspects": []},
         "referee": lambda call: _confirming_verdicts(call),
-        "p0_compliance": lambda call: {"p0Justified": judges[0], "faithful": True, "reason": "core"},
+        # trim-redundant-extraction-checks (D1, D2): one batched verdict per card, no fidelity vote
+        "p0_compliance": lambda call: {
+            "verdicts": [
+                {"ruleRef": ref, "p0Justified": judges[0], "reason": "core"} for ref in call.inputs["rules"]
+            ]
+        },
         "p0_fidelity": lambda call: {"p0Justified": judges[0], "faithful": judges[1], "reason": "re-derived"},
         "data_objects": lambda call: {
             "dataObjects": [
@@ -255,7 +260,7 @@ def test_a_folded_duplicate_leaves_every_later_phase(tmp_path: Path) -> None:
     headings = re.findall(r"^### (RULE-\d{3}): (.+)$", business, re.MULTILINE)
     assert len(headings) == 12 and "Folded P0" not in [name for _id, name in headings]
     # the P0 panel judges only the kept rule; the data-objects call never lists the folded one
-    judged = [c.inputs["rule"] for c in stub.calls if c.template == "p0_compliance"]
+    judged = [ref for c in stub.calls if c.template == "p0_compliance" for ref in c.inputs["rules"]]
     assert judged == ["PAYROLL.cbl:1-2 | Kept P0"]
     dto = next(c for c in stub.calls if c.template == "data_objects")
     assert "Folded P0" not in dto.inputs["rules"] and len(dto.inputs["rules"]) == 12
@@ -549,7 +554,7 @@ def test_run_totals_count_replayed_calls_and_their_cost(tmp_path: Path) -> None:
 
     cfg = Config()
     cfg.extract.max_rounds = 1
-    cfg.extract.referee_batch_size = 2  # 3 lens + 2 referee + A's 2 judges + B's first = 8
+    cfg.extract.referee_batch_size = 2  # 3 lens + 2 referee + 1 compliance batch + A's fidelity = 7
     state = make_state()
     journal_path = tmp_path / "journal.jsonl"
     with pytest.raises(RunnerUnavailable):
@@ -562,7 +567,7 @@ def test_run_totals_count_replayed_calls_and_their_cost(tmp_path: Path) -> None:
             budgets=Budgets(BudgetsConfig()),
             state=state,
         )
-    assert Journal(journal_path).stats()["results"] == 8
+    assert Journal(journal_path).stats()["results"] == 7
 
     healthy = StubRunner(costed(scripts_for(cards), down=False))
     budgets = Budgets(BudgetsConfig())
@@ -580,11 +585,11 @@ def test_run_totals_count_replayed_calls_and_their_cost(tmp_path: Path) -> None:
 
     results = [json.loads(line) for line in journal_path.read_text(encoding="utf-8").splitlines()]
     results = [r for r in results if r["type"] == "result"]
-    assert len(results) == 10
+    assert len(results) == 9
     journaled_cost = round(sum(r["cost_usd"] for r in results), 4)
-    assert journaled_cost == 2.3
+    assert journaled_cost == 2.0
     assert outcome.catalog is not None and outcome.catalog.progress is not None
-    assert outcome.catalog.progress.calls == 10 and outcome.catalog.stats.calls == 10
+    assert outcome.catalog.progress.calls == 9 and outcome.catalog.stats.calls == 9
     assert outcome.catalog.progress.costUsd == journaled_cost
     on_disk = json.loads((out_dir / "analysis" / "rules_result.json").read_text(encoding="utf-8"))
-    assert on_disk["progress"]["calls"] == 10 and on_disk["stats"]["calls"] == 10
+    assert on_disk["progress"]["calls"] == 9 and on_disk["stats"]["calls"] == 9

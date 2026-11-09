@@ -116,6 +116,21 @@ class Journal:
     def append_stage(self, stage: str, status: str, **meta: Any) -> None:
         self.append({"type": "stage", "stage": stage, "status": status, **meta})
 
+    def call_labels(self) -> list[str]:
+        """Every journaled call's label, in file order (what a resumed run already asked)."""
+        labels: list[str] = []
+        if not self.path.exists():
+            return labels
+        with open(self.path, encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                try:
+                    record = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(record, dict) and record.get("type") == "call" and record.get("label"):
+                    labels.append(str(record["label"]))
+        return labels
+
     def by_template(self) -> dict[str, dict[str, Any]]:
         """Per call template: results journaled, how many needed a repair, their cost, and
         the most frequent schema-error prefixes (the text before the first ':') — result

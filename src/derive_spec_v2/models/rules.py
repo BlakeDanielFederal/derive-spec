@@ -198,7 +198,7 @@ class RefereeBatch(BaseModel):
 
 
 class P0Judgement(BaseModel):
-    """One judge's view of one P0 rule (compliance lens or fidelity lens)."""
+    """The fidelity judge's view of one P0 rule: re-derived from the cited lines."""
 
     p0Justified: bool
     faithful: bool
@@ -225,6 +225,25 @@ class DataObject(BaseModel):
 
 class DataObjectsResult(BaseModel):
     dataObjects: list[DataObject]
+
+
+class ComplianceVerdict(BaseModel):
+    """The compliance judge's view of one P0 card, from the batched call (D1, D2): whether
+    breaking it would raise a compliance/audit/financial-control concern. No fidelity vote —
+    the judge reads no code; an extra `faithful` key in a reply is ignored."""
+
+    ruleRef: str  # "source | name" — matches the fenced card the judge got
+    p0Justified: bool
+    reason: str
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def _coerce_reason(cls, value: object) -> object:
+        return _text_or_join(value)
+
+
+class ComplianceVerdicts(BaseModel):
+    verdicts: list[ComplianceVerdict]
 
 
 class ConsolidateGroup(BaseModel):

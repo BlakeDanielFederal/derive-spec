@@ -62,6 +62,8 @@ CODES: dict[str, str] = {
     # warnings — recorded, never fatal
     "W_SOURCE_CHANGED": "the source tree changed since the run started",
     "W_CONFIG_CHANGED": "the configuration changed since the run started",
+    "W_PANEL_REKEYED": "journaled per-rule P0 panel results were not reusable (the panel is now one "
+    "compliance call plus fidelity for survivors); the panel runs again",
     "W_P0_UNJUDGED": "a P0 rule was not judged by both panel judges",
     "W_GROUP_FALLBACK": "grouping needed the mechanical fallback",
     "W_UNVERIFIED_RULES": "candidate rules no referee judged",

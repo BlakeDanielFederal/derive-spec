@@ -8,6 +8,7 @@ from pydantic import ValidationError
 
 from derive_spec_v2.extract.catalog import Catalog, renderer_sort_key
 from derive_spec_v2.models.rules import (
+    ComplianceVerdict,
     ConsolidateGroup,
     P0Judgement,
     RefereeVerdict,
@@ -189,38 +190,74 @@ def test_consolidation_rejects_overlapping_merges() -> None:
     assert folded == 1  # second group re-merges an already-merged rule: skipped
 
 
-def test_p0_panel_demotion() -> None:
+def _comp(justified: bool, reason: str = "core") -> ComplianceVerdict:
+    return ComplianceVerdict(ruleRef="src/pay.py:5-9 | Charge card", p0Justified=justified, reason=reason)
+
+
+# trim-redundant-extraction-checks (D1–D3): the panel table, one test per row
+
+
+def test_p0_panel_compliance_alone_demotes_and_keeps_confidence() -> None:
+    catalog = Catalog("shop", "modules")
+    rule = sample_card("Charge card", source="src/pay.py:5-9")
+    catalog.apply_p0_panel(rule, _comp(False, "operational convenience"), None)
+    assert rule.priority == "P1" and rule.confidence == "High"  # no fidelity read, confidence stands
+    assert rule.smeQuestion and "operational convenience" in rule.smeQuestion
+    assert rule.name not in catalog.coverage.p0Unjudged
+
+
+def test_p0_panel_fidelity_demotes_a_compliance_survivor() -> None:
     catalog = Catalog("shop", "modules")
     rule = sample_card("Charge card", source="src/pay.py:5-9")
     catalog.apply_p0_panel(
-        rule,
-        P0Judgement(p0Justified=False, faithful=True, reason="operational convenience"),
-        P0Judgement(p0Justified=True, faithful=True, reason="core"),
+        rule, _comp(True), P0Judgement(p0Justified=False, faithful=True, reason="convenience")
     )
-    assert rule.priority == "P1"
-    assert rule.smeQuestion and "operational convenience" in rule.smeQuestion
+    assert rule.priority == "P1" and rule.confidence == "High"
+    assert rule.smeQuestion and "convenience" in rule.smeQuestion
 
 
 def test_p0_panel_fidelity_drops_confidence() -> None:
     catalog = Catalog("shop", "modules")
     rule = sample_card("Charge card", source="src/pay.py:5-9")
     catalog.apply_p0_panel(
-        rule,
-        P0Judgement(p0Justified=True, faithful=True, reason="ok"),
-        P0Judgement(p0Justified=True, faithful=False, reason="edge case differs"),
+        rule, _comp(True), P0Judgement(p0Justified=True, faithful=False, reason="edge case differs")
     )
     assert rule.priority == "P0"  # justified stays P0
     assert rule.confidence == "Medium"
     assert rule.smeQuestion and "edge case differs" in rule.smeQuestion
 
 
-def test_p0_panel_missing_judge_keeps_p0_flagged() -> None:
+def test_p0_panel_both_judges_keep_the_rule_whole() -> None:
+    catalog = Catalog("shop", "modules")
+    rule = sample_card("Charge card", source="src/pay.py:5-9")
+    catalog.apply_p0_panel(rule, _comp(True), P0Judgement(p0Justified=True, faithful=True, reason="ok"))
+    assert (rule.priority, rule.confidence, rule.smeQuestion) == ("P0", "High", None)
+
+
+def test_p0_panel_missing_compliance_keeps_p0_flagged() -> None:
     catalog = Catalog("shop", "modules")
     rule = sample_card("Charge card", source="src/pay.py:5-9")
     catalog.apply_p0_panel(rule, None, None)
     assert rule.priority == "P0"  # never silently demoted
     assert rule.confidence == "Medium"
     assert rule.name in catalog.coverage.p0Unjudged
+
+
+def test_p0_panel_missing_fidelity_after_a_justifying_compliance_keeps_p0_flagged() -> None:
+    catalog = Catalog("shop", "modules")
+    rule = sample_card("Charge card", source="src/pay.py:5-9")
+    catalog.apply_p0_panel(rule, _comp(True), None)
+    assert rule.priority == "P0" and rule.confidence == "Medium"
+    assert rule.name in catalog.coverage.p0Unjudged
+
+
+def test_p0_panel_compliance_fidelity_present_but_compliance_missing() -> None:
+    # a fidelity verdict without a compliance one cannot happen in the pipeline; the table still
+    # treats it as "compliance missing": keep P0, flag it
+    catalog = Catalog("shop", "modules")
+    rule = sample_card("Charge card", source="src/pay.py:5-9")
+    catalog.apply_p0_panel(rule, None, P0Judgement(p0Justified=True, faithful=True, reason="ok"))
+    assert rule.priority == "P0" and rule.name in catalog.coverage.p0Unjudged
 
 
 def test_rule_ids_in_renderer_order() -> None:
