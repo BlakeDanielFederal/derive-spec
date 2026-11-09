@@ -25,9 +25,9 @@
 
 ## 4. Prepare writes and merges the ledger (D7, D8)
 
-- [ ] 4.1 In `parity.prepare`, write `tests/test-plan.md` per prepared change via generate + merge, skipping handed-off changes; on `LedgerError` keep the file, report `E_TESTPLAN`, still write scenarios/seed/acceptance; verify tests: rows mirror scenarios, kept for handed-off, unparseable kept byte-identical.
-- [ ] 4.2 In `parity.prepare_target`, merge the ledger for every active port change (create when absent), never for archived or removed ones; verify tests: hand-written change gains a ledger, archived change gains nothing, filled row survives.
-- [ ] 4.3 Green gate: `uv run pytest -q tests/test_parity.py tests/test_parity_prepare.py`.
+- [x] 4.1 In `parity.prepare`, write `tests/test-plan.md` per prepared change via generate + merge, skipping handed-off changes; on `LedgerError` keep the file, report `E_TESTPLAN`, still write scenarios/seed/acceptance; verify tests: rows mirror scenarios, kept for handed-off, unparseable kept byte-identical.
+- [x] 4.2 In `parity.prepare_target`, merge the ledger for every active port change (create when absent), never for archived or removed ones; verify tests: hand-written change gains a ledger, archived change gains nothing, filled row survives.
+- [x] 4.3 Green gate: `uv run pytest -q tests/test_parity.py tests/test_parity_prepare.py`.
 
 ## 5. Status reports closure (D5, D6)
 

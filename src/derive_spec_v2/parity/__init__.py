@@ -31,6 +31,7 @@ from derive_spec_v2.models.parity import (
 )
 from derive_spec_v2.models.rules import RuleCatalog
 from derive_spec_v2.models.state import RunStateDoc
+from derive_spec_v2.parity import ledger as ledger_mod
 from derive_spec_v2.parity.templates import (
     DEFAULT_INTERFACE,
     HARNESS_FILENAME,
@@ -583,6 +584,7 @@ def prepare(ctx: RunContext, interface: str | None = None) -> PrepareResult:
                 _acceptance_payload(ctx, change, [proposed[dep] for dep in graph[change.slug]], banner),
             )
         )
+        _write_ledger(change_dir, change.changeId, result)
 
     index_path = ctx.output_dir / "openspec" / INDEX_FILENAME
     write_text_atomic(index_path, _index_payload(ctx, tiers, banner))
@@ -632,6 +634,7 @@ def prepare_target(ctx: RunContext, interface: str | None = None) -> PrepareResu
         seed = change.directory / PARITY_DIRNAME / "seed.sql"
         if not seed.exists():  # e.g. a hand-written port change: a seed the harness can read (D18)
             result.written.append(_write(seed, PLACEHOLDER_SEED.format(change=change.change_id)))
+        _write_ledger(change.directory, change.change_id, result)
     _absorb(result, install_harness(ctx.target / STATE_DIRNAME / PARITY_DIRNAME, chosen))
     if interface is not None and (config := write_parity_config(ctx.target, _interface_keys(interface))):
         result.written.append(config)
@@ -641,6 +644,28 @@ def prepare_target(ctx: RunContext, interface: str | None = None) -> PrepareResu
 def _write(path: Path, text: str) -> Path:
     write_text_atomic(path, text)
     return path
+
+
+def _write_ledger(change_dir: Path, change_id: str, result: PrepareResult) -> None:
+    """Generate the ledger's rows from the change's specs and merge them into an
+    existing ``tests/test-plan.md`` (D7). An unparseable ledger is kept byte for
+    byte and reported as ``E_TESTPLAN``; the change's other files still go out."""
+    path = change_dir / ledger_mod.LEDGER_REL
+    existing: list[ledger_mod.Row] = []
+    if path.is_file():
+        try:
+            existing = ledger_mod.parse_ledger(path.read_text(encoding="utf-8", errors="replace"))
+        except (OSError, ledger_mod.LedgerError) as exc:
+            result.findings.append(
+                error("E_TESTPLAN", f"{change_id}: {exc} — the ledger was kept as it is", where=str(path))
+            )
+            result.kept.append(str(path))
+            return
+    rows = ledger_mod.merge(existing, ledger_mod.generated_rows(change_dir))
+    text = ledger_mod.render_ledger(change_id, rows)
+    if path.is_file() and path.read_text(encoding="utf-8", errors="replace") == text:
+        return  # nothing to say: the file already reads exactly like this
+    result.written.append(_write(path, text))
 
 
 # ---------------------------------------------------------------------------
