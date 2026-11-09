@@ -31,8 +31,16 @@ THE REQUIREMENTS THESE TASKS IMPLEMENT (from the delta spec):
 Drafting rules:
 
 - Numbered task groups: `## 1. <Group>` with checkbox items `- [ ] 1.1 ...`.
-- Group tasks by requirement; the requirement's scenarios are the verification
-  targets.
+- One task group per rule key (or per requirement when one requirement covers
+  several keys), in the spec's order, named with the key: `## 2. <behavior>
+  (RULE-017)`.
+- Tests come before code. Each group's tasks run in this order:
+  1. write the tests for the key's scenarios — the rows in
+     `tests/test-plan.md` name them — and run them: they must fail (red);
+  2. implement the behavior in the target stack;
+  3. run those tests again, record each row `green` with the exact command
+     that passed, and run the parity harness for this change
+     (`python .derive-spec/parity/harness.py openspec/changes/<change-id>`).
 - Every task ends with its verification, inline: "... and verify with <test or
   check that proves the WHEN/THEN scenario>".
 - No trailing "testing" group — verification lives inside each task.

@@ -51,6 +51,9 @@ DEFAULT_RULES: dict[str, list[str]] = {
     ],
     "tasks": [
         "Numbered task groups with checkbox items (- [ ] N.M)",
+        "One group per rule key, tests first: write the key's tests from tests/test-plan.md and see them "
+        "fail, implement, then record the rows green with the command that passed and run the parity "
+        "harness",
         "Every task states its verification inline",
     ],
 }

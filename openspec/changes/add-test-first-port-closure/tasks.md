@@ -51,9 +51,9 @@
 
 ## 8. Test-first drafting (D12)
 
-- [ ] 8.1 Restructure `artifact_tasks.md` to the per-key test-first order naming `tests/test-plan.md` and add the matching line to `DEFAULT_RULES["tasks"]`; update the tasks prompt pin; verify `test_prompts` and the propose stub tests pass, and a stub-drafted `tasks.md` names `tests/test-plan.md`.
-- [ ] 8.2 Verify a resumed run with propose done makes no drafting call (extend the existing replay test to assert `tasks.md` sha256 unchanged).
-- [ ] 8.3 Green gate: `uv run pytest -q tests/test_propose*.py tests/test_prompts.py`.
+- [x] 8.1 Restructure `artifact_tasks.md` to the per-key test-first order naming `tests/test-plan.md` and add the matching line to `DEFAULT_RULES["tasks"]`; update the tasks prompt pin; verify `test_prompts` and the propose stub tests pass, and a stub-drafted `tasks.md` names `tests/test-plan.md`.
+- [x] 8.2 Verify a resumed run with propose done makes no drafting call (extend the existing replay test to assert `tasks.md` sha256 unchanged).
+- [x] 8.3 Green gate: `uv run pytest -q tests/test_propose*.py tests/test_prompts.py`.
 
 ## 9. Harness failure lines and digests (D13)
 

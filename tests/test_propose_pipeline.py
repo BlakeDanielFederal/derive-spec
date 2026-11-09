@@ -235,6 +235,21 @@ def test_propose_resume_skips_done_artifacts(tmp_path: Path) -> None:
     )
     assert len(stub2.calls) == 0  # every call replayed from the journal
     assert calls_first == 4
+    # add-test-first-port-closure (D12): a finished propose is never re-spent, so a drafted
+    # tasks.md keeps its bytes across the prompt change
+    tasks = output / "openspec" / "changes" / "derive-shop-setup" / "tasks.md"
+    assert tasks.is_file()
+    before = tasks.read_bytes()
+    run_propose(
+        source=Path(state.source),
+        output_dir=output,
+        cfg=Config(),
+        runner=make_stub(),
+        journal=Journal(tmp_path / "journal.jsonl"),
+        budgets=Budgets(BudgetsConfig()),
+        state=RunStateDoc(**{**state.model_dump(), "propose": state.propose.model_dump()}),
+    )
+    assert tasks.read_bytes() == before
 
 
 def test_propose_capability_coverage_repair(tmp_path: Path) -> None:
@@ -831,3 +846,26 @@ def test_the_specs_prompt_requires_trailing_keys(tmp_path: Path) -> None:
     specs = next(c.prompt for c in stub.calls if c.template == "specs")
     assert "(RULE-017, RULE-039)" in specs and "END" in specs
     assert any("(RULE-017, RULE-039)" in rule for rule in DEFAULT_RULES["specs"])
+
+
+# -- add-test-first-port-closure (D12): drafted tasks are test-first per key
+
+
+def test_the_tasks_prompt_is_test_first_per_key(tmp_path: Path) -> None:
+    from derive_spec_v2.propose.openspec_cli import DEFAULT_RULES
+
+    output, state = setup_workspace(tmp_path)
+    stub = make_stub()
+    _propose(output, state, stub, tmp_path / "journal.jsonl")
+    tasks_calls = [c for c in stub.calls if c.template == "tasks"]
+    assert tasks_calls
+    prompt = tasks_calls[0].prompt
+    assert "tests/test-plan.md" in prompt
+    red = prompt.index("they must fail (red)")
+    implement = prompt.index("implement the behavior")
+    green = prompt.index("record each row `green`")
+    harness = prompt.index("python .derive-spec/parity/harness.py openspec/changes/<change-id>")
+    assert red < implement < green < harness
+    assert "One task group per rule key" in prompt
+    assert all(rule in prompt for rule in DEFAULT_RULES["tasks"])  # the workspace rule agrees
+    assert any("tests/test-plan.md" in rule for rule in DEFAULT_RULES["tasks"])

@@ -49,11 +49,12 @@ TEMPLATES = sorted(p.name for p in files("derive_spec_v2.prompts").iterdir() if 
 # A template edit changes every call key of that template: update a hash only on purpose.
 # add-test-first-port-closure (D11): extract_module/extract_lens ask for `anchor` and referee.md for
 # `correctedAnchor` — the three renderings and the extractor/lens/referee call keys changed once.
+# (D12): artifact_tasks.md drafts test-first per key — its rendering changed once too.
 RENDERED_BEFORE = {
     "artifact_design.md": "5345ddd99a81b5f253704b809a383d44b8e917176a239a977d161791d40f354c",
     "artifact_proposal.md": "a2857371cb439e0e8c79e438f3ae7d69b862feb428ffc451e7fff3a7aa67a7e7",
     "artifact_specs.md": "9df91d8b88d0393dc0f1660ea0e0ba6a91dd9a8f915423b85d30a420d2593fbd",
-    "artifact_tasks.md": "fb874c91cdc3a096405168704aa705c56b38e689e8f67cc1c39118bca4f10e21",
+    "artifact_tasks.md": "1fbfef98ea5ea9b42f74b7d86bd139709bc72b42b5d663367788711c0f77df01",
     "bootstrap_rules.md": "99e8b74bc8c44bba56422e409e49e4648d4055559972e16c7e7de74da1c2c53e",
     "consolidate.md": "f2fcd0dc18b2c9a4b09e9f92a8c2397433bbcda26818a8aced5fc34cc7782f28",
     "data_objects.md": "cf2472890ba10da770f541154a1a9f8bb56732802053f7bbf6a52120ff987549",
