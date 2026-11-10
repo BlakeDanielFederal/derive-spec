@@ -466,3 +466,70 @@ def test_status_reports_an_unreadable_evidence_store_not_zero_counts(tmp_path: P
     code, payload = cli("status", str(run))
     assert code == 2 and "acts" not in payload
     assert [(f["code"], "evidence.json" in f["message"]) for f in payload["findings"]] == [("E_CONFIG", True)]
+
+
+# -- group 13 (D23): a change legacy contradicts is held, not next ----------------------------
+
+
+def next_and_held(run: Path) -> tuple[str | None, list | None]:
+    _, payload = parity_status(run)
+    return payload["next"], payload.get("held")
+
+
+def test_a_contradicted_change_is_held_and_the_following_one_is_next(
+    tmp_path: Path, fake: FakeOpenSpec
+) -> None:
+    run, _ = prepared_with_acts(tmp_path)
+    assert next_and_held(run) == ("derive-setup", None)  # the bootstrap change leads; nothing is held
+    record(run, entry(run, "RULE-001", result="contradicts", reason="ask.status equals 422: observed 500"))
+    code, payload = parity_status(run)
+    assert code == 1
+    assert payload["next"] == "derive-alpha"
+    assert payload["held"] == [{"change": "derive-setup", "keys": ["RULE-001"]}]
+    setup = next(c for c in payload["changes"] if c["change"] == "derive-setup")
+    assert setup["closed"] is False and setup["missing"] == ["RULE-001"]  # computed as before
+    assert ("W_LEGACY_CONTRADICTS", "RULE-001") in codes(payload)
+
+
+def test_every_change_held_leaves_no_next(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run, _ = prepared_with_acts(tmp_path)
+    record(run, entry(run, "RULE-001", result="contradicts"), entry(run, "RULE-002", result="contradicts"))
+    assert next_and_held(run) == (
+        None,
+        [{"change": "derive-setup", "keys": ["RULE-001"]}, {"change": "derive-alpha", "keys": ["RULE-002"]}],
+    )
+
+
+def test_act_problems_do_not_hold_a_change(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run, _ = prepared_with_acts(tmp_path)
+    record(
+        run,
+        entry(run, "RULE-001", result="broken", reason="step 'a': capture 'token' found no value"),
+        entry(run, "RULE-001", "coverage", executed={"modA/core.py": [30]}),
+        entry(run, "RULE-001", "mutation", result="survived"),
+    )
+    assert next_and_held(run) == ("derive-setup", None)
+
+
+def test_a_stale_contradiction_does_not_hold_a_change(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run, _ = prepared_with_acts(tmp_path)
+    record(run, entry(run, "RULE-001", result="contradicts"))
+    assert next_and_held(run)[0] == "derive-alpha"
+    store = load_acts(run)
+    assert store is not None
+    store.acts["RULE-001"]["steps"][0]["path"] = "/api/corrected"  # the act was corrected and re-drafted
+    write_acts(acts_path(run), store)
+    from derive_spec_v2.parity import load_run, prepare
+
+    ctx, _ = load_run(run)
+    assert ctx is not None
+    prepare(ctx)
+    assert next_and_held(run) == ("derive-setup", None)
+
+
+def test_a_run_without_evidence_has_no_held_key(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    from test_handoff import make_run
+
+    run = make_run(tmp_path, failed=False)
+    _, payload = parity_status(run)
+    assert payload["next"] == "derive-setup" and "held" not in payload

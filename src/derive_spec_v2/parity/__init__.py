@@ -884,12 +884,13 @@ def _ledger_report(
 
 def _attach_evidence(
     ctx: RunContext, per_change: list[dict[str, Any]]
-) -> tuple[list[Finding], Finding | None]:
+) -> tuple[list[Finding], Finding | None, dict[str, list[str]]]:
     """Add each change's ``evidence`` block (its rules by act kind and by current
     legacy / coverage / mutation result) and return the guard warnings of the parity
     set's rules — only when the run has an acts store or an evidence store, so a run
     without either reports exactly as before. An unreadable store is returned as the
-    error to stop on, never read as "no evidence"."""
+    error to stop on, never read as "no evidence". Also returns, per change, the keys
+    whose CURRENT legacy evidence is ``contradicts`` (D23: such a change is not ``next``)."""
     from derive_spec_v2.acts.evidence import (
         evidence_findings,
         evidence_totals,
@@ -900,14 +901,15 @@ def _attach_evidence(
 
     evidence_ctx, findings = load_context(ctx.target or ctx.output_dir)
     if evidence_ctx is None:
-        return [], (findings[0] if findings else None)
+        return [], (findings[0] if findings else None), {}
     if not evidence_ctx.has_acts_store and not evidence_path(ctx.output_dir).exists():
-        return [], None
+        return [], None, {}
     try:
         rows = {row.key: row for row in rule_evidence(evidence_ctx)}
     except UnreadableStoreError as exc:
-        return [], exc.finding
+        return [], exc.finding, {}
     listed: list[Any] = []
+    contradicted: dict[str, list[str]] = {}
     for entry in per_change:
         keys = evidence_ctx.changes.get(entry["change"], [])
         mine = [rows[key] for key in keys if key in rows]
@@ -915,7 +917,10 @@ def _attach_evidence(
         totals.pop("rules")
         entry["evidence"] = totals
         listed.extend(mine)
-    return evidence_findings(listed, missing=False), None
+        against = [row.key for row in mine if row.result("legacy") == "contradicts"]
+        if against:
+            contradicted[entry["change"]] = against
+    return evidence_findings(listed, missing=False), None, contradicted
 
 
 def parity_status(ctx: RunContext) -> tuple[dict[str, Any] | None, list[Finding]]:
@@ -993,22 +998,28 @@ def parity_status(ctx: RunContext) -> tuple[dict[str, Any] | None, list[Finding]
             }
         )
     # guard evidence beside the verdicts (warn only: `closed` is computed above, unchanged)
-    evidence_findings_found, unreadable_evidence = _attach_evidence(ctx, per_change)
+    evidence_findings_found, unreadable_evidence, contradicted = _attach_evidence(ctx, per_change)
     if unreadable_evidence is not None:
         return None, [unreadable_evidence]
     # first implementable: first in index order whose deps are all gate-passed
     order = [slug for tier in tiers for slug in tier if slug in passed]
     by_slug = {change.slug: change for change in changes}
+    # ... and that legacy does not currently contradict (D23): such a change is held, not next
     next_change = None
+    held: list[dict[str, Any]] = []
     for slug in order:
-        if all(dep in passed for dep in graph.get(slug, [])):
-            next_change = by_slug[slug].changeId
-            break
-    return {
-        "changes": per_change,
-        "next": next_change,
-        "missing": total_missing,
-    }, pset.key_findings + missing_findings + ledger_findings + evidence_findings_found
+        if not all(dep in passed for dep in graph.get(slug, [])):
+            continue
+        change_id = by_slug[slug].changeId
+        if change_id in contradicted:
+            held.append({"change": change_id, "keys": contradicted[change_id]})
+            continue
+        next_change = change_id
+        break
+    payload: dict[str, Any] = {"changes": per_change, "next": next_change, "missing": total_missing}
+    if held:
+        payload["held"] = held
+    return payload, pset.key_findings + missing_findings + ledger_findings + evidence_findings_found
 
 
 __all__ = [

@@ -216,3 +216,26 @@ def test_an_existing_target_gains_the_drafted_acts_guidance_once(tmp_path: Path,
     assert after == [*earlier, *drafted]
     run_handoff(run, target)
     assert yaml.safe_load(config.read_text())["operations"]["apply"]["guidance"] == after
+
+
+def test_the_legacy_check_guidance_is_appended_once(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    import yaml
+
+    from derive_spec_v2.handoff import APPLY_GUIDANCE
+
+    (check,) = [entry for entry in APPLY_GUIDANCE if "--legacy-only" in entry]
+    assert "ds2 acts record --stdin ." in check and "contradicts" in check and "not-sure" in check
+    assert "broken or missed" in check and "'" not in check
+    run = make_run(tmp_path, failed=False)
+    target = make_target(tmp_path)
+    run_handoff(run, target)
+    config = target / "openspec" / "config.yaml"
+    fresh = yaml.safe_load(config.read_text())["operations"]["apply"]["guidance"]
+    assert fresh.count(check) == 1
+    data = yaml.safe_load(config.read_text())
+    data["operations"]["apply"]["guidance"] = [entry for entry in fresh if entry != check]
+    config.write_text(yaml.safe_dump(data, sort_keys=False))  # a target from before this entry
+    run_handoff(run, target)
+    run_handoff(run, target)
+    after = yaml.safe_load(config.read_text())["operations"]["apply"]["guidance"]
+    assert after.count(check) == 1 and after[-1] == check

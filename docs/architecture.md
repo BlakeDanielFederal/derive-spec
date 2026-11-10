@@ -673,4 +673,10 @@ flowchart LR
   Witnessed and Sites **columns** (not rungs: evidence is optional and independent of
   the ladder), per-item `legacyEvidence` and `sites`, and four watch signals.
 
-Decisions D1–D21 in `openspec/changes/add-drafted-acts-and-extraction-guards/design.md`.
+- **The port loop checks legacy first** (D22, D23). The legacy-port apply instruction and
+  `APPLY_GUIDANCE` run the legacy-only check before any test of a key: `contradicts`
+  stops the key (correct the acceptance entry and requirement, or record `not-sure`);
+  `broken`/`missed` send the agent to fix the act. `parity_status` skips a change with a
+  current `contradicts` as `next` and lists it under `held`; `closed` is untouched.
+
+Decisions D1–D23 in the change's `design.md`.

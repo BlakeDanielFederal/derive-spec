@@ -414,7 +414,31 @@ apply:
     Pause if you hit blockers or need clarification.
 
     This is a port change: tests come before code, and it closes on
-    tests AND parity. For each key of the change, in `tasks.md` order:
+    tests AND parity.
+
+    First, when the change has `parity/acts.json` (drafted acts), check
+    the rules against the legacy system alone, before any test or
+    implementation. With `DS2_PARITY_LEGACY_URL` set, from the
+    repository root:
+    `python .derive-spec/parity/harness.py openspec/changes/<change-id> --legacy-only`
+    Pipe its output to `ds2 acts record --stdin .` and read
+    `ds2 acts status .`. Then, per key:
+    - `contradicts`: the legacy system does not do what the rule says.
+      Stop: do not implement to the rule. Either correct the key's
+      acceptance entry and its requirement to what the legacy system
+      does, or, when the difference might be intended, record
+      `ds2 packet set . <key> not-sure --note "<what legacy does>"` and
+      leave the key unimplemented until it is answered.
+    - `broken` or `missed`: the act cannot be trusted (it did not run to
+      its end, or ran none of the cited lines). Correct it in
+      `parity/acts.json`, or list the key in `OVERRIDES` in
+      `.derive-spec/parity/adapters/act.py` and act by hand, then run
+      the check again.
+    - `holds` or `unchecked`: continue.
+    `ds2 parity status .` does not offer a change as next while the
+    legacy system contradicts one of its rules.
+
+    Then, for each key of the change, in `tasks.md` order:
     1. Read the legacy range its acceptance entry cites (relative to
        `legacyRoot` in `.derive-spec/run.json`; `Anchor:` names the
        enclosing function or class, `Also cited:` its other sightings).
@@ -428,7 +452,8 @@ apply:
        proven by a mechanical check instead of a code test is `n/a` with
        the check as its Proof.
     5. Fill in the parity seams in `.derive-spec/parity/adapters/`: an
-       action in `act.py` for the key, `align.py` and `read_db.py` to seed
+       action in `act.py` for the key (a key with a drafted act in
+       `parity/acts.json` needs none), `align.py` and `read_db.py` to seed
        and read each system, an entry in `deliberate.py` for a key with a
        `change` disposition, and one in `checks.py` for a difference the
        port accepts. Never edit `.derive-spec/parity/harness.py`.

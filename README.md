@@ -613,7 +613,21 @@ Both commands accept a handed-off target and then work on the target's keys and 
 target's `parity/acts.json`. Once a run has an acts store or an evidence store,
 `ds2 parity status` adds an `evidence` block per change (its rules by act kind and by
 current result) and reports the first five warnings for that change's rules. **Guards
-warn; they do not gate:** `closed`, `missing` and `next` are computed as before.
+warn; they do not gate:** `closed` and `missing` are computed as before. One thing
+does react: a change with a rule whose current legacy evidence is `contradicts` is not
+offered as `next`. Status names the following implementable change and lists the
+skipped one under `held` with its keys. `broken`, `missed` and `survived` never hold a
+change (they are about the act, and fixing the act is part of working the change), and
+a stale contradiction holds nothing.
+
+**In the port's apply loop.** The legacy-port schema's apply instruction, and the
+guidance handoff writes into the target, tell the implementing agent to check a change
+with drafted acts against legacy first: run the harness with `--legacy-only`, record it
+with `ds2 acts record --stdin .`, read `ds2 acts status .`. On `contradicts` it stops
+and does not implement to the rule; it corrects the acceptance entry and the
+requirement to what legacy does, or records `ds2 packet set . <key> not-sure --note …`
+when the difference might be intended. On `broken` or `missed` it corrects the act in
+`parity/acts.json` (or acts by hand through `OVERRIDES`) and runs the check again.
 
 Reasons quote what legacy answered, cut to 200 characters per value. They are stored
 only in the run directory and shown only by these commands; no evidence ever enters a

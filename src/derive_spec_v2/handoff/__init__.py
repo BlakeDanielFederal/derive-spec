@@ -95,6 +95,12 @@ APPLY_GUIDANCE = [
     "A key with a drafted act in the parity/acts.json of its change needs no action in act.py: the harness "
     "performs the drafted steps itself. To act by hand for such a key, list it in OVERRIDES in act.py. "
     "Correct a wrong drafted act in parity/acts.json, then run the harness again.",
+    # (D22): check the rules against legacy alone before implementing
+    "For a change with drafted acts, before implementing a key, run "
+    "python .derive-spec/parity/harness.py openspec/changes/<change-id> --legacy-only and pipe its "
+    "output to ds2 acts record --stdin . On contradicts, do not implement to the rule: correct the "
+    "acceptance entry and the requirement to what the legacy system does, or record a not-sure "
+    "disposition with ds2 packet set. On broken or missed, correct the act first.",
 ]
 ARCHIVE_GUIDANCE = [
     "Archive a legacy-port change only when ds2 parity status . reports no missing verdict for it.",

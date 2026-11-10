@@ -85,7 +85,8 @@ def test_the_port_text_is_in_the_instructions() -> None:
         apply.index("they must fail (`red`)")
         < apply.index("Implement the requirement")
         < apply.index("set the row's State to")
-        < apply.index("python .derive-spec/parity/harness.py")
+        # the parity run; the legacy-only check before the tests names the harness too (D22)
+        < apply.index("python .derive-spec/parity/harness.py", apply.index("Run the parity harness"))
     )
     assert "no missing verdict and no open\nledger row" in apply
     assert "WHEN/GIVEN step" in specs and "THEN step" in specs  # D14: the 1.16.1 upstream line
@@ -172,3 +173,33 @@ def test_no_bundled_text_numbers_the_index() -> None:
     # fix-review-findings 11.10 (D19): dependencies are named and INDEX.md holds the order
     for rel, data in schema_bundle().items():
         assert "INDEX position" not in data.decode("utf-8"), rel
+
+
+# -- add-drafted-acts-and-extraction-guards 13 (D22): the apply loop checks legacy first ------
+
+
+def test_apply_checks_legacy_before_the_tests_and_names_each_reaction() -> None:
+    schema = load_schema()
+    assert schema["version"] == 2  # text only: untouched target copies upgrade on the next export
+    text = " ".join(schema["apply"]["instruction"].split())
+    check = text.index("--legacy-only")
+    assert check < text.index("ds2 acts record --stdin .") < text.index("ds2 acts status .")
+    assert text.index("ds2 acts status .") < text.index("they must fail (`red`)")
+    assert "when the change has `parity/acts.json`" in text
+    contradicts = text[text.index("`contradicts`") : text.index("`broken` or `missed`")]
+    assert "do not implement to the rule" in contradicts
+    assert "acceptance entry and its requirement" in contradicts
+    assert "ds2 packet set . <key> not-sure" in contradicts
+    act = text[text.index("`broken` or `missed`") : text.index("`holds` or `unchecked`")]
+    assert "parity/acts.json" in act and "OVERRIDES" in act and "run the check again" in act
+    assert "`holds` or `unchecked`: continue" in text
+    assert "a key with a drafted act in `parity/acts.json` needs none" in text
+    # the existing loop is still named, in order
+    order = [
+        "Read the legacy range",
+        "they must fail (`red`)",
+        "Implement the requirement",
+        "ds2 parity record",
+    ]
+    positions = [text.index(part) for part in order]
+    assert positions == sorted(positions)
