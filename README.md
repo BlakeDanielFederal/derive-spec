@@ -217,6 +217,19 @@ takes a run off the ladder, for example one a re-derivation replaced; it stays
 listed as retired, and `W_TRACKER_STALE_RETIRED` flags an entry naming no run.
 All other files are generated with do-not-edit banners.
 
+**Evidence and sites beside the ladder.** STATUS.md's feature table carries two more
+columns after Parity. **Witnessed** is the feature's rules whose current legacy
+evidence `holds` over its rules with an act; **Sites** is its open decision sites over
+its sites (the newest included run's inventory, cited by any included run's confirmed
+rules, dismissed by any run's selectors). A feature with no acts, or a home with no
+inventory, shows `-`. They are columns, not rungs: evidence is optional and
+independent of grouping and proposing, so the seven rungs keep their meaning. Feature
+pages list the rules flagged by legacy evidence (`contradicts`, `broken`, `missed`,
+`survived`) and the open sites of the feature's files; stale evidence is never joined;
+an unreadable evidence store or inventory skips those columns only
+(`W_TRACKER_RUN_SKIPPED`). `ds2 tracker watch` rebuilds when a run's acts, evidence,
+inventory or site dispositions change.
+
 **Watching extraction live.** The extract stage checkpoints its catalog after
 every barrier — `analysis/rules_result.json` with `partial: true`, no rule ids,
 the candidates still awaiting a referee, and a `progress` block (phase, round,

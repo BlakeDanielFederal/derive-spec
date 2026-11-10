@@ -43,7 +43,7 @@
 <h2>Coverage by feature</h2>
 <table id="features"><thead><tr>
   <th>Feature</th><th>discovered</th><th>mined</th><th>sighted</th><th>confirmed</th><th>grouped</th><th>proposed</th><th>verified</th>
-  <th>Rules</th><th>Calls</th><th>Decided</th><th>Parity</th>
+  <th>Rules</th><th>Calls</th><th>Decided</th><th>Parity</th><th>Witnessed</th><th>Sites</th>
 </tr></thead><tbody></tbody></table>
 
 <h2>Health</h2>
@@ -92,7 +92,9 @@ function render(data) {
   document.querySelector("#features tbody").innerHTML = (data.rollups || []).map((f) => {
     const name = f.feature === "(unassigned)" ? "Unassigned" : f.feature;
     return `<tr>${cell(name)}${RUNGS.map((g) => cell((f.filesPerRung || {})[g] ?? 0, true)).join("")}` +
-      `${cell(f.rules ?? 0, true)}${cell(f.callsNeeded ?? 0, true)}${cell(f.decided ?? 0, true)}${cell(f.parityDecided ?? 0, true)}</tr>`;
+      `${cell(f.rules ?? 0, true)}${cell(f.callsNeeded ?? 0, true)}${cell(f.decided ?? 0, true)}${cell(f.parityDecided ?? 0, true)}` +
+      `${cell(f.acted ? `${f.witnessed ?? 0}/${f.acted}` : "-", true)}` +
+      `${cell(f.inventoried ? `${f.sitesOpen ?? 0}/${f.sitesTotal ?? 0}` : "-", true)}</tr>`;
   }).join("");
 
   const health = data.health || [];

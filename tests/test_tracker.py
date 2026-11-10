@@ -81,6 +81,10 @@ def make_run(
     no_modules: bool = False,
     verdicts: dict[str, str] | None = None,
     folded: list[dict] | None = None,
+    acts: dict[str, dict] | None = None,
+    evidence: list[dict] | None = None,
+    sites: list[dict] | None = None,
+    site_dispositions: list[dict] | None = None,
 ) -> Path:
     """A synthetic run output directory under `parent` (the tracker home's sibling).
 
@@ -174,6 +178,21 @@ def make_run(
                 }
             ),
             encoding="utf-8",
+        )
+    # add-drafted-acts-and-extraction-guards (D21): acts, evidence, the site inventory, dismissals
+    if acts is not None:
+        (analysis / "acts.json").write_text(
+            json.dumps({"runId": f"run-{name}", "interface": "http", "acts": acts}), encoding="utf-8"
+        )
+    if evidence is not None:
+        (state_dir / "evidence.json").write_text(json.dumps({"records": evidence}), encoding="utf-8")
+    if sites is not None:
+        (analysis / "sites.json").write_text(
+            json.dumps({"runId": f"run-{name}", "at": created, "files": 1, "sites": sites}), encoding="utf-8"
+        )
+    if site_dispositions is not None:
+        (state_dir / "site-dispositions.json").write_text(
+            json.dumps({"entries": site_dispositions}), encoding="utf-8"
         )
     (analysis / "GROUPINGS.json").write_text(
         json.dumps(

@@ -18,7 +18,7 @@ from pathlib import Path
 from derive_spec_v2.findings import render_findings
 from derive_spec_v2.reconcile import CLASSES
 from derive_spec_v2.textio import one_line, write_text_atomic
-from derive_spec_v2.tracker import RUNGS, UNASSIGNED, TrackerResult
+from derive_spec_v2.tracker import RUNGS, UNASSIGNED, Rollup, TrackerResult
 
 STATUS_FILENAME = "STATUS.md"
 FEATURES_DIRNAME = "features"
@@ -49,19 +49,32 @@ def _runs_table(result: TrackerResult) -> list[str]:
     return lines
 
 
+def witnessed_cell(rollup: Rollup) -> str:
+    """Rules whose current legacy evidence holds over rules with an act; `-` with no acts."""
+    return f"{rollup.witnessed}/{rollup.acted}" if rollup.acted else "-"
+
+
+def sites_cell(rollup: Rollup) -> str:
+    """Open decision sites over sites in the feature's files; `-` with no inventory."""
+    return f"{rollup.sitesOpen}/{rollup.sitesTotal}" if rollup.inventoried else "-"
+
+
+FLAGGED_RESULTS = {"legacy": ("contradicts", "broken"), "coverage": ("missed",), "mutation": ("survived",)}
+
+
 def _feature_table(result: TrackerResult) -> list[str]:
     lines = [
         "## Coverage by feature",
         "",
-        "| Feature | " + " | ".join(RUNGS) + " | Rules | Calls | Decided | Parity |",
-        "|---|" + "---|" * (len(RUNGS) + 4),
+        "| Feature | " + " | ".join(RUNGS) + " | Rules | Calls | Decided | Parity | Witnessed | Sites |",
+        "|---|" + "---|" * (len(RUNGS) + 6),
     ]
     for rollup in result.rollups:
         counts = " | ".join(str(rollup.files_per_rung.get(rung, 0)) for rung in RUNGS)
         name = "Unassigned" if rollup.feature == UNASSIGNED else rollup.feature
         lines.append(
             f"| {one_line(name, 60)} | {counts} | {rollup.rules} | {rollup.callsNeeded} | "
-            f"{rollup.decided} | {rollup.parityDecided} |"
+            f"{rollup.decided} | {rollup.parityDecided} | {witnessed_cell(rollup)} | {sites_cell(rollup)} |"
         )
     lines.append("")
     return lines
@@ -245,6 +258,25 @@ def render_feature_page(result: TrackerResult, feature: str, run_ids: list[str])
             for path, rule_id in failures
         ]
         lines.append("")
+    flagged = [
+        (rule_id, kind, found[kind])
+        for item in members
+        for rule_id, found in sorted(item.legacyEvidence.items())
+        for kind, words in FLAGGED_RESULTS.items()
+        if found.get(kind) in words
+    ]
+    if flagged:
+        lines += ["## Flagged by legacy evidence", ""]
+        lines += [f"- {rule_id} — {kind} `{result}`" for rule_id, kind, result in dict.fromkeys(flagged)]
+        lines.append("")
+    open_sites = [(item.path, site) for item in members for site in item.sites if site["class"] == "open"]
+    if open_sites:
+        lines += ["## Open decision sites", ""]
+        lines += [
+            f"- `{one_line(site['id'], 200)}` — `{one_line(site['text'], 160).replace('`', "'")}`"
+            for _path, site in open_sites
+        ]
+        lines.append("")
     if excluded:
         lines += ["## Excluded from this feature", ""]
         lines += [
@@ -272,6 +304,7 @@ def render_tracker_json(result: TrackerResult, run_ids: list[str]) -> str:
                 "lastWrite": run.last_write,
                 "stalledMinutes": run.stalled_minutes,
                 "reconciliation": run.reconciliation,
+                "evidence": run.evidence,
             }
             for run in result.runs
         ],
@@ -283,6 +316,11 @@ def render_tracker_json(result: TrackerResult, run_ids: list[str]) -> str:
                 "callsNeeded": r.callsNeeded,
                 "decided": r.decided,
                 "parityDecided": r.parityDecided,
+                "acted": r.acted,
+                "witnessed": r.witnessed,
+                "sitesTotal": r.sitesTotal,
+                "sitesOpen": r.sitesOpen,
+                "inventoried": r.inventoried,
             }
             for r in result.rollups
         ],
@@ -302,6 +340,8 @@ def render_tracker_json(result: TrackerResult, run_ids: list[str]) -> str:
                 "parityVerdicts": i.parityVerdicts,
                 "keyTiers": i.keyTiers,
                 "refutedKeys": i.refutedKeys,
+                "legacyEvidence": i.legacyEvidence,
+                "sites": i.sites,
                 "changedAt": i.changed_at,
             }
             for i in result.items

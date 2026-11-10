@@ -240,6 +240,9 @@ class TrackerRun:
     stalled_minutes: int | None = None  # set when stages are not done and the last write is old
     # handed-off runs: keys per classification in the linked target, plus "archived"
     reconciliation: dict[str, int] | None = None
+    # runs with an acts or evidence store: rules with an act, and those whose current
+    # legacy evidence holds (add-drafted-acts-and-extraction-guards D21)
+    evidence: dict[str, int] | None = None
     skips: list[RunSkip] = field(default_factory=list)  # this build's W_TRACKER_RUN_SKIPPED
 
     @property
@@ -281,6 +284,10 @@ class TrackerItem:
     parityVerdicts: dict[str, str] = field(default_factory=dict)  # ruleId → current parity verdict
     keyTiers: dict[str, str] = field(default_factory=dict)  # covering key → verified/resolved/asserted
     refutedKeys: list[str] = field(default_factory=list)  # keys refuted in the linked target
+    # run-qualified rule id → its act kind and CURRENT legacy / coverage / mutation results (D21)
+    legacyEvidence: dict[str, dict[str, str]] = field(default_factory=dict)
+    # this file's decision sites with their class, from the newest included run with an inventory
+    sites: list[dict[str, Any]] = field(default_factory=list)
     changed_at: str = ""  # newest touching run's ISO date, for sign-off staleness
 
 
@@ -292,6 +299,11 @@ class Rollup:
     callsNeeded: int = 0  # flagged rules citing member items
     decided: int = 0  # flagged rules with a recorded disposition
     parityDecided: int = 0  # rules with a recorded parity verdict
+    acted: int = 0  # rules with an act (drafted or hand)
+    witnessed: int = 0  # of those, rules whose current legacy evidence holds
+    sitesTotal: int = 0  # decision sites in member files
+    sitesOpen: int = 0  # of those, neither cited nor marked not-a-rule
+    inventoried: bool = False  # an included run has a site inventory
 
 
 @dataclass
@@ -677,6 +689,110 @@ def join_run(items: list[TrackerItem], run: TrackerRun, health: list[Finding], a
                 if key in verdicts:
                     item.parityVerdicts[q(key)] = verdicts[key]
 
+    _join_evidence(run, by_path, confirmed, health)
+
+
+def _join_evidence(
+    run: TrackerRun, by_path: dict[str, TrackerItem], confirmed: dict[str, str], health: list[Finding]
+) -> None:
+    """Attach each rule's act kind and CURRENT legacy / coverage / mutation results to the
+    file its citation names, by the currency rule `ds2 acts status` uses (stale evidence
+    is not joined). A run with neither an acts store nor an evidence store joins nothing.
+    An unreadable store skips these columns only — the run keeps its rungs (lasting)."""
+    from derive_spec_v2.acts import acts_path
+    from derive_spec_v2.acts.evidence import load_context, rule_evidence
+    from derive_spec_v2.models.evidence import evidence_path
+
+    directory = run.directory
+    handed_off = (directory / STATE_DIRNAME / "handoff.json").is_file()
+    if not handed_off and not acts_path(directory).exists() and not evidence_path(directory).exists():
+        return
+    ctx, findings = load_context(directory)
+    if ctx is None:
+        named = "acts.json" if any("acts" in f.message for f in findings) else "the evidence context"
+        _skip(run, health, f"{named} could not be read; no legacy evidence is joined")
+        return
+    if not ctx.has_acts_store and not evidence_path(directory).exists():
+        return
+    try:
+        rows = rule_evidence(ctx)
+    except UnreadableStoreError as exc:
+        _skip(
+            run,
+            health,
+            f"{exc.path.name} is not a readable evidence store ({exc.reason}); no legacy evidence is joined",
+        )
+        return
+    acted = witnessed = 0
+    for row in rows:
+        if row.act == "none" and not row.results:
+            continue
+        acted += row.act != "none"
+        witnessed += row.act != "none" and row.result("legacy") == "holds"
+        item = by_path.get(confirmed.get(row.key, ""))
+        if item is None:
+            continue
+        entry = {"act": row.act}
+        entry.update({kind: record.result for kind, record in row.results.items()})
+        item.legacyEvidence[f"{directory.name}:{row.key}"] = entry
+    run.evidence = {"acted": acted, "witnessed": witnessed}
+
+
+def _join_sites(
+    items: list[TrackerItem], runs: list[TrackerRun], source_root: Path, health: list[Finding]
+) -> bool:
+    """Attach each file's decision sites with their class (D21): the sites of the newest
+    included run that has an inventory; ``cited`` when a confirmed rule of ANY included
+    run cites the line, else ``not-a-rule`` when any included run's selectors cover it,
+    else ``open``. Returns whether any included run has an inventory. An unreadable
+    inventory or dispositions file skips that run's contribution only (lasting)."""
+    from derive_spec_v2.models.sites import (
+        SiteDispositionsFile,
+        load_site_dispositions,
+        load_sites,
+    )
+    from derive_spec_v2.sites import cited_lines, classify
+
+    newest = None
+    cited: dict[str, list[tuple[int, int, str]]] = {}
+    entries = []
+    for run in sorted((r for r in runs if r.included), key=lambda r: (r.created, r.directory.name)):
+        try:
+            inventory = load_sites(run.directory)
+            dispositions = load_site_dispositions(run.directory)
+        except UnreadableStoreError as exc:
+            _skip(
+                run,
+                health,
+                f"{exc.path.name} is not readable ({exc.reason}); its decision sites are not joined",
+            )
+            continue
+        try:
+            catalog = RuleCatalog.model_validate_json(
+                (run.directory / ANALYSIS_SUBDIR / RULES_RESULT_FILENAME).read_text(encoding="utf-8")
+            )
+        except (OSError, ValueError):
+            catalog = None
+        if catalog is not None and not catalog.partial:
+            for path, ranges in cited_lines(catalog, source_root).items():
+                cited.setdefault(path, []).extend(
+                    (start, end, f"{run.directory.name}:{rule}") for start, end, rule in ranges
+                )
+        entries.extend(dispositions.entries)
+        if inventory is not None:
+            newest = inventory
+    if newest is None:
+        return False
+    by_path = {item.path: item for item in items}
+    classified, _stale = classify(newest.sites, cited, SiteDispositionsFile(entries=entries))
+    for found in classified:
+        item = by_path.get(found.site.file)
+        if item is not None:
+            item.sites.append(
+                {"id": found.site.id, "kind": found.site.kind, "class": found.klass, "text": found.site.text}
+            )
+    return True
+
 
 def build_rollup(
     config: TrackerConfig,
@@ -708,6 +824,7 @@ def build_rollup(
                 _skip(run, health, run.reason)
             continue
         join_run(items, run, health, anomalies)
+    inventoried = _join_sites(items, runs, config.source_root, health)
 
     for item in items:
         # verified: every proposed rule carries a passing parity verdict
@@ -760,6 +877,9 @@ def build_rollup(
         flagged = {rid for i in members for rid in i.flaggedRuleIds}
         decided = {rid for rid in flagged if any(rid in i.dispositions for i in members)}
         with_verdict = {rid for i in members for rid in i.parityVerdicts}
+        evidence = {rid: found for i in members for rid, found in i.legacyEvidence.items()}
+        with_act = {rid for rid, found in evidence.items() if found.get("act") != "none"}
+        member_sites = [site for i in members for site in i.sites]
         rollups.append(
             Rollup(
                 feature=feature,
@@ -768,6 +888,11 @@ def build_rollup(
                 callsNeeded=len(flagged),
                 decided=len(decided),
                 parityDecided=len(rules & with_verdict),
+                acted=len(with_act),
+                witnessed=sum(1 for rid in with_act if evidence[rid].get("legacy") == "holds"),
+                sitesTotal=len(member_sites),
+                sitesOpen=sum(1 for site in member_sites if site["class"] == "open"),
+                inventoried=inventoried,
             )
         )
 

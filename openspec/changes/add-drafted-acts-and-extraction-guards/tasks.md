@@ -85,11 +85,11 @@
 
 ## 11. Tracker columns (D21)
 
-- [ ] 11.1 In `join_run` attach per item `legacyEvidence` (`<run-dir>:<key>` → current results, by `acts_status`'s currency rule) and `sites` (from the newest included run with an inventory; cited by any included run's confirmed rules; dismissed by any run's selectors); route an unreadable evidence store, inventory or dispositions file through `_skip()` as lasting, keeping the run's rungs; extend `tests/test_tracker.py::make_run` with `acts=`, `evidence=`, `sites=`, `site_dispositions=`; verify tests for stale evidence not joined, a site cited by a sibling run, the unreadable-store case, and rung counts unchanged for a home with no stores.
-- [ ] 11.2 Add the Witnessed and Sites columns to STATUS.md and the per-feature rollup, the flagged-rules and open-sites lists to feature pages, and the keys to `tracker.json`; verify view tests for `6/8` and `5/40`, `-` when absent, and `strip_stamp` equality for an unchanged home.
-- [ ] 11.3 Add the four files to `SIGNAL_FILES` and the witnessed/open-site change to `delta_line`; verify a `tests/test_tracker_watch.py` case where the sleep seam appends evidence between passes.
-- [ ] 11.4 Update `docs/tracker-live.html` to show the two columns and tolerate their absence in older `tracker.json` files; verify with Playwright against a generated home with evidence and one without.
-- [ ] 11.5 Green gate: `uv run pytest -q tests/test_tracker*.py && uv run ruff check`.
+- [x] 11.1 In `join_run` attach per item `legacyEvidence` (`<run-dir>:<key>` → current results, by `acts_status`'s currency rule) and `sites` (from the newest included run with an inventory; cited by any included run's confirmed rules; dismissed by any run's selectors); route an unreadable evidence store, inventory or dispositions file through `_skip()` as lasting, keeping the run's rungs; extend `tests/test_tracker.py::make_run` with `acts=`, `evidence=`, `sites=`, `site_dispositions=`; verify tests for stale evidence not joined, a site cited by a sibling run, the unreadable-store case, and rung counts unchanged for a home with no stores.
+- [x] 11.2 Add the Witnessed and Sites columns to STATUS.md and the per-feature rollup, the flagged-rules and open-sites lists to feature pages, and the keys to `tracker.json`; verify view tests for `6/8` and `5/40`, `-` when absent, and `strip_stamp` equality for an unchanged home.
+- [x] 11.3 Add the four files to `SIGNAL_FILES` and the witnessed/open-site change to `delta_line`; verify a `tests/test_tracker_watch.py` case where the sleep seam appends evidence between passes.
+- [x] 11.4 Update `docs/tracker-live.html` to show the two columns and tolerate their absence in older `tracker.json` files; verify with Playwright against a generated home with evidence and one without.
+- [x] 11.5 Green gate: `uv run pytest -q tests/test_tracker*.py && uv run ruff check`.
 
 ## 12. Integration
 
