@@ -127,6 +127,7 @@ ds2 version             print the version
 
 ds2 tracker init|build|health|watch      estate coverage across runs (see below)
 ds2 packet build|ingest|status|set       optional product steering: keep/change/skip per rule
+ds2 sites build|set|status <output>      decision sites in the mined code: cited, not-a-rule, open
 ds2 acts draft <output>                  optional: the runner drafts each rule's act as data
 ds2 acts record|status <run|target>      evidence from running acts on legacy alone
 ds2 parity prepare|record|status         acceptance evidence, recorded verdicts, the INDEX
@@ -301,6 +302,73 @@ proposed names each group's `--redraft` command (`W_CARRY_AFTER_PROPOSE`). Parit
 verdicts are not carried: they witnessed the old port's code. The match table
 lives in `<run>/.derive-spec/carry.json`, so later packet builds reuse it without
 the flag.
+
+## What extraction has not accounted for (the site inventory)
+
+A catalog says which rules were found, not what was missed. `ds2 sites build` lists
+every place in the mined code where behavior is decided, with zero runner calls, and
+joins the list to the catalog's citations. What is left over is the list to read.
+
+```bash
+uv run ds2 sites build derived-specs/<system>      # writes analysis/sites.json
+uv run ds2 sites status derived-specs/<system>     # cited / not-a-rule / open, per file
+uv run ds2 sites set derived-specs/<system> conduit/commands.py not-a-rule --note "CLI plumbing"
+```
+
+**What counts as a site.** `branch`, `raise`, `route`, and `write`:
+
+| Files | Finder | Sites found |
+|---|---|---|
+| Python that parses | `ast` (exact) | `branch`: `if`, `elif`, `while`, conditional expressions, `match` cases, `assert` · `raise` · `route`: a decorator named `route`/`get`/`post`/`put`/`patch`/`delete` whose first argument is a string |
+| COBOL, Java, C#, JavaScript, TypeScript, Go, and Python that does not parse (Python 2) | `pattern` (line patterns: an approximation) | `branch` and `raise` keywords at the start of a line, comment lines skipped |
+| any file a `sites.patterns` entry covers | `config` | whatever kind the entry names |
+
+ds2 ships no framework knowledge, so `write` sites exist only where the project
+declares them:
+
+```yaml
+sites:
+  patterns:
+    - kind: write
+      glob: "**/*.py"
+      regex: 'db\.session\.(add|delete)\('
+```
+
+A commented-out branch or a condition inside a string is not a site in parsed Python.
+A mined file no finder can read is counted under `uninventoried` and warned once
+(`W_SITES_UNINVENTORIED`); a config pattern covering it brings it in. Every site
+carries its finder, so the totals say how much of the inventory is exact.
+
+The build covers the files the run mined (a `--pattern` slice inventories its slice).
+It refuses a partial catalog (`E_EXTRACT_PARTIAL`) and a legacy tree whose fingerprint
+no longer matches the run's (`E_SITES_SOURCE_CHANGED`), because the line numbers must
+be the ones the citations use. The same source gives the same file apart from its
+timestamp.
+
+**Every site is in one of three classes.**
+
+| Class | When |
+|---|---|
+| `cited` | its line lies in the citation, or another sighting, of a confirmed rule. Refuted and pending candidates cite nothing |
+| `not-a-rule` | a recorded selector covers it |
+| `open` | neither |
+
+`ds2 sites set <run> <selector> not-a-rule --note <why>` dismisses sites that are not
+business rules. A selector is a site id (`conduit/user/views.py:42:branch`), a file,
+or `file:first-last`; the note is required. `ds2 sites set <run> <selector> open`
+withdraws it. Records append to `.derive-spec/site-dispositions.json`, the newest
+covering a site decides, and selectors are re-applied to every rebuilt inventory. One
+that covers no site is reported (`W_SITES_STALE_SELECTOR`), never deleted.
+
+`ds2 sites status [--file <glob>] [--all]` reports totals by kind and class, the files
+with open sites (most open first), and the open sites with their source line (the
+first 50 unless `--all`). It warns `W_SITES_OPEN` and exits 1 while any site is open.
+A cited range that is wider than its rule marks unrelated branches cited; the coverage
+and mutation guards below are the check on that. The inventory shows where to look. It
+does not find rules, and open sites are not fed back into extraction.
+
+Site text is legacy source: it is shown by these commands, the report and the tracker,
+and never placed in a runner prompt.
 
 ## Drafted acts and legacy evidence (optional, after extract)
 
@@ -911,6 +979,8 @@ extract:
   module_pattern: ""    # slice the estate (the --pattern flag)
 acts:
   batch_size: 6         # rules per act-drafting call, `ds2 acts draft` (max 16)
+sites:
+  patterns: []          # extra decision sites for `ds2 sites build`: {kind, glob, regex}
 budgets:
   max_calls: 600
   max_cost_usd: null    # enforced where the runner reports cost (claude)

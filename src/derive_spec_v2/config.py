@@ -6,6 +6,7 @@ flag → config file → defaults.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Literal
 
@@ -85,6 +86,26 @@ class ActsConfig(BaseModel):
         return value
 
 
+class SitePattern(BaseModel):
+    kind: Literal["branch", "raise", "route", "write"]
+    glob: str = "**/*"  # matched against repo-relative paths (and file names)
+    regex: str
+
+    @field_validator("regex")
+    @classmethod
+    def _regex_compiles(cls, value: str) -> str:
+        try:
+            re.compile(value)
+        except re.error as exc:
+            raise ValueError(f"sites.patterns: invalid regular expression {value!r}: {exc}") from exc
+        return value
+
+
+class SitesConfig(BaseModel):
+    # project-declared decision sites for `ds2 sites build`; the only source of `write` sites
+    patterns: list[SitePattern] = Field(default_factory=list)
+
+
 class BudgetsConfig(BaseModel):
     max_calls: int = 600
     max_cost_usd: float | None = None  # enforced where the runner reports cost
@@ -111,6 +132,7 @@ class Config(BaseModel):
     runner: RunnerConfig = Field(default_factory=RunnerConfig)
     extract: ExtractConfig = Field(default_factory=ExtractConfig)
     acts: ActsConfig = Field(default_factory=ActsConfig)
+    sites: SitesConfig = Field(default_factory=SitesConfig)
     budgets: BudgetsConfig = Field(default_factory=BudgetsConfig)
     target: TargetConfig = Field(default_factory=TargetConfig)
     openspec: OpenSpecConfig = Field(default_factory=OpenSpecConfig)

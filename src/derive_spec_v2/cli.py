@@ -873,6 +873,87 @@ def acts_status_cmd(
     _emit(status, status_findings, as_json=json_output, exit_code=1 if status_findings else 0)
 
 
+sites_app = typer.Typer(
+    help="The decision-site inventory: every branch, raise and route in the mined code, cited or not."
+)
+app.add_typer(sites_app, name="sites")
+
+
+def _load_sites_run(output: Path, *, as_json: bool):  # noqa: ANN202
+    from derive_spec_v2.sites import load_sites_run
+
+    out = Path(output).expanduser().resolve()
+    ctx, findings = load_sites_run(out)
+    if ctx is None:
+        _emit({"output": str(out)}, findings, as_json=as_json, exit_code=2)
+    return ctx
+
+
+@sites_app.command("build")
+def sites_build(
+    output: Path = typer.Argument(..., help="run output directory with a completed extraction"),
+    config: Path | None = ConfigOpt,
+    json_output: bool = JsonOpt,
+) -> None:
+    """List every decision site in the files the run mined (deterministic; zero runner calls)."""
+    from derive_spec_v2.sites import build_sites
+
+    try:
+        cfg = _load_config(config)
+    except (OSError, ValueError) as exc:
+        _setup_error("E_CONFIG", str(exc), as_json=json_output)
+    ctx = _load_sites_run(output, as_json=json_output)
+    inventory, findings = build_sites(ctx, cfg)
+    if inventory is None:
+        _emit({"output": str(ctx.output_dir)}, findings, as_json=json_output, exit_code=2)
+        return
+    payload = {
+        "sites": len(inventory.sites),
+        "files": inventory.files,
+        "uninventoried": inventory.uninventoried,
+        "byFinder": inventory.byFinder,
+        "written": [str(ctx.output_dir / "analysis" / "sites.json")],
+    }
+    _emit(payload, findings, as_json=json_output, exit_code=1 if findings else 0)
+
+
+@sites_app.command("set")
+def sites_set(
+    output: Path = typer.Argument(..., help="run output directory"),
+    selector: str = typer.Argument(..., help="a site id, a file path, or file:first-last"),
+    disposition: str = typer.Argument(..., help="not-a-rule (needs --note) or open (withdraws it)"),
+    note: str | None = typer.Option(None, "--note", help="why these sites are not business rules"),
+    json_output: bool = JsonOpt,
+) -> None:
+    """Mark the sites a selector covers as not rules, or withdraw that."""
+    from derive_spec_v2.sites import set_site_disposition
+
+    ctx = _load_sites_run(output, as_json=json_output)
+    payload, findings = set_site_disposition(ctx, selector, disposition, note)
+    if payload is None:
+        _emit({"selector": selector}, findings, as_json=json_output, exit_code=2)
+        return
+    _emit(payload, findings, as_json=json_output, exit_code=1 if findings else 0)
+
+
+@sites_app.command("status")
+def sites_status_cmd(
+    output: Path = typer.Argument(..., help="run output directory"),
+    file: str | None = typer.Option(None, "--file", help="report only files matching this glob"),
+    show_all: bool = typer.Option(False, "--all", help="list every open site (default: the first 50)"),
+    json_output: bool = JsonOpt,
+) -> None:
+    """What extraction has not accounted for: cited, not-a-rule and open sites (writes nothing)."""
+    from derive_spec_v2.sites import sites_status
+
+    ctx = _load_sites_run(output, as_json=json_output)
+    payload, findings = sites_status(ctx, file_glob=file, show_all=show_all)
+    if payload is None:
+        _emit({"output": str(ctx.output_dir)}, findings, as_json=json_output, exit_code=2)
+        return
+    _emit(payload, findings, as_json=json_output, exit_code=1 if findings else 0)
+
+
 packet_app = typer.Typer(help="Optional product steering: keep/change/skip per rule, recorded and followed.")
 app.add_typer(packet_app, name="packet")
 

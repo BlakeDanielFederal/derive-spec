@@ -62,7 +62,14 @@ CODES: dict[str, str] = {
     # drafted acts and legacy evidence
     "E_ACTS_UNKNOWN": "an evidence entry names a rule or key this run does not have",
     "E_ACTS_VOCAB": "an evidence entry's kind or result is outside the evidence vocabulary",
+    # the decision-site inventory
+    "E_SITES_SOURCE_CHANGED": "the legacy tree is not the one the run read; the site inventory's line "
+    "numbers would not match the citations",
+    "E_SITES_VOCAB": "a site disposition is outside not-a-rule/open, or not-a-rule came without a note",
     # warnings — recorded, never fatal
+    "W_SITES_OPEN": "decision sites are neither cited by a confirmed rule nor marked not-a-rule",
+    "W_SITES_STALE_SELECTOR": "a not-a-rule selector covers no site of the inventory",
+    "W_SITES_UNINVENTORIED": "mined files have no site finder; their decisions are not in the inventory",
     "W_ACT_MISSING": "a rule has no drafted act (the reply omitted it, the call exhausted its repairs, "
     "or a budget ran out)",
     "W_ACT_HAND": "the runner answered that a rule's act cannot be expressed as HTTP steps; it needs a "
