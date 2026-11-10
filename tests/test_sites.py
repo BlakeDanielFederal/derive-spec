@@ -501,3 +501,28 @@ def test_site_text_never_enters_a_prompt_and_a_draft_replays(tmp_path: Path) -> 
     draft(run, again)
     assert again.calls == []  # building the inventory changed no journal key
     assert all("sites.json" not in call.prompt for call in first.calls)
+
+
+# -- the report and `ds2 status` (group 10) ---------------------------------------------------
+
+
+def test_status_and_the_report_carry_sites_only_with_an_inventory(tmp_path: Path) -> None:
+    run = make_sites_run(tmp_path)
+    code, payload = cli("status", str(run))
+    assert code == 0 and "sites" not in payload
+    built(run)
+    code, payload = cli("status", str(run))
+    assert code == 0
+    assert (payload["sites"]["sites"], payload["sites"]["open"], payload["sites"]["cited"]) == (10, 8, 2)
+    assert payload["sites"]["files"][0] == {"file": "conduit/user/views.py", "open": 6, "sites": 8}
+    assert CliRunner().invoke(app, ["report", str(run)]).exit_code == 0
+    report = (run / "PIPELINE_REPORT.md").read_text()
+    assert "## Decision sites" in report and "- 8 open of 10 (2 cited, 0 not-a-rule)" in report
+    assert "  - `conduit/user/views.py`: 6 open of 8" in report and "## Legacy evidence" not in report
+
+
+def test_status_reports_an_unreadable_inventory(tmp_path: Path) -> None:
+    run = make_sites_run(tmp_path)
+    sites_path(run).write_text("{half")
+    code, payload = cli("status", str(run))
+    assert code == 2 and "sites" not in payload and codes(payload) == ["E_CONFIG"]

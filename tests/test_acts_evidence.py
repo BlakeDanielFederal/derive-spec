@@ -430,3 +430,39 @@ def test_a_run_without_acts_reports_parity_as_before(tmp_path: Path, fake: FakeO
     code, payload = parity_status(run)
     assert all("evidence" not in change for change in payload["changes"])
     assert not any(f["code"].startswith(("W_ACT", "W_EVIDENCE", "W_LEGACY")) for f in payload["findings"])
+
+
+# -- the report and `ds2 status` (group 10) ---------------------------------------------------
+
+
+def test_status_and_the_report_carry_acts_only_when_a_store_exists(tmp_path: Path) -> None:
+    bare = make_acts_run(tmp_path / "bare", 2)
+    code, payload = cli("status", str(bare))
+    assert code == 0 and "acts" not in payload and "sites" not in payload
+
+    run = run_with_acts(tmp_path / "with", 2)
+    record(run, entry(run, "RULE-001", result="contradicts", reason="ask.status equals 422: observed 500"))
+    code, payload = cli("status", str(run))
+    assert code == 0
+    assert payload["acts"]["acts"] == {"drafted": 2, "hand": 0, "none": 0}
+    assert payload["acts"]["legacy"]["contradicts"] == 1
+    assert payload["acts"]["flagged"] == [
+        {
+            "key": "RULE-001",
+            "kind": "legacy",
+            "result": "contradicts",
+            "reason": "ask.status equals 422: observed 500",
+        }
+    ]
+    assert CliRunner().invoke(app, ["report", str(run)]).exit_code == 0
+    report = (run / "PIPELINE_REPORT.md").read_text()
+    assert "## Legacy evidence" in report and "- `RULE-001` legacy `contradicts`" in report
+    assert "## Decision sites" not in report
+
+
+def test_status_reports_an_unreadable_evidence_store_not_zero_counts(tmp_path: Path) -> None:
+    run = run_with_acts(tmp_path, 1)
+    evidence_path(run).write_text("{half")
+    code, payload = cli("status", str(run))
+    assert code == 2 and "acts" not in payload
+    assert [(f["code"], "evidence.json" in f["message"]) for f in payload["findings"]] == [("E_CONFIG", True)]

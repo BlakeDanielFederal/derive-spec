@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from derive_spec_v2.acts import ACTS_FILENAME, act_hash, load_acts, read_acts_file
+from derive_spec_v2.acts import ACTS_FILENAME, act_hash, acts_path, load_acts, read_acts_file
 from derive_spec_v2.findings import Finding, error, warning
 from derive_spec_v2.models.disposition import UnreadableStoreError
 from derive_spec_v2.models.evidence import (
@@ -389,10 +389,40 @@ def acts_status(ctx: EvidenceContext) -> tuple[dict[str, Any] | None, list[Findi
     return payload, evidence_findings(rows)
 
 
+def acts_summary(path: Path) -> tuple[dict[str, Any] | None, list[Finding]]:
+    """What the report and `ds2 status` show (D20): acts and current evidence by word,
+    and the flagged rules. None when the run has no acts store; an unreadable store
+    comes back as its finding, never as zero counts."""
+    if not (path / STATE_DIRNAME / STATE_FILENAME).is_file():
+        return None, []
+    if not (path / ANALYSIS_SUBDIR / RULES_RESULT_FILENAME).is_file():
+        return None, []  # a run that has not extracted yet has no acts
+    if not is_handed_off(path) and not acts_path(path).exists():
+        return None, []
+    ctx, findings = load_context(path)
+    if ctx is None:
+        return None, [f for f in findings if f.code != "E_EXTRACT_PARTIAL"]
+    if not ctx.has_acts_store:
+        return None, []
+    try:
+        rows = rule_evidence(ctx)
+    except UnreadableStoreError as exc:
+        return None, [exc.finding]
+    summary = evidence_totals(rows)
+    summary["flagged"] = [
+        {"key": row.key, "kind": kind, "result": record.result, "reason": record.reason}
+        for row in rows
+        for kind in KINDS
+        if (record := row.results.get(kind)) is not None and record.result in FLAGGED[kind]
+    ]
+    return summary, []
+
+
 __all__ = [
     "EvidenceContext",
     "RuleEvidence",
     "acts_status",
+    "acts_summary",
     "evidence_findings",
     "evidence_totals",
     "load_context",

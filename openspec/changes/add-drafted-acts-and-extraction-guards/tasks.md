@@ -79,9 +79,9 @@
 
 ## 10. Report and status (D20)
 
-- [ ] 10.1 Add `acts_summary(ctx)` and `sites_summary(ctx)` (None when the store is absent) and pass them to `render_report(acts=, sites=)`; render `## Legacy evidence` and `## Decision sites` as the `run-report` spec describes; verify `tests/test_report.py` for both sections, the five-file list order, and a run with neither store rendering byte-identical to today.
-- [ ] 10.2 Add the `acts` and `sites` blocks to the `ds2 status` payload only when their store exists; verify CLI tests for presence, absence, and an unreadable store reported as its `E_CONFIG` finding rather than zero counts.
-- [ ] 10.3 Green gate: `uv run pytest -q tests/test_report.py tests/test_cli.py && uv run ruff check`.
+- [x] 10.1 Add `acts_summary(ctx)` and `sites_summary(ctx)` (None when the store is absent) and pass them to `render_report(acts=, sites=)`; render `## Legacy evidence` and `## Decision sites` as the `run-report` spec describes; verify `tests/test_report.py` for both sections, the five-file list order, and a run with neither store rendering byte-identical to today.
+- [x] 10.2 Add the `acts` and `sites` blocks to the `ds2 status` payload only when their store exists; verify CLI tests for presence, absence, and an unreadable store reported as its `E_CONFIG` finding rather than zero counts.
+- [x] 10.3 Green gate: `uv run pytest -q tests/test_report.py tests/test_cli.py && uv run ruff check`.
 
 ## 11. Tracker columns (D21)
 

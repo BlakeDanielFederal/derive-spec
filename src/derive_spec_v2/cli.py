@@ -545,9 +545,35 @@ def _report_for(output: Path, state: RunStateDoc) -> str:
     except (OSError, ValueError):
         pass
     by_template = Journal(state_dir(output) / "journal.jsonl").by_template()
+    acts, sites, _findings = _stores_summary(output)
     return render_report(
-        state=state, catalog=catalog, groupings=groupings, by_template=_cost_by_template(by_template, state)
+        state=state,
+        catalog=catalog,
+        groupings=groupings,
+        by_template=_cost_by_template(by_template, state),
+        acts=acts,
+        sites=sites,
     )
+
+
+def _stores_summary(output: Path) -> tuple[dict[str, Any] | None, dict[str, Any] | None, list[Finding]]:
+    """The acts-and-evidence and decision-site summaries the report and `ds2 status`
+    show (D20), read from the stores at render time: None for a store the run does not
+    have. An unreadable store is returned as its finding, never as zero counts."""
+    from derive_spec_v2.acts.evidence import acts_summary
+    from derive_spec_v2.models.disposition import UnreadableStoreError
+    from derive_spec_v2.sites import load_sites_run, sites_summary
+
+    out = Path(output).expanduser().resolve()
+    acts, findings = acts_summary(out)
+    sites = None
+    ctx, _refused = load_sites_run(out)
+    if ctx is not None:
+        try:
+            sites = sites_summary(ctx)
+        except UnreadableStoreError as exc:
+            findings.append(exc.finding)
+    return acts, sites, findings
 
 
 def _exit_code(state: RunStateDoc, findings: list[Finding]) -> int:
@@ -1573,7 +1599,15 @@ def status(
         "progress": _live_progress(catalog),
         "next": _next_command(state, out),
     }
-    _emit(payload, findings, as_json=json_output)
+    acts, sites, store_findings = _stores_summary(out)
+    findings.extend(store_findings)
+    if acts is not None:  # only for a run with an acts store
+        payload["acts"] = acts
+    if sites is not None:  # only for a run with a site inventory
+        payload["sites"] = {key: value for key, value in sites.items() if key != "files"} | {
+            "files": sites["files"][:5]
+        }
+    _emit(payload, findings, as_json=json_output, exit_code=2 if store_findings else 0)
 
 
 def _run_catalog(out: Path) -> RuleCatalog | None:

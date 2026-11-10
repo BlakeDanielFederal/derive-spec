@@ -370,6 +370,12 @@ does not find rules, and open sites are not fed back into extraction.
 Site text is legacy source: it is shown by these commands, the report and the tracker,
 and never placed in a runner prompt.
 
+Once a run has an inventory, `PIPELINE_REPORT.md` gains a `## Decision sites` section
+(the totals and the five files with the most open sites) and `ds2 status` a `sites`
+block. Once it has an acts store, the report gains `## Legacy evidence` (acts and
+current results by word, and one line per flagged rule) and `ds2 status` an `acts`
+block. A run with neither renders exactly as before.
+
 ## Drafted acts and legacy evidence (optional, after extract)
 
 The parity harness compares the legacy system with the port. It never asks whether
