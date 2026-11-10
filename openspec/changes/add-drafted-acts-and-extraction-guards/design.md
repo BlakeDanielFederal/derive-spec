@@ -120,7 +120,7 @@ Rejected: stamping a hash at prepare — an act edited in a target would keep it
 
 ### D13 — Guards warn; they do not gate
 
-`W_LEGACY_CONTRADICTS`, `W_ACT_BROKEN`, `W_ACT_UNREACHED`, `W_ACT_SURVIVED`, `W_EVIDENCE_STALE`, `W_EVIDENCE_MISSING` appear in `acts status`; the first five also in `parity status`. `closed` is unchanged.
+`W_LEGACY_CONTRADICTS`, `W_ACT_BROKEN`, `W_ACT_UNREACHED`, `W_ACT_SURVIVED`, `W_EVIDENCE_STALE`, `W_EVIDENCE_MISSING` appear in `acts status`; the first five also in `parity status`. `closed` is unchanged. One exception, added at the user's request after the first apply (2026-11-09): `next` skips a change with a current `contradicts` (D23).
 
 Rejected: `closed` requiring clean guards — a surviving mutant may be equivalent, a trace adapter may be coarse, and existing rigs have no evidence at all; gating would reopen every closed change. Confirmed by the user 2026-11-09 (warn only), together with D4 (drafted checks, no judge) and D9 (one model-drafted mutation).
 
@@ -168,6 +168,24 @@ The ladder gives each file its highest rung. Evidence is optional and independen
 
 Rejected: an eighth rung (the option as I first worded it) — for the reason above; the user-visible intent, evidence in the tracker, is kept.
 
+### D22 — The port loop checks legacy before implementing
+
+Nothing told the implementing agent to run the legacy-only check or to react to it, so a rule legacy contradicts would be ported as written. The legacy-port apply instruction gains a step before "write the tests red", for a change that has `parity/acts.json`: run `python .derive-spec/parity/harness.py openspec/changes/<change-id> --legacy-only`, pipe it to `ds2 acts record --stdin .`, read `ds2 acts status .`. Then per key:
+
+- `contradicts` — stop; do not implement to the rule. Correct the acceptance entry and the requirement to what legacy does, or, when the difference might be intended, record `ds2 packet set . <key> not-sure --note …` and leave the key unimplemented.
+- `broken`, or a recorded `missed` — the act cannot be trusted: correct it in `parity/acts.json`, or list the key in `OVERRIDES` and act by hand, then run the check again.
+- `holds` or `unchecked` — continue.
+
+The step that told the agent to write "an action in `act.py` for the key" now says a key with a drafted act needs none. `APPLY_GUIDANCE` gains one appended entry with the same loop (no apostrophes: YAML doubles them and the dedupe is exact-string). The schema stays `version: 2`: text only, and `install_schema` already replaces an untouched target copy.
+
+Rejected: a new schema artifact for evidence — an artifact is a file the agent writes, and this evidence is recorded by ds2. Rejected: guidance only — openspec shows guidance as advice, while the instruction is the loop the agent follows.
+
+### D23 — `next` skips a change legacy contradicts
+
+`parity_status` names as `next` the first change in index order whose dependencies are gate-passed and that has no key with a current `contradicts`. Skipped changes are listed under `held`: `[{"change", "keys"}]`. `broken`, `missed` and `survived` do not hold a change: they are about the act, and fixing the act is part of working the change. `closed`, `missing` and every warning are unchanged, and a run with no evidence computes `next` exactly as before (`held` is then absent).
+
+Rejected: holding on every flagged result — it would block the change one must open to fix its acts. Rejected: an error exit — a contradiction is a finding about a rule, not a setup problem; status already exits 1 on the warning.
+
 ### D15 — Compatibility
 
 Additive:
@@ -177,6 +195,8 @@ Additive:
 - `parity status` gains `evidence` only when a store exists.
 - `analysis/sites.json`, `.derive-spec/site-dispositions.json`, the `ds2 sites` group, config `sites.patterns`.
 - Report sections and status blocks appear only when their store exists.
+- `parity status` gains `held` only when a change is held; `next` differs from before only then.
+- The legacy-port apply instruction and one more guidance entry: text; untouched target copies pick the schema up on the next export, guidance is appended.
 - STATUS.md gains two columns and `tracker.json` two item keys; a home with no acts or inventories shows `-` and identical rung counts. `docs/tracker-live.html` is updated to show the columns and tolerates their absence.
 
 Changes for existing workspaces:

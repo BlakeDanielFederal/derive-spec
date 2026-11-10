@@ -90,7 +90,7 @@ The harness set SHALL include a trace adapter (start and stop of line tracing ar
 - **THEN** the file keeps its sha256
 
 ### Requirement: Parity status reports guard evidence
-When the run has an acts store or an evidence store, `ds2 parity status` SHALL add per change an `evidence` block counting its rules by act kind and by current `legacy`, `coverage` and `mutation` result, and SHALL report the `W_LEGACY_CONTRADICTS`, `W_ACT_BROKEN`, `W_ACT_UNREACHED`, `W_ACT_SURVIVED` and `W_EVIDENCE_STALE` warnings of that change's rules. `closed`, `missing` and `next` SHALL be computed as before. A run with neither store SHALL get no `evidence` block.
+When the run has an acts store or an evidence store, `ds2 parity status` SHALL add per change an `evidence` block counting its rules by act kind and by current `legacy`, `coverage` and `mutation` result, and SHALL report the `W_LEGACY_CONTRADICTS`, `W_ACT_BROKEN`, `W_ACT_UNREACHED`, `W_ACT_SURVIVED` and `W_EVIDENCE_STALE` warnings of that change's rules. `closed` and `missing` SHALL be computed as before. A run with neither store SHALL get no `evidence` block.
 
 #### Scenario: A same verdict from an act that missed its lines
 - **WHEN** RULE-028 has a current `same` verdict and a current `missed` coverage entry, and every ledger row is proven
@@ -99,3 +99,18 @@ When the run has an acts store or an evidence store, `ds2 parity status` SHALL a
 #### Scenario: A run without acts reports as before
 - **WHEN** `ds2 parity status <run> --json` runs over a run with no acts store and no evidence store
 - **THEN** no change entry has an `evidence` key
+
+### Requirement: Status holds a change that legacy contradicts
+`ds2 parity status` SHALL NOT name as `next` a change one of whose keys has current `legacy` evidence `contradicts`; it SHALL name the following implementable change instead, or none, and SHALL list each skipped change with its contradicted keys under `held`. Current `broken`, `missed` and `survived` evidence SHALL NOT hold a change. A status with no held change SHALL carry no `held` key.
+
+#### Scenario: The first change is contradicted
+- **WHEN** `derive-setup` and `derive-alpha` are both implementable in that order, and RULE-001 of `derive-setup` has current `legacy` evidence `contradicts`
+- **THEN** `ds2 parity status <run> --json` reports `next: derive-alpha` and `held: [{"change": "derive-setup", "keys": ["RULE-001"]}]`
+
+#### Scenario: An act problem does not hold a change
+- **WHEN** RULE-001 of `derive-setup` has current `coverage` evidence `missed` and no `contradicts`
+- **THEN** `next` is `derive-setup` and the payload has no `held` key
+
+#### Scenario: Stale evidence does not hold a change
+- **WHEN** RULE-001's `contradicts` record witnessed a scenario that has since been corrected
+- **THEN** `next` is `derive-setup` and the payload has no `held` key

@@ -97,6 +97,14 @@
 - [x] 12.2 Update `docs/architecture.md` (an acts-and-evidence diagram: card → act → legacy-only, coverage, mutation, parity; a sites diagram: mined files → finders → cited / not-a-rule / open; the roadmap node) and render-check the Mermaid; verify the diagrams name every new file and command.
 - [x] 12.3 Green gate: `uv run pytest -q && uv run ruff check && openspec validate add-drafted-acts-and-extraction-guards --strict`.
 
+## 13. The port loop checks legacy first (D22, D23)
+
+- [ ] 13.1 Rewrite the legacy-port schema's apply instruction: a legacy-check step before the tests for a change with `parity/acts.json` (`--legacy-only`, `ds2 acts record --stdin .`, `ds2 acts status .`), the reaction per result (`contradicts`, `broken`/`missed`, `holds`/`unchecked`), and the `act.py` step saying a drafted key needs no action; keep `version: 2`; verify `tests/test_legacy_port_schema.py` asserts the order (check before red tests) and each reaction, and that the bundle still validates.
+- [ ] 13.2 Append the legacy-check entry to `APPLY_GUIDANCE` (no apostrophes); verify a fresh target carries it once, an existing target gains it once, and a repeated export adds no duplicate.
+- [ ] 13.3 In `parity_status`, skip as `next` a change with a current `contradicts` and list it under `held` with its keys; leave `closed`, `missing` and the warnings as they are; verify tests for the first change held (`next` is the following one), every change held (`next` is null), `missed`/`survived`/`broken` not holding, stale `contradicts` not holding, and a run with no evidence having no `held` key.
+- [ ] 13.4 Update README (the parity status description and the legacy-evidence section) and `docs/architecture.md`; verify the documented behavior matches the tests.
+- [ ] 13.5 Green gate: `uv run pytest -q && uv run pytest -q -m openspec tests/test_legacy_port_schema.py tests/test_handoff_openspec.py && uv run ruff check && openspec validate add-drafted-acts-and-extraction-guards --strict`.
+
 ## Workflow follow-up
 
 - Live check on a scratch copy of the third Flask run, launched with `env -u ANTHROPIC_API_KEY`: `ds2 sites build` and `status` (free), then `ds2 acts draft` and the legacy-only, coverage and mutation runs against the Flask legacy on the rig; record the open-site count, what one drafting call costs and how many acts come back `hand`. The drafting costs tokens; ask before running.

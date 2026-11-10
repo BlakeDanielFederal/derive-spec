@@ -26,3 +26,10 @@ The apply guidance handoff writes into the target's config SHALL include one ent
 #### Scenario: An existing target gains the entry
 - **WHEN** `ds2 handoff export <run> --into <target>` runs into a target whose config already holds the earlier guidance entries
 - **THEN** the config's apply guidance holds the earlier entries unchanged and the drafted-acts entry once
+
+### Requirement: Guidance names the legacy check
+The apply guidance SHALL include one entry saying: for a change with drafted acts, before implementing a key, run the harness on the change with `--legacy-only` and record it with `ds2 acts record --stdin .`; on `contradicts`, do not implement to the rule, and correct the acceptance entry and the requirement or record a `not-sure` disposition; on `broken` or `missed`, correct the act first. It SHALL be appended under the existing rule.
+
+#### Scenario: A fresh target carries the entry
+- **WHEN** `ds2 handoff export <run> --into <target>` runs into a directory with no `openspec/`
+- **THEN** the target config's apply guidance holds one entry naming `--legacy-only`, `ds2 acts record --stdin .`, `contradicts` and `not-sure`

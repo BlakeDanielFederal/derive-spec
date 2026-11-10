@@ -19,6 +19,7 @@ Every execution-based check needs the same input, the act, and today it is hand-
 - **Input cases.** An act declares parameters and up to six drafted cases at the boundaries of the rule's conditions and for the card's edge cases, each with its own expectations. Every case runs in every mode: a verdict, a legacy check, coverage and a mutant all cover the cases (D16).
 - **A decision-site inventory.** `ds2 sites build <run>` lists, with zero runner calls, every branch, raise, route and project-declared write in the mined files. Each site is `cited` by a confirmed rule, marked `not-a-rule` with `ds2 sites set`, or `open`; `ds2 sites status` warns `W_SITES_OPEN` (D17, D18, D19).
 - **Tracker and report.** PIPELINE_REPORT.md and `ds2 status` show acts, evidence and site totals. The tracker's feature table gains Witnessed and Sites columns, and feature pages list flagged rules and open sites (D20, D21).
+- **The port loop checks legacy first.** The legacy-port apply instruction and the handoff guidance tell the implementing agent to run the legacy-only check before implementing a key and what to do per result: on `contradicts`, stop and correct the acceptance entry and the requirement (or record `not-sure`); on `broken` or `missed`, fix the act first. `ds2 parity status` does not offer a change as `next` while legacy contradicts one of its rules, and lists it as held (D22, D23).
 - **Handoff.** Acts travel with an exported change and are editable in the target; `parity prepare <target>` writes a port change's missing `parity/acts.json` from the run's store (D14).
 
 No existing behavior changes for a run without an acts store: prepare, the harness verdict rule, record, status, and every journal key stay as they are (D15).
@@ -30,7 +31,7 @@ No existing behavior changes for a run without an acts store: prepare, the harne
 - Detecting database writes without a project pattern; ds2 ships no framework knowledge.
 - Drafted acts for the `state` interface. They stay hand-written.
 - A paid judge comparing observed legacy output with a rule's THEN. No observed runtime value enters a prompt in this change.
-- Holding a change open on a guard warning (`closed` is unchanged).
+- Holding a change open on a guard warning: `closed` is unchanged. Only `next` reacts, and only to `contradicts` (D23).
 - A new tracker rung. Evidence and sites are columns beside the ladder (D21).
 - Verdict currency by act: a parity verdict is not made stale by an edited act.
 - ds2 starting, stopping, instrumenting, or patching legacy. The project's runtime does that through the harness and its adapters.
@@ -48,6 +49,8 @@ No existing behavior changes for a run without an acts store: prepare, the harne
 - `run-report`: the report and the status payload show acts, evidence and decision-site totals.
 - `extraction-tracker`: Witnessed and Sites columns, flagged rules and open sites on feature pages, new watch signals.
 - `tracker-inventory`: evidence and site joins per item.
+- `legacy-port-schema`: the apply instruction runs the legacy-only check before implementing a key and names the reaction to each result.
+- `implementation-order`: the first implementable change must have no rule that legacy currently contradicts.
 - `target-handoff`: an exported change carries its acts, which are the operator's to edit in the target; the apply guidance gains an entry about drafted acts.
 
 ## Impact
