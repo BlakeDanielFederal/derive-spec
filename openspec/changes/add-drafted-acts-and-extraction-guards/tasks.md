@@ -28,10 +28,10 @@
 
 ## 4. Legacy-only mode and the expectation check (D4, D8)
 
-- [ ] 4.1 Add `--legacy-only` to the harness: seed, act and read on legacy only, no modernized URL needed, stdout `{"evidence": [...]}` with `key, kind, result, reason, scenarioHash, actHash, runId, date`; compute `actHash` as in 1.3; verify a shared test asserting the harness's hash and `act_hash()` agree for the same entry, and a run with `DS2_PARITY_MODERN_URL` unset.
-- [ ] 4.2 Implement the expectation evaluator (locations `<step>.status|body…|headers…` and `state…`; five operators) giving `holds`, `contradicts` (first failing expectation, expected and observed cut to 200 characters), `unchecked` (none, or a hand act), `broken`; exit 0/1/2 per the `legacy-evidence` spec; run every case and report a result per case plus the worst as the entry's result; verify tests for each result, each operator, a missing capture, a contradiction in one case only, and exit 1 with all entries still printed.
-- [ ] 4.3 Update the harness usage text and README with the legacy-only run over `analysis/legacy-check`; register the resulting harness digests; verify the README command runs against the stub servers.
-- [ ] 4.4 Green gate: `uv run pytest -q tests/test_parity_harness.py tests/test_acts_*.py && uv run ruff check`.
+- [x] 4.1 Add `--legacy-only` to the harness: seed, act and read on legacy only, no modernized URL needed, stdout `{"evidence": [...]}` with `key, kind, result, reason, scenarioHash, actHash, runId, date`; compute `actHash` as in 1.3; verify a shared test asserting the harness's hash and `act_hash()` agree for the same entry, and a run with `DS2_PARITY_MODERN_URL` unset.
+- [x] 4.2 Implement the expectation evaluator (locations `<step>.status|body…|headers…` and `state…`; five operators) giving `holds`, `contradicts` (first failing expectation, expected and observed cut to 200 characters), `unchecked` (none, or a hand act), `broken`; exit 0/1/2 per the `legacy-evidence` spec; run every case and report a result per case plus the worst as the entry's result; verify tests for each result, each operator, a missing capture, a contradiction in one case only, and exit 1 with all entries still printed.
+- [x] 4.3 Update the harness usage text and README with the legacy-only run over `analysis/legacy-check`; register the resulting harness digests; verify the README command runs against the stub servers.
+- [x] 4.4 Green gate: `uv run pytest -q tests/test_parity_harness.py tests/test_acts_*.py && uv run ruff check`.
 
 ## 5. Evidence store, record and status (D11, D12, D13)
 

@@ -370,6 +370,39 @@ Drafted acts are HTTP acts: a workspace that declares `parity.interface: state` 
 its harness set (`W_ACTS_IGNORED`). `acts.batch_size` (default 6, 1–16) sets the rules
 per call.
 
+### Checking rules against legacy alone
+
+Legacy is always runnable, so a drafted act can run before a port exists. The
+generated harness has a legacy-only mode; the run-level check set makes it usable
+straight after `ds2 acts draft`:
+
+```bash
+cd derived-specs/<system>
+export DS2_PARITY_LEGACY_URL=http://localhost:5000      # no modernized URL is needed
+# fill in .derive-spec/parity/adapters/align.py and read_db.py (seed and read legacy)
+python .derive-spec/parity/harness.py analysis/legacy-check --legacy-only > evidence.json
+```
+
+Per scenario the harness seeds legacy, performs the act (the default run, then every
+case, seeding before each), reads the state, and checks each run's `expect` against
+what legacy did:
+
+| Result | Meaning |
+|---|---|
+| `holds` | every expectation passed |
+| `contradicts` | legacy disagrees with the rule: the reason names the first failing expectation, what it asked and what was observed (`case <id>:` first when a case failed) |
+| `unchecked` | the act has no expectation, or is hand-written |
+| `broken` | the act could not finish: a capture found no value (the reason names the step and the capture) |
+
+The entry's result is the worst over the default run and the cases, and each case's
+own result is listed. The expectations were drafted from the same reading as the rule,
+so `holds` is weak evidence and `contradicts` is the signal: it is legacy disagreeing
+with the card. Evidence goes to stdout as `{"evidence": [...]}`; a summary goes to
+stderr. Exit `0` nothing contradicts, is broken or survived · `1` something did (every
+entry is still printed) · `2` a setup error, nothing on stdout. `<dir>` may also be a
+change directory (`openspec/changes/<change-id>`) once changes exist; `--scenario KEY`
+and `--no-cases` narrow a run.
+
 ## Parity and implementation order (after propose)
 
 Once a run's changes are gate-passed, `ds2 parity prepare` generates everything
