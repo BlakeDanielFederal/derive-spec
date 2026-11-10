@@ -43,7 +43,7 @@ The config's `sites.patterns` list SHALL add sites: each entry names a kind, a f
 - **THEN** the inventory holds a `write` site at line 52 with finder `config`
 
 ### Requirement: The inventory needs the code the run read
-`ds2 sites build` SHALL refuse, with `E_EXTRACT_PARTIAL`, a run whose catalog is a mid-run checkpoint, and SHALL refuse, with `E_SITES_SOURCE_CHANGED`, a legacy tree whose fingerprint no longer matches the run's recorded one. Both SHALL exit 2 and write nothing.
+`ds2 sites build` SHALL refuse, with `E_EXTRACT_PARTIAL`, a run whose catalog is a mid-run checkpoint, and SHALL refuse, with `E_SITES_SOURCE_CHANGED`, a legacy tree whose fingerprint, or recorded git commit and clean state, no longer matches the run's recorded one. Both SHALL exit 2 and write nothing.
 
 #### Scenario: Edited legacy is refused
 - **WHEN** a legacy file was edited after the run started and `ds2 sites build <run>` runs

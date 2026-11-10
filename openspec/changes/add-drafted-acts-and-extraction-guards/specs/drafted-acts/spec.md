@@ -68,7 +68,7 @@ A drafted act SHALL carry at most one mutation: a file, a line number, the exact
 - **THEN** its act holds a mutation naming that file, line 42, text `is not None`, replacement `is None`
 
 ### Requirement: Drafted requests stay inside the system under test
-ds2 SHALL reject a drafted act in which any step's path does not start with `/`, starts with `//`, or holds a scheme, a host, a control character or a backslash, and one whose stored form exceeds 16 KB. A rejected act SHALL NOT be stored; the rule SHALL be reported `W_ACT_REJECTED` with the reason, and the other acts of the same reply SHALL be kept.
+ds2 SHALL reject a drafted act in which any step's path does not start with `/`, starts with `//`, or holds a scheme, a host, a control character or a backslash; one whose expectation names no step of the act, or whose capture reads none of status, body and headers; and one whose stored form exceeds 16 KB. A rejected act SHALL NOT be stored; the rule SHALL be reported `W_ACT_REJECTED` with the reason, and the other acts of the same reply SHALL be kept.
 
 #### Scenario: An absolute URL is rejected
 - **WHEN** a reply's act for RULE-007 holds a step with path `https://example.test/api/users` and its acts for five other rules are well formed
@@ -108,6 +108,10 @@ When the runner cannot reach its model during `ds2 acts draft`, the command SHAL
 
 ### Requirement: Drafting writes the run-level check set
 `ds2 acts draft` SHALL write `<run>/analysis/legacy-check/parity/` with `scenarios.json` (one scenario per confirmed rule, in the shape and with the hashes a change's scenario file has), `acts.json` (the stored acts), and `seed.sql` (from every data object of the catalog), and SHALL install the `http` harness set into the run under the rule that keeps an edited set. No change directory is needed.
+
+#### Scenario: A declared state interface keeps its harness set
+- **WHEN** the workspace config declares `parity.interface: state` and `ds2 acts draft <run>` completes
+- **THEN** the acts store and the check set are written, the harness set is left as it is, and the command reports `W_ACTS_IGNORED`
 
 #### Scenario: The check set exists before propose
 - **WHEN** `ds2 acts draft <run>` completes over a run whose propose stage is pending

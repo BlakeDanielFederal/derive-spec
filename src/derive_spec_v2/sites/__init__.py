@@ -130,9 +130,11 @@ def build_sites(ctx: SitesContext, cfg: Config) -> tuple[SitesFile | None, list[
     recorded = ctx.state.sourceSnapshot
     if not root.is_dir():
         return None, [error("E_SITES_SOURCE_CHANGED", f"the legacy tree {root} is gone", where=str(root))]
-    if (recorded.manifestSha or recorded.legacyManifestSha) and not recorded.same_source(
-        snapshot_source(root)
-    ):
+    current = snapshot_source(root)
+    # the path-and-size fingerprint misses a same-size edit; a recorded git commit catches it
+    moved = bool(recorded.commit) and (current.commit != recorded.commit or current.dirty != recorded.dirty)
+    fingerprinted = bool(recorded.manifestSha or recorded.legacyManifestSha)
+    if moved or (fingerprinted and not recorded.same_source(current)):
         return None, [
             error(
                 "E_SITES_SOURCE_CHANGED",
@@ -244,25 +246,24 @@ def classify(
     dispositions: SiteDispositionsFile,
 ) -> tuple[list[Classified], list[str]]:
     """Each site's class, and the dismissing selectors that cover no site (stale).
-    The newest recorded disposition covering a site decides; ``open`` withdraws."""
+    The newest record PER SELECTOR wins (``open`` withdraws that selector); a site is
+    dismissed while any selector whose newest record is ``not-a-rule`` covers it."""
+    latest: dict[str, SiteDisposition] = {}
+    for entry in dispositions.entries:
+        latest[entry.selector] = entry
+    dismissing = [entry for entry in latest.values() if entry.disposition == NOT_A_RULE]
     covered: set[str] = set()
     classified: list[Classified] = []
     for site in sites:
         rules = sorted({rule for start, end, rule in cited.get(site.file, []) if start <= site.line <= end})
-        newest: SiteDisposition | None = None
-        for entry in dispositions.entries:
-            if selector_covers(entry.selector, site):
-                newest = entry
-                covered.add(entry.selector)
+        covering = [entry for entry in dismissing if selector_covers(entry.selector, site)]
+        covered.update(entry.selector for entry in covering)
         if rules:
             classified.append(Classified(site, "cited", rules))
-        elif newest is not None and newest.disposition == NOT_A_RULE:
-            classified.append(Classified(site, NOT_A_RULE, note=newest.note))
+        elif covering:
+            classified.append(Classified(site, NOT_A_RULE, note=covering[-1].note))
         else:
             classified.append(Classified(site, OPEN))
-    latest: dict[str, SiteDisposition] = {}
-    for entry in dispositions.entries:
-        latest[entry.selector] = entry
     stale = [sel for sel, entry in latest.items() if entry.disposition == NOT_A_RULE and sel not in covered]
     return classified, stale
 

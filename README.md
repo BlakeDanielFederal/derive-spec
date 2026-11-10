@@ -375,7 +375,8 @@ that covers no site is reported (`W_SITES_STALE_SELECTOR`), never deleted.
 
 `ds2 sites status [--file <glob>] [--all]` reports totals by kind and class, the files
 with open sites (most open first), and the open sites with their source line (the
-first 50 unless `--all`). It warns `W_SITES_OPEN` and exits 1 while any site is open.
+first 50 unless `--all`). It warns `W_SITES_OPEN` and exits 1 while any site is open,
+and exits 0 once none is (a stale selector or an uninventoried file still warns).
 A cited range that is wider than its rule marks unrelated branches cited; the coverage
 and mutation guards below are the check on that. The inventory shows where to look. It
 does not find rules, and open sites are not fed back into extraction.
@@ -479,7 +480,7 @@ what legacy did:
 |---|---|
 | `holds` | every expectation passed |
 | `contradicts` | legacy disagrees with the rule: the reason names the first failing expectation, what it asked and what was observed (`case <id>:` first when a case failed) |
-| `unchecked` | the act has no expectation, or is hand-written |
+| `unchecked` | the act has no expectation, or is hand-written, or no act could run for the key (a hand entry or a missing act with `act.py` not handling it: the reason says so and the run goes on) |
 | `broken` | the act could not finish: a capture found no value (the reason names the step and the capture) |
 
 The entry's result is the worst over the default run and the cases, and each case's
@@ -555,7 +556,7 @@ act again (the default run and every case):
 |---|---|
 | `killed` | the normalized outcome of the default run or of any case changed |
 | `survived` | nothing changed: the act does not notice the rule's condition (`W_ACT_SURVIVED`) |
-| `invalid` | the line no longer holds the text exactly once, the file is outside the source directory, or legacy stopped answering under the mutant. Counted, never warned as survived |
+| `invalid` | the line no longer holds the text exactly once, the file is outside the source directory, the reload failed with the mutant applied, or legacy stopped answering under it. Counted, never warned as survived |
 
 Fill in `mutate.py` with one function, `reload(side)`, that makes legacy serve its
 current source and returns once it answers again: restart the process or container,
@@ -630,8 +631,9 @@ when the difference might be intended. On `broken` or `missed` it corrects the a
 `parity/acts.json` (or acts by hand through `OVERRIDES`) and runs the check again.
 
 Reasons quote what legacy answered, cut to 200 characters per value. They are stored
-only in the run directory and shown only by these commands; no evidence ever enters a
-runner prompt.
+only in the run directory (the evidence store, and the report rendered from it) and
+shown only by ds2's status and report output for that run. The tracker's views carry
+result words only, and no evidence ever enters a runner prompt.
 
 ## Parity and implementation order (after propose)
 

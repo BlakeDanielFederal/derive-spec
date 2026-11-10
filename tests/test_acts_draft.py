@@ -419,3 +419,49 @@ def test_a_bad_batch_size_is_a_config_error() -> None:
     for bad in (0, 17):
         with pytest.raises(ValidationError):
             ActsConfig(batch_size=bad)
+
+
+# -- found by verification ---------------------------------------------------------------------
+
+
+def test_a_mistyped_expectation_location_rejects_that_act_at_draft_time(tmp_path: Path) -> None:
+    run = make_acts_run(tmp_path, 2)
+
+    def reply(call) -> dict:  # noqa: ANN001
+        acts = good_reply(call)["acts"]
+        acts[1]["expect"] = [{"at": "aks.status", "op": "equals", "value": 200}]
+        return {"acts": acts}
+
+    outcome, _ = draft(run, StubRunner({TEMPLATE: reply}))
+    stored = load_acts(run)
+    assert stored is not None and list(stored.acts) == ["RULE-001"]
+    assert (
+        codes(outcome) == [("W_ACT_REJECTED", "RULE-002")] and "names no step" in outcome.findings[0].message
+    )
+
+
+def test_the_check_sets_seed_names_every_data_object(tmp_path: Path) -> None:
+    run = make_acts_run(tmp_path, 1)
+    catalog_path = run / "analysis" / "rules_result.json"
+    catalog = json.loads(catalog_path.read_text())
+    catalog["dataObjects"].append(
+        {
+            "name": "Audit",
+            "source": "app/audit.py:1-5",
+            "fields": [{"name": "id", "type": "int"}],
+            "consumedBy": [],
+        }
+    )
+    catalog_path.write_text(json.dumps(catalog))
+    draft(run, StubRunner({TEMPLATE: good_reply}))
+    seed = (check_set_dir(run) / "parity" / "seed.sql").read_text()
+    assert "object: User" in seed and "object: Audit" in seed and "seed for legacy-check" in seed
+
+
+def test_cli_refuses_a_run_with_state_and_no_catalog(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    run = make_acts_run(tmp_path, 1)
+    (run / "analysis" / "rules_result.json").unlink()
+    stub = StubRunner({TEMPLATE: good_reply})
+    result = invoke(monkeypatch, stub, str(run))
+    assert result.exit_code == 2 and "E_CONFIG" in result.output and stub.calls == []
+    assert not acts_path(run).exists()

@@ -18,6 +18,7 @@ from derive_spec_v2.reconcile import citation_ranges
 from derive_spec_v2.textio import canonical_json
 
 MAX_ACT_BYTES = 16 * 1024
+CAPTURE_ROOTS = ("status", "body", "headers")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 _SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://")
 
@@ -44,6 +45,19 @@ def check_act(act: ActBody, key: str = "") -> str | None:
         problem = path_problem(step.path)
         if problem:
             return f"step '{step.id}': {problem}"
+    ids = {step.id for step in act.steps}
+    for step in act.steps:
+        for name, where in step.capture.items():
+            if where.split(".", 1)[0].split("[", 1)[0] not in CAPTURE_ROOTS:
+                return f"step '{step.id}': capture '{name}' must read status, body.<path> or headers.<name>"
+    for label, expectations in [
+        ("", act.expect),
+        *((f"case '{case.id}': ", case.expect) for case in act.cases),
+    ]:
+        for expectation in expectations:
+            head = expectation.at.split(".", 1)[0]
+            if head != "state" and head not in ids:
+                return f"{label}the expectation at '{expectation.at}' names no step of the act"
     entry = stored(Act(key=key or "RULE", **act.model_dump(exclude={"ruleRef", "key"}, by_alias=True)))
     size = len(canonical_json(entry).encode("utf-8"))
     if size > MAX_ACT_BYTES:

@@ -130,6 +130,10 @@ class SetupError(Exception):
     """The harness cannot produce verdicts: exit 2, nothing on stdout."""
 
 
+class NoAct(SetupError):
+    """A scenario has no act to perform: no drafted steps, and act.py does not handle it."""
+
+
 class ActBroken(Exception):
     """A drafted act could not run to its end on one system."""
 
@@ -566,8 +570,13 @@ def _perform_drafted(client: Client, act: dict, names: dict) -> tuple[list, dict
 
 def _perform_hand(key: str, scenario: dict, seams: Seams, client: Any, side: str) -> list:
     if not callable(seams.perform):
-        raise SetupError(f"adapters/act.py defines no perform(), and {key} has no drafted act")
-    result = _run("act.py", key, seams.perform, client, side, scenario)
+        raise NoAct(f"adapters/act.py defines no perform(), and {key} has no drafted act")
+    try:
+        result = _run("act.py", key, seams.perform, client, side, scenario)
+    except SetupError as exc:
+        if isinstance(exc.__cause__, NotImplementedError):  # the shipped stub, or a key it does not handle
+            raise NoAct(f"{exc}, and {key} has no drafted act") from exc
+        raise
     if INTERFACE != "http":
         return []
     if isinstance(result, Response):
@@ -875,7 +884,12 @@ def _mutant(
     result = ("invalid", f"legacy did not answer with {spot} mutated")
     try:
         path.write_bytes(b"".join(lines))
-        _run("mutate.py", key, reload, "legacy")  # an unfilled or raising adapter is a setup error
+        try:
+            _run("mutate.py", key, reload, "legacy")
+        except SetupError as exc:
+            if isinstance(exc.__cause__, NotImplementedError):
+                raise  # an unfilled adapter is a setup error (the file is restored below)
+            return "invalid", f"legacy did not come back with {spot} mutated: {exc}"
         try:
             if clients["legacy"] is not None:
                 clients["legacy"].probe()
@@ -906,20 +920,26 @@ def _mutant(
 
 def _evidence(
     scenario: dict, seed: str, seams: Seams, clients: dict, act: dict | None, options: Options,
-    tracer: Tracer | None, source: Path | None, reload: Any, today: str,
+    tracer: Tracer | None, source: Path | None, reload: Any, today: str, stored: Any = None,
 ) -> list[dict]:
-    """Every evidence entry of one scenario, run on legacy alone."""
+    """Every evidence entry of one scenario, run on legacy alone. ``stored`` is the
+    key's entry in acts.json: its hash identifies the evidence even when the key is
+    performed by hand through OVERRIDES, so ds2 can tell the evidence is current."""
     key = scenario["key"]
     if tracer is not None:
         tracer.executed = {}
-    runs = _scenario_runs(scenario, seed, seams, clients, ("legacy",), act, options.cases, tracer)
     common = {
         "key": key,
         "scenarioHash": scenario.get("hash", ""),
-        "actHash": act_hash(act),
+        "actHash": act_hash(stored if stored is not None else act),
         "runId": options.run_id,
         "date": today,
     }
+    try:
+        runs = _scenario_runs(scenario, seed, seams, clients, ("legacy",), act, options.cases, tracer)
+    except NoAct as exc:  # nothing to run for this key: say so and go on with the others
+        why = f"no act ran: {exc}"
+        return [{**common, "kind": "legacy", "result": "unchecked", "reason": why, "cases": []}]
     result, reason, cases = _judge(key, runs, act is not None)
     entries = [{**common, "kind": "legacy", "result": result, "reason": reason, "cases": cases}]
     if tracer is not None:
@@ -971,7 +991,8 @@ def main(argv: list[str] | None = None) -> int:
                 act = _drafted(key, acts, seams)
                 if legacy_only:
                     entries = _evidence(
-                        scenario, seed, seams, clients, act, options, tracer, source, reload, today
+                        scenario, seed, seams, clients, act, options, tracer, source, reload, today,
+                        acts.get(key),
                     )
                     for entry in entries:
                         result = entry.get("result", "")
@@ -1218,8 +1239,8 @@ SHIPPED_DIGESTS: dict[str, frozenset[str]] = {
             "fa709c833ed6b80dbff770c9384bbaf6449e6845ff9066c3feaa5ec4679adec0",
             # add-drafted-acts-and-extraction-guards (D6-D10, D16): the harness performs drafted acts
             # with input cases, and gains --legacy-only, --coverage and --mutants; `state` and `http`.
-            "2dc13b5e12cc578d64f724fa60e1d7631272fa3840543220f6a46501ceb61c2a",
-            "a0c52d6ba02ce3c437f8282e00a1d6b9c1f5595d866730af8fb2a3397452f48d",
+            "4e55e46b1c05a50743156745812f3e7fc738003b01883eab96677c9d37d33d91",
+            "4171653bfc3bd2c53746c5eaf8253e511b53a61b1b24cf80b11a28b3a3c72e97",
         }
     ),
     # 2b73a71 through 516e81b shipped the same three stubs; change 9 rewrote them.

@@ -11,7 +11,6 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 from derive_spec_v2.acts import (
@@ -146,7 +145,7 @@ def check_set_dir(output_dir: Path) -> Path:
 def _write_outputs(
     output_dir: Path, state: RunStateDoc, catalog: RuleCatalog, rules: list[RuleCard], outcome: DraftOutcome
 ) -> None:
-    from derive_spec_v2.parity import PARITY_DIRNAME, _seed_payload, install_harness, recorded_interface
+    from derive_spec_v2.parity import PARITY_DIRNAME, install_harness, recorded_interface, seed_text
 
     acts = ActsFile(runId=state.runId, acts=outcome.acts)
     outcome.written.append(write_acts(acts_path(output_dir), acts))
@@ -160,9 +159,8 @@ def _write_outputs(
     write_text_atomic(scenarios_path, json.dumps(scenarios, indent=1))
     outcome.written.append(scenarios_path)
     outcome.written.append(write_acts(parity_dir / ACTS_FILENAME, acts))
-    everything = SimpleNamespace(changeId=LEGACY_CHECK_CHANGE, ruleIds=[rule.ruleId for rule in rules])
     seed_path = parity_dir / "seed.sql"
-    write_text_atomic(seed_path, _seed_payload(SimpleNamespace(catalog=catalog), everything))
+    write_text_atomic(seed_path, seed_text(LEGACY_CHECK_CHANGE, list(catalog.dataObjects)))
     outcome.written.append(seed_path)
     declared, _ = recorded_interface(output_dir)
     if declared is not None and declared != ACTS_INTERFACE:

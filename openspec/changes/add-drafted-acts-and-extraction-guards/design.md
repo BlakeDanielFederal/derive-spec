@@ -114,7 +114,7 @@ Rejected: new verdict words in `parity.json` — a verdict is about a change's p
 
 ### D12 — Currency is scenario hash plus act hash, both echoed by the harness
 
-The harness computes `actHash` = sha256 of the act entry as canonical JSON (sorted keys, compact separators, UTF-8), `""` for a hand act, and echoes the scenario's `hash`. ds2 computes the same over the current entry (the target's for a handed-off run, D14). One shared test pins both implementations to the same digest.
+The harness computes `actHash` = sha256 of the act entry as canonical JSON (sorted keys, compact separators, UTF-8), `""` for a hand act, and echoes the scenario's `hash`. ds2 computes the same over the current entry (the target's for a handed-off run, D14). One shared test pins both implementations to the same digest. A key performed by hand through `OVERRIDES` still echoes its stored entry's hash, so its evidence can be current (found by verification: with `""` it never was).
 
 Rejected: stamping a hash at prepare — an act edited in a target would keep its old stamp and its stale evidence would count.
 
@@ -185,6 +185,18 @@ Rejected: a new schema artifact for evidence — an artifact is a file the agent
 `parity_status` names as `next` the first change in index order whose dependencies are gate-passed and that has no key with a current `contradicts`. Skipped changes are listed under `held`: `[{"change", "keys"}]`. `broken`, `missed` and `survived` do not hold a change: they are about the act, and fixing the act is part of working the change. `closed`, `missing` and every warning are unchanged, and a run with no evidence computes `next` exactly as before (`held` is then absent).
 
 Rejected: holding on every flagged result — it would block the change one must open to fix its acts. Rejected: an error exit — a contradiction is a finding about a rule, not a setup problem; status already exits 1 on the warning.
+
+### D24 — Fixes from the verification pass (2026-11-10)
+
+An independent read of the code against these specs found the following, all fixed before archiving:
+
+- A run with neither an acts store nor an evidence store is never read for evidence: `ds2 status`, the report, `parity status` and the tracker check `has_stores()` first. Before, a handed-off run was reconciled anyway, so a missing target failed `ds2 status` and added a second tracker skip (D15).
+- Under `--legacy-only` a key with no act to run (a hand entry or a missing act, and an unfilled `act.py`) is `unchecked` with a reason, and the run continues; it used to exit 2 and lose every other rule's evidence. An adapter that really raises is still a setup error.
+- ds2 rejects at draft time an act whose expectation names no step, or whose capture reads none of status, body and headers; the harness would stop the whole run on it (D5).
+- A reload adapter that fails with the mutant applied gives `invalid`, not exit 2 (an unfilled adapter stays a setup error).
+- `ds2 sites status` exits 1 only while a site is open. `classify` applies the newest record per selector, so withdrawing one selector does not withdraw a wider one. `sites build` also compares the recorded git commit and clean state, since the path-and-size fingerprint cannot see a same-size edit.
+- The run-level `seed.sql` names every data object of the catalog.
+- Spec wording corrected where the code was right: evidence reasons are shown by ds2's own status and report output for the run (never the tracker, never a prompt); a declared `state` interface keeps its harness set on draft; `W_EVIDENCE_MISSING` concerns drafted acts.
 
 ### D15 — Compatibility
 

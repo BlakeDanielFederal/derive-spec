@@ -699,20 +699,15 @@ def _join_evidence(
     file its citation names, by the currency rule `ds2 acts status` uses (stale evidence
     is not joined). A run with neither an acts store nor an evidence store joins nothing.
     An unreadable store skips these columns only — the run keeps its rungs (lasting)."""
-    from derive_spec_v2.acts import acts_path
-    from derive_spec_v2.acts.evidence import load_context, rule_evidence
-    from derive_spec_v2.models.evidence import evidence_path
+    from derive_spec_v2.acts.evidence import has_stores, load_context, rule_evidence
 
     directory = run.directory
-    handed_off = (directory / STATE_DIRNAME / "handoff.json").is_file()
-    if not handed_off and not acts_path(directory).exists() and not evidence_path(directory).exists():
+    if not has_stores(directory):
         return
     ctx, findings = load_context(directory)
     if ctx is None:
         named = "acts.json" if any("acts" in f.message for f in findings) else "the evidence context"
         _skip(run, health, f"{named} could not be read; no legacy evidence is joined")
-        return
-    if not ctx.has_acts_store and not evidence_path(directory).exists():
         return
     try:
         rows = rule_evidence(ctx)

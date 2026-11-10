@@ -526,3 +526,50 @@ def test_status_reports_an_unreadable_inventory(tmp_path: Path) -> None:
     sites_path(run).write_text("{half")
     code, payload = cli("status", str(run))
     assert code == 2 and "sites" not in payload and codes(payload) == ["E_CONFIG"]
+
+
+# -- found by verification ---------------------------------------------------------------------
+
+
+def test_status_exits_0_with_nothing_open_even_when_a_file_has_no_finder(tmp_path: Path) -> None:
+    run = make_sites_run(
+        tmp_path, {"a.rpgle": "IF X;\n", "c.py": "if a:\n    pass\n"}, rules=[rule("RULE-001", "c.py:1-2")]
+    )
+    built(run)
+    code, payload = status(run)
+    assert code == 0 and payload["open"] == 0 and codes(payload) == ["W_SITES_UNINVENTORIED"]
+
+
+def test_a_withdrawn_site_selector_leaves_the_file_selector_in_force(tmp_path: Path) -> None:
+    run = make_sites_run(tmp_path)
+    built(run)
+    set_(run, "conduit/commands.py", "not-a-rule", "--note", "plumbing")
+    set_(run, "conduit/commands.py:5:branch", "not-a-rule", "--note", "this one too")
+    set_(run, "conduit/commands.py:5:branch", "open")  # withdraws only that selector
+    payload = status(run)[1]
+    assert payload["not-a-rule"] == 2 and "conduit/commands.py:5:branch" not in [
+        s["id"] for s in payload["openSites"]
+    ]
+
+
+def test_a_same_size_edit_is_refused_when_the_run_recorded_a_commit(tmp_path: Path) -> None:
+    import subprocess
+
+    legacy = tmp_path / "legacy"
+    (legacy / "conduit").mkdir(parents=True)
+    (legacy / "conduit" / "commands.py").write_text(PLUMBING)
+
+    def git(*args: str) -> None:
+        subprocess.run(["git", "-C", str(legacy), *args], check=True, capture_output=True)
+
+    git("init", "-q")
+    git("-c", "user.name=t", "-c", "user.email=t@example.test", "add", ".")
+    git("-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "-q", "-m", "legacy")
+    run = make_sites_run(tmp_path, {"conduit/commands.py": PLUMBING}, rules=[])
+    state = json.loads((run / ".derive-spec" / "state.json").read_text())
+    assert state["sourceSnapshot"]["commit"] and state["sourceSnapshot"]["dirty"] is False
+    assert built(run)["sites"] == 2
+    # the same size, a different line: the path-and-size fingerprint cannot see it
+    (legacy / "conduit" / "commands.py").write_text(PLUMBING.replace("if fix:", "if xif:"))
+    code, payload = cli("sites", "build", str(run))
+    assert code == 2 and codes(payload) == ["E_SITES_SOURCE_CHANGED"]

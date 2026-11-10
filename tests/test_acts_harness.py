@@ -814,3 +814,67 @@ def test_the_readmes_trace_adapter_example_works(tmp_path, apps, monkeypatch, ca
     code, out, err = run(home, [change, "--coverage"], monkeypatch, capsys)
     assert code == 0, err
     assert evidence(out, "coverage")["RULE-018"]["executed"] == {"app/rules.py": [TAKEN_LINE]}
+
+
+# ---------------------------------------------------------------------------
+# found by verification: hand keys, overrides, and a reload that fails under a mutant
+
+
+def test_a_key_with_no_act_is_unchecked_and_the_run_goes_on(tmp_path, apps, monkeypatch, capsys) -> None:  # noqa: ANN001
+    # the shipped act.py stub: a hand entry and a key with no entry must not cost the others' evidence
+    hand = {"key": "RULE-028", "hand": "needs a forged token"}
+    home, change = workspace(tmp_path, [duplicate_act(), hand], keys=("RULE-018", "RULE-028", "RULE-099"))
+    code, out, err = run(home, [change, "--legacy-only"], monkeypatch, capsys)
+    assert code == 0, err
+    found = evidence(out)
+    assert found["RULE-018"]["result"] == "holds"
+    for key in ("RULE-028", "RULE-099"):
+        assert found[key]["result"] == "unchecked" and found[key]["reason"].startswith("no act ran:")
+        assert "act.py" in found[key]["reason"] and found[key]["actHash"] == ""
+
+
+def test_an_adapter_that_really_breaks_is_still_a_setup_error(tmp_path, apps, monkeypatch, capsys) -> None:  # noqa: ANN001
+    broken = "def perform(client, side, scenario):\n    raise RuntimeError('boom')\n"
+    home, change = workspace(tmp_path, None, keys=("RULE-050",), adapters={"act.py": broken})
+    code, out, err = run(home, [change, "--legacy-only"], monkeypatch, capsys)
+    assert code == 2 and out == "" and "adapters/act.py raised on RULE-050" in err
+
+
+def test_evidence_for_an_overridden_key_carries_the_stored_acts_hash(
+    tmp_path, apps, monkeypatch, capsys
+) -> None:  # noqa: ANN001
+    by_hand = "OVERRIDES = {'RULE-018'}\n\n"
+    by_hand += "def perform(client, side, scenario):\n    return [client.call('GET', '/x')]\n"
+    home, change = workspace(tmp_path, [duplicate_act()], adapters={"act.py": by_hand, "trace.py": TRACE})
+    code, out, _ = run(home, [change, "--coverage"], monkeypatch, capsys)
+    stored = json.loads((change / "parity" / "acts.json").read_text())["acts"]["RULE-018"]
+    assert code == 0
+    for kind in ("legacy", "coverage"):
+        assert evidence(out, kind)["RULE-018"]["actHash"] == act_hash(stored)  # ds2 can call it current
+    assert evidence(out)["RULE-018"]["result"] == "unchecked"  # a hand act has no drafted expectations
+    assert apps.paths("legacy") == ["GET /", "GET /x"]
+
+
+RELOAD_FAILS_WHEN_MUTATED = (
+    RELOAD
+    + """
+    import pathlib
+    _reload = reload
+    def reload(side):
+        path = pathlib.Path(os.environ["DS2_PARITY_LEGACY_SRC"]) / "app" / "rules.py"
+        if "is None" in path.read_text():
+            raise TimeoutError("legacy did not start within 30 s")
+        _reload(side)
+"""
+)
+
+
+def test_a_reload_that_fails_under_the_mutant_is_invalid(tmp_path, apps, monkeypatch, capsys) -> None:  # noqa: ANN001
+    acts = [duplicate_act(), token_act("RULE-002")]
+    code, out, err = mutants(
+        tmp_path, apps, monkeypatch, capsys, acts, adapters={"mutate.py": RELOAD_FAILS_WHEN_MUTATED}
+    )
+    assert code == 0, err
+    entry = evidence(out, "mutation")["RULE-018"]
+    assert entry["result"] == "invalid" and "did not come back" in entry["reason"]
+    assert evidence(out)["RULE-002"]["result"] == "holds"

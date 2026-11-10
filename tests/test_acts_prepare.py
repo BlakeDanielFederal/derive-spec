@@ -239,3 +239,43 @@ def test_the_legacy_check_guidance_is_appended_once(tmp_path: Path, fake: FakeOp
     run_handoff(run, target)
     after = yaml.safe_load(config.read_text())["operations"]["apply"]["guidance"]
     assert after.count(check) == 1 and after[-1] == check
+
+
+# -- found by verification ---------------------------------------------------------------------
+
+
+def test_prepare_over_the_run_leaves_a_handed_off_change_untouched(
+    tmp_path: Path, fake: FakeOpenSpec
+) -> None:
+    from test_handoff import tree
+
+    run = make_run(tmp_path, failed=False)
+    legacy_files(tmp_path)
+    run_handoff(run, make_target(tmp_path))
+    put_acts(run, "RULE-001", "RULE-002")  # drafted after the handoff
+    before = tree(run / "openspec" / "changes")
+    code, payload = cli(run)
+    assert code in (0, 1), payload
+    assert tree(run / "openspec" / "changes") == before
+    assert not change_acts(run, "derive-setup").exists()
+
+
+def test_a_handed_off_run_with_no_acts_reports_status_as_before(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    import shutil
+
+    from derive_spec_v2.tracker import TrackerConfig, build_rollup, discover_runs
+
+    run = make_run(tmp_path, failed=False)
+    legacy_files(tmp_path)
+    target = make_target(tmp_path)
+    run_handoff(run, target)
+    shutil.rmtree(target)  # the target moved away or is unmounted
+    result = CliRunner().invoke(app, ["status", str(run), "--json"])
+    payload = json.loads(result.output)
+    assert result.exit_code == 0 and "acts" not in payload
+    assert not [f for f in payload["findings"] if f["code"] == "E_CONFIG"]
+    # the tracker reports the missing target once, not a second time for evidence it never had
+    estate = tmp_path / "legacy-src"
+    built = build_rollup(TrackerConfig(source_root=estate), discover_runs(run.parent))
+    skips = [f for f in built.health if f.code == "W_TRACKER_RUN_SKIPPED" and "evidence" in f.message]
+    assert skips == []

@@ -389,6 +389,12 @@ def acts_status(ctx: EvidenceContext) -> tuple[dict[str, Any] | None, list[Findi
     return payload, evidence_findings(rows)
 
 
+def has_stores(run_dir: Path) -> bool:
+    """Whether the run has an acts store or an evidence store. Without either, no
+    evidence command or view reads anything more of the run (D15)."""
+    return acts_path(run_dir).exists() or evidence_path(run_dir).exists()
+
+
 def acts_summary(path: Path) -> tuple[dict[str, Any] | None, list[Finding]]:
     """What the report and `ds2 status` show (D20): acts and current evidence by word,
     and the flagged rules. None when the run has no acts store; an unreadable store
@@ -397,8 +403,8 @@ def acts_summary(path: Path) -> tuple[dict[str, Any] | None, list[Finding]]:
         return None, []
     if not (path / ANALYSIS_SUBDIR / RULES_RESULT_FILENAME).is_file():
         return None, []  # a run that has not extracted yet has no acts
-    if not is_handed_off(path) and not acts_path(path).exists():
-        return None, []
+    if not has_stores(path):
+        return None, []  # no acts, no evidence: nothing is read, reconciled or reported (D15)
     ctx, findings = load_context(path)
     if ctx is None:
         return None, [f for f in findings if f.code != "E_EXTRACT_PARTIAL"]
@@ -425,6 +431,7 @@ __all__ = [
     "acts_summary",
     "evidence_findings",
     "evidence_totals",
+    "has_stores",
     "load_context",
     "missing_kinds",
     "record_evidence",

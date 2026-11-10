@@ -977,7 +977,8 @@ def sites_status_cmd(
     if payload is None:
         _emit({"output": str(ctx.output_dir)}, findings, as_json=json_output, exit_code=2)
         return
-    _emit(payload, findings, as_json=json_output, exit_code=1 if findings else 0)
+    # exit 1 only while a site is open; a stale selector or an uninventoried file still warns
+    _emit(payload, findings, as_json=json_output, exit_code=1 if payload["open"] else 0)
 
 
 packet_app = typer.Typer(help="Optional product steering: keep/change/skip per rule, recorded and followed.")

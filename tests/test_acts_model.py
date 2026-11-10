@@ -204,3 +204,31 @@ def test_the_store_round_trips_and_an_absent_one_is_none(tmp_path: Path) -> None
     acts_path(tmp_path).write_text("{half")
     with pytest.raises(ValueError, match="acts.json"):
         load_acts(tmp_path)
+
+
+# -- found by verification: locations are checked at draft time (D5) ---------------------------
+
+
+@pytest.mark.parametrize(
+    ("over", "said"),
+    [
+        ({"expect": [{"at": "s2.status", "op": "equals", "value": 1}]}, "names no step of the act"),
+        (
+            {"params": {"a": 1}, "cases": [{"id": "c", "expect": [{"at": "nope.body", "op": "exists"}]}]},
+            "case 'c': the expectation at 'nope.body'",
+        ),
+        ({"steps": [step(capture={"t": "user.token"})]}, "capture 't' must read status, body"),
+    ],
+)
+def test_a_location_that_names_nothing_is_refused(over: dict, said: str) -> None:
+    assert said in (check_act(Act.model_validate(act(**over))) or "")
+
+
+def test_well_formed_locations_pass() -> None:
+    good = act(
+        steps=[
+            step(capture={"t": "body.user.token", "n": "headers.X-Next", "s": "status", "i": "body[0].id"})
+        ],
+        expect=[{"at": "s1.status", "op": "equals", "value": 1}, {"at": "state.users[0]", "op": "exists"}],
+    )
+    assert check_act(Act.model_validate(good)) is None

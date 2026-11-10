@@ -14,7 +14,7 @@ Evidence about a rule gathered by running its act on the legacy system alone: wh
 - **THEN** it prints one `legacy` evidence entry per scenario and no verdict
 
 ### Requirement: The legacy outcome is checked against the act's expectations
-Under `--legacy-only` the harness SHALL evaluate each expectation of a drafted act against the legacy outcome and emit a `legacy` entry with result `holds` when every expectation passes, `contradicts` naming the first failing expectation with its expected and observed values, `unchecked` when the act has no expectation or is hand-written, and `broken` when the act could not run to its end.
+Under `--legacy-only` the harness SHALL evaluate each expectation of a drafted act against the legacy outcome and emit a `legacy` entry with result `holds` when every expectation passes, `contradicts` naming the first failing expectation with its expected and observed values, `unchecked` when the act has no expectation, is hand-written, or no act could run for the key (the reason then says so, and the run continues), and `broken` when the act could not run to its end.
 
 #### Scenario: Legacy disagrees with the rule
 - **WHEN** RULE-018 expects `by_email.status` to equal 422 and legacy answers 500
@@ -65,7 +65,7 @@ With `--mutants` the harness SHALL, for each act that names a mutation: run the 
 - **THEN** the entry is `survived`, and after recording `ds2 acts status <run>` reports `W_ACT_SURVIVED` for the rule
 
 ### Requirement: A mutant that cannot run is invalid
-The harness SHALL emit `invalid`, and neither `killed` nor `survived`, when the named line no longer holds the named text exactly once, or when legacy does not answer after the reload. `ds2 acts status` SHALL count `invalid` entries and SHALL NOT warn `W_ACT_SURVIVED` for them.
+The harness SHALL emit `invalid`, and neither `killed` nor `survived`, when the named line no longer holds the named text exactly once, when the reload adapter fails with the mutant applied, or when legacy does not answer after the reload. An adapter that is not filled in SHALL stay a setup error. `ds2 acts status` SHALL count `invalid` entries and SHALL NOT warn `W_ACT_SURVIVED` for them.
 
 #### Scenario: The source moved under the mutation
 - **WHEN** line 42 of the file under `DS2_PARITY_LEGACY_SRC` no longer contains `is not None`
@@ -112,14 +112,14 @@ An entry's kind SHALL be `legacy`, `coverage` or `mutation`. A `legacy` result S
 - **THEN** the command reports `E_ACTS_VOCAB` naming the rule and records nothing for it
 
 ### Requirement: Evidence counts only for the scenario and act it witnessed
-Every evidence entry SHALL carry the hash of the scenario and the hash of the act the harness ran (empty for a hand-written act). The newest record per rule and kind SHALL count only while both equal the rule's current scenario hash and current act hash; otherwise `ds2 acts status` SHALL report it `W_EVIDENCE_STALE` and treat the kind as missing.
+Every evidence entry SHALL carry the hash of the scenario and the hash of the key's stored act entry (empty when it has none with steps), also when the key is performed by hand through `OVERRIDES`. The newest record per rule and kind SHALL count only while both equal the rule's current scenario hash and current act hash; otherwise `ds2 acts status` SHALL report it `W_EVIDENCE_STALE` and treat the kind as missing.
 
 #### Scenario: A re-drafted act makes its evidence stale
 - **WHEN** RULE-018 has a recorded `killed` entry and a later `ds2 acts draft` stores a different act for RULE-018
 - **THEN** `ds2 acts status <run>` reports `W_EVIDENCE_STALE [RULE-018]` and counts RULE-018's mutation evidence as missing
 
 ### Requirement: Acts status reports every rule
-`ds2 acts status <run|target> [--json]` SHALL list per rule its act (`drafted`, `hand`, or `none`) and its current `legacy`, `coverage` and `mutation` results, with totals, and SHALL warn `W_LEGACY_CONTRADICTS` per current `contradicts` entry, `W_ACT_BROKEN` per `broken`, `W_ACT_UNREACHED`, `W_ACT_SURVIVED`, `W_EVIDENCE_STALE`, and one `W_EVIDENCE_MISSING` naming the rules that have an act and lack a kind of evidence. It SHALL exit 1 when it warns and 0 otherwise.
+`ds2 acts status <run|target> [--json]` SHALL list per rule its act (`drafted`, `hand`, or `none`) and its current `legacy`, `coverage` and `mutation` results, with totals, and SHALL warn `W_LEGACY_CONTRADICTS` per current `contradicts` entry, `W_ACT_BROKEN` per `broken`, `W_ACT_UNREACHED`, `W_ACT_SURVIVED`, `W_EVIDENCE_STALE`, and one `W_EVIDENCE_MISSING` for the rules with a drafted act that lack a kind of evidence. It SHALL exit 1 when it warns and 0 otherwise.
 
 #### Scenario: A contradiction is the headline
 - **WHEN** RULE-018's current `legacy` entry is `contradicts`
@@ -137,7 +137,7 @@ When `.derive-spec/evidence.json` exists and cannot be read as an evidence store
 - **THEN** the command exits 2 with `E_CONFIG`, and the file keeps its sha256
 
 ### Requirement: Observed legacy values stay local
-Reasons that quote observed legacy values SHALL be stored only in the run's evidence store and shown only by `ds2 acts status`, each quoted value cut to 200 characters. No evidence entry, reason or observed value SHALL be placed in a runner prompt.
+Reasons that quote observed legacy values SHALL be stored only inside the run directory (the evidence store, and the report rendered from it) and shown only by ds2's status and report output for that run, each quoted value cut to 200 characters. The tracker's views SHALL carry result words only. No evidence entry, reason or observed value SHALL be placed in a runner prompt.
 
 #### Scenario: A draft after evidence sends none of it
 - **WHEN** the evidence store holds a `contradicts` reason quoting a legacy response, and `ds2 acts draft <run>` runs with a changed batch size
