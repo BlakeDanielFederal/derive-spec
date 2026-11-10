@@ -54,11 +54,11 @@
 
 ## 7. The mutation guard (D9)
 
-- [ ] 7.1 Add the `mutate.py` stub (`reload(side)`, raising until filled) to `ADAPTERS` and `SHIPPED_DIGESTS`; verify as in 6.1.
-- [ ] 7.2 Add `--mutants` to the harness (implies `--legacy-only`): require `DS2_PARITY_LEGACY_SRC` to name a directory before any change (exit 2); per act with a mutation run the baseline, patch the one line, reload, probe, seed, run again, restore in `finally`, verify the sha256, reload; emit `killed` (the default run or any case differs), `survived` or `invalid`; exit 2 naming the file if it cannot be restored; verify in `tests/test_parity_harness.py` with a local server that re-reads a source file on reload: each result, the text-moved case, an act raising mid-mutant with the file restored, the unset variable changing nothing, and an act without a mutation getting no entry.
-- [ ] 7.3 Count `invalid` separately and warn `W_ACT_SURVIVED` only for `survived` in `acts status` and `parity status`; verify tests for both.
-- [ ] 7.4 Document the mutation run, `DS2_PARITY_LEGACY_SRC` (a copy of legacy, never the working tree you care about) and the reload adapter in README; register the final harness digests; verify `test_every_current_template_is_registered`.
-- [ ] 7.5 Green gate: `uv run pytest -q tests/test_parity_harness.py tests/test_acts_*.py && uv run ruff check`.
+- [x] 7.1 Add the `mutate.py` stub (`reload(side)`, raising until filled) to `ADAPTERS` and `SHIPPED_DIGESTS`; verify as in 6.1.
+- [x] 7.2 Add `--mutants` to the harness (implies `--legacy-only`): require `DS2_PARITY_LEGACY_SRC` to name a directory before any change (exit 2); per act with a mutation run the baseline, patch the one line, reload, probe, seed, run again, restore in `finally`, verify the sha256, reload; emit `killed` (the default run or any case differs), `survived` or `invalid`; exit 2 naming the file if it cannot be restored; verify in `tests/test_parity_harness.py` with a local server that re-reads a source file on reload: each result, the text-moved case, an act raising mid-mutant with the file restored, the unset variable changing nothing, and an act without a mutation getting no entry.
+- [x] 7.3 Count `invalid` separately and warn `W_ACT_SURVIVED` only for `survived` in `acts status` and `parity status`; verify tests for both.
+- [x] 7.4 Document the mutation run, `DS2_PARITY_LEGACY_SRC` (a copy of legacy, never the working tree you care about) and the reload adapter in README; register the final harness digests; verify `test_every_current_template_is_registered`.
+- [x] 7.5 Green gate: `uv run pytest -q tests/test_parity_harness.py tests/test_acts_*.py && uv run ruff check`.
 
 ## 8. Handoff and targets (D14)
 

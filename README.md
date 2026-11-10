@@ -448,6 +448,44 @@ lines executed and the size of the range. Lines in the rule's other sightings ar
 counted in the reason and do not decide. `missed` is the unambiguous failure: the act
 never got to the rule.
 
+### The mutation guard: does the act notice the rule?
+
+Coverage shows the act ran the cited lines. The mutation guard shows the act's
+outcome depends on them. `--mutants` (which implies `--legacy-only`) takes each act's
+one-line mutation, applies it to legacy, and runs the act again:
+
+```bash
+export DS2_PARITY_LEGACY_SRC=/path/to/a/COPY/of/legacy   # the source legacy is serving
+python .derive-spec/parity/harness.py analysis/legacy-check --mutants > evidence.json
+```
+
+Per act that names a mutation, the harness runs the act on unmutated legacy, replaces
+the named text on the named line of the file under `DS2_PARITY_LEGACY_SRC`, calls
+`reload("legacy")` from `.derive-spec/parity/adapters/mutate.py`, seeds, and runs the
+act again (the default run and every case):
+
+| Result | Meaning |
+|---|---|
+| `killed` | the normalized outcome of the default run or of any case changed |
+| `survived` | nothing changed: the act does not notice the rule's condition (`W_ACT_SURVIVED`) |
+| `invalid` | the line no longer holds the text exactly once, the file is outside the source directory, or legacy stopped answering under the mutant. Counted, never warned as survived |
+
+Fill in `mutate.py` with one function, `reload(side)`, that makes legacy serve its
+current source and returns once it answers again: restart the process or container,
+or wait for its auto-reloader. An act without a mutation gets no entry.
+
+The harness changes one line of one file at a time, restores the original bytes
+afterwards (also when the act or the reload raises), verifies the file's sha256, and
+reloads legacy again. If it cannot restore the file it stops with exit 2 and names
+it. Without `DS2_PARITY_LEGACY_SRC` naming an existing directory it exits 2 before
+changing anything. It cannot know whether that directory is a copy, so point it at
+one: a checkout legacy serves for this purpose, never a tree you cannot afford to
+lose. One mutant means two legacy reloads, so `--mutants` is its own flag;
+`--scenario KEY` runs one rule. A surviving mutant can be an equivalent one (the
+mutation changed nothing observable), which is why the guard warns and does not gate.
+
+The three flags combine: `--coverage --mutants` prints all three kinds in one run.
+
 ### Recording and reading evidence
 
 ds2 records what the harness printed; it never runs the harness, starts legacy, or
