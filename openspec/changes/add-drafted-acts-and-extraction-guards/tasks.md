@@ -62,10 +62,10 @@
 
 ## 8. Handoff and targets (D14)
 
-- [ ] 8.1 Verify, with a test in `tests/test_handoff.py`, that `handoff export` copies `parity/acts.json` byte for byte, lists it in the export's `files`, and that editing it in the target leaves every key `untouched` in `handoff check`.
-- [ ] 8.2 In `prepare_target` write an active port change's `parity/acts.json` when absent, from the run store's entries for the change's keys, and never rewrite an existing one; verify tests for a target handed off before drafting, an edited file keeping its sha256, and a hand-written port change with no drafted keys getting no file.
-- [ ] 8.3 Append the drafted-acts entry to `APPLY_GUIDANCE`; verify an existing target config gains it once and keeps its earlier entries, and a second export does not duplicate it.
-- [ ] 8.4 Green gate: `uv run pytest -q tests/test_handoff*.py tests/test_reconcile.py tests/test_parity_prepare.py && uv run ruff check`.
+- [x] 8.1 Verify, with a test in `tests/test_handoff.py`, that `handoff export` copies `parity/acts.json` byte for byte, lists it in the export's `files`, and that editing it in the target leaves every key `untouched` in `handoff check`.
+- [x] 8.2 In `prepare_target` write an active port change's `parity/acts.json` when absent, from the run store's entries for the change's keys, and never rewrite an existing one; verify tests for a target handed off before drafting, an edited file keeping its sha256, and a hand-written port change with no drafted keys getting no file.
+- [x] 8.3 Append the drafted-acts entry to `APPLY_GUIDANCE`; verify an existing target config gains it once and keeps its earlier entries, and a second export does not duplicate it.
+- [x] 8.4 Green gate: `uv run pytest -q tests/test_handoff*.py tests/test_reconcile.py tests/test_parity_prepare.py && uv run ruff check`.
 
 ## 9. The decision-site inventory (D17, D18, D19)
 

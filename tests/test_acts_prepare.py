@@ -194,3 +194,25 @@ def test_a_target_handed_off_before_acts_existed_gains_them(tmp_path: Path, fake
     assert not change_acts(target, "derive-alpha").exists()  # no drafted key: no file
     # the run's own change directories are frozen: they gained nothing
     assert not change_acts(run, "derive-setup").exists()
+
+
+def test_an_existing_target_gains_the_drafted_acts_guidance_once(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    import yaml
+
+    from derive_spec_v2.handoff import APPLY_GUIDANCE
+
+    drafted = [entry for entry in APPLY_GUIDANCE if "OVERRIDES" in entry]
+    assert len(drafted) == 1 and "parity/acts.json" in drafted[0]
+    run = make_run(tmp_path, failed=False)
+    target = make_target(tmp_path)
+    run_handoff(run, target)
+    config = target / "openspec" / "config.yaml"
+    data = yaml.safe_load(config.read_text())
+    earlier = [entry for entry in APPLY_GUIDANCE if entry not in drafted]
+    data["operations"]["apply"]["guidance"] = earlier  # a target handed off before this entry existed
+    config.write_text(yaml.safe_dump(data, sort_keys=False))
+    assert run_handoff(run, target).exit_code == 0
+    after = yaml.safe_load(config.read_text())["operations"]["apply"]["guidance"]
+    assert after == [*earlier, *drafted]
+    run_handoff(run, target)
+    assert yaml.safe_load(config.read_text())["operations"]["apply"]["guidance"] == after

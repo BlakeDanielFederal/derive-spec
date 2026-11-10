@@ -91,6 +91,10 @@ APPLY_GUIDANCE = [
     "For each key of a legacy-port change, before writing implementation code, write the tests its "
     "tests/test-plan.md rows name and run them red; after implementing, record each row green with the "
     "exact command that passed. A row counts only as green or n/a with a proof command.",
+    # add-drafted-acts-and-extraction-guards (D7, D14): drafted acts need no action in act.py
+    "A key with a drafted act in the parity/acts.json of its change needs no action in act.py: the harness "
+    "performs the drafted steps itself. To act by hand for such a key, list it in OVERRIDES in act.py. "
+    "Correct a wrong drafted act in parity/acts.json, then run the harness again.",
 ]
 ARCHIVE_GUIDANCE = [
     "Archive a legacy-port change only when ds2 parity status . reports no missing verdict for it.",
