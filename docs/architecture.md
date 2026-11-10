@@ -216,10 +216,10 @@ flowchart LR
     HP --> FX["fix-review-findings<br/>change 10 — APPLIED & ARCHIVED<br/>7 new main specs · ~68 review bugs"]
     FX --> TF["add-test-first-port-closure<br/>change 11 — APPLIED & ARCHIVED<br/>openspec/specs/test-plan-ledger (new) · legacy-port v2 (test-plan + verify artifacts) · closed = verdicts + proven rows · legacyCommit · anchors"]
     TF --> TR["trim-redundant-extraction-checks<br/>change 12 — APPLIED & ARCHIVED<br/>rule-extraction + runner-calls + run-report + run-lifecycle (merged deltas) · one compliance call · fidelity for survivors · cited lines embedded · repairs journaled"]
-    TR -.-> LR["add-legacy-reference-in-specs<br/>APPLIED (branch add-legacy-reference-in-specs)<br/>change-drafting + handoff-reconciliation + legacy-port-schema (deltas) · **Legacy**: line per key · W_SPEC_CITATION_DRIFT · citation-only fix not a stale spec"]
+    TR -.-> LR["add-legacy-reference-in-specs<br/>APPLIED & ARCHIVED (branch add-legacy-reference-in-specs, PR into main)<br/>change-drafting + handoff-reconciliation + legacy-port-schema (merged deltas) · **Legacy**: line per key · W_SPEC_CITATION_DRIFT · citation-only fix not a stale spec"]
 ```
 
-### Legacy reference lines in specs (applied — branch `add-legacy-reference-in-specs`)
+### Legacy reference lines in specs (applied and archived — branch `add-legacy-reference-in-specs`, merged by PR)
 
 Each drafted requirement gains one `**Legacy**:` line per key (citation, anchor,
 other sightings), written by ds2 from the catalog after the specs call returns.
