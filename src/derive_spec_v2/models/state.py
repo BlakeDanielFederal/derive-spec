@@ -78,6 +78,13 @@ class ProposeStageState(BaseModel):
     outOfScope: list[str] = Field(default_factory=list)
 
 
+class ActsState(BaseModel):
+    """What the newest `ds2 acts draft` stored (additive; not a pipeline stage)."""
+
+    status: Literal["pending", "partial", "done"] = "pending"
+    counts: dict[str, int] = Field(default_factory=dict)
+
+
 class InvocationRecord(BaseModel):
     """One stage command over the run (additive): what ran, when, the runner calls it
     spent (journal replays are free), and the findings it reported — PIPELINE_REPORT.md
@@ -109,6 +116,7 @@ class RunStateDoc(BaseModel):
     extract: ExtractStageState = Field(default_factory=ExtractStageState)
     group: GroupStageState = Field(default_factory=GroupStageState)
     propose: ProposeStageState = Field(default_factory=ProposeStageState)
+    acts: ActsState = Field(default_factory=ActsState)  # additive
     openItems: list[str] = Field(default_factory=list)
     findings: list[dict[str, str | None]] = Field(default_factory=list)  # never written; see invocations
     calls: int = 0  # every runner call the run's stage invocations spent (additive)

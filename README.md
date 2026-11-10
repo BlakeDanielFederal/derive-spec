@@ -127,6 +127,7 @@ ds2 version             print the version
 
 ds2 tracker init|build|health|watch      estate coverage across runs (see below)
 ds2 packet build|ingest|status|set       optional product steering: keep/change/skip per rule
+ds2 acts draft <output>                  optional: the runner drafts each rule's act as data
 ds2 parity prepare|record|status         acceptance evidence, recorded verdicts, the INDEX
 ds2 handoff export <run> --into <target> deliver a finished run into the target repo
 ds2 handoff check <run|target>           classify every edit in the target against the run
@@ -299,6 +300,75 @@ proposed names each group's `--redraft` command (`W_CARRY_AFTER_PROPOSE`). Parit
 verdicts are not carried: they witnessed the old port's code. The match table
 lives in `<run>/.derive-spec/carry.json`, so later packet builds reuse it without
 the flag.
+
+## Drafted acts and legacy evidence (optional, after extract)
+
+The parity harness compares the legacy system with the port. It never asks whether
+legacy does what a rule says, or whether the action it ran reached the code the rule
+cites. Both questions need the same input: the rule's **act**, the requests that make
+the system show the behavior. `ds2 acts draft` has the runner draft that act as data,
+once, for every confirmed rule. It is a command of its own: `ds2 run`, `extract`,
+`group`, `propose` and `resume` never draft acts, and a run without acts behaves as
+it always has.
+
+```bash
+uv run ds2 acts draft derived-specs/<system>    # one read-only call per 6 rules, journaled
+```
+
+It needs a completed extraction (`E_EXTRACT_PARTIAL` otherwise), uses the run's
+recorded runner and model unless `-r`/`-m` is given, and records its invocation like a
+stage command. Repeating it over an unchanged catalog replays the journal and spends
+nothing. When the runner goes away it exits 2, keeps the acts already answered, and
+the same command finishes the rest.
+
+An act is data, never code:
+
+```json
+{"key": "RULE-018",
+ "steps": [
+  {"id": "owner", "method": "POST", "path": "/api/users",
+   "json": {"user": {"username": "r018", "email": "r018@parity.local", "password": "Parity-Passw0rd!"}},
+   "capture": {"token": "body.user.token"}},
+  {"id": "by_email", "method": "POST", "path": "/api/users",
+   "json": {"user": {"username": "r018b", "email": "r018@parity.local", "password": "x"}},
+   "compare": true}],
+ "expect": [{"at": "by_email.status", "op": "equals", "value": 422}],
+ "mutation": {"file": "conduit/user/views.py", "line": 42, "before": "is not None", "after": "is None"}}
+```
+
+- **steps** (1–12): `id`, `method`, `path`, optional `json` or `body`, `headers`,
+  `capture`, and `compare: true` on the responses the rule is about. A capture takes
+  `status`, `body.<dotted path>` or `headers.<name>` from the step's response; a later
+  step uses it as `{{name}}` in its path, a header, or any string in its JSON body.
+- **expect** (up to 8): the rule's THEN as checks over the act's own outcome —
+  `<step>.status`, `<step>.body.<path>`, `<step>.headers.<name>` or `state.<path>`,
+  with `equals`, `in`, `exists`, `absent` or `contains`.
+- **params** and **cases** (up to 6): values the steps use as `{{name}}`, and drafted
+  input cases at the boundaries of the rule's conditions and for the card's edge
+  cases, each with its own `expect`. A JSON value that is exactly `"{{name}}"` takes
+  the parameter's JSON type. Cases are drafted and fixed, never randomly generated.
+- **mutation**: one exact text replacement on one cited line that reverses the rule's
+  condition, or `noMutationReason` when the lines hold no condition.
+- **hand**: a one-line reason when the behavior cannot be triggered by HTTP alone (a
+  forged token, a direct database row). The entry then has no steps and the rule keeps
+  a hand-written act (`W_ACT_HAND`).
+
+ds2 checks every drafted value before it stores anything, one act at a time:
+
+| Check | When it fails |
+|---|---|
+| every `path` starts with `/`, not `//`, and holds no scheme, host, backslash or control character; the stored act is at most 16 KB | the act is not stored: `W_ACT_REJECTED` |
+| the mutation's file is inside the legacy root, its line is in the rule's citation or another sighting, `before` occurs exactly once on that line, `after` differs | the mutation is dropped, the act kept: `W_ACT_MUTANT_DROPPED` |
+| the reply holds an act for the rule (and the call returned a valid reply within budget) | no entry: `W_ACT_MISSING` |
+
+The command writes `analysis/acts.json` (the run's store, regenerated whole from the
+journal on every draft, so a hand edit of it does not survive), the run-level check
+set `analysis/legacy-check/parity/{scenarios.json, acts.json, seed.sql}` (every
+confirmed rule, shaped like a change's parity directory, so the checks below run
+before any change exists), and the `http` harness set under `.derive-spec/parity/`.
+Drafted acts are HTTP acts: a workspace that declares `parity.interface: state` keeps
+its harness set (`W_ACTS_IGNORED`). `acts.batch_size` (default 6, 1–16) sets the rules
+per call.
 
 ## Parity and implementation order (after propose)
 
@@ -677,6 +747,8 @@ extract:
   referee_batch_size: 6 # rules per referee call (1 = one-call-per-rule fidelity)
   max_rounds: 2         # lens-mode rounds on tiny estates (max 8)
   module_pattern: ""    # slice the estate (the --pattern flag)
+acts:
+  batch_size: 6         # rules per act-drafting call, `ds2 acts draft` (max 16)
 budgets:
   max_calls: 600
   max_cost_usd: null    # enforced where the runner reports cost (claude)

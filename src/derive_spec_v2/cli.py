@@ -759,6 +759,76 @@ def handoff_check(
 
 # -- the packet command group (optional steering; zero runner calls) --------
 
+acts_app = typer.Typer(help="Drafted acts and legacy evidence: a rule's act as data, run on legacy alone.")
+app.add_typer(acts_app, name="acts")
+
+
+@acts_app.command("draft")
+def acts_draft(
+    output: Path = typer.Argument(..., help="run output directory with a completed extraction"),
+    runner: str | None = RunnerOpt,
+    model: str | None = ModelOpt,
+    config: Path | None = ConfigOpt,
+    json_output: bool = JsonOpt,
+) -> None:
+    """Draft each confirmed rule's act as data (optional; never part of `ds2 run`)."""
+    from derive_spec_v2.acts.pipeline import run_draft
+    from derive_spec_v2.group import partial_finding
+
+    out = Path(output).expanduser().resolve()
+    _require_state(out, as_json=json_output)
+    catalog = _run_catalog(out)
+    if catalog is None:
+        _setup_error(
+            "E_CONFIG",
+            f"no readable catalog in {out}; `ds2 acts draft` needs a completed extraction",
+            as_json=json_output,
+        )
+    if (partial := partial_finding(catalog, out)) is not None:  # before any call, before any write
+        _emit({"output": str(out)}, [partial], as_json=json_output, exit_code=2)
+    cfg, _src, out, journal, budgets, state, findings, _moved = _prepare(
+        source=None,
+        output=out,
+        config_path=config,
+        runner=runner,
+        model=model,
+        target_stack=None,
+        target_architecture=None,
+        resume=True,
+        force=False,
+        json_output=json_output,
+    )
+    runner_obj = _runner_for(cfg, as_json=json_output)
+    store = StateStore(out)
+    outcome = run_draft(
+        source=Path(state.source),
+        output_dir=out,
+        cfg=cfg,
+        runner=runner_obj,
+        journal=journal,
+        budgets=budgets,
+        state=state,
+        catalog=catalog,
+    )
+    findings.extend(outcome.findings)
+    payload: dict[str, Any] = {**outcome.counts, "written": [str(path) for path in outcome.written]}
+    exit_code = 1 if findings else 0
+    if (stop := outcome.stopped) is not None:
+        remedy = "raise runner.timeout_s" if stop.code == "E_RUNNER_TIMEOUT" else "fix the runner"
+        findings.append(
+            error(
+                stop.code,
+                f"{stop.detail} — stopped with nothing journaled for this call; the acts already "
+                f"answered were written; {remedy}, then `ds2 acts draft {out}`",
+                element=stop.label or None,
+            )
+        )
+        payload["stopped"] = "runner unavailable"
+        exit_code = 2
+    _record_invocation(state, "acts draft", budgets, findings, store)
+    _emit(payload, findings, as_json=json_output, exit_code=exit_code)
+
+
 packet_app = typer.Typer(help="Optional product steering: keep/change/skip per rule, recorded and followed.")
 app.add_typer(packet_app, name="packet")
 

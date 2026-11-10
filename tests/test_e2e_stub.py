@@ -145,6 +145,9 @@ def test_full_run_end_to_end(tmp_path: Path, monkeypatch) -> None:  # type: igno
 
     # source untouched
     assert snapshot_files(FIXTURE) == before
+    # a full run drafts no acts (add-drafted-acts-and-extraction-guards D1)
+    assert not any(call.template == "draft_acts" for call in stub.calls)
+    assert not (output / "analysis" / "acts.json").exists()
 
     # stage A artifacts
     analysis = output / "analysis"

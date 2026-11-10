@@ -45,6 +45,11 @@ extract:
   # (the --pattern flag); empty = the whole estate
   module_pattern: ""
 
+acts:
+  # rules per act-drafting call (`ds2 acts draft`, optional and never part of
+  # `ds2 run`); each card carries its cited lines, as the referee's do (max 16)
+  batch_size: 6
+
 budgets:
   # total runner calls for one run; work that does not fit is skipped and
   # reported as coverage gaps, never silently dropped
