@@ -24,7 +24,7 @@ Measured on the Go rig: 73 acts, 70 straight-line, all HTTP, built from seven he
 
 **Non-Goals:**
 - Proving a guard result is right. Guards flag acts for a person to look at.
-- Coverage of rules that were never extracted (see proposal — Out of scope).
+- Finding missed rules automatically. The inventory shows where to look; a person or a later re-mine decides.
 - Any change to existing prompts, call keys, or the verdict rule.
 
 ## Decisions
@@ -122,7 +122,7 @@ Rejected: stamping a hash at prepare — an act edited in a target would keep it
 
 `W_LEGACY_CONTRADICTS`, `W_ACT_BROKEN`, `W_ACT_UNREACHED`, `W_ACT_SURVIVED`, `W_EVIDENCE_STALE`, `W_EVIDENCE_MISSING` appear in `acts status`; the first five also in `parity status`. `closed` is unchanged.
 
-Rejected (for now): `closed` requiring clean guards — a surviving mutant may be equivalent, a trace adapter may be coarse, and existing rigs have no evidence at all; gating would reopen every closed change. See Open Questions.
+Rejected: `closed` requiring clean guards — a surviving mutant may be equivalent, a trace adapter may be coarse, and existing rigs have no evidence at all; gating would reopen every closed change. Confirmed by the user 2026-11-09 (warn only), together with D4 (drafted checks, no judge) and D9 (one model-drafted mutation).
 
 ### D14 — Acts travel with the change; the target's copy is the operator's
 
@@ -132,6 +132,42 @@ Rejected (for now): `closed` requiring clean guards — a surviving mutant may b
 
 Rejected: re-exporting acts on every handoff — exported changes are write-once, and the target is where a wrong act gets fixed.
 
+### D16 — Input cases are drafted parameter sets, run in every mode
+
+An act may declare `params` (name → default) and `cases` (≤ 6: `id`, `why`, `params`, `expect`). Parameters use the capture syntax `{{name}}`; a JSON value that is exactly one reference takes the parameter's type. The harness runs the default and each case, seeding before each. Parity: any case difference is a scenario difference (the reason names the case); checks and deliberate-difference functions get `outcome["cases"][id]` beside the unchanged `responses` / `state`. Legacy check: worst result wins. Coverage: union. Mutation: killed if any run differs. `--no-cases` runs the default only.
+
+Rejected: random generation — not reproducible, so a verdict could not be tied to a hash, and shrinking needs a property the rule card does not state. Rejected: cases as separate scenarios — keys, verdicts, ledger rows and acceptance entries are all per rule.
+
+### D17 — The inventory is deterministic and outside the pipeline
+
+`ds2 sites build <run>` walks the files the run mined (`modules.json`, or the catalog's `progress.minedFiles`) and writes `analysis/sites.json`. It refuses a partial catalog and a legacy tree whose fingerprint differs from `state.sourceSnapshot` (`same_source()`), because line numbers must be the ones citations use. Zero calls, no journal entry, no prompt.
+
+Rejected: asking the model to list sites — the point is a denominator the model did not produce. Rejected: building it inside extract — it would add work and a failure mode to every run and could not be rebuilt after a pattern change without touching the stage.
+
+### D18 — Finders: Python by syntax tree, other languages by line patterns, projects by config
+
+Python files that parse use the stdlib `ast` (if/elif/while/conditional expression/match case/assert → `branch`; raise → `raise`; route-shaped decorators → `route`). Shipped line patterns cover COBOL, Java, C#, JavaScript/TypeScript and Go, and Python that does not parse (Python 2). `sites.patterns` adds project patterns of any kind, which is the only source of `write` sites. Each site names its finder (`ast`, `pattern`, `config`); files with no finder are counted and warned.
+
+Rejected: a parser per language (tree-sitter and grammars) — a native dependency for a pipeline that is stdlib plus pydantic today. Rejected: patterns only — Python is the estate we can measure, and a regex cannot tell a commented-out branch from a live one. Rejected: shipped write detection — it needs framework knowledge (ORM, raw SQL, file IO) ds2 does not have.
+
+### D19 — A site is cited, dismissed by a selector, or open
+
+Cited = the line lies in a confirmed rule's citation or also-cited range (`reconcile.citation_ranges`). Dismissals are recorded against a selector (site id, file, or `file:a-b`) with a required note, in `.derive-spec/site-dispositions.json` (append-only, newest per selector wins; unreadable → `UnreadableStoreError`). Selectors are re-applied to every rebuilt inventory; one covering nothing warns `W_SITES_STALE_SELECTOR`.
+
+Rejected: dispositions per site id only — the Flask run has 101 uncited lines in one plumbing file; nobody dismisses those one at a time. Rejected: reusing the packet store — its ids are rule ids and its vocabulary (keep/change/skip) is about rules.
+
+### D20 — The report and status read the stores at render time
+
+`render_report` gains optional `acts=` and `sites=` summaries computed by the CLI from the stores (as `by_template=` is today); absent stores add no section. `ds2 status` carries the same blocks.
+
+Rejected: copying counts into `state.json` on every record — `acts record` and `sites set` would then have to rewrite run state, and a re-rendered report would show stale counts.
+
+### D21 — The tracker gets columns, not a rung
+
+The ladder gives each file its highest rung. Evidence is optional and independent of grouping and proposing, so a `witnessed` rung anywhere in the order would either hide behind later rungs or make every existing home look like it regressed. Witnessed (`holds` / rules with an act) and Sites (open / sites) are columns beside Parity; items carry `legacyEvidence` and `sites` in their extensible key set, joined per `<run-dir>:<key>` with the currency rule from D12. Sites come from the newest included run with an inventory and are cited by any included run's confirmed rules. Unreadable stores skip their columns only, through the existing `_skip()` path as lasting (not torn).
+
+Rejected: an eighth rung (the option as I first worded it) — for the reason above; the user-visible intent, evidence in the tracker, is kept.
+
 ### D15 — Compatibility
 
 Additive:
@@ -139,6 +175,9 @@ Additive:
 - New state field `acts`, new config block `acts`, new findings codes, new `ds2 acts` group.
 - New adapters `trace.py`, `mutate.py`; absent files are written into any set.
 - `parity status` gains `evidence` only when a store exists.
+- `analysis/sites.json`, `.derive-spec/site-dispositions.json`, the `ds2 sites` group, config `sites.patterns`.
+- Report sections and status blocks appear only when their store exists.
+- STATUS.md gains two columns and `tracker.json` two item keys; a home with no acts or inventories shows `-` and identical rung counts. `docs/tracker-live.html` is updated to show the columns and tolerates their absence.
 
 Changes for existing workspaces:
 - Harness and `act.py` templates change, so an untouched set is replaced on the next prepare (new `SHIPPED_DIGESTS` entries; none removed). An edited set is kept whole with `W_PARITY_HARNESS_KEPT`, as today — it cannot run drafted acts or the evidence modes until moved aside.
@@ -158,15 +197,20 @@ Nothing migrates. Rollback is deleting the new files.
 - [Evidence reasons quote legacy data] → cut to 200 characters, stored only in the run directory (never pushed), never rendered into a prompt.
 - [Legacy reloads are slow] → mutation is its own flag; `--scenario KEY` already narrows a run.
 - [Shared state between scenarios distorts a mutation baseline] → the harness re-seeds before each act run, as it does today.
+- [Pattern finders miss or invent sites in non-Python code] → each site names its finder; totals are reported per finder; the inventory is a lower bound there and exact only for parsed Python.
+- [A large estate yields thousands of open sites] → file and range selectors, per-file ordering, `--file`, and a 50-site default listing.
+- [A cited range that is too wide marks unrelated branches cited] → accepted; the coverage and mutation guards are the check on whether a rule's act exercises its range.
+- [Cases multiply harness time] → at most six per act, `--no-cases`, and mutation stays opt-in.
 - [Acts for rules later dispositioned `skip`] → drafted anyway; legacy behavior exists whatever the port decides.
 
 ## Migration Plan
 
 1. Ship; existing runs see no difference until `ds2 acts draft` is run.
 2. For a run: `ds2 acts draft <run>` → fill `align.py` (and `trace.py`, `mutate.py` for the guards) → `harness.py analysis/legacy-check --legacy-only [--coverage] [--mutants] | ds2 acts record --stdin <run>` → `ds2 acts status <run>`.
-3. Rigs with an edited harness set keep working as they are; adopting drafted acts means moving the set aside and preparing again.
+3. For the inventory: `ds2 sites build <run>` → `ds2 sites status <run>` → dismiss plumbing with `ds2 sites set`; what stays open is the list to read.
+4. Rigs with an edited harness set keep working as they are; adopting drafted acts means moving the set aside and preparing again.
 
 ## Open Questions
 
-- Should a later change let `closed` require no `missed` and no `survived` for a change's keys, once real rigs have evidence?
 - What does one drafting call cost on the Flask runs? Unknown until a live run; the batch size is configurable.
+- Which shipped line patterns earn their keep outside Python? To be judged on the first non-Python estate.

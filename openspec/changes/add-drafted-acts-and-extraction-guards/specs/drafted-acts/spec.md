@@ -49,6 +49,17 @@ A drafted act SHALL carry up to 8 expectations that restate the rule's THEN as c
 - **WHEN** RULE-018's THEN says a duplicate email is rejected with 422, and its act flags step `by_email`
 - **THEN** the stored act holds an expectation at `by_email.status` with operator `equals` and value 422
 
+### Requirement: An act carries input cases
+A drafted act SHALL be able to declare named parameters with default values, used in its steps by name, and up to 6 cases, each with an id unique in the act, a one-line reason, values for some of those parameters, and its own expectations. The runner SHALL be asked for cases at the boundaries of the rule's conditions and for each of the card's edge cases. A JSON value that is exactly one parameter reference SHALL take the parameter's JSON type. Cases SHALL be drafted, not randomly generated.
+
+#### Scenario: A length limit gets its boundary cases
+- **WHEN** RULE-031 says a title longer than 100 characters is rejected, and its act posts `{"title": "{{title}}"}`
+- **THEN** the stored act holds cases with a 100-character and a 101-character `title`, the first expecting status 201 and the second 422
+
+#### Scenario: A numeric parameter stays a number
+- **WHEN** a step's JSON holds `"limit": "{{limit}}"` and a case sets `limit` to 0
+- **THEN** the request performed for that case carries `"limit": 0`
+
 ### Requirement: An act names one mutation of its cited lines
 A drafted act SHALL carry at most one mutation: a file, a line number, the exact text to replace on that line, and its replacement, chosen so that the rule's condition is reversed or removed. A rule with no condition to mutate SHALL carry no mutation and a one-line reason.
 

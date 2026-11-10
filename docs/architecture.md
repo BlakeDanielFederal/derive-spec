@@ -216,7 +216,7 @@ flowchart LR
     HP --> FX["fix-review-findings<br/>change 10 — APPLIED & ARCHIVED<br/>7 new main specs · ~68 review bugs"]
     FX --> TF["add-test-first-port-closure<br/>change 11 — APPLIED & ARCHIVED<br/>openspec/specs/test-plan-ledger (new) · legacy-port v2 (test-plan + verify artifacts) · closed = verdicts + proven rows · legacyCommit · anchors"]
     TF --> TR["trim-redundant-extraction-checks<br/>change 12 — APPLIED & ARCHIVED<br/>rule-extraction + runner-calls + run-report + run-lifecycle (merged deltas) · one compliance call · fidelity for survivors · cited lines embedded · repairs journaled"]
-    TR -.-> DA["add-drafted-acts-and-extraction-guards<br/>PROPOSED (branch add-drafted-acts-and-extraction-guards)<br/>drafted-acts + legacy-evidence (new) · parity-harness + target-handoff (deltas) · acts as data · legacy-only check · coverage and mutation guards"]
+    TR -.-> DA["add-drafted-acts-and-extraction-guards<br/>PROPOSED (branch add-drafted-acts-and-extraction-guards)<br/>drafted-acts + legacy-evidence + decision-site-inventory (new) · parity-harness, target-handoff, run-report, extraction-tracker, tracker-inventory (deltas) · acts as data with input cases · legacy-only check · coverage and mutation guards · decision sites cited / not-a-rule / open"]
 ```
 
 ### Live extraction tracking (applied — change 5)

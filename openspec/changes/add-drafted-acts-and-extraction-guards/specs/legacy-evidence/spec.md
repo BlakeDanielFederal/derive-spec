@@ -24,6 +24,17 @@ Under `--legacy-only` the harness SHALL evaluate each expectation of a drafted a
 - **WHEN** an act's second step uses `{{token}}` and the first step's response has no `body.user.token`
 - **THEN** the entry has result `broken` and a reason naming the capture `token`
 
+### Requirement: Every case of an act is run
+In every evidence mode the harness SHALL run the act once with its default parameters and once per case, seeding before each. The `legacy` entry SHALL carry a result per case and one overall result: `broken` if any is, else `contradicts` if any is, else `holds` if any is, else `unchecked`. The `coverage` entry SHALL hold the union of lines over all of them, and a mutant SHALL be `killed` when the outcome of the default run or of any case differs.
+
+#### Scenario: Only the boundary case contradicts
+- **WHEN** RULE-031's default run and its 100-character case hold, and its 101-character case expects 422 and legacy answers 201
+- **THEN** the entry for RULE-031 is `contradicts`, naming the 101-character case, its expectation, 422 and 201
+
+#### Scenario: A case kills the mutant
+- **WHEN** a mutant leaves the default run's outcome equal and changes the 101-character case's status
+- **THEN** the `mutation` entry is `killed`
+
 ### Requirement: The coverage guard reports the lines an act ran
 With `--coverage` the harness SHALL call the trace adapter before and after each act on legacy and emit a `coverage` entry holding, per legacy file the rule cites, the line numbers the adapter reports executed during that act. A trace adapter that is not filled in SHALL be a setup error.
 

@@ -35,6 +35,17 @@ For a scenario whose key has a drafted act with steps in `<dir>/parity/acts.json
 - **WHEN** an act captures `token` from its first step and uses it in its second
 - **THEN** the second step on the modernized system carries the token the modernized system issued
 
+### Requirement: A verdict covers every case of a drafted act
+For a drafted act with cases the harness SHALL perform the default run and every case on both systems, seeding both before each, and SHALL treat a difference in any case as a difference of the scenario: `same` only when the default run and every case match, and a `failed` reason SHALL name the first differing case. The rule's check and deliberate-difference functions SHALL receive each case's outcome beside the default one, under the case's id. `--no-cases` SHALL perform the default run only.
+
+#### Scenario: The port differs only at the boundary
+- **WHEN** both systems answer alike for RULE-031's default run and 100-character case, and the port accepts the 101-character title that legacy rejects
+- **THEN** the verdict is `failed` with a reason naming the 101-character case and the differing status
+
+#### Scenario: Cases can be skipped
+- **WHEN** the harness runs with `--no-cases`
+- **THEN** each drafted act is performed once per system and the verdict rests on the default run
+
 ### Requirement: A hand-written act takes precedence
 A key the action adapter lists in `OVERRIDES` SHALL be performed by the adapter even when a drafted act exists for it. A key with no drafted act, or whose stored entry has no steps, SHALL be performed by the adapter as today.
 
