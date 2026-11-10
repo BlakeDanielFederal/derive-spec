@@ -216,7 +216,7 @@ flowchart LR
     HP --> FX["fix-review-findings<br/>change 10 — APPLIED & ARCHIVED<br/>7 new main specs · ~68 review bugs"]
     FX --> TF["add-test-first-port-closure<br/>change 11 — APPLIED & ARCHIVED<br/>openspec/specs/test-plan-ledger (new) · legacy-port v2 (test-plan + verify artifacts) · closed = verdicts + proven rows · legacyCommit · anchors"]
     TF --> TR["trim-redundant-extraction-checks<br/>change 12 — APPLIED & ARCHIVED<br/>rule-extraction + runner-calls + run-report + run-lifecycle (merged deltas) · one compliance call · fidelity for survivors · cited lines embedded · repairs journaled"]
-    TR -.-> DA["add-drafted-acts-and-extraction-guards<br/>APPLIED (branch add-drafted-acts-and-extraction-guards, not archived)<br/>drafted-acts + legacy-evidence + decision-site-inventory (new) · parity-harness, target-handoff, run-report, extraction-tracker, tracker-inventory (deltas) · acts as data with input cases · legacy-only check · coverage and mutation guards · decision sites cited / not-a-rule / open"]
+    TR --> DA["add-drafted-acts-and-extraction-guards<br/>change 13 — APPLIED & ARCHIVED<br/>drafted-acts + legacy-evidence + decision-site-inventory (new) · parity-harness, target-handoff, run-report, extraction-tracker, tracker-inventory, legacy-port-schema, implementation-order (merged deltas) · acts as data with input cases · legacy-only check · coverage and mutation guards · decision sites · the port loop checks legacy first"]
 ```
 
 ### Live extraction tracking (applied — change 5)
@@ -594,7 +594,7 @@ stopped mid-panel warns `W_PANEL_REKEYED` once and re-runs it. Decisions D1–D1
 archived change.
 
 
-### Drafted acts, legacy evidence and the site inventory (applied — add-drafted-acts-and-extraction-guards)
+### Drafted acts, legacy evidence and the site inventory (applied and archived — change 13)
 
 The parity harness executes one edge of the triangle rule ↔ legacy ↔ port: legacy against
 the port. It never asks whether legacy does what a rule says, whether an act reached the
@@ -679,4 +679,4 @@ flowchart LR
   `broken`/`missed` send the agent to fix the act. `parity_status` skips a change with a
   current `contradicts` as `next` and lists it under `held`; `closed` is untouched.
 
-Decisions D1–D23 in the change's `design.md`.
+Decisions D1–D24 in the archived change (`openspec/changes/archive/2026-11-10-add-drafted-acts-and-extraction-guards/design.md`).
