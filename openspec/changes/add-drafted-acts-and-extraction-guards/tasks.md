@@ -93,9 +93,9 @@
 
 ## 12. Integration
 
-- [ ] 12.1 Add a stub end-to-end test: extract → `sites build` and `sites status` → `acts draft` → legacy-only harness against a local server with a fake trace adapter and a reloadable source file → `acts record` → `acts status`, then group → propose → `parity prepare` → the same evidence still current, the report holding both new sections, and a tracker build showing both columns; verify it passes with no AI CLI and no network beyond localhost.
-- [ ] 12.2 Update `docs/architecture.md` (an acts-and-evidence diagram: card → act → legacy-only, coverage, mutation, parity; a sites diagram: mined files → finders → cited / not-a-rule / open; the roadmap node) and render-check the Mermaid; verify the diagrams name every new file and command.
-- [ ] 12.3 Green gate: `uv run pytest -q && uv run ruff check && openspec validate add-drafted-acts-and-extraction-guards --strict`.
+- [x] 12.1 Add a stub end-to-end test: extract → `sites build` and `sites status` → `acts draft` → legacy-only harness against a local server with a fake trace adapter and a reloadable source file → `acts record` → `acts status`, then group → propose → `parity prepare` → the same evidence still current, the report holding both new sections, and a tracker build showing both columns; verify it passes with no AI CLI and no network beyond localhost.
+- [x] 12.2 Update `docs/architecture.md` (an acts-and-evidence diagram: card → act → legacy-only, coverage, mutation, parity; a sites diagram: mined files → finders → cited / not-a-rule / open; the roadmap node) and render-check the Mermaid; verify the diagrams name every new file and command.
+- [x] 12.3 Green gate: `uv run pytest -q && uv run ruff check && openspec validate add-drafted-acts-and-extraction-guards --strict`.
 
 ## Workflow follow-up
 

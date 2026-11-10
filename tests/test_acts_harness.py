@@ -157,14 +157,7 @@ class Apps:
             server.server_close()
 
 
-@pytest.fixture
-def apps(tmp_path, monkeypatch):  # noqa: ANN001, ANN201
-    made = Apps(tmp_path)
-    monkeypatch.setenv("DS2_PARITY_LEGACY_URL", made.url("legacy"))
-    monkeypatch.setenv("DS2_PARITY_MODERN_URL", made.url("modernized"))
-    monkeypatch.delenv("DS2_PARITY_LEGACY_SRC", raising=False)
-    yield made
-    made.close()
+# the `apps` fixture (both systems, their URLs in the environment) lives in conftest.py
 
 
 WIRED = {

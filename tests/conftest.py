@@ -217,3 +217,17 @@ def port_order(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) 
         found = module.discover_port_changes
         monkeypatch.setattr(module, "discover_port_changes", lambda target: found(target)[::-1])
     return str(request.param)
+
+
+@pytest.fixture
+def apps(tmp_path, monkeypatch):  # noqa: ANN001, ANN201
+    """Two local systems (legacy and modernized) serving the tiny app of
+    ``test_acts_harness``, with their URLs in the environment."""
+    from test_acts_harness import Apps
+
+    made = Apps(tmp_path)
+    monkeypatch.setenv("DS2_PARITY_LEGACY_URL", made.url("legacy"))
+    monkeypatch.setenv("DS2_PARITY_MODERN_URL", made.url("modernized"))
+    monkeypatch.delenv("DS2_PARITY_LEGACY_SRC", raising=False)
+    yield made
+    made.close()
