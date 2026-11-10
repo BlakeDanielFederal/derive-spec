@@ -829,6 +829,50 @@ def acts_draft(
     _emit(payload, findings, as_json=json_output, exit_code=exit_code)
 
 
+@acts_app.command("record")
+def acts_record(
+    output: Path = typer.Argument(..., help="run output directory, or its handed-off target"),
+    stdin: bool = StdinOpt,
+    json_output: bool = JsonOpt,
+) -> None:
+    """Validate harness evidence from stdin and record it (ds2 never runs the harness or legacy)."""
+    import sys
+
+    from derive_spec_v2.acts.evidence import load_context, record_evidence
+
+    ctx, findings = load_context(Path(output).expanduser().resolve())
+    if ctx is None:
+        _emit({"output": str(output)}, findings, as_json=json_output, exit_code=2)
+        return
+    recorded, findings = record_evidence(ctx, sys.stdin.read())
+    rejects = [f for f in findings if f.level == "error"]
+    _emit(
+        {"recorded": recorded, "rejected": len(rejects)},
+        findings,
+        as_json=json_output,
+        exit_code=2 if rejects else (1 if findings else 0),
+    )
+
+
+@acts_app.command("status")
+def acts_status_cmd(
+    output: Path = typer.Argument(..., help="run output directory, or its handed-off target"),
+    json_output: bool = JsonOpt,
+) -> None:
+    """Per rule: its act and its current legacy, coverage and mutation evidence (writes nothing)."""
+    from derive_spec_v2.acts.evidence import acts_status, load_context
+
+    ctx, findings = load_context(Path(output).expanduser().resolve())
+    if ctx is None:
+        _emit({"output": str(output)}, findings, as_json=json_output, exit_code=2)
+        return
+    status, status_findings = acts_status(ctx)
+    if status is None:
+        _emit({"output": str(output)}, status_findings, as_json=json_output, exit_code=2)
+        return
+    _emit(status, status_findings, as_json=json_output, exit_code=1 if status_findings else 0)
+
+
 packet_app = typer.Typer(help="Optional product steering: keep/change/skip per rule, recorded and followed.")
 app.add_typer(packet_app, name="packet")
 

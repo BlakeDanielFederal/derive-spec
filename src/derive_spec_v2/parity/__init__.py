@@ -882,6 +882,42 @@ def _ledger_report(
     return report, findings, None
 
 
+def _attach_evidence(
+    ctx: RunContext, per_change: list[dict[str, Any]]
+) -> tuple[list[Finding], Finding | None]:
+    """Add each change's ``evidence`` block (its rules by act kind and by current
+    legacy / coverage / mutation result) and return the guard warnings of the parity
+    set's rules — only when the run has an acts store or an evidence store, so a run
+    without either reports exactly as before. An unreadable store is returned as the
+    error to stop on, never read as "no evidence"."""
+    from derive_spec_v2.acts.evidence import (
+        evidence_findings,
+        evidence_totals,
+        load_context,
+        rule_evidence,
+    )
+    from derive_spec_v2.models.evidence import evidence_path
+
+    evidence_ctx, findings = load_context(ctx.target or ctx.output_dir)
+    if evidence_ctx is None:
+        return [], (findings[0] if findings else None)
+    if not evidence_ctx.has_acts_store and not evidence_path(ctx.output_dir).exists():
+        return [], None
+    try:
+        rows = {row.key: row for row in rule_evidence(evidence_ctx)}
+    except UnreadableStoreError as exc:
+        return [], exc.finding
+    listed: list[Any] = []
+    for entry in per_change:
+        keys = evidence_ctx.changes.get(entry["change"], [])
+        mine = [rows[key] for key in keys if key in rows]
+        totals = evidence_totals(mine)
+        totals.pop("rules")
+        entry["evidence"] = totals
+        listed.extend(mine)
+    return evidence_findings(listed, missing=False), None
+
+
 def parity_status(ctx: RunContext) -> tuple[dict[str, Any] | None, list[Finding]]:
     """Per gate-passed change: covered/missing verdicts; the first implementable. A
     handed-off run reports its target's E_HANDOFF_KEY findings, and a requirement key
@@ -956,6 +992,10 @@ def parity_status(ctx: RunContext) -> tuple[dict[str, Any] | None, list[Finding]
                 "closed": not missing and not stale and tests["open"] == 0,
             }
         )
+    # guard evidence beside the verdicts (warn only: `closed` is computed above, unchanged)
+    evidence_findings_found, unreadable_evidence = _attach_evidence(ctx, per_change)
+    if unreadable_evidence is not None:
+        return None, [unreadable_evidence]
     # first implementable: first in index order whose deps are all gate-passed
     order = [slug for tier in tiers for slug in tier if slug in passed]
     by_slug = {change.slug: change for change in changes}
@@ -968,7 +1008,7 @@ def parity_status(ctx: RunContext) -> tuple[dict[str, Any] | None, list[Finding]
         "changes": per_change,
         "next": next_change,
         "missing": total_missing,
-    }, pset.key_findings + missing_findings + ledger_findings
+    }, pset.key_findings + missing_findings + ledger_findings + evidence_findings_found
 
 
 __all__ = [

@@ -645,8 +645,8 @@ def test_an_act_that_never_reaches_its_file_reports_nothing(tmp_path, apps, monk
 
 
 def test_hand_written_acts_are_traced_too(tmp_path, apps, monkeypatch, capsys) -> None:  # noqa: ANN001
-    payload = repr(user("h"))
-    hand = f"def perform(client, side, scenario):\n    return [client.call('POST', '/api/users', json={payload})]\n"
+    call = f"client.call('POST', '/api/users', json={user('h')!r})"
+    hand = f"def perform(client, side, scenario):\n    return [{call}]\n"
     home, change = workspace(tmp_path, None, keys=("RULE-050",), adapters={"trace.py": TRACE, "act.py": hand})
     _, out, _ = run(home, [change, "--coverage"], monkeypatch, capsys)
     assert evidence(out, "coverage")["RULE-050"]["executed"] == {"app/rules.py": [TAKEN_LINE]}

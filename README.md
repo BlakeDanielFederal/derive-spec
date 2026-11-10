@@ -128,6 +128,7 @@ ds2 version             print the version
 ds2 tracker init|build|health|watch      estate coverage across runs (see below)
 ds2 packet build|ingest|status|set       optional product steering: keep/change/skip per rule
 ds2 acts draft <output>                  optional: the runner drafts each rule's act as data
+ds2 acts record|status <run|target>      evidence from running acts on legacy alone
 ds2 parity prepare|record|status         acceptance evidence, recorded verdicts, the INDEX
 ds2 handoff export <run> --into <target> deliver a finished run into the target repo
 ds2 handoff check <run|target>           classify every edit in the target against the run
@@ -402,6 +403,52 @@ stderr. Exit `0` nothing contradicts, is broken or survived · `1` something did
 entry is still printed) · `2` a setup error, nothing on stdout. `<dir>` may also be a
 change directory (`openspec/changes/<change-id>`) once changes exist; `--scenario KEY`
 and `--no-cases` narrow a run.
+
+### Recording and reading evidence
+
+ds2 records what the harness printed; it never runs the harness, starts legacy, or
+edits legacy files.
+
+```bash
+uv run ds2 acts record --stdin derived-specs/<system> < evidence.json
+uv run ds2 acts status derived-specs/<system>     # per rule: act, legacy, coverage, mutation
+```
+
+`acts record` validates every entry and appends the valid ones to
+`.derive-spec/evidence.json` (append-only; the newest record per rule and kind wins).
+An entry for a key the run does not have is `E_ACTS_UNKNOWN`; a kind outside
+`legacy` / `coverage` / `mutation`, or a result outside that kind's words, is
+`E_ACTS_VOCAB`. Either exits 2, and the other entries are still recorded. A store that
+exists and cannot be read is refused with `E_CONFIG` and never written over.
+
+Every entry carries the hash of the scenario and the hash of the act the harness ran
+(empty for a hand-written act). **Evidence counts only while both still match.** A
+re-drafted or edited act, or a rule whose Given/When/Then or citation changed, makes
+its evidence stale: `W_EVIDENCE_STALE`, and the kind counts as missing until the
+harness runs again.
+
+`acts status` lists every rule with its act (`drafted`, `hand` or `none`) and its
+current results, with totals, and warns:
+
+| Warning | When |
+|---|---|
+| `W_LEGACY_CONTRADICTS` | the legacy outcome contradicts an expectation drafted from the rule's THEN |
+| `W_ACT_BROKEN` | the act could not finish on legacy |
+| `W_ACT_UNREACHED` | the act executed none of its rule's cited lines |
+| `W_ACT_SURVIVED` | the act's outcome did not change under its rule's mutation |
+| `W_EVIDENCE_STALE` | recorded evidence witnessed a scenario or act that has since changed |
+| `W_EVIDENCE_MISSING` | rules with a drafted act lack a kind of current evidence (one warning, naming them) |
+
+It exits 1 when it warns and 0 otherwise; a run with no acts and no evidence is clean.
+Both commands accept a handed-off target and then work on the target's keys and the
+target's `parity/acts.json`. Once a run has an acts store or an evidence store,
+`ds2 parity status` adds an `evidence` block per change (its rules by act kind and by
+current result) and reports the first five warnings for that change's rules. **Guards
+warn; they do not gate:** `closed`, `missing` and `next` are computed as before.
+
+Reasons quote what legacy answered, cut to 200 characters per value. They are stored
+only in the run directory and shown only by these commands; no evidence ever enters a
+runner prompt.
 
 ## Parity and implementation order (after propose)
 
