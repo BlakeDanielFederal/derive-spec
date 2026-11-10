@@ -404,6 +404,50 @@ entry is still printed) · `2` a setup error, nothing on stdout. `<dir>` may als
 change directory (`openspec/changes/<change-id>`) once changes exist; `--scenario KEY`
 and `--no-cases` narrow a run.
 
+### The coverage guard: did the act reach the rule?
+
+A drafted act can look right and never execute the code its rule cites; so can a
+hand-written one. `--coverage` (which implies `--legacy-only`) asks a trace adapter
+which legacy lines ran during each act:
+
+```bash
+python .derive-spec/parity/harness.py analysis/legacy-check --coverage > evidence.json
+```
+
+Fill in `.derive-spec/parity/adapters/trace.py`: `start(side, scenario)` begins
+recording on the legacy system, and `stop(side, scenario)` returns
+`{file: [line numbers]}` for the lines that ran in between, each path relative to the
+legacy source root (the form citations use). How legacy records is yours. One way is
+a line tracer the legacy process switches on and off through a test-only endpoint,
+and an adapter that calls it:
+
+<!-- trace-adapter-example -->
+```python
+import json
+import os
+import urllib.request
+
+BASE = os.environ["DS2_PARITY_LEGACY_URL"]
+
+
+def start(side, scenario):
+    request = urllib.request.Request(BASE + "/__trace", data=b"", method="POST")
+    urllib.request.urlopen(request).read()
+
+
+def stop(side, scenario):
+    return json.loads(urllib.request.urlopen(BASE + "/__trace").read())
+```
+
+The harness keeps only the files the scenario's citation and other sightings name,
+takes the union over the default run and every case, and emits one `coverage` entry
+per scenario. An unfilled trace adapter is a setup error (exit 2). On
+`ds2 acts record`, ds2 resolves the rule's citation and stores `reached` when at least
+one executed line lies in the cited range, else `missed`, with the count of cited
+lines executed and the size of the range. Lines in the rule's other sightings are
+counted in the reason and do not decide. `missed` is the unambiguous failure: the act
+never got to the rule.
+
 ### Recording and reading evidence
 
 ds2 records what the harness printed; it never runs the harness, starts legacy, or

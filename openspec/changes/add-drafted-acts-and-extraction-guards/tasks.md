@@ -46,11 +46,11 @@
 
 ## 6. The coverage guard (D10)
 
-- [ ] 6.1 Add the `trace.py` stub (`start(side, scenario)`, `stop(side, scenario) -> {file: [lines]}`, raising until filled) to `ADAPTERS` and `SHIPPED_DIGESTS`; verify `install_harness` writes it into an edited set as an absent file and the untouched-set upgrade test.
-- [ ] 6.2 Add `--coverage` to the harness (implies `--legacy-only`; start and stop around each act; keep only files the scenario's citation and also-cited ranges name; one `coverage` entry per scenario with `executed`, the union over the default run and every case); an unfilled adapter is exit 2 with no evidence; verify tests with a JSON-file fake trace adapter, including the filtering of uncited files.
-- [ ] 6.3 In `record_evidence` resolve the rule's citation with `reconcile.citation_ranges` and store `reached` or `missed` with `hit` and `lines`; verify tests for lines inside the range, only outside it, an also-cited-only hit (`missed`, counted), and the `W_ACT_UNREACHED` warning in `acts status`.
-- [ ] 6.4 Document the trace adapter contract in README with one Python example using per-request line tracing; verify the example's adapter passes the harness test from 6.2.
-- [ ] 6.5 Green gate: `uv run pytest -q tests/test_parity_harness.py tests/test_parity_prepare.py tests/test_acts_*.py && uv run ruff check`.
+- [x] 6.1 Add the `trace.py` stub (`start(side, scenario)`, `stop(side, scenario) -> {file: [lines]}`, raising until filled) to `ADAPTERS` and `SHIPPED_DIGESTS`; verify `install_harness` writes it into an edited set as an absent file and the untouched-set upgrade test.
+- [x] 6.2 Add `--coverage` to the harness (implies `--legacy-only`; start and stop around each act; keep only files the scenario's citation and also-cited ranges name; one `coverage` entry per scenario with `executed`, the union over the default run and every case); an unfilled adapter is exit 2 with no evidence; verify tests with a JSON-file fake trace adapter, including the filtering of uncited files.
+- [x] 6.3 In `record_evidence` resolve the rule's citation with `reconcile.citation_ranges` and store `reached` or `missed` with `hit` and `lines`; verify tests for lines inside the range, only outside it, an also-cited-only hit (`missed`, counted), and the `W_ACT_UNREACHED` warning in `acts status`.
+- [x] 6.4 Document the trace adapter contract in README with one Python example using per-request line tracing; verify the example's adapter passes the harness test from 6.2.
+- [x] 6.5 Green gate: `uv run pytest -q tests/test_parity_harness.py tests/test_parity_prepare.py tests/test_acts_*.py && uv run ruff check`.
 
 ## 7. The mutation guard (D9)
 

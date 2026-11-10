@@ -811,3 +811,12 @@ def test_all_three_kinds_come_out_of_one_run(tmp_path, apps, monkeypatch, capsys
     ]
     # the mutated re-run is not traced into the coverage entry
     assert evidence(out, "coverage")["RULE-018"]["executed"] == {"app/rules.py": [TAKEN_LINE]}
+
+
+def test_the_readmes_trace_adapter_example_works(tmp_path, apps, monkeypatch, capsys) -> None:  # noqa: ANN001
+    readme = (Path(__file__).parent.parent / "README.md").read_text(encoding="utf-8")
+    example = readme.split("<!-- trace-adapter-example -->", 1)[1].split("```python\n", 1)[1].split("```", 1)[0]
+    home, change = workspace(tmp_path, [duplicate_act()], adapters={"trace.py": example})
+    code, out, err = run(home, [change, "--coverage"], monkeypatch, capsys)
+    assert code == 0, err
+    assert evidence(out, "coverage")["RULE-018"]["executed"] == {"app/rules.py": [TAKEN_LINE]}
