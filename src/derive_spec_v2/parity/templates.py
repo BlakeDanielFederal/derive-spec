@@ -25,6 +25,7 @@ outcomes; state: the database state alone).
 
 Run it from the workspace root, once per change:
     python .derive-spec/parity/harness.py openspec/changes/<change-id> [--scenario KEY] [--run-id ID]
+        [--no-cases] [--legacy-only] [--coverage] [--mutants]
 Under http, set DS2_PARITY_LEGACY_URL and DS2_PARITY_MODERN_URL to the base URLs
 of the legacy and the modernized system. The client never follows a redirect: a
 3xx answer is the response, as (status, {"location": <its Location header>}).
@@ -57,12 +58,41 @@ Verdicts go to stdout as {"verdicts": [...]}; pipe them to
 A summary goes to stderr. Exit 0: no verdict failed. 1: a verdict failed.
 2: a setup error (an unfilled seam, a missing or unreachable URL, an unreadable
 scenario or seed file, an adapter that raised); nothing is printed on stdout.
+
+Drafted acts (http only). When <dir>/parity/acts.json holds an act with steps
+for a scenario's key, the harness performs it instead of calling act.py: the
+steps in order through that system's client, {{name}} replaced by a parameter or
+by a value an earlier step captured, the responses of the steps flagged
+`compare` compared in step order. A key listed in act.py's OVERRIDES is still
+performed by perform(). An act with `cases` runs once with its default
+parameters and once per case, seeding before each; a difference in any case is
+a difference of the scenario (--no-cases runs the default only), and checks
+and deliberate functions find each case under outcome["cases"][<case id>]. A
+drafted act that cannot finish (a capture finds no value) gives `failed`.
+
+Evidence about legacy alone (<dir> is a change directory, or the run-level set
+analysis/legacy-check). Only DS2_PARITY_LEGACY_URL is needed:
+    --legacy-only  act on legacy only and check each drafted act's `expect`
+                   against the outcome: holds, contradicts, unchecked, broken
+    --coverage     also call trace.py around every act and report the lines of
+                   the scenario's cited files that ran
+    --mutants      also, per act with a `mutation`: replace that one line in the
+                   file under DS2_PARITY_LEGACY_SRC (a COPY of legacy), call
+                   mutate.py reload("legacy"), act again, restore the file and
+                   verify it: killed, survived, invalid
+        trace.py   start(side, scenario); stop(side, scenario) -> {file: [lines]}
+        mutate.py  reload(side): make the system serve its current source
+Evidence goes to stdout as {"evidence": [...]}; pipe it to
+    ds2 acts record --stdin <run-output>
+Exit 0: nothing contradicts, is broken, or survived. 1: something did. 2: a
+setup error; nothing is printed on stdout.
 """
 
 from __future__ import annotations
 
 import contextlib
 import datetime
+import hashlib
 import http.client
 import http.cookiejar
 import importlib.util
@@ -71,6 +101,7 @@ import os
 import re
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -80,7 +111,16 @@ SIDES = ("legacy", "modernized")
 URL_VARIABLES = {"legacy": "DS2_PARITY_LEGACY_URL", "modernized": "DS2_PARITY_MODERN_URL"}
 ADAPTERS = Path(__file__).resolve().parent / "adapters"
 TIMEOUT = 30
-USAGE = "usage: python harness.py <change-dir> [--scenario KEY] [--run-id ID]"
+USAGE = (
+    "usage: python harness.py <change-dir> [--scenario KEY] [--run-id ID] [--no-cases] "
+    "[--legacy-only] [--coverage] [--mutants]"
+)
+LEGACY_SRC_VARIABLE = "DS2_PARITY_LEGACY_SRC"
+REFERENCE = re.compile(r"\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}")
+LOCATION = re.compile(r"([^.\[\]]+)|\[(\d+)\]")
+CITED = re.compile(r"^(.*):\d+(?:-\d+)?$")
+OPERATORS = ("equals", "in", "exists", "absent", "contains")
+SEVERITY = ("broken", "contradicts", "holds", "unchecked")  # the worst result of an act's runs wins
 TIMESTAMP_KEYS = {"created_at", "updated_at", "createdat", "updatedat"}
 BCRYPT = re.compile(r"^\$2[aby]\$(\d{2})\$")
 JWT = re.compile(r"^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$")
@@ -88,6 +128,10 @@ JWT = re.compile(r"^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$")
 
 class SetupError(Exception):
     """The harness cannot produce verdicts: exit 2, nothing on stdout."""
+
+
+class ActBroken(Exception):
+    """A drafted act could not run to its end on one system."""
 
 
 class Response(NamedTuple):
@@ -265,7 +309,12 @@ class Seams:
     def __init__(self) -> None:
         if str(ADAPTERS) not in sys.path:
             sys.path.insert(0, str(ADAPTERS))  # an adapter may import its own helpers
-        self.perform = self._function("act.py", "perform")
+        act_module = _load("act.py", required=False)
+        self.perform = getattr(act_module, "perform", None) if act_module else None
+        overrides = getattr(act_module, "OVERRIDES", ()) if act_module else ()
+        if isinstance(overrides, str) or not isinstance(overrides, (set, frozenset, list, tuple, dict)):
+            raise SetupError("adapters/act.py: OVERRIDES must be a set of scenario keys")
+        self.overrides = {str(key) for key in overrides}
         self.align = self._function("align.py", "align")
         self.read = self._function("read_db.py", "read")
         self.checks = self._table("checks.py", "CHECKS")
@@ -312,8 +361,19 @@ def _judgment(filename: str, key: str, result: Any) -> tuple[bool, str]:
 # -- the loop ----------------------------------------------------------------
 
 
-def _parse(argv: list[str]) -> tuple[Path, str | None, str]:
+class Options(NamedTuple):
+    change_dir: Path
+    only: str | None
+    run_id: str
+    legacy_only: bool
+    coverage: bool
+    mutants: bool
+    cases: bool
+
+
+def _parse(argv: list[str]) -> Options:
     change_dir, only, run_id = None, None, "parity-local"
+    flags = {"--legacy-only": False, "--coverage": False, "--mutants": False, "--no-cases": False}
     items = iter(argv)
     for item in items:
         if item in ("--scenario", "--run-id"):
@@ -324,13 +384,17 @@ def _parse(argv: list[str]) -> tuple[Path, str | None, str]:
                 only = value
             else:
                 run_id = value
+        elif item in flags:
+            flags[item] = True
         elif item.startswith("-") or change_dir is not None:
             raise SetupError(USAGE)
         else:
             change_dir = Path(item)
     if change_dir is None:
         raise SetupError(USAGE)
-    return change_dir, only, run_id
+    legacy_only = flags["--legacy-only"] or flags["--coverage"] or flags["--mutants"]
+    coverage, mutants = flags["--coverage"], flags["--mutants"]
+    return Options(change_dir, only, run_id, legacy_only, coverage, mutants, not flags["--no-cases"])
 
 
 def _read_change(change_dir: Path) -> tuple[str, list[dict], str]:
@@ -346,11 +410,35 @@ def _read_change(change_dir: Path) -> tuple[str, list[dict], str]:
     return str(document.get("change") or change_dir.name), scenarios, seed
 
 
-def _clients() -> dict[str, Client | None]:
+def _read_acts(change_dir: Path) -> dict:
+    """The drafted acts beside the scenarios, by key; none when the file is absent
+    (or under the state interface: drafted acts are HTTP acts)."""
+    path = change_dir / "parity" / "acts.json"
+    if INTERFACE != "http" or not path.is_file():
+        return {}
+    try:
+        acts = _json.loads(path.read_text(encoding="utf-8"))["acts"]
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise SetupError(f"cannot read {path}: {exc}") from exc
+    if not isinstance(acts, dict):
+        raise SetupError(f"{path}: acts must map each key to its act")
+    return acts
+
+
+def act_hash(entry: Any) -> str:
+    """sha256 of a drafted act as canonical JSON - the hash ds2 compares evidence with;
+    empty for a hand-written act."""
+    if not isinstance(entry, dict) or not entry.get("steps"):
+        return ""
+    text = _json.dumps(entry, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _clients(sides: tuple = SIDES) -> dict[str, Client | None]:
     if INTERFACE != "http":
-        return {side: None for side in SIDES}
+        return {side: None for side in sides}
     clients = {}
-    for side in SIDES:
+    for side in sides:
         base = os.environ.get(URL_VARIABLES[side], "").strip()
         if not base:
             raise SetupError(f"set {URL_VARIABLES[side]} to the {side} system's base URL")
@@ -360,34 +448,269 @@ def _clients() -> dict[str, Client | None]:
     return clients
 
 
-def _outcomes(scenario: dict, seed: str, seams: Seams, clients: dict) -> tuple[dict, dict]:
+# -- drafted acts ------------------------------------------------------------
+
+
+def _path_problem(path: str) -> str:
+    """Why a drafted request could leave the system under test ("" when it cannot)."""
+    if not path.startswith("/"):
+        return "the path does not start with '/'"
+    if path.startswith("//"):
+        return "the path starts with '//' (a host)"
+    if re.search(r"[A-Za-z][A-Za-z0-9+.-]*://", path):
+        return "the path holds a scheme"
+    if "\\" in path or re.search(r"[\x00-\x1f\x7f]", path):
+        return "the path holds a backslash or a control character"
+    return ""
+
+
+def _drafted(key: str, acts: dict, seams: Seams) -> dict | None:
+    """The drafted act the harness performs for a key, or None when the action
+    adapter performs it (no act, an entry without steps, or a key in OVERRIDES)."""
+    entry = acts.get(key)
+    if not isinstance(entry, dict) or not entry.get("steps") or key in seams.overrides:
+        return None
+    return entry
+
+
+def _check_act(key: str, act: dict) -> None:
+    """Refuse, before any request is sent, an act that is malformed or whose path
+    could leave the system under test (a target's copy is hand-editable)."""
+    steps = act.get("steps")
+    if not isinstance(steps, list) or not all(isinstance(step, dict) and step.get("id") for step in steps):
+        raise SetupError(f"{key}: every step of a drafted act needs an id")
+    for step in steps:
+        problem = _path_problem(str(step.get("path", "")))
+        if problem:
+            raise SetupError(
+                f"{key}: step '{step['id']}' is refused - {problem}; a drafted request stays "
+                "inside the system under test"
+            )
+    for case in act.get("cases") or []:
+        if not isinstance(case, dict) or not case.get("id"):
+            raise SetupError(f"{key}: every case of a drafted act needs an id")
+
+
+def _locate(root: Any, where: str) -> tuple[bool, Any]:
+    """(found, value) at a dotted location with [n] indexes; names match keys
+    exactly, else in lower case (header names are stored lower-case)."""
+    value = root
+    for name, index in LOCATION.findall(where):
+        if index:
+            if not isinstance(value, (list, tuple)) or int(index) >= len(value):
+                return False, None
+            value = value[int(index)]
+        elif isinstance(value, dict) and name in value:
+            value = value[name]
+        elif isinstance(value, dict) and name.lower() in value:
+            value = value[name.lower()]
+        else:
+            return False, None
+    return True, value
+
+
+def _fill(value: Any, names: dict, where: str, path: bool = False) -> Any:
+    """Replace {{name}} references. A string that is exactly one reference takes the
+    named value's JSON type; inside a longer string, and in a path, it is text."""
+
+    def lookup(name: str) -> Any:
+        if name not in names:
+            raise ActBroken(f"{where} uses {{{{{name}}}}}, which no capture or parameter provides")
+        return names[name]
+
+    def text(match: Any) -> str:
+        found = lookup(match.group(1))
+        found = found if isinstance(found, str) else _json.dumps(found)
+        return urllib.parse.quote(found, safe="") if path else found
+
+    if isinstance(value, str):
+        whole = REFERENCE.fullmatch(value)
+        if whole and not path:
+            return lookup(whole.group(1))
+        return REFERENCE.sub(text, value)
+    if isinstance(value, dict):
+        return {key: _fill(item, names, where) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_fill(item, names, where) for item in value]
+    return value
+
+
+def _perform_drafted(client: Client, act: dict, names: dict) -> tuple[list, dict]:
+    """Perform a drafted act's steps on one system: (the compared responses in step
+    order, every step's record by id). Captures stay with this system."""
+    names = dict(names)
+    records: dict[str, dict] = {}
+    compared: list = []
+    for step in act["steps"]:
+        where = f"step '{step['id']}'"
+        path = _fill(str(step.get("path", "")), names, where, path=True)
+        headers = {str(k): str(_fill(v, names, where)) for k, v in (step.get("headers") or {}).items()}
+        payload = _fill(step.get("json"), names, where) if step.get("json") is not None else None
+        body = None
+        if payload is None and step.get("body") is not None:
+            body = str(_fill(step.get("body"), names, where))
+        response = client.call(str(step.get("method", "GET")), path, json=payload, body=body, headers=headers)
+        record = {"status": response.status, "body": response.body, "headers": dict(client.last_headers)}
+        records[str(step["id"])] = record
+        for name, source in (step.get("capture") or {}).items():
+            found, value = _locate(record, str(source))
+            if not found or value is None:
+                raise ActBroken(
+                    f"{where}: capture '{name}' found no value at {source} (status {response.status})"
+                )
+            names[str(name)] = value
+        if step.get("compare"):
+            compared.append(response)
+    return compared, records
+
+
+def _perform_hand(key: str, scenario: dict, seams: Seams, client: Any, side: str) -> list:
+    if not callable(seams.perform):
+        raise SetupError(f"adapters/act.py defines no perform(), and {key} has no drafted act")
+    result = _run("act.py", key, seams.perform, client, side, scenario)
+    if INTERFACE != "http":
+        return []
+    if isinstance(result, Response):
+        result = [result]
+    if not result:
+        raise SetupError(
+            f"adapters/act.py returned no response for {key} on {side}; "
+            "under http every action returns what it compares"
+        )
+    if not isinstance(result, list):
+        raise SetupError(f"adapters/act.py must return a list for {key}, not {type(result).__name__}")
+    return list(result)
+
+
+class Tracer:
+    """The trace seam: which legacy lines ran during a scenario's acts."""
+
+    def __init__(self) -> None:
+        self.start = Seams._function("trace.py", "start")
+        self.stop = Seams._function("trace.py", "stop")
+        self.executed: dict[str, set] = {}
+
+    def begin(self, key: str, scenario: dict) -> None:
+        _run("trace.py", key, self.start, "legacy", scenario)
+
+    def end(self, key: str, scenario: dict) -> None:
+        lines = _run("trace.py", key, self.stop, "legacy", scenario)
+        if not isinstance(lines, dict):
+            raise SetupError("adapters/trace.py: stop() must return {file: [line numbers]}")
+        for name, numbers in lines.items():
+            name = str(name).replace("\\", "/")
+            name = name[2:] if name.startswith("./") else name
+            try:
+                self.executed.setdefault(name, set()).update(int(number) for number in numbers)
+            except (TypeError, ValueError) as exc:
+                raise SetupError(f"adapters/trace.py: stop() gave non-numeric lines for {name}") from exc
+
+
+def _runs(act: dict | None, with_cases: bool) -> list[tuple[str, dict, list]]:
+    """(case id, parameter values, expectations) per run of an act: the default
+    run first (id ""), then each case. A hand-written act has the one run."""
+    if act is None:
+        return [("", {}, [])]
+    defaults = dict(act.get("params") or {})
+    runs = [("", defaults, list(act.get("expect") or []))]
+    if with_cases:
+        for case in act.get("cases") or []:
+            runs.append(
+                (str(case["id"]), {**defaults, **(case.get("params") or {})}, list(case.get("expect") or []))
+            )
+    return runs
+
+
+def _one_run(
+    scenario: dict, seed: str, seams: Seams, clients: dict, sides: tuple, act: dict | None, names: dict,
+    tracer: Tracer | None = None,
+) -> dict:
+    """Seed every system, act on each in turn, read each state: side -> outcome.
+    A side whose drafted act could not finish carries {"broken": reason}."""
     key = scenario["key"]
-    for side in SIDES:
+    for side in sides:
         _run("align.py", key, seams.align, side, seed)
-    responses = {}
-    for side in SIDES:
+    acted: dict[str, dict] = {}
+    for side in sides:
         client = clients[side]
         if client is not None:
             client.reset()
-        result = _run("act.py", key, seams.perform, client, side, scenario)
-        if INTERFACE == "http":
-            if isinstance(result, Response):
-                result = [result]
-            if not result:
-                raise SetupError(
-                    f"adapters/act.py returned no response for {key} on {side}; "
-                    "under http every action returns what it compares"
-                )
-            if not isinstance(result, list):
-                raise SetupError(f"adapters/act.py must return a list for {key}, not {type(result).__name__}")
-        responses[side] = list(result) if INTERFACE == "http" else []
-    outcomes = []
-    for side in SIDES:
+        tracing = tracer is not None and side == "legacy"
+        if tracing:
+            tracer.begin(key, scenario)
+        try:
+            if act is None:
+                acted[side] = {"responses": _perform_hand(key, scenario, seams, client, side), "records": {}}
+            else:
+                try:
+                    responses, records = _perform_drafted(client, act, names)
+                    acted[side] = {"responses": responses, "records": records}
+                except ActBroken as exc:
+                    acted[side] = {"broken": str(exc)}
+        finally:
+            if tracing:
+                tracer.end(key, scenario)
+    for side in sides:
+        if "broken" in acted[side]:
+            continue
         state = _run("read_db.py", key, seams.read, side, seed)
         if not isinstance(state, dict):
             raise SetupError(f"adapters/read_db.py must return {{object: [rows]}} for {key}")
-        outcomes.append({"responses": responses[side], "state": state})
-    return outcomes[0], outcomes[1]
+        acted[side]["state"] = state
+    return acted
+
+
+def _scenario_runs(
+    scenario: dict, seed: str, seams: Seams, clients: dict, sides: tuple, act: dict | None,
+    with_cases: bool, tracer: Tracer | None = None,
+) -> list[tuple[str, list, dict]]:
+    """Every run of a scenario: (case id, expectations, side -> outcome)."""
+    return [
+        (label, expect, _one_run(scenario, seed, seams, clients, sides, act, names, tracer))
+        for label, names, expect in _runs(act, with_cases)
+    ]
+
+
+def _broken(runs: list) -> str:
+    """Where a drafted act broke: the system, the case, the step and capture."""
+    for label, _expect, by_side in runs:
+        for side, outcome in by_side.items():
+            if "broken" in outcome:
+                case = f" (case {label})" if label else ""
+                return f"the drafted act could not finish on {side}{case}: {outcome['broken']}"
+    return ""
+
+
+def _side_outcome(runs: list, side: str) -> dict:
+    """One system's RAW outcome as checks see it: the default run's responses and
+    state, plus each case's under "cases" (absent for an act without cases)."""
+    base = runs[0][2][side]
+    outcome = {"responses": base["responses"], "state": base["state"]}
+    cases = {
+        label: {"responses": by_side[side]["responses"], "state": by_side[side]["state"]}
+        for label, _expect, by_side in runs[1:]
+    }
+    if cases:
+        outcome["cases"] = cases
+    return outcome
+
+
+def _difference(legacy: dict, modern: dict, volatile: set) -> str:
+    """The first difference between two outcomes after normalization, the default
+    run first and then each case ("" when every compared outcome matches)."""
+    pairs = [("", legacy, modern)]
+    others = modern.get("cases", {})
+    pairs += [(label, case, others.get(label, {})) for label, case in legacy.get("cases", {}).items()]
+    for label, old, new in pairs:
+        left = {part: normalize(old.get(part), volatile) for part in ("state", "responses")}
+        right = {part: normalize(new.get(part), volatile) for part in ("state", "responses")}
+        if left["state"] == right["state"] and not _differ(left["responses"], right["responses"], True):
+            continue
+        found = first_difference(left["state"], right["state"], "state") or first_difference(
+            left["responses"], right["responses"], "responses", typed=True
+        )
+        return f"case {label}: {found}" if label else found
+    return ""
 
 
 def evaluate(key: str, legacy: dict, modern: dict, seams: Seams) -> tuple[str, str]:
@@ -401,17 +724,212 @@ def evaluate(key: str, legacy: dict, modern: dict, seams: Seams) -> tuple[str, s
         accepted, reason = _judgment("checks.py", key, _run("checks.py", key, check, legacy, modern))
         if not accepted:
             return "failed", reason
-    left = {part: normalize(legacy[part], seams.volatile) for part in ("state", "responses")}
-    right = {part: normalize(modern[part], seams.volatile) for part in ("state", "responses")}
-    # state as read_db returns it (driver types); responses by JSON type as well as value
-    if left["state"] == right["state"] and not _differ(left["responses"], right["responses"], True):
+    difference = _difference(legacy, modern, seams.volatile)
+    if not difference:
         return "same", ""
-    difference = first_difference(left["state"], right["state"], "state") or first_difference(
-        left["responses"], right["responses"], "responses", typed=True
-    )
     if check is not None:
         return "meets", reason or difference
     return "failed", difference
+
+
+# -- evidence about legacy alone ---------------------------------------------
+
+
+def _cut(value: Any) -> str:
+    text = repr(value)
+    return text if len(text) <= 200 else text[:197] + "..."
+
+
+def _equal(observed: Any, wanted: Any) -> bool:
+    numbers = (int, float)
+    if isinstance(observed, numbers) and isinstance(wanted, numbers):
+        if not isinstance(observed, bool) and not isinstance(wanted, bool):
+            return observed == wanted
+    return not _differ(observed, wanted, True)
+
+
+def _contains(observed: Any, wanted: Any) -> bool:
+    if isinstance(observed, str):
+        return isinstance(wanted, str) and wanted in observed
+    if isinstance(observed, (list, tuple)):
+        return any(_equal(item, wanted) for item in observed)
+    if isinstance(observed, dict):
+        return isinstance(wanted, str) and wanted in observed
+    return False
+
+
+def _expectation(key: str, expectation: Any, records: dict, state: Any) -> tuple[bool, str]:
+    """(passes, why not) for one expectation against one run's legacy outcome."""
+    if not isinstance(expectation, dict) or expectation.get("op") not in OPERATORS:
+        raise SetupError(f"{key}: malformed expectation {expectation!r}")
+    at, op, wanted = str(expectation.get("at", "")), expectation["op"], expectation.get("value")
+    head, _, rest = at.partition(".")
+    if head == "state":
+        root = state
+    elif head in records:
+        root = records[head]
+    else:
+        raise SetupError(f"{key}: the expectation at '{at}' names no step of the act")
+    found, observed = _locate(root, rest) if rest else (True, root)
+    present = found and observed is not None
+    if op == "exists":
+        ok = present
+    elif op == "absent":
+        ok = not present
+    elif op == "equals":
+        ok = found and _equal(observed, wanted)
+    elif op == "in":
+        ok = found and isinstance(wanted, list) and any(_equal(observed, item) for item in wanted)
+    else:
+        ok = found and _contains(observed, wanted)
+    if ok:
+        return True, ""
+    asked = f"{at} {op}" + ("" if op in ("exists", "absent") else f" {_cut(wanted)}")
+    return False, f"{asked}: observed {_cut(observed) if found else 'nothing there'}"
+
+
+def _judge(key: str, runs: list, drafted: bool) -> tuple[str, str, list]:
+    """The legacy entry: the worst result over the default run and every case, its
+    reason (naming the case), and each case's own result."""
+    results = []
+    for label, expect, by_side in runs:
+        outcome = by_side["legacy"]
+        if "broken" in outcome:
+            results.append((label, "broken", outcome["broken"]))
+        elif not drafted or not expect:
+            results.append((label, "unchecked", ""))
+        else:
+            verdict = ("holds", "")
+            for expectation in expect:
+                ok, why = _expectation(key, expectation, outcome["records"], outcome["state"])
+                if not ok:
+                    verdict = ("contradicts", why)
+                    break
+            results.append((label, *verdict))
+    label, result, why = min(results, key=lambda entry: SEVERITY.index(entry[1]))
+    reason = (f"case {label}: {why}" if label else why) if why else ""
+    return result, reason, [{"id": l, "result": r, "reason": w} for l, r, w in results[1:]]
+
+
+def _cited_files(scenario: dict) -> set:
+    """The files a scenario's citation and other sightings name (ds2 resolves the
+    ranges when the evidence is recorded)."""
+    files = set()
+    for citation in [scenario.get("citation", ""), *(scenario.get("alsoCited") or [])]:
+        match = CITED.match(str(citation).strip().strip("`"))
+        if match:
+            files.add(match.group(1).replace("\\", "/"))
+    return files
+
+
+def _legacy_source() -> Path:
+    raw = os.environ.get(LEGACY_SRC_VARIABLE, "").strip()
+    if not raw or not Path(raw).is_dir():
+        raise SetupError(
+            f"--mutants needs {LEGACY_SRC_VARIABLE} to name the directory of a COPY of the legacy "
+            "source that the legacy system serves; nothing was changed"
+        )
+    return Path(raw).resolve()
+
+
+def _moved(baseline: list, mutated: list, volatile: set) -> str:
+    """The id of the first run whose legacy outcome differs under the mutant
+    ("default" for the default run), or "" when none does."""
+    for (label, _e, before), (_l, _e2, after) in zip(baseline, mutated):
+        old, new = before["legacy"], after["legacy"]
+        if ("broken" in old) != ("broken" in new):
+            return label or "default"
+        if "broken" in old:
+            continue
+        for part, typed in (("state", False), ("responses", True)):
+            if _differ(normalize(old[part], volatile), normalize(new[part], volatile), typed):
+                return label or "default"
+    return ""
+
+
+def _mutant(
+    scenario: dict, seed: str, seams: Seams, clients: dict, act: dict, baseline: list,
+    with_cases: bool, source: Path, reload: Any,
+) -> tuple[str, str]:
+    """Run the act against legacy with the act's one-line mutation applied:
+    (killed | survived | invalid, reason). The file is always restored and verified."""
+    key, mutation = scenario["key"], act["mutation"]
+    rel = str(mutation.get("file", ""))
+    spot = f"{rel}:{mutation.get('line')}"
+    path = source / rel
+    try:
+        path.resolve().relative_to(source)
+        original = path.read_bytes()
+        number = int(mutation.get("line", 0))
+    except (OSError, ValueError, TypeError):
+        return "invalid", f"{spot} cannot be read under {LEGACY_SRC_VARIABLE}"
+    lines = original.splitlines(keepends=True)
+    before = str(mutation.get("before", "")).encode("utf-8")
+    after = str(mutation.get("after", "")).encode("utf-8")
+    if not 1 <= number <= len(lines) or not before or lines[number - 1].count(before) != 1:
+        return "invalid", f"{spot} no longer holds {_cut(mutation.get('before'))} exactly once"
+    if _broken(baseline):
+        return "invalid", "the act does not finish on unmutated legacy"
+    lines[number - 1] = lines[number - 1].replace(before, after)
+    digest = hashlib.sha256(original).hexdigest()
+    result = ("invalid", f"legacy did not answer with {spot} mutated")
+    try:
+        path.write_bytes(b"".join(lines))
+        _run("mutate.py", key, reload, "legacy")  # an unfilled or raising adapter is a setup error
+        try:
+            if clients["legacy"] is not None:
+                clients["legacy"].probe()
+            mutated = _scenario_runs(scenario, seed, seams, clients, ("legacy",), act, with_cases)
+            where = _moved(baseline, mutated, seams.volatile)
+            if where:
+                result = ("killed", f"the outcome changed ({where} run) with {spot} mutated")
+            else:
+                result = ("survived", f"the outcome did not change with {spot} mutated")
+        except SetupError as exc:  # legacy went away under the mutant: not a judgment of the act
+            result = ("invalid", f"{spot} mutated: {exc}")
+    finally:
+        try:
+            path.write_bytes(original)
+        except OSError:
+            pass
+        try:
+            restored = hashlib.sha256(path.read_bytes()).hexdigest() == digest
+        except OSError:
+            restored = False
+        if not restored:
+            raise SetupError(f"could not restore {path}; restore it by hand before running again")
+        _run("mutate.py", key, reload, "legacy")
+        if clients["legacy"] is not None:
+            clients["legacy"].probe()
+    return result
+
+
+def _evidence(
+    scenario: dict, seed: str, seams: Seams, clients: dict, act: dict | None, options: Options,
+    tracer: Tracer | None, source: Path | None, reload: Any, today: str,
+) -> list[dict]:
+    """Every evidence entry of one scenario, run on legacy alone."""
+    key = scenario["key"]
+    if tracer is not None:
+        tracer.executed = {}
+    runs = _scenario_runs(scenario, seed, seams, clients, ("legacy",), act, options.cases, tracer)
+    common = {
+        "key": key,
+        "scenarioHash": scenario.get("hash", ""),
+        "actHash": act_hash(act),
+        "runId": options.run_id,
+        "date": today,
+    }
+    result, reason, cases = _judge(key, runs, act is not None)
+    entries = [{**common, "kind": "legacy", "result": result, "reason": reason, "cases": cases}]
+    if tracer is not None:
+        cited = _cited_files(scenario)
+        executed = {name: sorted(lines) for name, lines in sorted(tracer.executed.items()) if name in cited}
+        entries.append({**common, "kind": "coverage", "executed": executed})
+    if options.mutants and act is not None and isinstance(act.get("mutation"), dict):
+        verdict, why = _mutant(scenario, seed, seams, clients, act, runs, options.cases, source, reload)
+        entries.append({**common, "kind": "mutation", "result": verdict, "reason": why})
+    return entries
 
 
 def _pointer(scenario: dict) -> str:
@@ -425,22 +943,54 @@ def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     out = sys.stdout
     verdicts: list[dict] = []
+    evidence: list[dict] = []
     failed = 0
+    legacy_only = False
     try:
         with contextlib.redirect_stdout(sys.stderr):  # an adapter's prints never reach the verdicts
-            change_dir, only, run_id = _parse(argv)
-            change, scenarios, seed = _read_change(change_dir)
-            if only is not None:
-                scenarios = [s for s in scenarios if s["key"] == only]
+            options = _parse(argv)
+            legacy_only = options.legacy_only
+            change, scenarios, seed = _read_change(options.change_dir)
+            acts = _read_acts(options.change_dir)
+            if options.only is not None:
+                scenarios = [s for s in scenarios if s["key"] == options.only]
                 if not scenarios:
-                    raise SetupError(f"no scenario {only} in {change_dir}")
+                    raise SetupError(f"no scenario {options.only} in {options.change_dir}")
             seams = Seams()
-            clients = _clients()
+            for scenario in scenarios:  # before any request: a refused act sends nothing
+                act = _drafted(scenario["key"], acts, seams)
+                if act is not None:
+                    _check_act(scenario["key"], act)
+            source = _legacy_source() if options.mutants else None  # before any file can change
+            tracer = Tracer() if options.coverage else None
+            reload = Seams._function("mutate.py", "reload") if options.mutants else None
+            clients = _clients(("legacy",) if legacy_only else SIDES)
             today = datetime.date.today().isoformat()
             for scenario in scenarios:
                 key = scenario["key"]
-                legacy, modern = _outcomes(scenario, seed, seams, clients)
-                verdict, reason = evaluate(key, legacy, modern, seams)
+                act = _drafted(key, acts, seams)
+                if legacy_only:
+                    entries = _evidence(
+                        scenario, seed, seams, clients, act, options, tracer, source, reload, today
+                    )
+                    for entry in entries:
+                        result = entry.get("result", "")
+                        failed += result in ("contradicts", "broken", "survived")
+                        if not result:
+                            ran = sum(len(lines) for lines in entry["executed"].values())
+                            result = f"{ran} line(s) of the cited files ran"
+                        why = entry.get("reason", "")
+                        line = f"{key}: {entry['kind']} {result}" + (f"  {why}" if why else "")
+                        print(line, file=sys.stderr)
+                    evidence.extend(entries)
+                    continue
+                runs = _scenario_runs(scenario, seed, seams, clients, SIDES, act, options.cases)
+                broken = _broken(runs)
+                if broken:
+                    verdict, reason = "failed", broken
+                else:
+                    legacy, modern = _side_outcome(runs, "legacy"), _side_outcome(runs, "modernized")
+                    verdict, reason = evaluate(key, legacy, modern, seams)
                 failed += verdict == "failed"
                 where = _pointer(scenario)
                 if verdict == "failed" and where:
@@ -454,15 +1004,19 @@ def main(argv: list[str] | None = None) -> int:
                         "verdict": verdict,
                         "expectedNote": reason if verdict == "expected_diff" else "",
                         "reason": reason,
-                        "runId": run_id,
+                        "runId": options.run_id,
                         "date": today,
                     }
                 )
     except SetupError as exc:
         print(f"setup error: {exc}", file=sys.stderr)
         return 2
-    print(f"{len(verdicts)} verdict(s), {failed} failed", file=sys.stderr)
-    _json.dump({"verdicts": verdicts}, out, indent=1)
+    if legacy_only:
+        print(f"{len(evidence)} evidence entr(ies), {failed} flagged", file=sys.stderr)
+        _json.dump({"evidence": evidence}, out, indent=1)
+    else:
+        print(f"{len(verdicts)} verdict(s), {failed} failed", file=sys.stderr)
+        _json.dump({"verdicts": verdicts}, out, indent=1)
     out.write("\n")
     return 1 if failed else 0
 
@@ -495,7 +1049,15 @@ perform(client, side, scenario) -> list of the values to compare
 Under http, return every response the rule is about (an empty list is a setup
 error), plus any headers you compare from client.last_headers. Under state the
 return value is ignored.
+
+Drafted acts. When the change's parity/acts.json holds an act with steps for a
+key, the harness performs that act itself and never calls perform() for it; a
+change whose every key is drafted needs nothing here. To act by hand for a key
+that has a drafted act (the draft is wrong, or the systems must be driven
+differently), list the key in OVERRIDES and handle it in perform().
 """
+
+OVERRIDES: set = set()
 
 
 def perform(client, side, scenario):  # noqa: ANN001
@@ -532,8 +1094,9 @@ def read(side, seed_sql):  # noqa: ANN001
     "checks.py": '''"""Parity adapter - per-rule checks. Fill this in; ds2 never overwrites an edited copy.
 
 CHECKS maps a scenario key to fn(legacy, modern) -> (ok, reason). Each outcome is
-the RAW {"responses": [...], "state": {object: [rows]}} of one system. A check
-runs on every scenario of its key: rejecting fails the scenario even when the
+the RAW {"responses": [...], "state": {object: [rows]}} of one system; a drafted
+act with input cases adds "cases": {case id: {"responses": [...], "state": {...}}}.
+A check runs on every scenario of its key: rejecting fails the scenario even when the
 normalized outcomes match, and accepting turns a remaining difference into
 `meets`. A key without a check passes only when the normalized outcomes are equal.
 
@@ -568,6 +1131,50 @@ their cost, and JWT-shaped strings become <jwt>.
 """
 
 VOLATILE_KEYS: set = set()
+''',
+    "trace.py": '''"""Parity adapter - the trace seam, for `harness.py --coverage`. Fill this in;
+ds2 never overwrites an edited copy.
+
+start(side, scenario) -> None
+    Begin recording which source lines the LEGACY system executes (side is
+    always "legacy"). Called just before one act runs, after the seed is applied.
+stop(side, scenario) -> {file: [line numbers]}
+    End the recording and return the executed lines per source file, each path
+    relative to the legacy source root (the form citations use, for example
+    "conduit/user/views.py"). Report only lines that ran between start and stop:
+    lines that ran when the system was imported or started do not count.
+
+How you record is yours: a line tracer the legacy process switches on and off
+through a debug endpoint, a coverage tool with one context per request, a log
+of executed paragraphs. The harness keeps only the files the scenario cites.
+"""
+
+
+def start(side, scenario):  # noqa: ANN001
+    raise NotImplementedError("begin recording the lines the legacy system executes")
+
+
+def stop(side, scenario):  # noqa: ANN001
+    raise NotImplementedError("return {file: [line numbers]} executed since start")
+''',
+    "mutate.py": '''"""Parity adapter - the reload seam, for `harness.py --mutants`. Fill this in;
+ds2 never overwrites an edited copy.
+
+reload(side) -> None
+    Make the LEGACY system (side is always "legacy") serve the source as it now
+    stands under DS2_PARITY_LEGACY_SRC, and return only once it answers again:
+    restart the process or container, or wait for its auto-reloader. The
+    harness calls it after changing one line of one file, and again after
+    restoring that file.
+
+DS2_PARITY_LEGACY_SRC must name a COPY of the legacy source that the legacy
+system under test is serving. The harness restores every file it changes and
+verifies its checksum, but never point it at a tree you cannot afford to lose.
+"""
+
+
+def reload(side):  # noqa: ANN001
+    raise NotImplementedError("restart the legacy system so it serves its current source")
 ''',
 }
 
@@ -609,6 +1216,10 @@ SHIPPED_DIGESTS: dict[str, frozenset[str]] = {
             # scenario's citation and anchor; `state` and `http` variants.
             "8a6c104b63cff1562ae8b850c1a0f66d484096a2cb3829e4e85048105b4fff71",
             "fa709c833ed6b80dbff770c9384bbaf6449e6845ff9066c3feaa5ec4679adec0",
+            # add-drafted-acts-and-extraction-guards (D6-D10, D16): the harness performs drafted acts
+            # with input cases, and gains --legacy-only, --coverage and --mutants; `state` and `http`.
+            "2dc13b5e12cc578d64f724fa60e1d7631272fa3840543220f6a46501ceb61c2a",
+            "a0c52d6ba02ce3c437f8282e00a1d6b9c1f5595d866730af8fb2a3397452f48d",
         }
     ),
     # 2b73a71 through 516e81b shipped the same three stubs; change 9 rewrote them.
@@ -616,6 +1227,8 @@ SHIPPED_DIGESTS: dict[str, frozenset[str]] = {
         {
             "877f2c1dd17e25eb3c93d06adeaecef7d025306e4795be363f4ef2f8eb6153fc",
             "4ba4410b8f7c14d60e822ee1a680463fe1b646b9d92e862dfd221d866ec06b20",
+            # add-drafted-acts-and-extraction-guards (D7): the stub documents drafted acts and OVERRIDES.
+            "cac7932b5cefdee7adac2e537657c4680e5de62ab8aa47deb234730a12182342",
         }
     ),
     "adapters/align.py": frozenset(
@@ -631,7 +1244,16 @@ SHIPPED_DIGESTS: dict[str, frozenset[str]] = {
         }
     ),
     # new in change 9
-    "adapters/checks.py": frozenset({"6133f261be8be417110a6b4a9ae8b86c2ac869332dbf19eaf87b5835315b880e"}),
+    "adapters/checks.py": frozenset(
+        {
+            "6133f261be8be417110a6b4a9ae8b86c2ac869332dbf19eaf87b5835315b880e",
+            # add-drafted-acts-and-extraction-guards (D16): the stub names outcome["cases"].
+            "a8ce8b035002a431a53d92a05f65c38e37b3181b0f2eeda0fd8a6a7e41036227",
+        }
+    ),
     "adapters/deliberate.py": frozenset({"812bd354b94f924299b7c00eb3869dcd1cea7666bc3c632be6ad3d23a0c1d97a"}),
     "adapters/normalize.py": frozenset({"2197bff037c46b966f94c98e424807e3dd7f0ce9c1e1221510114c2e40d4c8d3"}),
+    # add-drafted-acts-and-extraction-guards: the evidence adapters (D9, D10)
+    "adapters/trace.py": frozenset({"18cc44eb87b51d823e7be64522f2f80a66ee40bdfd6699dedc9f85994c3246a4"}),
+    "adapters/mutate.py": frozenset({"f486afd09333d6180a8284af9dc0be1150829130ae83cefb4a73b8d2970b69ea"}),
 }

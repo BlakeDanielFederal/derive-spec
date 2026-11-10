@@ -16,9 +16,11 @@ from typing import Any
 
 import yaml
 
+from derive_spec_v2.acts import ACTS_FILENAME, acts_path, load_acts, write_acts
 from derive_spec_v2.extract.pipeline import ANALYSIS_SUBDIR, RULES_RESULT_FILENAME
 from derive_spec_v2.findings import Finding, error, warning
 from derive_spec_v2.group import GROUPINGS_FILENAME, partial_finding
+from derive_spec_v2.models.acts import ACTS_INTERFACE, ActsFile
 from derive_spec_v2.models.disposition import UnreadableStoreError, latest_answers, load_store
 from derive_spec_v2.models.grouping import GroupingsFile
 from derive_spec_v2.models.handoff import exported_change_ids, is_handed_off
@@ -396,11 +398,12 @@ def recorded_interface(workspace: Path) -> tuple[str | None, list[Finding]]:
 
 
 def resolve_interface(
-    workspace: Path, flag: str | None, *, inherit_from: Path | None = None
+    workspace: Path, flag: str | None, *, inherit_from: Path | None = None, acts_store: bool = False
 ) -> tuple[str | None, list[Finding]]:
     """The interface to generate for: the flag, else the workspace's declaration, else
-    (for a target) its run's, else ``state``. A flag that contradicts the workspace's
-    own declaration is E_CONFIG — nothing may be written then."""
+    (for a target) its run's, else ``http`` when the run has drafted acts (they are HTTP
+    acts), else ``state``. A flag that contradicts the workspace's own declaration is
+    E_CONFIG — nothing may be written then."""
     own, findings = recorded_interface(workspace)
     if findings:
         return None, findings
@@ -423,7 +426,7 @@ def resolve_interface(
             return None, inherited_findings
         if inherited:
             return inherited, []
-    return DEFAULT_INTERFACE, []
+    return (ACTS_INTERFACE if acts_store else DEFAULT_INTERFACE), []
 
 
 def _interface_keys(interface: str) -> dict[str, str]:
@@ -540,13 +543,42 @@ def _absorb(result: PrepareResult, harness: HarnessSetOutcome) -> None:
     result.findings.extend(harness.findings)
 
 
+def _run_acts(ctx: RunContext) -> tuple[ActsFile | None, list[Finding]]:
+    """The run's acts store (None when it has none); an unreadable one is E_CONFIG."""
+    try:
+        return load_acts(ctx.output_dir), []
+    except ValueError as exc:
+        return None, [error("E_CONFIG", str(exc), where=str(acts_path(ctx.output_dir)))]
+
+
+def _change_acts(acts: ActsFile, run_id: str, keys: Any) -> ActsFile:
+    """The stored acts of one change's keys, in the change's key order."""
+    return ActsFile(runId=run_id, acts={key: acts.acts[key] for key in keys if key in acts.acts})
+
+
+def _acts_ignored(workspace: Path, chosen: str) -> Finding:
+    return warning(
+        "W_ACTS_IGNORED",
+        f"the run has drafted acts, but this workspace's parity interface is {chosen}: drafted acts "
+        f"are {ACTS_INTERFACE} acts, so no parity/acts.json was written",
+        where=str(workspace),
+    )
+
+
 def prepare(ctx: RunContext, interface: str | None = None) -> PrepareResult:
     result = PrepareResult()
-    chosen, findings = resolve_interface(ctx.output_dir, interface)
+    acts, acts_findings = _run_acts(ctx)
+    if acts_findings:
+        result.findings.extend(acts_findings)
+        return result  # an unreadable store: nothing is written
+    chosen, findings = resolve_interface(ctx.output_dir, interface, acts_store=acts is not None)
     if chosen is None:
         result.findings.extend(findings)
         return result  # a contradicting flag writes nothing
     result.interface = chosen
+    if acts is not None and chosen != ACTS_INTERFACE:
+        result.findings.append(_acts_ignored(ctx.output_dir, chosen))
+        acts = None
     changes = gate_passed_changes(ctx)
     graph, graph_findings = _dependency_graph(ctx)
     result.findings.extend(graph_findings)
@@ -585,6 +617,9 @@ def prepare(ctx: RunContext, interface: str | None = None) -> PrepareResult:
             _write(change_dir / PARITY_DIRNAME / "scenarios.json", json.dumps(scenarios, indent=1))
         )
         result.written.append(_write(change_dir / PARITY_DIRNAME / "seed.sql", _seed_payload(ctx, change)))
+        if acts is not None:  # the drafted acts of this change's rules, beside its scenarios (D6)
+            subset = _change_acts(acts, run_id, change.ruleIds)
+            result.written.append(write_acts(change_dir / PARITY_DIRNAME / ACTS_FILENAME, subset))
         result.written.append(
             _write(
                 change_dir / "tests" / "acceptance.md",
@@ -596,7 +631,8 @@ def prepare(ctx: RunContext, interface: str | None = None) -> PrepareResult:
     index_path = ctx.output_dir / "openspec" / INDEX_FILENAME
     write_text_atomic(index_path, _index_payload(ctx, tiers, banner))
     result.written.append(index_path)
-    declared = interface or recorded_interface(ctx.output_dir)[0]
+    # an acts store with no declaration chose http above: record it, so the choice is stable
+    declared = interface or recorded_interface(ctx.output_dir)[0] or (ACTS_INTERFACE if acts else None)
     wanted = {**BASE_CONFIG_KEYS, **(_interface_keys(declared) if declared else {})}
     if (config := write_parity_config(ctx.output_dir, wanted)) is not None:
         result.written.append(config)
@@ -612,11 +648,20 @@ def prepare_target(ctx: RunContext, interface: str | None = None) -> PrepareResu
     only to record an ``--interface`` declaration."""
     result = PrepareResult()
     assert ctx.target is not None
-    chosen, findings = resolve_interface(ctx.target, interface, inherit_from=ctx.output_dir)
+    acts, acts_findings = _run_acts(ctx)
+    if acts_findings:
+        result.findings.extend(acts_findings)
+        return result
+    chosen, findings = resolve_interface(
+        ctx.target, interface, inherit_from=ctx.output_dir, acts_store=acts is not None
+    )
     if chosen is None:
         result.findings.extend(findings)
         return result
     result.interface = chosen
+    if acts is not None and chosen != ACTS_INTERFACE:
+        result.findings.append(_acts_ignored(ctx.target, chosen))
+        acts = None
     pset, findings = parity_set(ctx)
     if pset is None or pset.reconciliation is None:
         result.findings.extend(
@@ -641,6 +686,12 @@ def prepare_target(ctx: RunContext, interface: str | None = None) -> PrepareResu
         seed = change.directory / PARITY_DIRNAME / "seed.sql"
         if not seed.exists():  # e.g. a hand-written port change: a seed the harness can read (D18)
             result.written.append(_write(seed, PLACEHOLDER_SEED.format(change=change.change_id)))
+        acts_file = change.directory / PARITY_DIRNAME / ACTS_FILENAME
+        if acts is not None and not acts_file.exists():
+            # write-once (D14): the target's copy is the operator's to edit, never rewritten
+            subset = _change_acts(acts, ctx.state.runId, pset.scenarios[change.change_id])
+            if subset.acts:
+                result.written.append(write_acts(acts_file, subset))
         _write_ledger(change.directory, change.change_id, result)
     _absorb(result, install_harness(ctx.target / STATE_DIRNAME / PARITY_DIRNAME, chosen))
     if interface is not None and (config := write_parity_config(ctx.target, _interface_keys(interface))):
