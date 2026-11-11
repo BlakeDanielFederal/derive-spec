@@ -28,6 +28,7 @@ from derive_spec_v2.extract.excerpt import cited_excerpt
 from derive_spec_v2.extract.pipeline import _rule_block
 from derive_spec_v2.findings import Finding, warning
 from derive_spec_v2.models.acts import ACTS_INTERFACE, Act, ActsFile, DraftedAct, DraftedActs, stored
+from derive_spec_v2.models.reset import ResetFile
 from derive_spec_v2.models.rules import RuleCard, RuleCatalog
 from derive_spec_v2.models.state import ActsState, RunStateDoc
 from derive_spec_v2.prompts import render, untrusted_block
@@ -74,6 +75,7 @@ class DraftOutcome:
     findings: list[Finding] = field(default_factory=list)
     written: list[Path] = field(default_factory=list)
     stopped: RunnerUnavailable | None = None  # the runner went away: answered batches are still written
+    reset: ResetFile | None = None  # the reset's table list, when its call answered (D2)
 
 
 def _batches(rules: list[RuleCard], size: int) -> list[list[RuleCard]]:
@@ -178,6 +180,51 @@ def _write_outputs(
     outcome.findings.extend(harness.findings)
 
 
+def _draft_reset(
+    source: Path,
+    output_dir: Path,
+    cfg: Config,
+    runner: Runner,
+    journal: Journal,
+    budgets: Budgets,
+    state: RunStateDoc,
+    catalog: RuleCatalog,
+    outcome: DraftOutcome,
+) -> None:
+    """One more call: the database tables a reset empties (D2), checked against the
+    mined source (D3) and stored in ``analysis/reset.json``. An outage stops the
+    command resumable like an act call; a budget stop or an exhausted call is
+    ``W_RESET_MISSING``."""
+    from derive_spec_v2.acts.reset import reset_call, settle_reset
+    from derive_spec_v2.models.reset import ResetTables, write_reset
+    from derive_spec_v2.sites import SitesContext, mined_files
+
+    if not budgets.can_spawn():
+        outcome.findings.append(
+            warning("W_RESET_MISSING", "the budget ran out before the reset call; align.py is not generated")
+        )
+        return
+    try:
+        reply, _findings = run_keyed(
+            runner,
+            reset_call(catalog, source, cfg),
+            journal=journal,
+            budgets=budgets,
+            retries=cfg.runner.retries,
+        )
+    except RunnerUnavailable as exc:
+        outcome.stopped = exc
+        return
+    mined = mined_files(SitesContext(output_dir=output_dir, state=state, catalog=catalog))
+    reset, findings = settle_reset(
+        reply if isinstance(reply, ResetTables) else None, state.runId, source, mined
+    )
+    outcome.findings.extend(findings)
+    if reset is not None:
+        outcome.reset = reset
+        outcome.written.append(write_reset(output_dir, reset))
+
+
 def run_draft(
     *,
     source: Path,
@@ -226,12 +273,17 @@ def run_draft(
                 )
             continue
         _settle(batch, reply, source, outcome)
+    if outcome.stopped is None:
+        _draft_reset(source, output_dir, cfg, runner, journal, budgets, state, catalog, outcome)
     # catalog order, whatever order the replies listed them in
     for rule in rules:
         if rule.ruleId in outcome.acts:
             drafted[rule.ruleId] = outcome.acts[rule.ruleId]
     outcome.acts = drafted
     outcome.counts = _counts(rules, outcome)
+    if outcome.reset is not None:
+        outcome.counts["tables"] = len(outcome.reset.tables)
+        outcome.counts["tablesDropped"] = len(outcome.reset.dropped)
     _write_outputs(output_dir, state, catalog, rules, outcome)
     complete = outcome.stopped is None and outcome.counts["missing"] == 0
     state.acts = ActsState(status="done" if complete else "partial", counts=outcome.counts)

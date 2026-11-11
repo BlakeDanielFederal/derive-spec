@@ -22,6 +22,19 @@ from derive_spec_v2.runner.base import RunnerResult
 from derive_spec_v2.state import Journal, StateStore
 from derive_spec_v2.textio import write_text_atomic
 
+RESET = "draft_reset"
+MODELS = 'class User(Model):\n    __tablename__ = "users"\n\nfollows = db.Table("user_follows")\n'
+
+
+def reset_reply(call) -> dict:  # noqa: ANN001
+    return {"tables": ["users", "user_follows"], "notes": ""}
+
+
+def with_reset(scripts: dict) -> StubRunner:
+    """A stub that also answers the reset call (add-database-reset-and-act-checks)."""
+    return StubRunner({RESET: reset_reply, **scripts})
+
+
 RATE_LIMITED = RunnerResult(1, "", "API Error: Request rejected (429) · session usage limit", 0.0)
 
 
@@ -50,6 +63,7 @@ def make_acts_run(parent: Path, rules: int = 3, *, partial: bool = False) -> Pat
     for n in range(1, rules + 1):
         lines += [f"def handler_{n}(value):", f"    if value == {n}:", f"        return {n}"]
     (legacy / "app" / "views.py").write_text("\n".join(lines) + "\n")
+    (legacy / "app" / "models.py").write_text(MODELS)
     run = parent / "run"
     (run / "analysis").mkdir(parents=True)
     (run / ".derive-spec").mkdir(parents=True)
@@ -71,6 +85,8 @@ def make_acts_run(parent: Path, rules: int = 3, *, partial: bool = False) -> Pat
         for card in catalog["confirmed"]:
             card.pop("ruleId")
     write_text_atomic(run / "analysis" / "rules_result.json", json.dumps(catalog))
+    shards = [{"name": "app", "files": ["app/views.py", "app/models.py"]}]
+    write_text_atomic(run / "analysis" / "extract-rules.modules.json", json.dumps(shards))
     state = {
         "runId": "run-acts",
         "created": "2026-11-09T10:00:00+00:00",
@@ -152,9 +168,11 @@ def test_the_call_is_read_only_keyed_on_refs_and_fences_every_card(tmp_path: Pat
 
 def test_thirteen_rules_take_three_calls_and_a_second_draft_replays(tmp_path: Path) -> None:
     run = make_acts_run(tmp_path, 13)
-    stub = StubRunner({TEMPLATE: good_reply})
+    stub = with_reset({TEMPLATE: good_reply})
     outcome, state = draft(run, stub)
-    assert len(stub.calls) == 3 and [len(c.inputs["rules"]) for c in stub.calls] == [6, 6, 1]
+    acts_calls = [c for c in stub.calls if c.template == TEMPLATE]
+    assert len(acts_calls) == 3 and [len(c.inputs["rules"]) for c in acts_calls] == [6, 6, 1]
+    assert [c.template for c in stub.calls].count(RESET) == 1  # one reset call, after the acts
     assert outcome.counts == {
         "rules": 13,
         "drafted": 13,
@@ -163,6 +181,8 @@ def test_thirteen_rules_take_three_calls_and_a_second_draft_replays(tmp_path: Pa
         "rejected": 0,
         "mutations": 13,
         "cases": 0,
+        "tables": 2,
+        "tablesDropped": 0,
     }
     assert outcome.findings == [] and state.acts.status == "done" and state.acts.counts["drafted"] == 13
     stored = load_acts(run)
@@ -171,7 +191,7 @@ def test_thirteen_rules_take_three_calls_and_a_second_draft_replays(tmp_path: Pa
 
     before = acts_path(run).read_bytes()
     acts_path(run).write_text('{"acts": {"RULE-001": {"key": "RULE-001", "hand": "edited"}}}')
-    again = StubRunner({TEMPLATE: good_reply})
+    again = with_reset({TEMPLATE: good_reply})
     budgets = Budgets(BudgetsConfig())
     draft(run, again, budgets=budgets)
     assert again.calls == [] and budgets.calls == 0
@@ -186,7 +206,7 @@ def test_a_rejected_path_drops_one_act_of_six(tmp_path: Path) -> None:
         acts[3]["steps"][0]["path"] = "https://example.test/api/users"
         return {"acts": acts}
 
-    outcome, state = draft(run, StubRunner({TEMPLATE: reply}))
+    outcome, state = draft(run, with_reset({TEMPLATE: reply}))
     stored = load_acts(run)
     assert stored is not None and sorted(stored.acts) == [f"RULE-00{n}" for n in (1, 2, 3, 5, 6)]
     assert codes(outcome) == [("W_ACT_REJECTED", "RULE-004")]
@@ -204,7 +224,7 @@ def test_a_mutation_outside_the_citation_is_dropped_and_the_act_kept(tmp_path: P
         acts[0]["mutation"]["line"] = 5  # RULE-001 cites lines 1-3
         return {"acts": acts}
 
-    outcome, _ = draft(run, StubRunner({TEMPLATE: reply}))
+    outcome, _ = draft(run, with_reset({TEMPLATE: reply}))
     stored = load_acts(run)
     assert stored is not None
     first = stored.acts["RULE-001"]
@@ -225,7 +245,7 @@ def test_a_hand_answer_is_stored_without_steps(tmp_path: Path) -> None:
             ]
         }
 
-    outcome, _ = draft(run, StubRunner({TEMPLATE: reply}))
+    outcome, _ = draft(run, with_reset({TEMPLATE: reply}))
     stored = load_acts(run)
     assert stored is not None
     assert stored.acts["RULE-001"] == {
@@ -244,7 +264,7 @@ def test_an_omitted_rule_and_an_exhausted_call_are_missing(tmp_path: Path) -> No
             return "no json here"  # every attempt of the second batch fails the schema
         return {"acts": [drafted(ref, number_of(ref)) for ref in refs if number_of(ref) != 2]}
 
-    outcome, state = draft(run, StubRunner({TEMPLATE: reply}))
+    outcome, state = draft(run, with_reset({TEMPLATE: reply}))
     missing = sorted(element for code, element in codes(outcome) if code == "W_ACT_MISSING")
     assert missing == ["RULE-002"] + [f"RULE-{n:03d}" for n in range(7, 13)]
     stored = load_acts(run)
@@ -254,7 +274,7 @@ def test_an_omitted_rule_and_an_exhausted_call_are_missing(tmp_path: Path) -> No
 
 def test_a_budget_stop_stores_what_it_has(tmp_path: Path) -> None:
     run = make_acts_run(tmp_path, 13)
-    outcome, _ = draft(run, StubRunner({TEMPLATE: good_reply}), budgets=Budgets(BudgetsConfig(max_calls=1)))
+    outcome, _ = draft(run, with_reset({TEMPLATE: good_reply}), budgets=Budgets(BudgetsConfig(max_calls=1)))
     stored = load_acts(run)
     assert stored is not None and len(stored.acts) == 6
     found = [code for code, _ in codes(outcome)]
@@ -267,7 +287,7 @@ def test_an_act_for_a_rule_that_was_not_asked_about_is_ignored(tmp_path: Path) -
     def reply(call) -> dict:  # noqa: ANN001
         return {"acts": [drafted("app/other.py:1-2 | Rule number 9", 9), *good_reply(call)["acts"]]}
 
-    outcome, _ = draft(run, StubRunner({TEMPLATE: reply}))
+    outcome, _ = draft(run, with_reset({TEMPLATE: reply}))
     stored = load_acts(run)
     assert stored is not None and list(stored.acts) == ["RULE-001"] and outcome.findings == []
 
@@ -290,7 +310,7 @@ def test_cases_and_parameters_are_stored(tmp_path: Path) -> None:
         ]
         return {"acts": [act]}
 
-    outcome, _ = draft(run, StubRunner({TEMPLATE: reply}))
+    outcome, _ = draft(run, with_reset({TEMPLATE: reply}))
     stored = load_acts(run)
     assert stored is not None and [c["id"] for c in stored.acts["RULE-001"]["cases"]] == [
         "at_limit",
@@ -304,7 +324,7 @@ def test_cases_and_parameters_are_stored(tmp_path: Path) -> None:
 
 def test_the_check_set_exists_before_propose_with_prepares_hashes(tmp_path: Path) -> None:
     run = make_acts_run(tmp_path, 3)
-    outcome, _ = draft(run, StubRunner({TEMPLATE: good_reply}))
+    outcome, _ = draft(run, with_reset({TEMPLATE: good_reply}))
     parity = check_set_dir(run) / "parity"
     scenarios = json.loads((parity / "scenarios.json").read_text())
     catalog = RuleCatalog.model_validate_json((run / "analysis" / "rules_result.json").read_text())
@@ -322,7 +342,7 @@ def test_a_declared_state_interface_keeps_its_harness_set(tmp_path: Path) -> Non
     run = make_acts_run(tmp_path, 1)
     (run / "openspec").mkdir()
     (run / "openspec" / "config.yaml").write_text("schema: spec-driven\nparity:\n  interface: state\n")
-    outcome, _ = draft(run, StubRunner({TEMPLATE: good_reply}))
+    outcome, _ = draft(run, with_reset({TEMPLATE: good_reply}))
     assert ("W_ACTS_IGNORED", None) in codes(outcome)
     assert not (run / ".derive-spec" / "parity" / "harness.py").exists()
     assert acts_path(run).is_file()
@@ -338,7 +358,7 @@ def invoke(monkeypatch, stub: StubRunner, *args: str):  # noqa: ANN001, ANN201
 
 def test_cli_drafts_and_records_its_invocation(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     run = make_acts_run(tmp_path, 12)
-    result = invoke(monkeypatch, StubRunner({TEMPLATE: good_reply}), str(run))
+    result = invoke(monkeypatch, with_reset({TEMPLATE: good_reply}), str(run))
     assert result.exit_code == 0, result.output
     payload = json.loads(result.output)
     assert payload["drafted"] == 12 and payload["findings"] == []
@@ -346,13 +366,13 @@ def test_cli_drafts_and_records_its_invocation(tmp_path: Path, monkeypatch) -> N
     assert stored is not None and list(stored.acts) == [f"RULE-{n:03d}" for n in range(1, 13)]
     state = StateStore(run).load()
     assert state is not None and state.runner == "claude"
-    assert [(i.command, i.calls) for i in state.invocations] == [("acts draft", 2)]
-    assert state.acts.status == "done" and state.calls == 2
+    assert [(i.command, i.calls) for i in state.invocations] == [("acts draft", 3)]  # 2 act calls + reset
+    assert state.acts.status == "done" and state.calls == 3
 
 
 def test_cli_refuses_a_checkpoint_before_any_call(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     run = make_acts_run(tmp_path, 2, partial=True)
-    stub = StubRunner({TEMPLATE: good_reply})
+    stub = with_reset({TEMPLATE: good_reply})
     result = invoke(monkeypatch, stub, str(run))
     assert result.exit_code == 2, result.output
     assert [f["code"] for f in json.loads(result.output)["findings"]] == ["E_EXTRACT_PARTIAL"]
@@ -367,7 +387,7 @@ def test_cli_refuses_a_directory_with_no_run(tmp_path: Path, monkeypatch) -> Non
 
 def test_cli_exits_1_on_a_hand_act(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     run = make_acts_run(tmp_path, 1)
-    stub = StubRunner(
+    stub = with_reset(
         {TEMPLATE: lambda call: {"acts": [{"ruleRef": call.inputs["rules"][0], "hand": "a clock"}]}}
     )
     result = invoke(monkeypatch, stub, str(run))
@@ -383,7 +403,7 @@ def test_an_outage_after_the_first_batch_stops_resumable(tmp_path: Path, monkeyp
     def flaky(call):  # noqa: ANN001, ANN202
         return good_reply(call) if number_of(call.inputs["rules"][0]) == 1 else RATE_LIMITED
 
-    stopped = invoke(monkeypatch, StubRunner({TEMPLATE: flaky}), str(run))
+    stopped = invoke(monkeypatch, with_reset({TEMPLATE: flaky}), str(run))
     assert stopped.exit_code == 2, stopped.output
     payload = json.loads(stopped.output)
     assert payload["stopped"] == "runner unavailable"
@@ -394,18 +414,18 @@ def test_an_outage_after_the_first_batch_stops_resumable(tmp_path: Path, monkeyp
     journal = Journal(run / ".derive-spec" / "journal.jsonl")
     assert journal.stats()["results"] == 1  # nothing journaled for the unanswered call
 
-    healthy = StubRunner({TEMPLATE: good_reply})
+    healthy = with_reset({TEMPLATE: good_reply})
     done = invoke(monkeypatch, healthy, str(run))
     assert done.exit_code == 0, done.output
-    assert len(healthy.calls) == 2 and json.loads(done.output)["drafted"] == 13
+    assert len(healthy.calls) == 3 and json.loads(done.output)["drafted"] == 13  # 2 act calls + reset
     state = StateStore(run).load()
-    assert state is not None and [i.calls for i in state.invocations][-1] == 2
+    assert state is not None and [i.calls for i in state.invocations][-1] == 3  # 2 act calls + reset
 
 
 @pytest.mark.parametrize("flag", ["-m"])
 def test_an_asked_for_model_wins_and_warns(tmp_path: Path, monkeypatch, flag: str) -> None:  # type: ignore[no-untyped-def]
     run = make_acts_run(tmp_path, 1)
-    result = invoke(monkeypatch, StubRunner({TEMPLATE: good_reply}), str(run), flag, "other-model")
+    result = invoke(monkeypatch, with_reset({TEMPLATE: good_reply}), str(run), flag, "other-model")
     assert result.exit_code == 1, result.output
     assert [f["code"] for f in json.loads(result.output)["findings"]] == ["W_CONFIG_CHANGED"]
 
@@ -432,7 +452,7 @@ def test_a_mistyped_expectation_location_rejects_that_act_at_draft_time(tmp_path
         acts[1]["expect"] = [{"at": "aks.status", "op": "equals", "value": 200}]
         return {"acts": acts}
 
-    outcome, _ = draft(run, StubRunner({TEMPLATE: reply}))
+    outcome, _ = draft(run, with_reset({TEMPLATE: reply}))
     stored = load_acts(run)
     assert stored is not None and list(stored.acts) == ["RULE-001"]
     assert (
@@ -453,7 +473,7 @@ def test_the_check_sets_seed_names_every_data_object(tmp_path: Path) -> None:
         }
     )
     catalog_path.write_text(json.dumps(catalog))
-    draft(run, StubRunner({TEMPLATE: good_reply}))
+    draft(run, with_reset({TEMPLATE: good_reply}))
     seed = (check_set_dir(run) / "parity" / "seed.sql").read_text()
     assert "object: User" in seed and "object: Audit" in seed and "seed for legacy-check" in seed
 
@@ -461,7 +481,7 @@ def test_the_check_sets_seed_names_every_data_object(tmp_path: Path) -> None:
 def test_cli_refuses_a_run_with_state_and_no_catalog(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     run = make_acts_run(tmp_path, 1)
     (run / "analysis" / "rules_result.json").unlink()
-    stub = StubRunner({TEMPLATE: good_reply})
+    stub = with_reset({TEMPLATE: good_reply})
     result = invoke(monkeypatch, stub, str(run))
     assert result.exit_code == 2 and "E_CONFIG" in result.output and stub.calls == []
     assert not acts_path(run).exists()
@@ -483,7 +503,7 @@ def test_one_bad_act_is_rejected_and_the_rest_of_the_reply_kept(tmp_path: Path) 
         refs = call.inputs["rules"]
         return {"acts": [drafted(refs[0], 1), uncaptured(refs[1], 2), drafted(refs[2], 3)]}
 
-    outcome, _ = draft(run, StubRunner({TEMPLATE: reply}))
+    outcome, _ = draft(run, with_reset({TEMPLATE: reply}))
     stored = load_acts(run)
     assert stored is not None and sorted(stored.acts) == ["RULE-001", "RULE-003"]
     assert codes(outcome) == [("W_ACT_REJECTED", "RULE-002")] and "{{tok}}" in outcome.findings[0].message
@@ -497,11 +517,11 @@ def test_a_run_drafted_before_the_checks_is_rechecked_without_a_call(tmp_path: P
         return {"acts": [drafted(refs[0], 1), uncaptured(refs[1], 2)]}
 
     monkeypatch.setattr("derive_spec_v2.acts.pipeline.check_act", lambda act, key="": None)  # an older ds2
-    draft(run, StubRunner({TEMPLATE: reply}))
+    draft(run, with_reset({TEMPLATE: reply}))
     before = load_acts(run)
     assert before is not None and sorted(before.acts) == ["RULE-001", "RULE-002"]
     monkeypatch.undo()
-    again = StubRunner({TEMPLATE: reply})
+    again = with_reset({TEMPLATE: reply})
     outcome, _ = draft(run, again)
     assert [call for call in again.calls if call.template == TEMPLATE] == []  # replayed from the journal
     stored = load_acts(run)

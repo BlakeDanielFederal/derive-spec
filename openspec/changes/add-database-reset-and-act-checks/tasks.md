@@ -15,11 +15,11 @@
 
 ## 3. Drafting the reset's tables (D2, D3)
 
-- [ ] 3.1 Add `models/reset.py` (`ResetTables {tables, notes}` with `tables` required; `ResetFile {runId, engine, tables, dropped: [{name, reason}]}`) and `reset_path`/`load_reset`/`write_reset`; verify model tests including a `{}` reply failing for `tables`.
-- [ ] 3.2 Add `prompts/draft_reset.md` (embeds `untrusted.md`; data objects fenced as `CATALOG`; asks for physical table names including association tables, read from the models) and its pin in `RENDERED_BEFORE`; verify no existing pin moved.
-- [ ] 3.3 Add `acts/reset.py`: `reset_call(catalog, source, cfg)` (template `draft_reset`, phase `acts`, label `acts:reset`, read-only, inputs `{"dataObjects": names, "engine": "postgresql"}`) and `check_tables(names, mined_files, root)` (identifier rule with an optional schema prefix, whole-word occurrence in a mined file, case-sensitive dedupe); register `W_RESET_TABLE_DROPPED`, `W_RESET_MISSING`, `W_RESET_UNDECLARED`; verify tests for an invented name, an injection-shaped name, a schema-qualified name, an association table found as a string literal, and duplicates.
-- [ ] 3.4 Call it from `run_draft` after the act batches, under the same budget and outage handling, writing `analysis/reset.json`; record its counts in `state.acts.counts` (`tables`, `tablesDropped`); verify that 13 rules take 3 act calls plus 1 reset call, a second draft replays both, an outage on the reset call exits 2 with the acts written, and an exhausted reset call gives `W_RESET_MISSING`.
-- [ ] 3.5 Green gate: `uv run pytest -q tests/test_acts_*.py tests/test_prompts.py && uv run ruff check`.
+- [x] 3.1 Add `models/reset.py` (`ResetTables {tables, notes}` with `tables` required; `ResetFile {runId, engine, tables, dropped: [{name, reason}]}`) and `reset_path`/`load_reset`/`write_reset`; verify model tests including a `{}` reply failing for `tables`.
+- [x] 3.2 Add `prompts/draft_reset.md` (embeds `untrusted.md`; data objects fenced as `CATALOG`; asks for physical table names including association tables, read from the models) and its pin in `RENDERED_BEFORE`; verify no existing pin moved.
+- [x] 3.3 Add `acts/reset.py`: `reset_call(catalog, source, cfg)` (template `draft_reset`, phase `acts`, label `acts:reset`, read-only, inputs `{"dataObjects": names, "engine": "postgresql"}`) and `check_tables(names, mined_files, root)` (identifier rule with an optional schema prefix, whole-word occurrence in a mined file, case-sensitive dedupe); register `W_RESET_TABLE_DROPPED`, `W_RESET_MISSING`, `W_RESET_UNDECLARED`; verify tests for an invented name, an injection-shaped name, a schema-qualified name, an association table found as a string literal, and duplicates.
+- [x] 3.4 Call it from `run_draft` after the act batches, under the same budget and outage handling, writing `analysis/reset.json`; record its counts in `state.acts.counts` (`tables`, `tablesDropped`); verify that 13 rules take 3 act calls plus 1 reset call, a second draft replays both, an outage on the reset call exits 2 with the acts written, and an exhausted reset call gives `W_RESET_MISSING`.
+- [x] 3.5 Green gate: `uv run pytest -q tests/test_acts_*.py tests/test_prompts.py && uv run ruff check`.
 
 ## 4. Declaring each side's database (D4)
 

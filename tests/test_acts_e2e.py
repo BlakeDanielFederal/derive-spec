@@ -64,9 +64,11 @@ def ids_by_name(out: Path) -> dict[str, str]:
 def through_evidence(tmp_path: Path, apps, monkeypatch, capsys):  # noqa: ANN001, ANN201
     legacy = apps.src["legacy"]
     (legacy / "app" / "cli.py").write_text(PLUMBING)
+    (legacy / "app" / "models.py").write_text('class User:\n    __tablename__ = "users"\n')
     stub = make_full_stub()
     stub.scripts["extract_lens"] = _lens
     stub.scripts["draft_acts"] = _acts
+    stub.scripts["draft_reset"] = lambda call: {"tables": ["users", "invented_table"], "notes": ""}
     monkeypatch.setattr("derive_spec_v2.cli.get_runner", lambda cfg: stub)
     out = tmp_path / "derived" / "run-1"
 
@@ -78,7 +80,7 @@ def through_evidence(tmp_path: Path, apps, monkeypatch, capsys):  # noqa: ANN001
 
     # the inventory: the plumbing file's branch and raise are open until dismissed
     code, payload = cli("sites", "build", str(out))
-    assert code == 0 and payload["sites"] == 2 and payload["files"] == 2
+    assert code == 0 and payload["sites"] == 2 and payload["files"] == 3
     code, payload = cli("sites", "status", str(out))
     assert code == 1 and payload["open"] == 2 and payload["files"][0]["file"] == "app/cli.py"
     assert cli("sites", "set", str(out), "app/cli.py", "not-a-rule", "--note", "argument plumbing")[0] == 0
@@ -87,7 +89,12 @@ def through_evidence(tmp_path: Path, apps, monkeypatch, capsys):  # noqa: ANN001
     # drafted acts: two as steps, two by hand
     code, payload = cli("acts", "draft", str(out))
     assert code == 1 and (payload["drafted"], payload["hand"], payload["missing"]) == (2, 2, 0)
-    assert sorted(f["code"] for f in payload["findings"]) == ["W_ACT_HAND", "W_ACT_HAND"]
+    assert sorted(f["code"] for f in payload["findings"]) == [
+        "W_ACT_HAND",
+        "W_ACT_HAND",
+        "W_RESET_TABLE_DROPPED",
+    ]
+    assert (payload["tables"], payload["tablesDropped"]) == (1, 1)
 
     # the project's side: adapters, then one harness run on legacy alone
     home = out / ".derive-spec" / "parity"

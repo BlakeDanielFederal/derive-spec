@@ -54,6 +54,7 @@ TEMPLATES = sorted(p.name for p in files("derive_spec_v2.prompts").iterdir() if 
 # trim-redundant-extraction-checks (D1–D4): referee.md judges from embedded cited lines; p0_compliance.md
 # is one batched call with no fidelity vote; p0_fidelity.md carries the cited lines — each re-keyed once.
 # add-drafted-acts-and-extraction-guards (D2): draft_acts.md is NEW — one pin added, none moved.
+# add-database-reset-and-act-checks (D2): draft_reset.md is NEW — one pin added, none moved.
 RENDERED_BEFORE = {
     "artifact_design.md": "5345ddd99a81b5f253704b809a383d44b8e917176a239a977d161791d40f354c",
     "artifact_proposal.md": "a2857371cb439e0e8c79e438f3ae7d69b862feb428ffc451e7fff3a7aa67a7e7",
@@ -62,6 +63,7 @@ RENDERED_BEFORE = {
     "bootstrap_rules.md": "99e8b74bc8c44bba56422e409e49e4648d4055559972e16c7e7de74da1c2c53e",
     "consolidate.md": "f2fcd0dc18b2c9a4b09e9f92a8c2397433bbcda26818a8aced5fc34cc7782f28",
     "data_objects.md": "cf2472890ba10da770f541154a1a9f8bb56732802053f7bbf6a52120ff987549",
+    "draft_reset.md": "fd4199325dca01be6ec35910260ba1c50a5b2b70f23fd6fb163a4a9fe91c6d09",
     "draft_acts.md": "619e79ad5c53d3a1fb823524e6a9be0fe9eda1e82e1e85e7b74fc4bb1d7a815c",
     "extract_lens.md": "e9650187426edb1d0f10cdd77f7a6743d9803e450ae3455018956160e8a7fd1b",
     "extract_module.md": "88297be243430aff3b6a1049e66d1639cd28af55332bbff59f14501c1fbbec96",
