@@ -2,6 +2,9 @@
 
 ## Context
 
+Decisions D2 (a separate reset call), D5 (`psql` on `PATH` only), D6 (apply only a real seed) and D9 (reject references in expected values) were confirmed by the user on 2026-11-10, choosing each recommended option over its alternative.
+
+
 See proposal.md — Why. What shapes the approach:
 
 - The harness is generated, stdlib-only (no YAML parser, no database driver), and run by the project. Adapters are write-once: the set is replaced while every file is a text ds2 shipped (`SHIPPED_DIGESTS`), and kept whole once any file is edited (`W_PARITY_HARNESS_KEPT`).
