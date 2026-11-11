@@ -2,9 +2,9 @@
 
 ## 1. Strict config and the new sections (D2, D7)
 
-- [ ] 1.1 Set `extra="forbid"` on `Config` and every section model, and make `load_config` report an unknown key as `E_CONFIG` naming the file and the dotted key; verify `tests/test_config.py` for a misspelled top-level key, a misspelled nested key, `run.force`, and today's `derive-spec.yaml.example` still loading.
-- [ ] 1.2 Add the sections `run` (`resume`), `propose` (`only`), `parity` (`interface`, `legacy_database`, `modern_database`), `packet` (`group`, `carry_from`), `handoff` (`into`, `tools`, `change`), `tracker` (`home`, `stall_minutes`, `interval`, `once`, `until_done`), `output` (`json`), and `sites.file` / `sites.all`, with the same validation the flags have (interface vocabulary, database names, positive intervals); verify model tests for each key's default and each invalid value.
-- [ ] 1.3 Green gate: `uv run pytest -q tests/test_config.py && uv run ruff check`.
+- [x] 1.1 Set `extra="forbid"` on `Config` and every section model, and make `load_config` report an unknown key as `E_CONFIG` naming the file and the dotted key; verify `tests/test_config.py` for a misspelled top-level key, a misspelled nested key, `run.force`, and today's `derive-spec.yaml.example` still loading.
+- [x] 1.2 Add the sections `run` (`resume`), `propose` (`only`), `parity` (`interface`, `legacy_database`, `modern_database`), `packet` (`group`, `carry_from`), `handoff` (`into`, `tools`, `change`), `tracker` (`home`, `stall_minutes`, `interval`, `once`, `until_done`), `output` (`json`), and `sites.file` / `sites.all`, with the same validation the flags have (interface vocabulary, database names, positive intervals); verify model tests for each key's default and each invalid value.
+- [x] 1.3 Green gate: `uv run pytest -q tests/test_config.py && uv run ruff check`.
 
 ## 2. One resolution path, on every command (D1, D3, D6)
 
