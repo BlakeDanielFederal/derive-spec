@@ -15,6 +15,8 @@ import re
 from pathlib import Path
 
 __all__ = [
+    "FENCE_RE",
+    "Fences",
     "block",
     "canonical_json",
     "fence",
@@ -46,6 +48,30 @@ def block(value: object) -> str:
             line = "\\" + line.lstrip()
         lines.append(line)
     return "\n".join(lines).strip()
+
+
+# a fenced code block (``` or ~~~, CommonMark-style) holds no headings, breaks, or labels
+FENCE_RE = re.compile(r"^\s*(?P<fence>`{3,}|~{3,})(?P<info>.*)$")
+
+
+class Fences:
+    """Tracks fenced code blocks line by line, so markdown readers skip what is inside one."""
+
+    def __init__(self) -> None:
+        self.open = ""  # the opening fence while inside a block
+
+    def inside(self, line: str) -> bool:
+        """True when ``line`` opens, lies inside, or closes a fenced block."""
+        match = FENCE_RE.match(line)
+        fence, info = (match.group("fence"), match.group("info")) if match else ("", "")
+        if not self.open:
+            if not fence or (fence[0] == "`" and "`" in info):
+                return False  # not a fence (a backtick run inside a line is inline code)
+            self.open = fence
+            return True
+        if fence[:1] == self.open[0] and len(fence) >= len(self.open) and not info.strip():
+            self.open = ""
+        return True
 
 
 def normalize_ws(value: object) -> str:

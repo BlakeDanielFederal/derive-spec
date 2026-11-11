@@ -331,3 +331,64 @@ def test_reconciliation_end_to_end(tmp_path: Path, monkeypatch) -> None:  # type
         "added": 1,
         "archived": 1,
     }
+
+
+# ---------------------------------------------------------------------------
+# the legacy line in the bundle (add-legacy-reference-in-specs D3, D6)
+
+DESCRIPTION_480 = (
+    "The system SHALL keep every profile field a request leaves out exactly as it was stored. " * 6
+)[:479].rstrip() + "."
+
+
+def _port_change(project: Path, name: str) -> Path:
+    proc = subprocess.run(
+        ["openspec", "new", "change", name, "--schema", SCHEMA_NAME],
+        cwd=project,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+    return project / "openspec" / "changes" / name
+
+
+def test_the_legacy_line_is_in_the_specs_instructions(project: Path) -> None:
+    _port_change(project, "port-profile-update")
+    specs = openspec(project, "instructions", "specs", "--change", "port-profile-update")
+    template, instruction = specs["template"], " ".join(specs["instruction"].split())
+    assert (
+        template.index("requirement text") < template.index("**Legacy**: ") < template.index("#### Scenario:")
+    )
+    assert (
+        "It repeats the key's acceptance entry" in instruction and "It is not requirement text" in instruction
+    )
+    assert "the legacy anchor on a `**Legacy**:` line is evidence" in instruction
+
+
+def test_a_hand_written_change_with_a_legacy_line_validates(project: Path) -> None:
+    assert len(DESCRIPTION_480) == 480
+    change = _port_change(project, "port-profile-update")
+    (change / "proposal.md").write_text(
+        "# Proposal\n\n## Why\nA profile update the derived package missed keeps unnamed fields.\n\n"
+        "## What Changes\n- Port the profile update rule\n\n## Capabilities\n### New Capabilities\n"
+        "- `profiles`: profile updates\n\n## Impact\nOne endpoint.\n",
+        encoding="utf-8",
+    )
+    spec = change / "specs" / "profiles" / "spec.md"
+    spec.parent.mkdir(parents=True)
+    spec.write_text(
+        "# Spec Delta\n\n## Purpose\n"
+        "Profiles hold what a user says about themselves, kept across updates.\n\n"
+        "## ADDED Requirements\n\n### Requirement: Updating a profile keeps unnamed fields "
+        f"(port-profile-update/h1)\n\n{DESCRIPTION_480}\n\n"
+        "**Legacy**: port-profile-update/h1 — `conduit/user/views.py:63-64` in `update_user`; "
+        "also cited `conduit/user/views.py:57-66`\n\n"
+        "#### Scenario: Updating one field\n\n- **WHEN** a user updates their bio only\n"
+        "- **THEN** their image and email keep their stored values\n",
+        encoding="utf-8",
+    )
+    ok, issues = osc.schema_validate_result(osc.schema_validate(project, SCHEMA_NAME))
+    assert ok, issues
+    ok, issues, _findings = osc.validate_result(osc.validate(project, "port-profile-update"))
+    assert ok, issues

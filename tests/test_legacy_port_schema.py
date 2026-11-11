@@ -175,6 +175,28 @@ def test_no_bundled_text_numbers_the_index() -> None:
         assert "INDEX position" not in data.decode("utf-8"), rel
 
 
+def test_the_specs_instruction_and_template_define_the_legacy_line() -> None:
+    """add-legacy-reference-in-specs D6: the line's shape, the mirror rule, not requirement
+    text, a citation fix updates both, and the anchor is allowed there only."""
+    schema = load_schema()
+    assert schema["version"] == 2 and SCHEMA_VERSION == 2  # text and template only
+    specs = by_id(schema)["specs"]["instruction"]
+    assert "``**Legacy**: <KEY> — `<path>:<start>-<end>` in `<anchor>`; also cited" in specs
+    flat = " ".join(specs.split())
+    assert "one evidence line per key, each followed by a blank line" in flat
+    assert "It repeats the key's acceptance entry (`Citation:`, `Anchor:`, `Also cited:`)" in flat
+    assert "It is not requirement text" in flat
+    assert "Correcting a citation updates the entry and the line together" in flat
+    assert "W_SPEC_CITATION_DRIFT" in flat
+    assert "Internal class/function names (the legacy anchor on a `**Legacy**:` line is evidence" in flat
+    assert "`**Legacy**:` lines not counted) to 500 characters" in flat
+    template = schema_bundle()["templates/spec.md"].decode("utf-8")
+    requirement_text = template.index("<!-- requirement text")
+    line = template.index("\n**Legacy**: ")
+    assert requirement_text < line < template.index("#### Scenario:")
+    assert "in `<!-- anchor, when known -->`; also cited" in template
+
+
 # -- add-drafted-acts-and-extraction-guards 13 (D22): the apply loop checks legacy first ------
 
 

@@ -181,8 +181,8 @@ flowchart TD
     NC --> ST[status --json → artifact DAG]
     ST --> ART{next artifact\nproposal → specs → design → tasks}
     ART --> INS[openspec instructions artifact --json]
-    INS --> RC[runner call:\nopenspec instruction + template\n+ fenced rule cards + dependency artifacts]
-    RC --> WC["orchestrator writes {content}\nto resolvedOutputPath"]
+    INS --> RC["runner call:\nopenspec instruction + template\n+ fenced rule cards + dependency artifacts\n(the spec copy without its legacy lines)"]
+    RC --> WC["orchestrator writes {content}\nto resolvedOutputPath\n(specs: + one **Legacy**: line per key, from the cards)"]
     WC --> ART
     ART -- all written --> GATE{gate:\nvalidate --strict\n+ capability coverage}
     GATE -- issues, ≤3 repairs --> RC2[re-draft affected artifact\nwith issues fed back] --> GATE
@@ -216,8 +216,38 @@ flowchart LR
     HP --> FX["fix-review-findings<br/>change 10 — APPLIED & ARCHIVED<br/>7 new main specs · ~68 review bugs"]
     FX --> TF["add-test-first-port-closure<br/>change 11 — APPLIED & ARCHIVED<br/>openspec/specs/test-plan-ledger (new) · legacy-port v2 (test-plan + verify artifacts) · closed = verdicts + proven rows · legacyCommit · anchors"]
     TF --> TR["trim-redundant-extraction-checks<br/>change 12 — APPLIED & ARCHIVED<br/>rule-extraction + runner-calls + run-report + run-lifecycle (merged deltas) · one compliance call · fidelity for survivors · cited lines embedded · repairs journaled"]
-    TR --> DA["add-drafted-acts-and-extraction-guards<br/>change 13 — APPLIED & ARCHIVED<br/>drafted-acts + legacy-evidence + decision-site-inventory (new) · parity-harness, target-handoff, run-report, extraction-tracker, tracker-inventory, legacy-port-schema, implementation-order (merged deltas) · acts as data with input cases · legacy-only check · coverage and mutation guards · decision sites · the port loop checks legacy first"]
+    TR --> LR["add-legacy-reference-in-specs<br/>APPLIED & ARCHIVED (merged into main, PR #9)<br/>change-drafting + handoff-reconciliation + legacy-port-schema (merged deltas) · **Legacy**: line per key · W_SPEC_CITATION_DRIFT · citation-only fix not a stale spec"]
+    LR --> DA["add-drafted-acts-and-extraction-guards<br/>change 13 — APPLIED & ARCHIVED<br/>drafted-acts + legacy-evidence + decision-site-inventory (new) · parity-harness, target-handoff, run-report, extraction-tracker, tracker-inventory, legacy-port-schema, implementation-order (merged deltas) · acts as data with input cases · legacy-only check · coverage and mutation guards · decision sites · the port loop checks legacy first"]
     DA --> DR["add-database-reset-and-act-checks<br/>change 14 — APPLIED & ARCHIVED (branch add-database-reset-and-act-checks)<br/>database-reset (new) · drafted-acts + legacy-evidence (merged deltas) · drafted table list · generated PostgreSQL align.py guarded by a declared database · read_db optional for --legacy-only · reference checks at draft time"]
+```
+
+### Legacy reference lines in specs (applied and archived — branch `add-legacy-reference-in-specs`, merged by PR)
+
+Each drafted requirement gains one `**Legacy**:` line per key (citation, anchor,
+other sightings), written by ds2 from the catalog after the specs call returns.
+The grammar lives in `derive_spec_v2/spec_grammar.py` (models and textio imports
+only): `legacy_line`, `stamp`, `strip` (its exact inverse), `read_line`, and the
+requirement-key grammar reconcile re-exports.
+openspec reads bold-label lines as metadata, so the line is outside requirement
+text; ds2 strips it from every prompt copy, so no call key moves and a redraft
+replays for free; reconcile leaves it out of the compared text and warns
+`W_SPEC_CITATION_DRIFT` when a target's line disagrees with its acceptance entry.
+An entry edit confined to its `Citation:` line stays `evidence-only` but no longer
+warns `W_HANDOFF_SPEC_STALE` (D9): requirement text holds no citation, and the
+spec's copy of the range is what the drift check covers.
+
+```mermaid
+flowchart LR
+    CAT["rule cards<br/>source · anchor · alsoCited"] --> ST["stamp after each<br/>specs draft"]
+    DR["specs drafting call"] --> ST --> SPEC["spec.md<br/>**Legacy**: line per key"]
+    SPEC -->|"strip"| TP["tasks prompt<br/>(key unchanged)"]
+    SPEC --> OV["openspec validate<br/>(metadata, not text)"]
+    SPEC -->|"handoff export"| TGT["target spec"]
+    TGT --> RC["reconcile<br/>line outside compared text"]
+    ACC["tests/acceptance.md<br/>Citation · Also cited"] --> RC
+    RC -->|"ranges differ"| W["W_SPEC_CITATION_DRIFT"]
+    RC -->|"entry edit beyond Citation:"| SS["W_HANDOFF_SPEC_STALE"]
+    RC -.->|"Citation:-only edit"| Q["evidence-only, no stale-spec warning"]
 ```
 
 ### Live extraction tracking (applied — change 5)
@@ -376,7 +406,10 @@ flowchart TB
     end
     BR & TR --> RQ{"requirement\nchanged?"}
     BE & TE --> EN{"entry\nchanged?"}
-    RQ & EN --> GRID["neither → untouched · both → correction\nrequirement only → deviation (needs change)\nentry only → evidence-only (W_HANDOFF_SPEC_STALE)\nboth removed → refuted · requirement removed → omitted (needs skip)\nnew key or hand-written change → added"]
+    RQ & EN --> GRID["neither → untouched · both → correction\nrequirement only → deviation (needs change)\nentry only → evidence-only (W_HANDOFF_SPEC_STALE,\nunless only its Citation: line changed)\nboth removed → refuted · requirement removed → omitted (needs skip)\nnew key or hand-written change → added"]
+    TR -. "**Legacy**: lines,\nnot compared" .-> DRIFT{"line ranges =\nentry Citation + Also cited?"}
+    TE --> DRIFT
+    DRIFT -- "no, or no / foreign key" --> DW["W_SPEC_CITATION_DRIFT"]
     GRID --> TIER["tiers: untouched entry → verified\nedited/added entry → citation check →\nresolved · asserted (W_CITATION_UNRESOLVED)"]
     GRID --> PSET["parity set: reconciled keys,\nscenarios from target entries"]
     PSET --> PREPT["parity prepare &lt;target&gt;\nscenarios.json + hash per scenario"]
