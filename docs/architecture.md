@@ -217,7 +217,7 @@ flowchart LR
     FX --> TF["add-test-first-port-closure<br/>change 11 — APPLIED & ARCHIVED<br/>openspec/specs/test-plan-ledger (new) · legacy-port v2 (test-plan + verify artifacts) · closed = verdicts + proven rows · legacyCommit · anchors"]
     TF --> TR["trim-redundant-extraction-checks<br/>change 12 — APPLIED & ARCHIVED<br/>rule-extraction + runner-calls + run-report + run-lifecycle (merged deltas) · one compliance call · fidelity for survivors · cited lines embedded · repairs journaled"]
     TR --> DA["add-drafted-acts-and-extraction-guards<br/>change 13 — APPLIED & ARCHIVED<br/>drafted-acts + legacy-evidence + decision-site-inventory (new) · parity-harness, target-handoff, run-report, extraction-tracker, tracker-inventory, legacy-port-schema, implementation-order (merged deltas) · acts as data with input cases · legacy-only check · coverage and mutation guards · decision sites · the port loop checks legacy first"]
-    DA -.-> DR["add-database-reset-and-act-checks<br/>APPLIED (branch add-database-reset-and-act-checks, not archived)<br/>database-reset (new) · drafted-acts + legacy-evidence (deltas) · drafted table list · generated PostgreSQL align.py guarded by a declared database · read_db optional for --legacy-only · reference checks at draft time"]
+    DA --> DR["add-database-reset-and-act-checks<br/>change 14 — APPLIED & ARCHIVED (branch add-database-reset-and-act-checks)<br/>database-reset (new) · drafted-acts + legacy-evidence (merged deltas) · drafted table list · generated PostgreSQL align.py guarded by a declared database · read_db optional for --legacy-only · reference checks at draft time"]
 ```
 
 ### Live extraction tracking (applied — change 5)
@@ -686,7 +686,7 @@ flowchart LR
 
 Decisions D1–D24 in the archived change (`openspec/changes/archive/2026-11-10-add-drafted-acts-and-extraction-guards/design.md`).
 
-### The database reset and two more act checks (applied — add-database-reset-and-act-checks)
+### The database reset and two more act checks (applied and archived — change 14)
 
 Run 4 of the Flask estate (2026-11-10) was the first run of drafted acts against real
 legacy. It needed a hand-written reset (without one, 10 of 53 rules broke on their own
@@ -707,4 +707,4 @@ could have caught.
   an edited one is the operator's. A run not yet proposed gets a parity-only
   `openspec/config.yaml`; propose's init now keys on `openspec/changes/`.
 
-Decisions D1–D11 in the change's `design.md`.
+Decisions D1–D12 in the archived change (`openspec/changes/archive/2026-11-10-add-database-reset-and-act-checks/design.md`); D12 lists the verification fixes.
