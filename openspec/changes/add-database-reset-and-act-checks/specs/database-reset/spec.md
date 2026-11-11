@@ -47,22 +47,34 @@ The workspace config SHALL carry, per side, the database name a reset may touch:
 - **THEN** the command exits 2 with `E_CONFIG` and writes nothing
 
 ### Requirement: ds2 generates a PostgreSQL reset adapter
-When the run has drafted tables and the workspace declares at least the legacy database, ds2 SHALL write `adapters/align.py` as a reset adapter. Before each run of an act it SHALL truncate the drafted tables with `RESTART IDENTITY CASCADE` through `psql`, using the connection URL in `DS2_PARITY_LEGACY_DB` or `DS2_PARITY_MODERN_DB`. Without a declaration, ds2 SHALL report `W_RESET_UNDECLARED` and leave `align.py` as it was.
+When the run has drafted tables and the workspace declares the legacy database, ds2 SHALL write `adapters/align.py` as a reset adapter that truncates the drafted tables with `RESTART IDENTITY CASCADE` through `psql` before each run of an act, using the URL in `DS2_PARITY_LEGACY_DB` or `DS2_PARITY_MODERN_DB`. Without that declaration ds2 SHALL report `W_RESET_UNDECLARED` and leave `align.py` as it was, with no warning when `align.py` is the operator's own.
 
 #### Scenario: A declared workspace gets a working reset
 - **WHEN** `ds2 acts draft <run> --legacy-database conduit_legacy` completes with four drafted tables
 - **THEN** `adapters/align.py` truncates exactly those four tables in the database `DS2_PARITY_LEGACY_DB` points at, before every run of every act
+
+#### Scenario: A hand-written adapter is left alone quietly
+- **WHEN** `adapters/align.py` was written by hand and the workspace declares no database
+- **THEN** `ds2 acts draft <run>` keeps it and reports no `W_RESET_UNDECLARED`
 
 #### Scenario: No declaration, no generated reset
 - **WHEN** `ds2 acts draft <run>` completes over a workspace that declares no database
 - **THEN** `adapters/align.py` is the shipped stub and the command reports `W_RESET_UNDECLARED`
 
 ### Requirement: The reset refuses any other database
-The generated adapter SHALL refuse to reset, as a harness setup error, when the side's environment variable is unset, when its URL names a database other than the declared one, or when the side has no declared database. Its messages SHALL name the variable and the database names, and SHALL NOT contain the URL.
+The generated adapter SHALL refuse to reset, as a harness setup error, when the side's variable is unset, when its URL path names another database, when its URL query sets `dbname`, `service` or `servicefile`, or when the side has no declared database. Its messages SHALL name the variable and the database names, and SHALL NOT contain the URL or its credentials, also when `psql` fails or times out.
 
 #### Scenario: The URL points at the wrong database
 - **WHEN** `parity.legacyDatabase` is `conduit_legacy` and `DS2_PARITY_LEGACY_DB` names the database `conduit_prod`
 - **THEN** the harness exits 2 naming `conduit_legacy` and `conduit_prod`, no table is truncated, and the output does not contain the URL
+
+#### Scenario: A query that would redirect the connection
+- **WHEN** `DS2_PARITY_LEGACY_DB` ends `/conduit_legacy?dbname=conduit_prod`
+- **THEN** the harness exits 2 naming the variable and `dbname`, and no table is truncated
+
+#### Scenario: A timeout does not show the password
+- **WHEN** `psql` does not finish within its time limit
+- **THEN** the harness exits 2 with a message naming `DS2_PARITY_LEGACY_DB`, and the output does not contain the URL or its password
 
 #### Scenario: The port side is not declared
 - **WHEN** only the legacy database is declared and the harness runs in parity mode

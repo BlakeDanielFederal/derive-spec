@@ -444,7 +444,7 @@ DATABASE_KEYS = {
     "legacy": ("legacyDatabase", "legacyDb", "DS2_PARITY_LEGACY_DB"),
     "modernized": ("modernDatabase", "modernDb", "DS2_PARITY_MODERN_DB"),
 }
-DATABASE_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_.$-]{0,62}$")
+DATABASE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_.$-]{0,62}")  # used with fullmatch
 
 
 def recorded_databases(workspace: Path) -> tuple[dict[str, str], list[Finding]]:
@@ -456,7 +456,7 @@ def recorded_databases(workspace: Path) -> tuple[dict[str, str], list[Finding]]:
         value = block.get(key) if isinstance(block, dict) else None
         if value is None:
             continue
-        if not isinstance(value, str) or not DATABASE_NAME.match(value):
+        if not isinstance(value, str) or not DATABASE_NAME.fullmatch(value):
             message = f"parity.{key} must be a plain database name, not {value!r}"
             return {}, [error("E_CONFIG", message, where=str(path))]
         found[side] = value
@@ -477,7 +477,7 @@ def resolve_databases(
             continue
         key = DATABASE_KEYS[side][0]
         option = "--legacy-database" if side == "legacy" else "--modern-database"
-        if not DATABASE_NAME.match(value):
+        if not DATABASE_NAME.fullmatch(value):
             return None, [error("E_CONFIG", f"{option} must be a plain database name, not {value!r}")]
         if side in own and own[side] != value:
             return None, [
@@ -509,7 +509,9 @@ def declare_databases(workspace: Path, databases: dict[str, str]) -> Path | None
         return None
     path = config_path(workspace)
     if not path.is_file():
-        text = "parity:\n" + "".join(f"  {k}: {v}\n" for k, v in database_keys(databases).items())
+        text = yaml.safe_dump(
+            {"parity": database_keys(databases)}, sort_keys=False
+        )  # quoted where YAML needs it
         path.parent.mkdir(parents=True, exist_ok=True)
         write_text_atomic(path, text)
         return path
@@ -569,14 +571,17 @@ GENERATED_FILENAME = "generated.json"  # rel path -> sha256 of each adapter ds2 
 RESET_ADAPTER_REL = "adapters/align.py"
 
 
-def generated_files(home: Path) -> dict[str, str]:
-    """The adapters ds2 generated in this parity home, with the sha256 it wrote; an
-    absent or unreadable record is empty (a file then simply counts as edited)."""
+def generated_files(home: Path) -> dict[str, set[str]]:
+    """The adapters ds2 generated in this parity home, with every sha256 it wrote there
+    (the record is written BEFORE the file, so a crash between the two never makes ds2's
+    own file look edited). An absent or unreadable record is empty."""
     try:
         data = json.loads((home / GENERATED_FILENAME).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
-    return {str(k): str(v) for k, v in data.items()} if isinstance(data, dict) else {}
+    if not isinstance(data, dict):
+        return {}
+    return {str(k): {str(v) for v in (vs if isinstance(vs, list) else [vs])} for k, vs in data.items()}
 
 
 def edited_harness_files(home: Path) -> list[str]:
@@ -588,43 +593,54 @@ def edited_harness_files(home: Path) -> list[str]:
         path = home / rel
         if path.is_file():
             sha = digest(path.read_bytes())
-            if sha not in shipped and sha != generated.get(rel):
+            if sha not in shipped and sha not in generated.get(rel, set()):
                 edited.append(rel)
     return sorted(edited)
 
 
 def install_reset(home: Path, reset: Any, databases: dict[str, str]) -> HarnessSetOutcome:
     """Write the generated PostgreSQL reset (``adapters/align.py``) when the run has drafted
-    tables and the workspace declares a database (D5, D7): only over an absent file, a
-    shipped stub, or the file ds2 last generated — an edited adapter is kept."""
+    tables and the workspace declares the legacy database (D5, D7): only over an absent
+    file, a shipped stub, or a file ds2 generated — an edited adapter is the operator's."""
+    from derive_spec_v2.models.reset import TABLE_NAME
+
     outcome = HarnessSetOutcome()
-    tables = list(getattr(reset, "tables", None) or [])
+    drafted = list(getattr(reset, "tables", None) or [])
+    # re-checked here too: reset.json is a file, and prepare <target> reads the run's
+    tables = [name for name in drafted if isinstance(name, str) and TABLE_NAME.fullmatch(name)]
+    outcome.findings.extend(
+        warning(
+            "W_RESET_TABLE_DROPPED", "not a plain table name; left out of the reset", element=str(name)[:80]
+        )
+        for name in drafted
+        if name not in tables
+    )
     if not tables:
         return outcome  # nothing drafted (W_RESET_MISSING was reported where it was drafted)
-    if not databases:
+    path = home / RESET_ADAPTER_REL
+    generated = generated_files(home)
+    ours = SHIPPED_DIGESTS[RESET_ADAPTER_REL] | generated.get(RESET_ADAPTER_REL, set())
+    if path.is_file() and digest(path.read_bytes()) not in ours:
+        outcome.kept.append(path)  # the operator's adapter: nothing to generate, nothing to warn about
+        return outcome
+    if "legacy" not in databases:  # every check resets the legacy side: it must be declared
         outcome.findings.append(
             warning(
                 "W_RESET_UNDECLARED",
-                "the run has a reset table list, but the workspace declares no database to reset; "
+                "the run has a reset table list, but the workspace declares no legacy database to reset; "
                 "declare one with --legacy-database (parity.legacyDatabase) to generate adapters/align.py",
                 where=str(home),
             )
         )
         return outcome
-    path = home / RESET_ADAPTER_REL
-    generated = generated_files(home)
     data = reset_adapter(tables, databases).encode("utf-8")
-    if path.is_file():
-        current = digest(path.read_bytes())
-        ours = current in SHIPPED_DIGESTS[RESET_ADAPTER_REL] or current == generated.get(RESET_ADAPTER_REL)
-        if not ours:
-            outcome.kept.append(path)  # the operator's adapter
-            return outcome
-        if path.read_bytes() == data:
-            return outcome
+    if path.is_file() and path.read_bytes() == data:
+        return outcome
+    generated.setdefault(RESET_ADAPTER_REL, set()).add(digest(data))
+    record = {rel: sorted(shas) for rel, shas in generated.items()}
+    home.mkdir(parents=True, exist_ok=True)
+    write_text_atomic(home / GENERATED_FILENAME, json.dumps(record, indent=1, sort_keys=True) + "\n")
     write_bytes_atomic(path, data)
-    generated[RESET_ADAPTER_REL] = digest(data)
-    write_text_atomic(home / GENERATED_FILENAME, json.dumps(generated, indent=1, sort_keys=True) + "\n")
     outcome.written.append(path)
     outcome.hashes[RESET_ADAPTER_REL] = digest(data)
     return outcome
@@ -647,7 +663,7 @@ def install_harness(
         path = home / rel
         if not path.is_file():
             data = (absent_from or {}).get(rel, template)
-        elif rel in generated and digest(path.read_bytes()) == generated[rel]:
+        elif digest(path.read_bytes()) in generated.get(rel, set()):
             continue  # ds2's generated adapter: install_reset owns it (D7), never reset to the stub
         elif not edited and path.read_bytes() != template:
             data = template

@@ -295,3 +295,8 @@ def test_an_expected_value_may_not_hold_a_reference(over: dict, said: str) -> No
 def test_braces_that_are_not_a_reference_are_kept() -> None:
     plain = act(expect=[{"at": "s1.body.note", "op": "equals", "value": "{a} and {b}"}])
     assert check_act(Act.model_validate(plain)) is None
+
+
+def test_a_reference_used_as_a_key_in_an_expected_value_is_refused() -> None:
+    keyed = act(expect=[{"at": "s1.body", "op": "equals", "value": {"{{name}}": 1}}])
+    assert "compares against a {{reference}}" in (check_act(Act.model_validate(keyed)) or "")

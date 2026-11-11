@@ -28,7 +28,8 @@ from derive_spec_v2.parity.templates import harness_files, reset_adapter
 URL = "postgresql://parity:s3cret-pw@localhost:5433/conduit_legacy"
 FAKE_PSQL = f"""#!{sys.executable}
 import json, os, sys, urllib.request
-entry = {{"argv": sys.argv[1:], "stdin": sys.stdin.read() if "-f" in sys.argv else None}}
+entry = {{"argv": sys.argv[1:], "stdin": sys.stdin.read() if "-f" in sys.argv else None,
+         "connect_timeout": os.environ.get("PGCONNECT_TIMEOUT")}}
 with open(os.environ["FAKE_PSQL_LOG"], "a") as handle:
     handle.write(json.dumps(entry) + "\\n")
 if os.environ.get("FAKE_PSQL_FAIL"):
@@ -81,6 +82,7 @@ def test_it_truncates_the_tables_in_the_declared_database(tmp_path, psql) -> Non
     (call,) = psql()  # the skeleton seed is not applied
     assert call["argv"] == [
         URL,
+        "-w",
         "-v",
         "ON_ERROR_STOP=1",
         "-q",
@@ -92,7 +94,7 @@ def test_it_truncates_the_tables_in_the_declared_database(tmp_path, psql) -> Non
 def test_a_filled_seed_is_applied_after_the_truncate(tmp_path, psql) -> None:  # noqa: ANN001
     adapter(tmp_path, ["users"], {"legacy": "conduit_legacy"}).align("legacy", FILLED)
     calls = psql()
-    assert [c["argv"][4] for c in calls] == ["-c", "-f"] and calls[1]["stdin"] == FILLED
+    assert [c["argv"][5] for c in calls] == ["-c", "-f"] and calls[1]["stdin"] == FILLED
 
 
 @pytest.mark.parametrize("seed", ["", "-- only comments\n\n", SKELETON])
@@ -299,3 +301,176 @@ def test_parity_mode_needs_the_port_declared(tmp_path, apps, psql, monkeypatch, 
     code, out, err = run(home_dir, [change], monkeypatch, capsys)
     assert code == 2 and out == "" and "parity.modernDatabase" in err
     assert not [r for r in apps.legacy.requests if r[1].startswith("/api/")]  # no act was performed
+
+
+# -- verification fixes (2026-11-10) ---------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "query", ["?dbname=conduit_prod", "?sslmode=require&DBNAME=x", "?service=prod", "?servicefile=/x"]
+)
+def test_a_query_that_could_redirect_the_connection_is_refused(tmp_path, psql, monkeypatch, query) -> None:  # noqa: ANN001
+    monkeypatch.setenv("DS2_PARITY_LEGACY_DB", URL + query)
+    message = refused(tmp_path, psql)
+    assert "put the database name in the URL path only" in message
+
+
+def test_a_harmless_query_is_allowed(tmp_path, psql, monkeypatch) -> None:  # noqa: ANN001
+    monkeypatch.setenv("DS2_PARITY_LEGACY_DB", URL + "?sslmode=disable")
+    adapter(tmp_path, ["users"], {"legacy": "conduit_legacy"}).align("legacy", "")
+    (call,) = psql()
+    assert call["argv"][1] == "-w" and call["connect_timeout"] == "10"
+
+
+def test_a_timeout_never_shows_the_url(tmp_path, psql, monkeypatch) -> None:  # noqa: ANN001
+    import subprocess
+
+    module = adapter(tmp_path, ["users"], {"legacy": "conduit_legacy"})
+
+    def hang(argv, **kwargs):  # noqa: ANN001, ANN003, ANN202
+        raise subprocess.TimeoutExpired(argv, 120)
+
+    monkeypatch.setattr(module.subprocess, "run", hang)
+    with pytest.raises(RuntimeError) as excinfo:
+        module.align("legacy", "")
+    assert str(excinfo.value) == "psql did not finish within 120 s for the database in DS2_PARITY_LEGACY_DB"
+    assert excinfo.value.__cause__ is None and excinfo.value.__context__ is not None
+    assert "s3cret" not in repr(excinfo.value)
+
+
+def test_psql_echoing_a_malformed_password_is_redacted(tmp_path) -> None:  # noqa: ANN001
+    module = adapter(tmp_path, ["users"], {"legacy": "conduit_legacy"})
+    url = "postgresql://parity:p%zzsecret@localhost/conduit_legacy"
+    said = module._redact('invalid percent-encoded token: "p%zzsecret"; user parity:p%zzsecret', url)
+    assert "zzsecret" not in said and "<redacted>" in said
+
+
+def test_a_placeholder_shaped_table_name_stays_literal() -> None:
+    text = reset_adapter(["__DS2_DATABASES__", "users"], {"legacy": "x"})
+    assert "TABLES = ['__DS2_DATABASES__', 'users']" in text and "DATABASES = {'legacy': 'x'}" in text
+
+
+def test_only_the_modern_side_declared_keeps_the_stub(tmp_path: Path) -> None:
+    parity = tmp_path / "parity"
+    outcome = install_reset(parity, reset_file("users"), {"modernized": "conduit_port"})
+    assert outcome.written == [] and [f.code for f in outcome.findings] == ["W_RESET_UNDECLARED"]
+
+
+def test_a_hand_written_adapter_is_not_nagged_about(tmp_path: Path) -> None:
+    parity = tmp_path / "parity"
+    (parity / "adapters").mkdir(parents=True)
+    (parity / "adapters" / "align.py").write_text("def align(side, seed_sql):\n    pass\n")
+    outcome = install_reset(parity, reset_file("users"), {})
+    assert outcome.findings == [] and outcome.kept == [parity / "adapters" / "align.py"]
+
+
+def test_install_rechecks_table_names(tmp_path: Path) -> None:
+    run_dir = run_with_config(tmp_path, "schema: spec-driven\n")
+    reset = ResetFile(runId="r", tables=["users", "users; DROP TABLE x; --"])
+    write_reset(run_dir, reset)
+    code, payload = cli(run_dir, "--legacy-database", "conduit_legacy")
+    assert code == 1 and codes(payload) == ["W_RESET_TABLE_DROPPED"]
+    text = (home(run_dir) / "adapters" / "align.py").read_text()
+    assert "TABLES = ['users']" in text and "DROP" not in text
+
+
+def test_an_older_generated_text_still_counts_as_ds2s(tmp_path: Path) -> None:
+    parity = tmp_path / "parity"
+    install_reset(parity, reset_file("users"), {"legacy": "a"})
+    align = parity / "adapters" / "align.py"
+    first = align.read_bytes()
+    install_reset(parity, reset_file("users"), {"legacy": "b"})
+    record = json.loads((parity / GENERATED_FILENAME).read_text())
+    assert len(record["adapters/align.py"]) == 2
+    align.write_bytes(first)  # e.g. a crash after the record was written, before the new file
+    assert edited_harness_files(parity) == []
+    again = install_reset(parity, reset_file("users"), {"legacy": "b"})
+    assert again.written == [align] and "'legacy': 'b'" in align.read_text()
+
+
+def test_a_stale_table_list_never_generates(tmp_path: Path) -> None:
+    from conftest import StubRunner
+    from test_acts_draft import RESET
+
+    run_dir = make_acts_run(tmp_path, 1, declared=False)
+    draft(run_dir, with_reset({TEMPLATE: good_reply}))  # tables stored, nothing generated (undeclared)
+    align = run_dir / ".derive-spec" / "parity" / "adapters" / "align.py"
+    stub = align.read_bytes()
+    (run_dir / "openspec").mkdir()
+    (run_dir / "openspec" / "config.yaml").write_text("parity:\n  legacyDatabase: legacy_db\n")
+    catalog_path = run_dir / "analysis" / "rules_result.json"
+    catalog = json.loads(catalog_path.read_text())
+    catalog["dataObjects"].append(
+        {"name": "Tag", "source": "app/models.py:1-2", "fields": [], "consumedBy": []}
+    )
+    catalog_path.write_text(json.dumps(catalog))  # a new reset call key
+    outcome, _ = draft(run_dir, StubRunner({TEMPLATE: good_reply, RESET: lambda call: "no json"}))
+    assert [f.code for f in outcome.findings] == ["W_RESET_MISSING"] and align.read_bytes() == stub
+
+
+def test_an_unreadable_reset_file_does_not_crash_a_draft(tmp_path: Path) -> None:
+    from conftest import StubRunner
+    from test_acts_draft import RESET
+
+    run_dir = make_acts_run(tmp_path, 1)
+    (run_dir / "analysis" / "reset.json").write_text("{half")
+    outcome, _ = draft(run_dir, StubRunner({TEMPLATE: good_reply, RESET: lambda call: "no json"}))
+    assert [f.code for f in outcome.findings] == ["W_RESET_MISSING"]
+
+
+def test_a_draft_drops_an_injection_shaped_name_from_the_generated_file(tmp_path: Path) -> None:
+    from conftest import StubRunner
+    from test_acts_draft import RESET
+
+    run_dir = make_acts_run(tmp_path, 1)
+    reply = {"tables": ["users", "users; DROP TABLE x"]}
+    outcome, _ = draft(run_dir, StubRunner({TEMPLATE: good_reply, RESET: lambda call: reply}))
+    assert [(f.code, f.element) for f in outcome.findings] == [
+        ("W_RESET_TABLE_DROPPED", "users; DROP TABLE x")
+    ]
+    assert "DROP" not in (run_dir / ".derive-spec" / "parity" / "adapters" / "align.py").read_text()
+
+
+def test_every_name_dropped_leaves_align_as_it_was(tmp_path: Path) -> None:
+    from conftest import StubRunner
+    from test_acts_draft import RESET
+
+    run_dir = make_acts_run(tmp_path, 1)  # declared: only the empty list keeps it from generating
+    outcome, _ = draft(
+        run_dir, StubRunner({TEMPLATE: good_reply, RESET: lambda call: {"tables": ["nowhere"]}})
+    )
+    assert [f.code for f in outcome.findings] == ["W_RESET_TABLE_DROPPED", "W_RESET_MISSING"]
+    align = run_dir / ".derive-spec" / "parity" / "adapters" / "align.py"
+    assert align.read_text() == harness_files("http")["adapters/align.py"]
+
+
+def test_a_later_declaration_regenerates_through_prepare(tmp_path: Path) -> None:
+    run_dir = run_with_config(tmp_path, "schema: spec-driven\n")
+    write_reset(run_dir, reset_file("users"))
+    cli(run_dir, "--legacy-database", "conduit_legacy")
+    code, payload = cli(run_dir, "--modern-database", "conduit_port")
+    assert code == 0, payload
+    assert "'modernized': 'conduit_port'" in (home(run_dir) / "adapters" / "align.py").read_text()
+
+
+def test_acts_draft_keeps_an_edited_adapter(tmp_path: Path) -> None:
+    run_dir = make_acts_run(tmp_path, 1)
+    draft(run_dir, with_reset({TEMPLATE: good_reply}))
+    align = run_dir / ".derive-spec" / "parity" / "adapters" / "align.py"
+    align.write_text(align.read_text() + "\n# tuned\n")
+    edited = align.read_bytes()
+    draft(run_dir, with_reset({TEMPLATE: good_reply}))
+    assert align.read_bytes() == edited
+
+
+def test_a_generated_adapter_and_an_old_harness_upgrade_cleanly(tmp_path: Path) -> None:
+    run_dir = run_with_config(tmp_path, "schema: spec-driven\n")
+    write_reset(run_dir, reset_file("users"))
+    cli(run_dir, "--legacy-database", "conduit_legacy")
+    generated = (home(run_dir) / "adapters" / "align.py").read_bytes()
+    put_old_set(home(run_dir))  # the previous release's harness (and its stubs) come back
+    (home(run_dir) / "adapters" / "align.py").write_bytes(generated)  # beside the generated reset
+    code, payload = cli(run_dir)
+    assert code == 0 and "W_PARITY_HARNESS_KEPT" not in codes(payload)
+    assert "--legacy-only" in harness_text(run_dir)
+    assert (home(run_dir) / "adapters" / "align.py").read_bytes() == generated

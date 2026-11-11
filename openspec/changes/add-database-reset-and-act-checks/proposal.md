@@ -21,7 +21,7 @@ Run 4 of the Flask realworld estate was the first time drafted acts ran against 
   It is replaced only while it is still exactly what ds2 generated; once edited it is kept, like any adapter (D5, D6, D7).
 - **Two draft-time checks.** `ds2 acts draft` rejects an act in which a `{{name}}` in a step's path, headers or body is neither a declared parameter nor captured by an earlier step, and an act whose expected values (in the act or a case) contain `{{`. Rejected acts are `W_ACT_REJECTED`; the other acts of the reply are kept. Because the store is rebuilt from the journal, re-running `ds2 acts draft` on an existing run applies these checks at no cost (D8, D9).
 
-No behavior changes for a workspace that declares no database: `align.py` stays the stub, and parity mode is unchanged.
+For a workspace that declares no database, `align.py` stays as it is and parity mode is unchanged. But every `ds2 acts draft` now spends one more call, writes `analysis/reset.json`, and warns (exit 1) with `W_RESET_UNDECLARED` while `align.py` is still the stub, or with `W_RESET_MISSING` when no table survives. An outage on that call stops the command resumable.
 
 ### Out of scope
 

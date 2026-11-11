@@ -147,7 +147,6 @@ def check_set_dir(output_dir: Path) -> Path:
 def _write_outputs(
     output_dir: Path, state: RunStateDoc, catalog: RuleCatalog, rules: list[RuleCard], outcome: DraftOutcome
 ) -> None:
-    from derive_spec_v2.models.reset import load_reset
     from derive_spec_v2.parity import (
         PARITY_DIRNAME,
         install_harness,
@@ -191,9 +190,8 @@ def _write_outputs(
     # and a declared database; an edited align.py is kept
     databases, refused = recorded_databases(output_dir)
     outcome.findings.extend(refused)
-    reset = install_reset(
-        home, outcome.reset if outcome.reset is not None else load_reset(output_dir), databases
-    )
+    # only this invocation's reply (a replay counts): a stale reset.json never generates (W_RESET_MISSING)
+    reset = install_reset(home, outcome.reset, databases)
     outcome.written.extend(reset.written)
     outcome.findings.extend(reset.findings)
 

@@ -498,17 +498,23 @@ every run:
 
 1. reads the connection URL from `DS2_PARITY_LEGACY_DB` / `DS2_PARITY_MODERN_DB` (ds2
    never writes a URL or a credential anywhere);
-2. refuses, as a setup error, unless the URL names the declared database;
-3. runs `psql <url> -c "TRUNCATE TABLE … RESTART IDENTITY CASCADE"` over the drafted
-   tables (needs `psql` on `PATH`);
+2. refuses, as a setup error, unless the URL's path names the declared database, and
+   refuses a URL whose query sets `dbname`, `service` or `servicefile` (libpq would let
+   those connect somewhere else);
+3. runs `psql <url> -w -c "TRUNCATE TABLE … RESTART IDENTITY CASCADE"` over the drafted
+   tables (needs `psql` on `PATH`; never prompts for a password; `PGCONNECT_TIMEOUT`
+   defaults to 10 s, and a run that takes over 120 s fails);
 4. applies the change's `seed.sql` only when it holds real statements and no unfilled
    `DS2-PARITY: fill` placeholder.
 
-Its messages name variables and databases, never the URL. ds2 rewrites it only while
+Its messages name variables and databases, never the URL or its credentials (psql's own
+messages are redacted). The URL is still on psql's command line, so it is visible in the
+local process list while psql runs. ds2 rewrites it only while
 it is exactly what ds2 generated (recorded in `.derive-spec/parity/generated.json`);
 edit it and ds2 keeps your copy. An untouched generated adapter does not count as an
 edit of the harness set, so the harness still upgrades. With tables but no
-declaration, `W_RESET_UNDECLARED` and the stub stays; other engines keep a hand-written
+legacy declaration, `W_RESET_UNDECLARED` and the stub stays (no warning when `align.py`
+is your own); other engines keep a hand-written
 `align.py`. A flag that contradicts the config is `E_CONFIG` before anything is
 written. A run not yet proposed gets an `openspec/config.yaml` holding only the
 `parity` block; propose keeps it. Handoff never carries a generated adapter: run

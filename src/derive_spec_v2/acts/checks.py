@@ -46,7 +46,7 @@ def _strings(value: Any) -> list[str]:
     if isinstance(value, str):
         return [value]
     if isinstance(value, dict):
-        return [text for item in value.values() for text in _strings(item)]
+        return [text for key, item in value.items() for text in [str(key), *_strings(item)]]
     if isinstance(value, list):
         return [text for item in value for text in _strings(item)]
     return []

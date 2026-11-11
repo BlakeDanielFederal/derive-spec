@@ -85,6 +85,27 @@ Any string containing `{{` anywhere inside an `expect` value, in the act or a ca
 
 Rejected: substituting parameters into expected values in the harness — useful (a case could expect its own parameter echoed back), but a behavior change in the harness and in the drafting prompt; a captured value would also differ per system in parity mode. Left for a later change; rejecting is safe now.
 
+### D12 — Fixes from the verification pass (2026-11-10)
+
+An independent read of the code against these specs found the following, all fixed before archiving:
+
+- **The guard could be bypassed.** libpq lets a URL query's `dbname` override the path, so `…/conduit_legacy?dbname=conduit_prod` passed the guard and psql connected to `conduit_prod`. The adapter now refuses a query setting `dbname`, `service` or `servicefile`.
+- **A timeout leaked the password.** `subprocess.TimeoutExpired` carried psql's argv, URL included, into the harness message. `_psql` now catches it (and `OSError`) and names only the variable. It also passes `-w` (never prompt for a password) and defaults `PGCONNECT_TIMEOUT` to 10 s.
+- **A malformed password leaked.** libpq echoes a bad percent-encoded token. psql messages are now redacted for the URL, its userinfo and its password, raw and decoded.
+- **A stale table list generated an adapter.** `ds2 acts draft` fell back to an earlier `reset.json` when this invocation's reset call failed, and crashed on an unreadable one. It now generates only from this invocation's reply.
+- **The legacy side is required.** A modern-only declaration generated an adapter; the legacy declaration is now required, as the spec says.
+- **Names are re-checked at install,** since `reset.json` is a file and `prepare <target>` reads the run's.
+- **No warning beside a hand-written `align.py`.** `W_RESET_UNDECLARED` is now reported only while `align.py` is the stub.
+- **The generated-file record holds every digest ds2 wrote, and is written before the file,** so a crash between the two never makes ds2's file look edited.
+- **Smaller fixes:**
+  - the no-config declaration is written with `yaml.safe_dump`, so `null` and `on` stay strings;
+  - names are matched with `fullmatch`;
+  - dict keys inside expected values are checked too;
+  - a missing reader names the act that reads state;
+  - the adapter template is rendered in one pass.
+
+Left as known limits: the URL is on psql's argv, so it is visible in the local process list, and in parity mode the legacy side is truncated before the modern side's guard runs.
+
 ### D11 — A run not yet proposed gets a parity-only config (found while applying)
 
 `ds2 acts draft --legacy-database` usually runs before propose, when the run has no `openspec/config.yaml`. It then writes one holding only the `parity` block. Propose used to skip `openspec init` whenever `openspec/` existed, so `init_workspace` now keys on `openspec/changes/` instead. Checked against the real openspec CLI: `openspec init` over an existing config keeps it byte for byte and adds `changes/` and `specs/`; `write_config` then merges `schema`, `context` and `rules` and keeps `parity`.
@@ -99,7 +120,7 @@ Additive:
 
 Changes for existing runs:
 - The next `ds2 acts draft` spends one reset call, replays every act call, and applies D8/D9 to the stored acts. On run 4 that drops RULE-007 and RULE-052 with `W_ACT_REJECTED`; their evidence then has no act and reports `W_EVIDENCE_STALE`.
-- A workspace that declares no database is unchanged: `align.py` stays as it is, and `W_RESET_UNDECLARED` is a warning.
+- A workspace that declares no database keeps its `align.py` and its parity behavior, but every `ds2 acts draft` spends one more call and writes `analysis/reset.json`. It exits 1 with `W_RESET_UNDECLARED` while `align.py` is the shipped stub (no warning when it is the operator's own), or with `W_RESET_MISSING` when no table survives, for example an application with no database.
 - A hand-written `align.py` (run 4's, the Go rig's) is never touched: its digest is neither shipped nor recorded.
 
 Unchanged: `draft_acts.md` and every other prompt pin, the act schema, the verdict and evidence vocabularies.

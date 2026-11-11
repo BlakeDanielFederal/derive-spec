@@ -921,3 +921,11 @@ def test_parity_mode_still_needs_the_reader(tmp_path, apps, monkeypatch, capsys)
     (home / "adapters" / "read_db.py").unlink()
     code, out, err = run(home, [change], monkeypatch, capsys)
     assert code == 2 and "adapters/read_db.py is missing" in err
+
+
+def test_a_missing_reader_names_the_act_that_reads_state(tmp_path, apps, monkeypatch, capsys) -> None:  # noqa: ANN001
+    reads = title_act(cases=[], expect=[{"at": "state.articles", "op": "exists"}])
+    home_dir, change = workspace(tmp_path, [reads])
+    (home_dir / "adapters" / "read_db.py").unlink()
+    code, out, err = run(home_dir, [change, "--legacy-only"], monkeypatch, capsys)
+    assert code == 2 and "read_db.py is missing, and RULE-031 expects database state" in err

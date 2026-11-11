@@ -134,3 +134,30 @@ def test_a_target_records_its_own_declaration(tmp_path: Path, fake: FakeOpenSpec
         "DS2_PARITY_MODERN_DB",
     )
     assert not config_path(run).exists() or "legacyDatabase" not in config_path(run).read_text()
+
+
+# -- verification fixes ----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", ["null", "on", "true", "yes"])
+def test_a_yaml_keyword_name_round_trips(tmp_path: Path, monkeypatch, name: str) -> None:  # type: ignore[no-untyped-def]
+    run = make_acts_run(tmp_path, 1, declared=False)
+    result = invoke(monkeypatch, with_reset({TEMPLATE: good_reply}), str(run), "--legacy-database", name)
+    assert result.exit_code in (0, 1), result.output
+    assert recorded_databases(run) == ({"legacy": name}, [])
+
+
+def test_a_name_with_a_trailing_newline_is_refused(tmp_path: Path) -> None:
+    run = run_with_config(tmp_path, "schema: spec-driven\n")
+    refused, findings = resolve_databases(run, {"legacy": "conduit_legacy\n"})
+    assert refused is None and [f.code for f in findings] == ["E_CONFIG"]
+
+
+def test_acts_draft_records_into_an_existing_config_and_keeps_its_lines(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    run = make_acts_run(tmp_path, 1, declared=False)
+    config_path(run).parent.mkdir(parents=True)
+    config_path(run).write_text("schema: spec-driven\n# keep me\nparity:\n  interface: http\n")
+    invoke(monkeypatch, with_reset({TEMPLATE: good_reply}), str(run), "--legacy-database", "conduit_legacy")
+    text = config_path(run).read_text()
+    assert "# keep me" in text and parity_block(run)["legacyDatabase"] == "conduit_legacy"
+    assert parity_block(run)["interface"] == "http"

@@ -9,6 +9,7 @@ filled-in one (kept as it is).
 from __future__ import annotations
 
 import hashlib
+import re
 
 HARNESS_FILENAME = "harness.py"
 ADAPTERS_DIRNAME = "adapters"
@@ -691,9 +692,10 @@ def _require_read(seams: Seams) -> None:
     """The read adapter must exist unless it is optional (D1); same messages as before."""
     if seams.read_optional or callable(seams.read):
         return
+    why = f", and {seams.state_key} expects database state (state.…)" if seams.state_key else ""
     if not (ADAPTERS / "read_db.py").is_file():
-        raise SetupError("adapters/read_db.py is missing; ds2 parity prepare writes it")
-    raise SetupError("adapters/read_db.py defines no read()")
+        raise SetupError(f"adapters/read_db.py is missing{why}; ds2 parity prepare writes it")
+    raise SetupError(f"adapters/read_db.py defines no read(){why}")
 
 
 def _read_state(seams: Seams, key: str, side: str, seed: str) -> Any:
@@ -1279,11 +1281,44 @@ FLAGS = {"legacy": "--legacy-database", "modernized": "--modern-database"}
 PLACEHOLDER = "__DS2_PLACEHOLDER__"
 
 
+# query keys that make libpq connect to a database other than the URL's path names
+_REDIRECTS = {"dbname", "service", "servicefile"}
+
+
 def _database_of(variable, url):  # noqa: ANN001, ANN202
-    parsed = urllib.parse.urlsplit(url)
+    try:
+        parsed = urllib.parse.urlsplit(url)
+        query = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
+    except ValueError:
+        raise RuntimeError(f"{variable} is not a readable URL") from None
     if parsed.scheme not in ("postgres", "postgresql"):
         raise RuntimeError(f"{variable} must be a postgresql:// URL")
+    redirected = sorted(_REDIRECTS & {key.lower() for key in query})
+    if redirected:
+        raise RuntimeError(
+            f"{variable} sets {', '.join(redirected)} in its query, which could point psql at another "
+            "database; put the database name in the URL path only; nothing was reset"
+        )
     return urllib.parse.unquote(parsed.path.lstrip("/"))
+
+
+def _secrets(url):  # noqa: ANN001, ANN202
+    """Every form of the URL and its credentials that a psql message could echo."""
+    found = {url}
+    try:
+        parsed = urllib.parse.urlsplit(url)
+        userinfo = parsed.netloc.rpartition("@")[0]
+        password = parsed.password or ""
+    except ValueError:
+        return found
+    found.update({userinfo, password, urllib.parse.unquote(password)})
+    return {item for item in found if item}
+
+
+def _redact(text, url):  # noqa: ANN001, ANN202
+    for secret in sorted(_secrets(url), key=len, reverse=True):
+        text = text.replace(secret, "<redacted>")
+    return text
 
 
 def _seed_is_real(seed_sql):  # noqa: ANN001, ANN202
@@ -1292,18 +1327,25 @@ def _seed_is_real(seed_sql):  # noqa: ANN001, ANN202
     return any(line.strip() and not line.strip().startswith("--") for line in seed_sql.splitlines())
 
 
-def _psql(url, args, stdin=None):  # noqa: ANN001, ANN202
+def _psql(variable, url, args, stdin=None):  # noqa: ANN001, ANN202
     program = shutil.which("psql")
     if program is None:
         raise RuntimeError("psql is not on PATH; install the PostgreSQL client to use the generated reset")
-    done = subprocess.run(
-        [program, url, "-v", "ON_ERROR_STOP=1", "-q", *args],
-        input=stdin, capture_output=True, text=True, timeout=120,
-    )
+    environment = dict(os.environ)
+    environment.setdefault("PGCONNECT_TIMEOUT", "10")  # never wait minutes for an unreachable host
+    try:
+        done = subprocess.run(
+            [program, url, "-w", "-v", "ON_ERROR_STOP=1", "-q", *args],  # -w: never prompt for a password
+            input=stdin, capture_output=True, text=True, timeout=120, env=environment,
+        )
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(f"psql did not finish within 120 s for the database in {variable}") from None
+    except OSError as exc:
+        raise RuntimeError(f"psql could not be started ({type(exc).__name__})") from None
     if done.returncode != 0:
         lines = (done.stderr or "").strip().splitlines()
         detail = lines[-1] if lines else f"exit {done.returncode}"
-        raise RuntimeError("psql failed: " + detail.replace(url, "<url>"))
+        raise RuntimeError("psql failed: " + _redact(detail, url))
 
 
 def align(side, seed_sql):  # noqa: ANN001
@@ -1323,9 +1365,10 @@ def align(side, seed_sql):  # noqa: ANN001
             "nothing was reset"
         )
     tables = ", ".join(TABLES)
-    _psql(url, ["-c", f"SET lock_timeout = '10s'; TRUNCATE TABLE {tables} RESTART IDENTITY CASCADE;"])
+    truncate = f"SET lock_timeout = '10s'; TRUNCATE TABLE {tables} RESTART IDENTITY CASCADE;"
+    _psql(variable, url, ["-c", truncate])
     if _seed_is_real(seed_sql):
-        _psql(url, ["-f", "-"], stdin=seed_sql)
+        _psql(variable, url, ["-f", "-"], stdin=seed_sql)
 '''
 
 
@@ -1333,10 +1376,10 @@ def reset_adapter(tables: list[str], databases: dict[str, str]) -> str:
     """A generated ``align.py`` that resets ``tables`` in each declared database (D5, D6).
     Tables and database names were checked to be plain identifiers before they get here."""
     ordered = {side: databases[side] for side in ("legacy", "modernized") if side in databases}
-    return (
-        _RESET_ADAPTER.replace("__DS2_TABLES__", repr(list(tables)))
-        .replace("__DS2_DATABASES__", repr(ordered))
-        .replace("__DS2_PLACEHOLDER__", RESET_PLACEHOLDER)
+    values = {"TABLES": repr(list(tables)), "DATABASES": repr(ordered), "PLACEHOLDER": RESET_PLACEHOLDER}
+    # one pass: an inserted value is never scanned for another placeholder
+    return re.sub(
+        r"__DS2_(TABLES|DATABASES|PLACEHOLDER)__", lambda match: values[match.group(1)], _RESET_ADAPTER
     )
 
 
@@ -1385,6 +1428,9 @@ SHIPPED_DIGESTS: dict[str, frozenset[str]] = {
             # when no act reads state; `state` and `http`.
             "7d0635c2c5326c87371caf8f273065aabe52554049a8f6d301fb00f9e2edd380",
             "862f6d1fdb314ba55e58b11fa2254f76108a446108093d9108f0a4444db73815",
+            # verification fixes: a missing reader names the key that reads state; `state` and `http`.
+            "995313b66fdef76adbbddc5ac1dfe91429b1833d4a932deb13baf0a390ff1609",
+            "7532c9e2728bd31f9da188f1bfa5fae777f0d18c8db164d13a2da3446c1339e5",
         }
     ),
     # 2b73a71 through 516e81b shipped the same three stubs; change 9 rewrote them.

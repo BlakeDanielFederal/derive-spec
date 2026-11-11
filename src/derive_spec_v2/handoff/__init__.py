@@ -818,7 +818,7 @@ def run_handoff(run: Path, target: Path, *, tools: str | None = None) -> Handoff
             (path.relative_to(harness_home).as_posix(), path.read_bytes())
             for path in _tree_files(harness_home)
         )
-        if rel != GENERATED_FILENAME and generated.get(rel) != sha256_hex(data)
+        if rel != GENERATED_FILENAME and sha256_hex(data) not in generated.get(rel, set())
     }
     interface, interface_findings = resolve_interface(target, None, inherit_from=run)
     outcome.findings.extend(interface_findings)

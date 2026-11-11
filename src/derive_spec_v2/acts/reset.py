@@ -8,15 +8,13 @@ from pathlib import Path
 
 from derive_spec_v2.config import Config
 from derive_spec_v2.findings import Finding, warning
-from derive_spec_v2.models.reset import ENGINE, DroppedTable, ResetFile, ResetTables
+from derive_spec_v2.models.reset import ENGINE, TABLE_NAME, DroppedTable, ResetFile, ResetTables
 from derive_spec_v2.models.rules import RuleCatalog
 from derive_spec_v2.prompts import render, untrusted_block
 from derive_spec_v2.runner.base import RunnerCall
 from derive_spec_v2.textio import fence, one_line
 
 TEMPLATE = "draft_reset"
-_PART = r"[A-Za-z_][A-Za-z0-9_]{0,62}"
-TABLE_NAME = re.compile(rf"^(?:{_PART}\.)?{_PART}$")
 
 
 def reset_call(catalog: RuleCatalog, source: Path, cfg: Config) -> RunnerCall:
@@ -59,7 +57,7 @@ def check_tables(names: list[str], root: Path, mined: list[str]) -> tuple[list[s
         name = raw.strip()
         if name in kept:
             continue
-        if not TABLE_NAME.match(name):
+        if not TABLE_NAME.fullmatch(name):
             dropped.append(DroppedTable(name=one_line(raw, 80), reason="not a plain table name"))
             continue
         word = re.compile(rf"(?<![A-Za-z0-9_]){re.escape(name.rsplit('.', 1)[-1])}(?![A-Za-z0-9_])")

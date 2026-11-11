@@ -8,6 +8,7 @@ drafted by one runner call and checked mechanically, so ds2 can generate an
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from pydantic import BaseModel, Field, ValidationError
@@ -15,6 +16,8 @@ from pydantic import BaseModel, Field, ValidationError
 from derive_spec_v2.textio import write_text_atomic
 
 RESET_FILENAME = "reset.json"
+_PART = r"[A-Za-z_][A-Za-z0-9_]{0,62}"
+TABLE_NAME = re.compile(rf"(?:{_PART}\.)?{_PART}")  # used with fullmatch: safe unquoted in SQL (D3)
 ENGINE = "postgresql"
 
 
