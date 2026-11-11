@@ -86,6 +86,8 @@ CODES: dict[str, str] = {
     "W_HANDOFF_SPEC_STALE": "an acceptance entry was corrected in the target but its requirement was not",
     "W_CITATION_UNRESOLVED": "an edited or added acceptance entry cites a range that does not resolve "
     "inside the legacy source root",
+    "W_SPEC_CITATION_DRIFT": "a requirement's **Legacy**: line names other ranges than its key's acceptance "
+    "entry (Citation: and Also cited:), or names no key or a key the requirement does not carry",
     "W_PARITY_STALE": "a parity verdict witnessed a scenario that has since changed; it no longer counts",
     "W_TESTPLAN_OPEN": "a test-plan row is red, unproven (green or n/a with no proof command), or a key "
     "has no row; the change stays open",

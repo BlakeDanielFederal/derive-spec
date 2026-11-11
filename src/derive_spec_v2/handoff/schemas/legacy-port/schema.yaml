@@ -79,7 +79,9 @@ artifacts:
       - Scenarios that can be tested or explicitly validated
 
       Avoid in specs:
-      - Internal class/function names
+      - Internal class/function names (the legacy anchor on a `**Legacy**:`
+        line is evidence of where the old behavior lives, not a design to copy;
+        it is the one place an internal name appears)
       - Library or framework choices
       - Step-by-step implementation details
       - Detailed execution plans (those belong in design.md or tasks.md)
@@ -131,6 +133,18 @@ artifacts:
       - A requirement may differ from its acceptance entry only when a
         `change` disposition is recorded for that key (a deliberate
         deviation); otherwise the requirement stays faithful to the entry.
+      - Under the requirement's description, before its first scenario, one
+        evidence line per key, each followed by a blank line:
+        ``**Legacy**: <KEY> — `<path>:<start>-<end>` in `<anchor>`; also cited `<path>:<start>-<end>` ``
+        (the `in` part only when the anchor is known, the `also cited` part
+        only when there are other ranges). It repeats the key's acceptance
+        entry (`Citation:`, `Anchor:`, `Also cited:`) so a reader of the spec
+        sees where the behavior lives in the legacy code. It is not
+        requirement text: openspec reads a `**Label**:` line as metadata, and
+        `ds2 handoff check` leaves it out of what it compares. ds2 writes it
+        for derived requirements; a hand-written requirement may carry one.
+        Correcting a citation updates the entry and the line together -
+        `ds2 handoff check` reports `W_SPEC_CITATION_DRIFT` when they differ.
 
       Format requirements:
       - Each requirement: `### Requirement: <name> (<KEY>)` followed by description
@@ -139,7 +153,7 @@ artifacts:
       - **CRITICAL**: Scenarios MUST use exactly 4 hashtags (`####`). Using 3 hashtags or bullets will fail silently.
       - Every requirement MUST have at least one scenario.
       - Every scenario MUST have a WHEN/GIVEN step (its trigger) and a THEN step (its outcome). A scenario with only AND lines or plain prose still counts as a scenario, but `openspec validate` flags it as a warning: normal validation still passes, but `openspec validate --strict` fails on it.
-      - Keep each requirement's description (the text between `### Requirement:` and its first scenario) to 500 characters or fewer. `openspec validate` flags longer descriptions in ADDED requirements and in the main spec. This is a warning: normal validation still passes, but `openspec validate --strict` fails on it. When writing a new requirement, state one behavior per requirement: move examples and edge cases into scenarios, and split a requirement that covers several behaviors into separate `### Requirement:` blocks, each with its own scenarios. Under MODIFIED, keep the existing requirement block whole; never split, trim or rewrite existing text just to meet the length. Split an existing long requirement only when the user asks for it, in a change made for that purpose: under MODIFIED, keep its header and every scenario and cut its description down to one behavior without changing its meaning, then add each behavior you removed as its own ADDED requirement with its own scenarios.
+      - Keep each requirement's description (the text between `### Requirement:` and its first scenario, `**Legacy**:` lines not counted) to 500 characters or fewer. `openspec validate` flags longer descriptions in ADDED requirements and in the main spec. This is a warning: normal validation still passes, but `openspec validate --strict` fails on it. When writing a new requirement, state one behavior per requirement: move examples and edge cases into scenarios, and split a requirement that covers several behaviors into separate `### Requirement:` blocks, each with its own scenarios. Under MODIFIED, keep the existing requirement block whole; never split, trim or rewrite existing text just to meet the length. Split an existing long requirement only when the user asks for it, in a change made for that purpose: under MODIFIED, keep its header and every scenario and cut its description down to one behavior without changing its meaning, then add each behavior you removed as its own ADDED requirement with its own scenarios.
 
       New capabilities only: the delta spec's first section is `## Purpose` -
       one or two sentences (50+ characters, or `openspec validate --strict`
