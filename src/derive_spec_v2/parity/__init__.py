@@ -9,6 +9,7 @@ reports coverage and the first implementable change.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -435,6 +436,85 @@ def resolve_interface(
     return (ACTS_INTERFACE if acts_store else DEFAULT_INTERFACE), []
 
 
+# add-database-reset-and-act-checks (D4): the database a reset may touch, per side. The
+# config holds the database NAME and the NAME of the environment variable holding the
+# connection URL; ds2 never writes a URL or a credential.
+DATABASE_KEYS = {
+    "legacy": ("legacyDatabase", "legacyDb", "DS2_PARITY_LEGACY_DB"),
+    "modernized": ("modernDatabase", "modernDb", "DS2_PARITY_MODERN_DB"),
+}
+DATABASE_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_.$-]{0,62}$")
+
+
+def recorded_databases(workspace: Path) -> tuple[dict[str, str], list[Finding]]:
+    """The database names the workspace config declares, by side (absent sides left out)."""
+    path = config_path(workspace)
+    block = (_load_config(path) or {}).get("parity")
+    found: dict[str, str] = {}
+    for side, (key, _var_key, _var) in DATABASE_KEYS.items():
+        value = block.get(key) if isinstance(block, dict) else None
+        if value is None:
+            continue
+        if not isinstance(value, str) or not DATABASE_NAME.match(value):
+            message = f"parity.{key} must be a plain database name, not {value!r}"
+            return {}, [error("E_CONFIG", message, where=str(path))]
+        found[side] = value
+    return found, []
+
+
+def resolve_databases(
+    workspace: Path, flags: dict[str, str | None] | None
+) -> tuple[dict[str, str] | None, list[Finding]]:
+    """The declared databases after the flags: a flag fills an undeclared side; one that
+    contradicts a declared value is E_CONFIG, and nothing may be written then."""
+    own, findings = recorded_databases(workspace)
+    if findings:
+        return None, findings
+    merged = dict(own)
+    for side, value in (flags or {}).items():
+        if value is None:
+            continue
+        key = DATABASE_KEYS[side][0]
+        option = "--legacy-database" if side == "legacy" else "--modern-database"
+        if not DATABASE_NAME.match(value):
+            return None, [error("E_CONFIG", f"{option} must be a plain database name, not {value!r}")]
+        if side in own and own[side] != value:
+            return None, [
+                error(
+                    "E_CONFIG",
+                    f"{option} {value} contradicts parity.{key}: {own[side]} in {config_path(workspace)}; "
+                    "edit the config to change the declaration",
+                    where=str(config_path(workspace)),
+                )
+            ]
+        merged[side] = value
+    return merged, []
+
+
+def database_keys(databases: dict[str, str]) -> dict[str, str]:
+    """The config keys that record ``databases``: each name and its URL variable's name."""
+    keys: dict[str, str] = {}
+    for side, name in databases.items():
+        key, var_key, var = DATABASE_KEYS[side]
+        keys[key] = name
+        keys[var_key] = var
+    return keys
+
+
+def declare_databases(workspace: Path, databases: dict[str, str]) -> Path | None:
+    """Record ``databases`` in the workspace config. A workspace not yet proposed has no
+    config: it gets one holding only the ``parity`` block (D11); propose's init keeps it."""
+    if not databases:
+        return None
+    path = config_path(workspace)
+    if not path.is_file():
+        text = "parity:\n" + "".join(f"  {k}: {v}\n" for k, v in database_keys(databases).items())
+        path.parent.mkdir(parents=True, exist_ok=True)
+        write_text_atomic(path, text)
+        return path
+    return write_parity_config(workspace, database_keys(databases))
+
+
 def _interface_keys(interface: str) -> dict[str, str]:
     keys = {"interface": interface}
     if interface == "http":
@@ -571,8 +651,14 @@ def _acts_ignored(workspace: Path, chosen: str) -> Finding:
     )
 
 
-def prepare(ctx: RunContext, interface: str | None = None) -> PrepareResult:
+def prepare(
+    ctx: RunContext, interface: str | None = None, databases: dict[str, str | None] | None = None
+) -> PrepareResult:
     result = PrepareResult()
+    declared_databases, db_findings = resolve_databases(ctx.output_dir, databases)
+    if declared_databases is None:
+        result.findings.extend(db_findings)
+        return result  # a contradicting database flag writes nothing
     acts, acts_findings = _run_acts(ctx)
     if acts_findings:
         result.findings.extend(acts_findings)
@@ -642,10 +728,14 @@ def prepare(ctx: RunContext, interface: str | None = None) -> PrepareResult:
     wanted = {**BASE_CONFIG_KEYS, **(_interface_keys(declared) if declared else {})}
     if (config := write_parity_config(ctx.output_dir, wanted)) is not None:
         result.written.append(config)
+    if (config := declare_databases(ctx.output_dir, declared_databases)) is not None:
+        result.written.append(config)
     return result
 
 
-def prepare_target(ctx: RunContext, interface: str | None = None) -> PrepareResult:
+def prepare_target(
+    ctx: RunContext, interface: str | None = None, databases: dict[str, str | None] | None = None
+) -> PrepareResult:
     """Target mode: rewrite only each ACTIVE port change's parity/scenarios.json
     from its acceptance entries (the reconciled keys), so a correction reaches
     the harness, and give one without a seed a comment-only placeholder; upgrade
@@ -654,6 +744,10 @@ def prepare_target(ctx: RunContext, interface: str | None = None) -> PrepareResu
     only to record an ``--interface`` declaration."""
     result = PrepareResult()
     assert ctx.target is not None
+    declared_databases, db_findings = resolve_databases(ctx.target, databases)
+    if declared_databases is None:
+        result.findings.extend(db_findings)
+        return result
     acts, acts_findings = _run_acts(ctx)
     if acts_findings:
         result.findings.extend(acts_findings)
@@ -701,6 +795,10 @@ def prepare_target(ctx: RunContext, interface: str | None = None) -> PrepareResu
         _write_ledger(change.directory, change.change_id, result)
     _absorb(result, install_harness(ctx.target / STATE_DIRNAME / PARITY_DIRNAME, chosen))
     if interface is not None and (config := write_parity_config(ctx.target, _interface_keys(interface))):
+        result.written.append(config)
+    if any(databases.values() if databases else ()) and (
+        config := declare_databases(ctx.target, declared_databases)
+    ):
         result.written.append(config)
     return result
 

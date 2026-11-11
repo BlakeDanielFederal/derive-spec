@@ -23,9 +23,9 @@
 
 ## 4. Declaring each side's database (D4)
 
-- [ ] 4.1 Read `parity.legacyDatabase` / `parity.modernDatabase` from the workspace config (`recorded_databases(workspace)`), validating each as a plain database name (else `E_CONFIG`); verify tests for absent, valid and invalid values.
-- [ ] 4.2 Add `--legacy-database` / `--modern-database` to `ds2 acts draft` and `ds2 parity prepare`, written with the text-insert path together with `legacyDb: DS2_PARITY_LEGACY_DB` / `modernDb: DS2_PARITY_MODERN_DB`; a flag contradicting a declared value is `E_CONFIG` exit 2 before any call or write; verify CLI tests for recording, comment survival, contradiction, and that no URL or credential is ever written.
-- [ ] 4.3 Green gate: `uv run pytest -q tests/test_acts_*.py tests/test_parity_prepare.py tests/test_cli.py && uv run ruff check`.
+- [x] 4.1 Read `parity.legacyDatabase` / `parity.modernDatabase` from the workspace config (`recorded_databases(workspace)`), validating each as a plain database name (else `E_CONFIG`); verify tests for absent, valid and invalid values.
+- [x] 4.2 Add `--legacy-database` / `--modern-database` to `ds2 acts draft` and `ds2 parity prepare`, written with the text-insert path together with `legacyDb: DS2_PARITY_LEGACY_DB` / `modernDb: DS2_PARITY_MODERN_DB`; a flag contradicting a declared value is `E_CONFIG` exit 2 before any call or write; verify CLI tests for recording, comment survival, contradiction, and that no URL or credential is ever written.
+- [x] 4.3 Green gate: `uv run pytest -q tests/test_acts_*.py tests/test_parity_prepare.py tests/test_cli.py && uv run ruff check`.
 
 ## 5. The generated PostgreSQL adapter (D5, D6, D7)
 

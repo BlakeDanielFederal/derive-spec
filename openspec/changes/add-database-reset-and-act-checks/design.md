@@ -85,6 +85,12 @@ Any string containing `{{` anywhere inside an `expect` value, in the act or a ca
 
 Rejected: substituting parameters into expected values in the harness — useful (a case could expect its own parameter echoed back), but a behavior change in the harness and in the drafting prompt; a captured value would also differ per system in parity mode. Left for a later change; rejecting is safe now.
 
+### D11 — A run not yet proposed gets a parity-only config (found while applying)
+
+`ds2 acts draft --legacy-database` usually runs before propose, when the run has no `openspec/config.yaml`. It then writes one holding only the `parity` block. Propose used to skip `openspec init` whenever `openspec/` existed, so `init_workspace` now keys on `openspec/changes/` instead. Checked against the real openspec CLI: `openspec init` over an existing config keeps it byte for byte and adds `changes/` and `specs/`; `write_config` then merges `schema`, `context` and `rules` and keeps `parity`.
+
+Rejected: a ds2-owned declaration file under `.derive-spec/` — two places to declare one thing. Rejected: refusing the flag before propose — the run-level check set exists precisely to be used before propose.
+
 ### D10 — Compatibility
 
 Additive:

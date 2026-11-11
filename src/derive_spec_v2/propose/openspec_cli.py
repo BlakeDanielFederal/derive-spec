@@ -104,7 +104,10 @@ def workspace_config_path(output_dir: Path) -> Path:
 def init_workspace(output_dir: Path, context: str, rules: dict[str, list[str]] | None = None) -> None:
     """Explicit, idempotent workspace setup: ``openspec init`` + our config."""
     config = workspace_config_path(output_dir)
-    if not config.parent.is_dir():
+    # keyed on changes/, not openspec/: `ds2 acts draft --legacy-database` may have written a
+    # config holding only a parity block before propose; `openspec init` keeps an existing
+    # config and adds the scaffold (checked against openspec 1.15+, add-database-reset D11)
+    if not (config.parent / "changes").is_dir():
         output_dir.mkdir(parents=True, exist_ok=True)
         _run(
             ["init", str(output_dir), "--tools", "none", "--no-animation", "--no-copilot-cloud"],

@@ -617,6 +617,20 @@ app.add_typer(parity_app, name="parity")
 ParityInterface = StrEnum("ParityInterface", [(name, name) for name in INTERFACES])
 
 
+LegacyDatabaseOpt = typer.Option(
+    None,
+    "--legacy-database",
+    help="declare the database name a generated reset may truncate on the legacy side "
+    "(parity.legacyDatabase); its URL comes from DS2_PARITY_LEGACY_DB at run time, never from ds2",
+)
+ModernDatabaseOpt = typer.Option(
+    None,
+    "--modern-database",
+    help="declare the database name a generated reset may truncate on the modernized side "
+    "(parity.modernDatabase); its URL comes from DS2_PARITY_MODERN_DB at run time",
+)
+
+
 @parity_app.command("prepare")
 def parity_prepare(
     output: Path = typer.Argument(..., help="run output directory, or a handed-off target"),
@@ -627,6 +641,8 @@ def parity_prepare(
         "database); recorded in the workspace's openspec/config.yaml. Default: the recorded "
         "declaration, else the run's (for a target), else state",
     ),
+    legacy_database: str | None = LegacyDatabaseOpt,
+    modern_database: str | None = ModernDatabaseOpt,
     json_output: bool = JsonOpt,
 ) -> None:
     """Generate harness, adapters, per-change skeletons, and the INDEX (zero runner calls).
@@ -641,7 +657,11 @@ def parity_prepare(
         _emit({"output": str(output)}, findings, as_json=json_output, exit_code=2)
         return
     declared = interface.value if interface is not None else None
-    result = prepare_target(ctx, declared) if ctx.target is not None else prepare(ctx, declared)
+    databases = {"legacy": legacy_database, "modernized": modern_database}
+    if ctx.target is not None:
+        result = prepare_target(ctx, declared, databases)
+    else:
+        result = prepare(ctx, declared, databases)
     payload = {
         "interface": result.interface,
         "written": [str(p) for p in result.written],
@@ -795,11 +815,14 @@ def acts_draft(
     runner: str | None = RunnerOpt,
     model: str | None = ModelOpt,
     config: Path | None = ConfigOpt,
+    legacy_database: str | None = LegacyDatabaseOpt,
+    modern_database: str | None = ModernDatabaseOpt,
     json_output: bool = JsonOpt,
 ) -> None:
     """Draft each confirmed rule's act as data (optional; never part of `ds2 run`)."""
     from derive_spec_v2.acts.pipeline import run_draft
     from derive_spec_v2.group import partial_finding
+    from derive_spec_v2.parity import declare_databases, resolve_databases
 
     out = Path(output).expanduser().resolve()
     _require_state(out, as_json=json_output)
@@ -812,6 +835,9 @@ def acts_draft(
         )
     if (partial := partial_finding(catalog, out)) is not None:  # before any call, before any write
         _emit({"output": str(out)}, [partial], as_json=json_output, exit_code=2)
+    databases, refused = resolve_databases(out, {"legacy": legacy_database, "modernized": modern_database})
+    if databases is None:  # a contradicting or malformed declaration: before any call, before any write
+        _emit({"output": str(out)}, refused, as_json=json_output, exit_code=2)
     cfg, _src, out, journal, budgets, state, findings, _moved = _prepare(
         source=None,
         output=out,
@@ -826,6 +852,8 @@ def acts_draft(
     )
     runner_obj = _runner_for(cfg, as_json=json_output)
     store = StateStore(out)
+    if legacy_database or modern_database:
+        declare_databases(out, databases)
     outcome = run_draft(
         source=Path(state.source),
         output_dir=out,
