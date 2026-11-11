@@ -219,6 +219,7 @@ flowchart LR
     TR --> LR["add-legacy-reference-in-specs<br/>APPLIED & ARCHIVED (merged into main, PR #9)<br/>change-drafting + handoff-reconciliation + legacy-port-schema (merged deltas) · **Legacy**: line per key · W_SPEC_CITATION_DRIFT · citation-only fix not a stale spec"]
     LR --> DA["add-drafted-acts-and-extraction-guards<br/>change 13 — APPLIED & ARCHIVED<br/>drafted-acts + legacy-evidence + decision-site-inventory (new) · parity-harness, target-handoff, run-report, extraction-tracker, tracker-inventory, legacy-port-schema, implementation-order (merged deltas) · acts as data with input cases · legacy-only check · coverage and mutation guards · decision sites · the port loop checks legacy first"]
     DA --> DR["add-database-reset-and-act-checks<br/>change 14 — APPLIED & ARCHIVED (branch add-database-reset-and-act-checks)<br/>database-reset (new) · drafted-acts + legacy-evidence (merged deltas) · drafted table list · generated PostgreSQL align.py guarded by a declared database · read_db optional for --legacy-only · reference checks at draft time"]
+    DR -.-> CF["add-config-for-every-cli-option<br/>PROPOSED (branch add-config-for-every-cli-option)<br/>cli-configuration (new) · run-lifecycle (delta) · a derive-spec.yaml key for every behavior option · --config on every command · run directory from output_dir · unknown keys refused · completeness test"]
 ```
 
 ### Legacy reference lines in specs (applied and archived — branch `add-legacy-reference-in-specs`, merged by PR)
