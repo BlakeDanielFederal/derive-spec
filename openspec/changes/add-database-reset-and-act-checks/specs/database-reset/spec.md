@@ -66,7 +66,7 @@ The generated adapter SHALL refuse to reset, as a harness setup error, when the 
 
 #### Scenario: The port side is not declared
 - **WHEN** only the legacy database is declared and the harness runs in parity mode
-- **THEN** the harness exits 2 naming `parity.modernDatabase`, before any request
+- **THEN** the harness exits 2 naming `parity.modernDatabase`, before any act is performed
 
 ### Requirement: The seed is applied only when it is real
 After truncating, the generated adapter SHALL apply the change's `seed.sql` through `psql` when it holds at least one statement outside comments and no unfilled placeholder, and SHALL skip it otherwise.

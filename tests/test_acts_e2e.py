@@ -87,8 +87,12 @@ def through_evidence(tmp_path: Path, apps, monkeypatch, capsys):  # noqa: ANN001
     assert cli("sites", "status", str(out)) == (0, cli("sites", "status", str(out))[1])
 
     # drafted acts: two as steps, two by hand
-    code, payload = cli("acts", "draft", str(out))
+    code, payload = cli("acts", "draft", str(out), "--legacy-database", "conduit_legacy")  # before propose
     assert code == 1 and (payload["drafted"], payload["hand"], payload["missing"]) == (2, 2, 0)
+    generated = out / ".derive-spec" / "parity" / "adapters" / "align.py"
+    assert (
+        "TABLES = ['users']" in generated.read_text()
+    )  # the generated reset (replaced by the test's own below)
     assert sorted(f["code"] for f in payload["findings"]) == [
         "W_ACT_HAND",
         "W_ACT_HAND",
@@ -157,6 +161,12 @@ def test_evidence_stays_current_through_propose_and_reaches_the_tracker(  # noqa
     assert cli("group", str(out), "--resume")[0] == 0
     code, payload = cli("propose", str(out), "--resume")
     assert code == 0, payload
+    # the database declared by `acts draft` before propose survives propose's init (D11)
+    import yaml
+
+    config = yaml.safe_load((out / "openspec" / "config.yaml").read_text())
+    assert config["parity"]["legacyDatabase"] == "conduit_legacy" and config["schema"] == "spec-driven"
+    assert (out / "openspec" / "changes").is_dir() and (out / "openspec" / "specs").is_dir()
     calls = len(stub.calls)
 
     code, payload = cli("parity", "prepare", str(out))

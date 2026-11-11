@@ -147,7 +147,15 @@ def check_set_dir(output_dir: Path) -> Path:
 def _write_outputs(
     output_dir: Path, state: RunStateDoc, catalog: RuleCatalog, rules: list[RuleCard], outcome: DraftOutcome
 ) -> None:
-    from derive_spec_v2.parity import PARITY_DIRNAME, install_harness, recorded_interface, seed_text
+    from derive_spec_v2.models.reset import load_reset
+    from derive_spec_v2.parity import (
+        PARITY_DIRNAME,
+        install_harness,
+        install_reset,
+        recorded_databases,
+        recorded_interface,
+        seed_text,
+    )
 
     acts = ActsFile(runId=state.runId, acts=outcome.acts)
     outcome.written.append(write_acts(acts_path(output_dir), acts))
@@ -175,9 +183,19 @@ def _write_outputs(
             )
         )
         return
-    harness = install_harness(output_dir / STATE_DIRNAME / PARITY_DIRNAME, ACTS_INTERFACE)
+    home = output_dir / STATE_DIRNAME / PARITY_DIRNAME
+    harness = install_harness(home, ACTS_INTERFACE)
     outcome.written.extend(harness.written)
     outcome.findings.extend(harness.findings)
+    # the generated reset (add-database-reset-and-act-checks D5, D7): needs drafted tables
+    # and a declared database; an edited align.py is kept
+    databases, refused = recorded_databases(output_dir)
+    outcome.findings.extend(refused)
+    reset = install_reset(
+        home, outcome.reset if outcome.reset is not None else load_reset(output_dir), databases
+    )
+    outcome.written.extend(reset.written)
+    outcome.findings.extend(reset.findings)
 
 
 def _draft_reset(

@@ -43,6 +43,7 @@ from derive_spec_v2.parity.templates import (
     URL_VARIABLES,
     digest,
     harness_files,
+    reset_adapter,
 )
 from derive_spec_v2.reconcile import (
     ACCEPTANCE_REL,
@@ -564,14 +565,69 @@ class HarnessSetOutcome:
     hashes: dict[str, str] = field(default_factory=dict)  # home-relative path -> sha256 written
 
 
+GENERATED_FILENAME = "generated.json"  # rel path -> sha256 of each adapter ds2 GENERATED (D7)
+RESET_ADAPTER_REL = "adapters/align.py"
+
+
+def generated_files(home: Path) -> dict[str, str]:
+    """The adapters ds2 generated in this parity home, with the sha256 it wrote; an
+    absent or unreadable record is empty (a file then simply counts as edited)."""
+    try:
+        data = json.loads((home / GENERATED_FILENAME).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {str(k): str(v) for k, v in data.items()} if isinstance(data, dict) else {}
+
+
 def edited_harness_files(home: Path) -> list[str]:
-    """The set's files (harness + shipped adapter names) whose text ds2 never shipped."""
+    """The set's files (harness + shipped adapter names) whose text ds2 never shipped
+    or generated: an untouched generated adapter is not an edit (D7)."""
+    generated = generated_files(home)
     edited = []
     for rel, shipped in SHIPPED_DIGESTS.items():
         path = home / rel
-        if path.is_file() and digest(path.read_bytes()) not in shipped:
-            edited.append(rel)
+        if path.is_file():
+            sha = digest(path.read_bytes())
+            if sha not in shipped and sha != generated.get(rel):
+                edited.append(rel)
     return sorted(edited)
+
+
+def install_reset(home: Path, reset: Any, databases: dict[str, str]) -> HarnessSetOutcome:
+    """Write the generated PostgreSQL reset (``adapters/align.py``) when the run has drafted
+    tables and the workspace declares a database (D5, D7): only over an absent file, a
+    shipped stub, or the file ds2 last generated — an edited adapter is kept."""
+    outcome = HarnessSetOutcome()
+    tables = list(getattr(reset, "tables", None) or [])
+    if not tables:
+        return outcome  # nothing drafted (W_RESET_MISSING was reported where it was drafted)
+    if not databases:
+        outcome.findings.append(
+            warning(
+                "W_RESET_UNDECLARED",
+                "the run has a reset table list, but the workspace declares no database to reset; "
+                "declare one with --legacy-database (parity.legacyDatabase) to generate adapters/align.py",
+                where=str(home),
+            )
+        )
+        return outcome
+    path = home / RESET_ADAPTER_REL
+    generated = generated_files(home)
+    data = reset_adapter(tables, databases).encode("utf-8")
+    if path.is_file():
+        current = digest(path.read_bytes())
+        ours = current in SHIPPED_DIGESTS[RESET_ADAPTER_REL] or current == generated.get(RESET_ADAPTER_REL)
+        if not ours:
+            outcome.kept.append(path)  # the operator's adapter
+            return outcome
+        if path.read_bytes() == data:
+            return outcome
+    write_bytes_atomic(path, data)
+    generated[RESET_ADAPTER_REL] = digest(data)
+    write_text_atomic(home / GENERATED_FILENAME, json.dumps(generated, indent=1, sort_keys=True) + "\n")
+    outcome.written.append(path)
+    outcome.hashes[RESET_ADAPTER_REL] = digest(data)
+    return outcome
 
 
 def install_harness(
@@ -584,12 +640,15 @@ def install_harness(
     outcome = HarnessSetOutcome()
     templates = {rel: text.encode("utf-8") for rel, text in harness_files(interface).items()}
     edited = edited_harness_files(home)
+    generated = generated_files(home)
     harness_path = home / HARNESS_FILENAME
     harness_current = harness_path.is_file() and harness_path.read_bytes() == templates[HARNESS_FILENAME]
     for rel, template in templates.items():
         path = home / rel
         if not path.is_file():
             data = (absent_from or {}).get(rel, template)
+        elif rel in generated and digest(path.read_bytes()) == generated[rel]:
+            continue  # ds2's generated adapter: install_reset owns it (D7), never reset to the stub
         elif not edited and path.read_bytes() != template:
             data = template
         else:
@@ -635,6 +694,16 @@ def _run_acts(ctx: RunContext) -> tuple[ActsFile | None, list[Finding]]:
         return load_acts(ctx.output_dir), []
     except ValueError as exc:
         return None, [error("E_CONFIG", str(exc), where=str(acts_path(ctx.output_dir)))]
+
+
+def _run_reset(ctx: RunContext) -> tuple[Any, list[Finding]]:
+    """The run's reset table list (None when never drafted); unreadable is E_CONFIG."""
+    from derive_spec_v2.models.reset import load_reset
+
+    try:
+        return load_reset(ctx.output_dir), []
+    except ValueError as exc:
+        return None, [error("E_CONFIG", str(exc))]
 
 
 def _change_acts(acts: ActsFile, run_id: str, keys: Any) -> ActsFile:
@@ -688,7 +757,11 @@ def prepare(
     banner = f"{PREPARE_BANNER} — DO NOT EDIT\n     at: {now}\n     run: {run_id} -->"
 
     # the workspace-central harness set: upgraded while untouched, else kept whole
-    _absorb(result, install_harness(ctx.output_dir / STATE_DIRNAME / PARITY_DIRNAME, chosen))
+    home = ctx.output_dir / STATE_DIRNAME / PARITY_DIRNAME
+    _absorb(result, install_harness(home, chosen))
+    reset, reset_findings = _run_reset(ctx)
+    result.findings.extend(reset_findings)
+    _absorb(result, install_reset(home, reset, declared_databases))
 
     # per-change skeletons; each checklist names its dependencies with their gate status
     proposed = {change.slug: change for change in ctx.state.propose.changes}
@@ -793,7 +866,11 @@ def prepare_target(
             if subset.acts:
                 result.written.append(write_acts(acts_file, subset))
         _write_ledger(change.directory, change.change_id, result)
-    _absorb(result, install_harness(ctx.target / STATE_DIRNAME / PARITY_DIRNAME, chosen))
+    target_home = ctx.target / STATE_DIRNAME / PARITY_DIRNAME
+    _absorb(result, install_harness(target_home, chosen))
+    reset, reset_findings = _run_reset(ctx)
+    result.findings.extend(reset_findings)
+    _absorb(result, install_reset(target_home, reset, declared_databases))
     if interface is not None and (config := write_parity_config(ctx.target, _interface_keys(interface))):
         result.written.append(config)
     if any(databases.values() if databases else ()) and (

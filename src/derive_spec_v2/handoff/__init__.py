@@ -43,12 +43,14 @@ from derive_spec_v2.models.handoff import (
 )
 from derive_spec_v2.models.state import RunStateDoc
 from derive_spec_v2.parity import (
+    GENERATED_FILENAME,
     INDEX_FILENAME,
     PARITY_DIRNAME,
     PREPARE_BANNER,
     RunContext,
     edited_harness_files,
     gate_passed_changes,
+    generated_files,
     install_harness,
     load_run,
     resolve_interface,
@@ -807,8 +809,16 @@ def run_handoff(run: Path, target: Path, *, tools: str | None = None) -> Handoff
     # all-shipped set gets the target's templates), other run files stay write-once
     harness_home = run / STATE_DIRNAME / PARITY_DIRNAME
     prefix = f"{STATE_DIRNAME}/{PARITY_DIRNAME}"
+    # a generated adapter is the run's, built for the run's declaration: the target generates
+    # its own on `parity prepare <target>` (add-database-reset-and-act-checks D7)
+    generated = generated_files(harness_home)
     run_files = {
-        path.relative_to(harness_home).as_posix(): path.read_bytes() for path in _tree_files(harness_home)
+        rel: data
+        for rel, data in (
+            (path.relative_to(harness_home).as_posix(), path.read_bytes())
+            for path in _tree_files(harness_home)
+        )
+        if rel != GENERATED_FILENAME and generated.get(rel) != sha256_hex(data)
     }
     interface, interface_findings = resolve_interface(target, None, inherit_from=run)
     outcome.findings.extend(interface_findings)

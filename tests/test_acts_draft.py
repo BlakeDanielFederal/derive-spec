@@ -54,7 +54,7 @@ def rule_dict(n: int) -> dict:
     }
 
 
-def make_acts_run(parent: Path, rules: int = 3, *, partial: bool = False) -> Path:
+def make_acts_run(parent: Path, rules: int = 3, *, partial: bool = False, declared: bool = True) -> Path:
     """A run with a finished extraction over a small legacy tree: rule N cites
     ``app/views.py`` lines 3N-2..3N, whose middle line is ``if value == N:``."""
     legacy = parent / "legacy"
@@ -85,6 +85,9 @@ def make_acts_run(parent: Path, rules: int = 3, *, partial: bool = False) -> Pat
         for card in catalog["confirmed"]:
             card.pop("ruleId")
     write_text_atomic(run / "analysis" / "rules_result.json", json.dumps(catalog))
+    if declared:  # a workspace that declares its legacy database (add-database-reset-and-act-checks D4)
+        (run / "openspec").mkdir()
+        (run / "openspec" / "config.yaml").write_text("parity:\n  legacyDatabase: legacy_db\n")
     shards = [{"name": "app", "files": ["app/views.py", "app/models.py"]}]
     write_text_atomic(run / "analysis" / "extract-rules.modules.json", json.dumps(shards))
     state = {
@@ -339,7 +342,7 @@ def test_the_check_set_exists_before_propose_with_prepares_hashes(tmp_path: Path
 
 
 def test_a_declared_state_interface_keeps_its_harness_set(tmp_path: Path) -> None:
-    run = make_acts_run(tmp_path, 1)
+    run = make_acts_run(tmp_path, 1, declared=False)
     (run / "openspec").mkdir()
     (run / "openspec" / "config.yaml").write_text("schema: spec-driven\nparity:\n  interface: state\n")
     outcome, _ = draft(run, with_reset({TEMPLATE: good_reply}))

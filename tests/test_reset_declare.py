@@ -67,7 +67,7 @@ def test_a_contradicting_flag_on_prepare_writes_nothing(tmp_path: Path) -> None:
 
 
 def test_acts_draft_records_the_declaration_before_propose(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    run = make_acts_run(tmp_path, 1)
+    run = make_acts_run(tmp_path, 1, declared=False)
     assert not config_path(run).exists()  # not proposed yet: no workspace config
     result = invoke(
         monkeypatch, with_reset({TEMPLATE: good_reply}), str(run), "--legacy-database", "conduit_legacy"
@@ -80,7 +80,7 @@ def test_acts_draft_records_the_declaration_before_propose(tmp_path: Path, monke
 
 
 def test_acts_draft_refuses_a_contradiction_before_any_call(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    run = make_acts_run(tmp_path, 1)
+    run = make_acts_run(tmp_path, 1, declared=False)
     config_path(run).parent.mkdir(parents=True)
     config_path(run).write_text("parity:\n  legacyDatabase: conduit_legacy\n")
     stub = with_reset({TEMPLATE: good_reply})
@@ -92,7 +92,7 @@ def test_acts_draft_refuses_a_contradiction_before_any_call(tmp_path: Path, monk
 
 
 def test_an_invalid_name_is_refused(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    run = make_acts_run(tmp_path, 1)
+    run = make_acts_run(tmp_path, 1, declared=False)
     result = invoke(monkeypatch, with_reset({TEMPLATE: good_reply}), str(run), "--legacy-database", "a b")
     assert result.exit_code == 2 and "E_CONFIG" in result.output and not config_path(run).exists()
 

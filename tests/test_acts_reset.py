@@ -151,4 +151,3 @@ def test_an_outage_on_the_reset_call_stops_resumable_with_the_acts_written(
     assert done.exit_code == 0, done.output
     assert [c.template for c in healthy.calls] == [RESET]  # the act call replays
     assert load_reset(run) is not None
-
