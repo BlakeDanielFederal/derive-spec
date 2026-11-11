@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import Any
 
 from derive_spec_v2.extract.shards import contained
 from derive_spec_v2.models.acts import Act, ActBody, stored
@@ -19,6 +20,7 @@ from derive_spec_v2.textio import canonical_json
 
 MAX_ACT_BYTES = 16 * 1024
 CAPTURE_ROOTS = ("status", "body", "headers")
+REFERENCE = re.compile(r"\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 _SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://")
 
@@ -36,6 +38,48 @@ def path_problem(path: str) -> str | None:
         return "the path holds a backslash"
     if _CONTROL.search(path):
         return "the path holds a control character"
+    return None
+
+
+def _strings(value: Any) -> list[str]:
+    """Every string inside a JSON value, at any depth."""
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return [text for item in value.values() for text in _strings(item)]
+    if isinstance(value, list):
+        return [text for item in value for text in _strings(item)]
+    return []
+
+
+def reference_problem(act: ActBody) -> str | None:
+    """Why a `{{name}}` is used before anything provides it (D8): a name must be a
+    declared parameter or captured by an EARLIER step."""
+    known = set(act.params)
+    for step in act.steps:
+        texts = [step.path, *step.headers.values(), *_strings(step.json_), *_strings(step.body)]
+        for text in texts:
+            for name in REFERENCE.findall(text):
+                if name not in known:
+                    used = "{{" + name + "}}"
+                    return f"step '{step.id}' uses {used}, which no parameter or earlier capture provides"
+        known.update(step.capture)
+    return None
+
+
+def expectation_problem(act: ActBody) -> str | None:
+    """Why an expected value holds a reference (D9): the harness compares expected
+    values as written, so `{{name}}` there is never filled."""
+    for label, expectations in [
+        ("", act.expect),
+        *((f"case '{case.id}': ", case.expect) for case in act.cases),
+    ]:
+        for expectation in expectations:
+            if any("{{" in text for text in _strings(expectation.value)):
+                return (
+                    f"{label}the expectation at '{expectation.at}' compares against a {{{{reference}}}}; "
+                    "expected values are compared as written"
+                )
     return None
 
 
@@ -58,6 +102,9 @@ def check_act(act: ActBody, key: str = "") -> str | None:
             head = expectation.at.split(".", 1)[0]
             if head != "state" and head not in ids:
                 return f"{label}the expectation at '{expectation.at}' names no step of the act"
+    problem = reference_problem(act) or expectation_problem(act)
+    if problem:
+        return problem
     entry = stored(Act(key=key or "RULE", **act.model_dump(exclude={"ruleRef", "key"}, by_alias=True)))
     size = len(canonical_json(entry).encode("utf-8"))
     if size > MAX_ACT_BYTES:

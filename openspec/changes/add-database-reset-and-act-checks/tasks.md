@@ -2,10 +2,10 @@
 
 ## 1. Draft-time checks on references (D8, D9)
 
-- [ ] 1.1 In `acts/checks.py::check_act`, walk the steps in order with `known = set(params)`: collect `{{name}}` from the path, header values and every string in `json`/`body`, reject a name not yet known (naming the step and the name), then add the step's captures; verify `tests/test_acts_model.py` cases for an uncaptured token, a capture used before its step, a parameter, a reference nested in a JSON list, and a header reference.
-- [ ] 1.2 Reject any expected value containing `{{` at any depth, in the act or a case, naming the expectation's location; verify tests for a top-level value, a nested list value, a case's expectation, and a plain string containing `{` that is kept.
-- [ ] 1.3 Verify with `StubRunner` in `tests/test_acts_draft.py` that a reply with one bad act stores the others, and that re-running `ds2 acts draft` over a journal recorded before the checks drops the bad act with `W_ACT_REJECTED` and spends no act-drafting call.
-- [ ] 1.4 Green gate: `uv run pytest -q tests/test_acts_model.py tests/test_acts_draft.py && uv run ruff check`.
+- [x] 1.1 In `acts/checks.py::check_act`, walk the steps in order with `known = set(params)`: collect `{{name}}` from the path, header values and every string in `json`/`body`, reject a name not yet known (naming the step and the name), then add the step's captures; verify `tests/test_acts_model.py` cases for an uncaptured token, a capture used before its step, a parameter, a reference nested in a JSON list, and a header reference.
+- [x] 1.2 Reject any expected value containing `{{` at any depth, in the act or a case, naming the expectation's location; verify tests for a top-level value, a nested list value, a case's expectation, and a plain string containing `{` that is kept.
+- [x] 1.3 Verify with `StubRunner` in `tests/test_acts_draft.py` that a reply with one bad act stores the others, and that re-running `ds2 acts draft` over a journal recorded before the checks drops the bad act with `W_ACT_REJECTED` and spends no act-drafting call.
+- [x] 1.4 Green gate: `uv run pytest -q tests/test_acts_model.py tests/test_acts_draft.py && uv run ruff check`.
 
 ## 2. The read adapter under `--legacy-only` (D1)
 

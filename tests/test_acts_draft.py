@@ -465,3 +465,46 @@ def test_cli_refuses_a_run_with_state_and_no_catalog(tmp_path: Path, monkeypatch
     result = invoke(monkeypatch, stub, str(run))
     assert result.exit_code == 2 and "E_CONFIG" in result.output and stub.calls == []
     assert not acts_path(run).exists()
+
+
+# -- add-database-reset-and-act-checks 1: the new checks reach stored acts for free ------------
+
+
+def uncaptured(ref: str, n: int) -> dict:
+    act = drafted(ref, n)
+    act["steps"][1]["headers"] = {"Authorization": "Token {{tok}}"}  # nothing captures tok
+    return act
+
+
+def test_one_bad_act_is_rejected_and_the_rest_of_the_reply_kept(tmp_path: Path) -> None:
+    run = make_acts_run(tmp_path, 3)
+
+    def reply(call) -> dict:  # noqa: ANN001
+        refs = call.inputs["rules"]
+        return {"acts": [drafted(refs[0], 1), uncaptured(refs[1], 2), drafted(refs[2], 3)]}
+
+    outcome, _ = draft(run, StubRunner({TEMPLATE: reply}))
+    stored = load_acts(run)
+    assert stored is not None and sorted(stored.acts) == ["RULE-001", "RULE-003"]
+    assert codes(outcome) == [("W_ACT_REJECTED", "RULE-002")] and "{{tok}}" in outcome.findings[0].message
+
+
+def test_a_run_drafted_before_the_checks_is_rechecked_without_a_call(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    run = make_acts_run(tmp_path, 2)
+
+    def reply(call) -> dict:  # noqa: ANN001
+        refs = call.inputs["rules"]
+        return {"acts": [drafted(refs[0], 1), uncaptured(refs[1], 2)]}
+
+    monkeypatch.setattr("derive_spec_v2.acts.pipeline.check_act", lambda act, key="": None)  # an older ds2
+    draft(run, StubRunner({TEMPLATE: reply}))
+    before = load_acts(run)
+    assert before is not None and sorted(before.acts) == ["RULE-001", "RULE-002"]
+    monkeypatch.undo()
+    again = StubRunner({TEMPLATE: reply})
+    outcome, _ = draft(run, again)
+    assert [call for call in again.calls if call.template == TEMPLATE] == []  # replayed from the journal
+    stored = load_acts(run)
+    assert stored is not None and list(stored.acts) == ["RULE-001"]
+    assert stored.acts["RULE-001"] == before.acts["RULE-001"]
+    assert codes(outcome) == [("W_ACT_REJECTED", "RULE-002")]
