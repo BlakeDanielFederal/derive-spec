@@ -45,6 +45,21 @@ extract:
   # (the --pattern flag); empty = the whole estate
   module_pattern: ""
 
+acts:
+  # rules per act-drafting call (`ds2 acts draft`, optional and never part of
+  # `ds2 run`); each card carries its cited lines, as the referee's do (max 16)
+  batch_size: 6
+
+sites:
+  # extra decision sites for `ds2 sites build` (zero runner calls). Each entry
+  # names a kind (branch | raise | route | write), a glob over repo-relative
+  # paths, and a regular expression matched against every line of a covered
+  # file. ds2 ships no framework knowledge, so `write` sites exist only here.
+  patterns: []
+  #   - kind: write
+  #     glob: "**/*.py"
+  #     regex: 'db\.session\.(add|delete)\('
+
 budgets:
   # total runner calls for one run; work that does not fit is skipped and
   # reported as coverage gaps, never silently dropped

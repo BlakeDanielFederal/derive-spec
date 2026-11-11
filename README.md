@@ -140,6 +140,9 @@ ds2 version             print the version
 
 ds2 tracker init|build|health|watch      estate coverage across runs (see below)
 ds2 packet build|ingest|status|set       optional product steering: keep/change/skip per rule
+ds2 sites build|set|status <output>      decision sites in the mined code: cited, not-a-rule, open
+ds2 acts draft <output>                  optional: the runner drafts each rule's act as data
+ds2 acts record|status <run|target>      evidence from running acts on legacy alone
 ds2 parity prepare|record|status         acceptance evidence, recorded verdicts, the INDEX
 ds2 handoff export <run> --into <target> deliver a finished run into the target repo
 ds2 handoff check <run|target>           classify every edit in the target against the run
@@ -226,6 +229,19 @@ per-feature sign-offs, and retired runs — a `[[retired]]` entry (`run`, `reaso
 takes a run off the ladder, for example one a re-derivation replaced; it stays
 listed as retired, and `W_TRACKER_STALE_RETIRED` flags an entry naming no run.
 All other files are generated with do-not-edit banners.
+
+**Evidence and sites beside the ladder.** STATUS.md's feature table carries two more
+columns after Parity. **Witnessed** is the feature's rules whose current legacy
+evidence `holds` over its rules with an act; **Sites** is its open decision sites over
+its sites (the newest included run's inventory, cited by any included run's confirmed
+rules, dismissed by any run's selectors). A feature with no acts, or a home with no
+inventory, shows `-`. They are columns, not rungs: evidence is optional and
+independent of grouping and proposing, so the seven rungs keep their meaning. Feature
+pages list the rules flagged by legacy evidence (`contradicts`, `broken`, `missed`,
+`survived`) and the open sites of the feature's files; stale evidence is never joined;
+an unreadable evidence store or inventory skips those columns only
+(`W_TRACKER_RUN_SKIPPED`). `ds2 tracker watch` rebuilds when a run's acts, evidence,
+inventory or site dispositions change.
 
 **Watching extraction live.** The extract stage checkpoints its catalog after
 every barrier — `analysis/rules_result.json` with `partial: true`, no rule ids,
@@ -320,6 +336,325 @@ proposed names each group's `--redraft` command (`W_CARRY_AFTER_PROPOSE`). Parit
 verdicts are not carried: they witnessed the old port's code. The match table
 lives in `<run>/.derive-spec/carry.json`, so later packet builds reuse it without
 the flag.
+
+## What extraction has not accounted for (the site inventory)
+
+A catalog says which rules were found, not what was missed. `ds2 sites build` lists
+every place in the mined code where behavior is decided, with zero runner calls, and
+joins the list to the catalog's citations. What is left over is the list to read.
+
+```bash
+uv run ds2 sites build derived-specs/<system>      # writes analysis/sites.json
+uv run ds2 sites status derived-specs/<system>     # cited / not-a-rule / open, per file
+uv run ds2 sites set derived-specs/<system> conduit/commands.py not-a-rule --note "CLI plumbing"
+```
+
+**What counts as a site.** `branch`, `raise`, `route`, and `write`:
+
+| Files | Finder | Sites found |
+|---|---|---|
+| Python that parses | `ast` (exact) | `branch`: `if`, `elif`, `while`, conditional expressions, `match` cases, `assert` · `raise` · `route`: a decorator named `route`/`get`/`post`/`put`/`patch`/`delete` whose first argument is a string |
+| COBOL, Java, C#, JavaScript, TypeScript, Go, and Python that does not parse (Python 2) | `pattern` (line patterns: an approximation) | `branch` and `raise` keywords at the start of a line, comment lines skipped |
+| any file a `sites.patterns` entry covers | `config` | whatever kind the entry names |
+
+ds2 ships no framework knowledge, so `write` sites exist only where the project
+declares them:
+
+```yaml
+sites:
+  patterns:
+    - kind: write
+      glob: "**/*.py"
+      regex: 'db\.session\.(add|delete)\('
+```
+
+A commented-out branch or a condition inside a string is not a site in parsed Python.
+A mined file no finder can read is counted under `uninventoried` and warned once
+(`W_SITES_UNINVENTORIED`); a config pattern covering it brings it in. Every site
+carries its finder, so the totals say how much of the inventory is exact.
+
+The build covers the files the run mined (a `--pattern` slice inventories its slice).
+It refuses a partial catalog (`E_EXTRACT_PARTIAL`) and a legacy tree whose fingerprint
+no longer matches the run's (`E_SITES_SOURCE_CHANGED`), because the line numbers must
+be the ones the citations use. The same source gives the same file apart from its
+timestamp.
+
+**Every site is in one of three classes.**
+
+| Class | When |
+|---|---|
+| `cited` | its line lies in the citation, or another sighting, of a confirmed rule. Refuted and pending candidates cite nothing |
+| `not-a-rule` | a recorded selector covers it |
+| `open` | neither |
+
+`ds2 sites set <run> <selector> not-a-rule --note <why>` dismisses sites that are not
+business rules. A selector is a site id (`conduit/user/views.py:42:branch`), a file,
+or `file:first-last`; the note is required. `ds2 sites set <run> <selector> open`
+withdraws it. Records append to `.derive-spec/site-dispositions.json`, the newest
+covering a site decides, and selectors are re-applied to every rebuilt inventory. One
+that covers no site is reported (`W_SITES_STALE_SELECTOR`), never deleted.
+
+`ds2 sites status [--file <glob>] [--all]` reports totals by kind and class, the files
+with open sites (most open first), and the open sites with their source line (the
+first 50 unless `--all`). It warns `W_SITES_OPEN` and exits 1 while any site is open,
+and exits 0 once none is (a stale selector or an uninventoried file still warns).
+A cited range that is wider than its rule marks unrelated branches cited; the coverage
+and mutation guards below are the check on that. The inventory shows where to look. It
+does not find rules, and open sites are not fed back into extraction.
+
+Site text is legacy source: it is shown by these commands, the report and the tracker,
+and never placed in a runner prompt.
+
+Once a run has an inventory, `PIPELINE_REPORT.md` gains a `## Decision sites` section
+(the totals and the five files with the most open sites) and `ds2 status` a `sites`
+block. Once it has an acts store, the report gains `## Legacy evidence` (acts and
+current results by word, and one line per flagged rule) and `ds2 status` an `acts`
+block. A run with neither renders exactly as before.
+
+## Drafted acts and legacy evidence (optional, after extract)
+
+The parity harness compares the legacy system with the port. It never asks whether
+legacy does what a rule says, or whether the action it ran reached the code the rule
+cites. Both questions need the same input: the rule's **act**, the requests that make
+the system show the behavior. `ds2 acts draft` has the runner draft that act as data,
+once, for every confirmed rule. It is a command of its own: `ds2 run`, `extract`,
+`group`, `propose` and `resume` never draft acts, and a run without acts behaves as
+it always has.
+
+```bash
+uv run ds2 acts draft derived-specs/<system>    # one read-only call per 6 rules, journaled
+```
+
+It needs a completed extraction (`E_EXTRACT_PARTIAL` otherwise), uses the run's
+recorded runner and model unless `-r`/`-m` is given, and records its invocation like a
+stage command. Repeating it over an unchanged catalog replays the journal and spends
+nothing. When the runner goes away it exits 2, keeps the acts already answered, and
+the same command finishes the rest.
+
+An act is data, never code:
+
+```json
+{"key": "RULE-018",
+ "steps": [
+  {"id": "owner", "method": "POST", "path": "/api/users",
+   "json": {"user": {"username": "r018", "email": "r018@parity.local", "password": "Parity-Passw0rd!"}},
+   "capture": {"token": "body.user.token"}},
+  {"id": "by_email", "method": "POST", "path": "/api/users",
+   "json": {"user": {"username": "r018b", "email": "r018@parity.local", "password": "x"}},
+   "compare": true}],
+ "expect": [{"at": "by_email.status", "op": "equals", "value": 422}],
+ "mutation": {"file": "conduit/user/views.py", "line": 42, "before": "is not None", "after": "is None"}}
+```
+
+- **steps** (1–12): `id`, `method`, `path`, optional `json` or `body`, `headers`,
+  `capture`, and `compare: true` on the responses the rule is about. A capture takes
+  `status`, `body.<dotted path>` or `headers.<name>` from the step's response; a later
+  step uses it as `{{name}}` in its path, a header, or any string in its JSON body.
+- **expect** (up to 8): the rule's THEN as checks over the act's own outcome —
+  `<step>.status`, `<step>.body.<path>`, `<step>.headers.<name>` or `state.<path>`,
+  with `equals`, `in`, `exists`, `absent` or `contains`.
+- **params** and **cases** (up to 6): values the steps use as `{{name}}`, and drafted
+  input cases at the boundaries of the rule's conditions and for the card's edge
+  cases, each with its own `expect`. A JSON value that is exactly `"{{name}}"` takes
+  the parameter's JSON type. Cases are drafted and fixed, never randomly generated.
+- **mutation**: one exact text replacement on one cited line that reverses the rule's
+  condition, or `noMutationReason` when the lines hold no condition.
+- **hand**: a one-line reason when the behavior cannot be triggered by HTTP alone (a
+  forged token, a direct database row). The entry then has no steps and the rule keeps
+  a hand-written act (`W_ACT_HAND`).
+
+ds2 checks every drafted value before it stores anything, one act at a time:
+
+| Check | When it fails |
+|---|---|
+| every `path` starts with `/`, not `//`, and holds no scheme, host, backslash or control character; the stored act is at most 16 KB | the act is not stored: `W_ACT_REJECTED` |
+| the mutation's file is inside the legacy root, its line is in the rule's citation or another sighting, `before` occurs exactly once on that line, `after` differs | the mutation is dropped, the act kept: `W_ACT_MUTANT_DROPPED` |
+| the reply holds an act for the rule (and the call returned a valid reply within budget) | no entry: `W_ACT_MISSING` |
+
+The command writes `analysis/acts.json` (the run's store, regenerated whole from the
+journal on every draft, so a hand edit of it does not survive), the run-level check
+set `analysis/legacy-check/parity/{scenarios.json, acts.json, seed.sql}` (every
+confirmed rule, shaped like a change's parity directory, so the checks below run
+before any change exists), and the `http` harness set under `.derive-spec/parity/`.
+Drafted acts are HTTP acts: a workspace that declares `parity.interface: state` keeps
+its harness set (`W_ACTS_IGNORED`). `acts.batch_size` (default 6, 1–16) sets the rules
+per call.
+
+### Checking rules against legacy alone
+
+Legacy is always runnable, so a drafted act can run before a port exists. The
+generated harness has a legacy-only mode; the run-level check set makes it usable
+straight after `ds2 acts draft`:
+
+```bash
+cd derived-specs/<system>
+export DS2_PARITY_LEGACY_URL=http://localhost:5000      # no modernized URL is needed
+# fill in .derive-spec/parity/adapters/align.py and read_db.py (seed and read legacy)
+python .derive-spec/parity/harness.py analysis/legacy-check --legacy-only > evidence.json
+```
+
+Per scenario the harness seeds legacy, performs the act (the default run, then every
+case, seeding before each), reads the state, and checks each run's `expect` against
+what legacy did:
+
+| Result | Meaning |
+|---|---|
+| `holds` | every expectation passed |
+| `contradicts` | legacy disagrees with the rule: the reason names the first failing expectation, what it asked and what was observed (`case <id>:` first when a case failed) |
+| `unchecked` | the act has no expectation, or is hand-written, or no act could run for the key (a hand entry or a missing act with `act.py` not handling it: the reason says so and the run goes on) |
+| `broken` | the act could not finish: a capture found no value (the reason names the step and the capture) |
+
+The entry's result is the worst over the default run and the cases, and each case's
+own result is listed. The expectations were drafted from the same reading as the rule,
+so `holds` is weak evidence and `contradicts` is the signal: it is legacy disagreeing
+with the card. Evidence goes to stdout as `{"evidence": [...]}`; a summary goes to
+stderr. Exit `0` nothing contradicts, is broken or survived · `1` something did (every
+entry is still printed) · `2` a setup error, nothing on stdout. `<dir>` may also be a
+change directory (`openspec/changes/<change-id>`) once changes exist; `--scenario KEY`
+and `--no-cases` narrow a run.
+
+### The coverage guard: did the act reach the rule?
+
+A drafted act can look right and never execute the code its rule cites; so can a
+hand-written one. `--coverage` (which implies `--legacy-only`) asks a trace adapter
+which legacy lines ran during each act:
+
+```bash
+python .derive-spec/parity/harness.py analysis/legacy-check --coverage > evidence.json
+```
+
+Fill in `.derive-spec/parity/adapters/trace.py`: `start(side, scenario)` begins
+recording on the legacy system, and `stop(side, scenario)` returns
+`{file: [line numbers]}` for the lines that ran in between, each path relative to the
+legacy source root (the form citations use). How legacy records is yours. One way is
+a line tracer the legacy process switches on and off through a test-only endpoint,
+and an adapter that calls it:
+
+<!-- trace-adapter-example -->
+```python
+import json
+import os
+import urllib.request
+
+BASE = os.environ["DS2_PARITY_LEGACY_URL"]
+
+
+def start(side, scenario):
+    request = urllib.request.Request(BASE + "/__trace", data=b"", method="POST")
+    urllib.request.urlopen(request).read()
+
+
+def stop(side, scenario):
+    return json.loads(urllib.request.urlopen(BASE + "/__trace").read())
+```
+
+The harness keeps only the files the scenario's citation and other sightings name,
+takes the union over the default run and every case, and emits one `coverage` entry
+per scenario. An unfilled trace adapter is a setup error (exit 2). On
+`ds2 acts record`, ds2 resolves the rule's citation and stores `reached` when at least
+one executed line lies in the cited range, else `missed`, with the count of cited
+lines executed and the size of the range. Lines in the rule's other sightings are
+counted in the reason and do not decide. `missed` is the unambiguous failure: the act
+never got to the rule.
+
+### The mutation guard: does the act notice the rule?
+
+Coverage shows the act ran the cited lines. The mutation guard shows the act's
+outcome depends on them. `--mutants` (which implies `--legacy-only`) takes each act's
+one-line mutation, applies it to legacy, and runs the act again:
+
+```bash
+export DS2_PARITY_LEGACY_SRC=/path/to/a/COPY/of/legacy   # the source legacy is serving
+python .derive-spec/parity/harness.py analysis/legacy-check --mutants > evidence.json
+```
+
+Per act that names a mutation, the harness runs the act on unmutated legacy, replaces
+the named text on the named line of the file under `DS2_PARITY_LEGACY_SRC`, calls
+`reload("legacy")` from `.derive-spec/parity/adapters/mutate.py`, seeds, and runs the
+act again (the default run and every case):
+
+| Result | Meaning |
+|---|---|
+| `killed` | the normalized outcome of the default run or of any case changed |
+| `survived` | nothing changed: the act does not notice the rule's condition (`W_ACT_SURVIVED`) |
+| `invalid` | the line no longer holds the text exactly once, the file is outside the source directory, the reload failed with the mutant applied, or legacy stopped answering under it. Counted, never warned as survived |
+
+Fill in `mutate.py` with one function, `reload(side)`, that makes legacy serve its
+current source and returns once it answers again: restart the process or container,
+or wait for its auto-reloader. An act without a mutation gets no entry.
+
+The harness changes one line of one file at a time, restores the original bytes
+afterwards (also when the act or the reload raises), verifies the file's sha256, and
+reloads legacy again. If it cannot restore the file it stops with exit 2 and names
+it. Without `DS2_PARITY_LEGACY_SRC` naming an existing directory it exits 2 before
+changing anything. It cannot know whether that directory is a copy, so point it at
+one: a checkout legacy serves for this purpose, never a tree you cannot afford to
+lose. One mutant means two legacy reloads, so `--mutants` is its own flag;
+`--scenario KEY` runs one rule. A surviving mutant can be an equivalent one (the
+mutation changed nothing observable), which is why the guard warns and does not gate.
+
+The three flags combine: `--coverage --mutants` prints all three kinds in one run.
+
+### Recording and reading evidence
+
+ds2 records what the harness printed; it never runs the harness, starts legacy, or
+edits legacy files.
+
+```bash
+uv run ds2 acts record --stdin derived-specs/<system> < evidence.json
+uv run ds2 acts status derived-specs/<system>     # per rule: act, legacy, coverage, mutation
+```
+
+`acts record` validates every entry and appends the valid ones to
+`.derive-spec/evidence.json` (append-only; the newest record per rule and kind wins).
+An entry for a key the run does not have is `E_ACTS_UNKNOWN`; a kind outside
+`legacy` / `coverage` / `mutation`, or a result outside that kind's words, is
+`E_ACTS_VOCAB`. Either exits 2, and the other entries are still recorded. A store that
+exists and cannot be read is refused with `E_CONFIG` and never written over.
+
+Every entry carries the hash of the scenario and the hash of the act the harness ran
+(empty for a hand-written act). **Evidence counts only while both still match.** A
+re-drafted or edited act, or a rule whose Given/When/Then or citation changed, makes
+its evidence stale: `W_EVIDENCE_STALE`, and the kind counts as missing until the
+harness runs again.
+
+`acts status` lists every rule with its act (`drafted`, `hand` or `none`) and its
+current results, with totals, and warns:
+
+| Warning | When |
+|---|---|
+| `W_LEGACY_CONTRADICTS` | the legacy outcome contradicts an expectation drafted from the rule's THEN |
+| `W_ACT_BROKEN` | the act could not finish on legacy |
+| `W_ACT_UNREACHED` | the act executed none of its rule's cited lines |
+| `W_ACT_SURVIVED` | the act's outcome did not change under its rule's mutation |
+| `W_EVIDENCE_STALE` | recorded evidence witnessed a scenario or act that has since changed |
+| `W_EVIDENCE_MISSING` | rules with a drafted act lack a kind of current evidence (one warning, naming them) |
+
+It exits 1 when it warns and 0 otherwise; a run with no acts and no evidence is clean.
+Both commands accept a handed-off target and then work on the target's keys and the
+target's `parity/acts.json`. Once a run has an acts store or an evidence store,
+`ds2 parity status` adds an `evidence` block per change (its rules by act kind and by
+current result) and reports the first five warnings for that change's rules. **Guards
+warn; they do not gate:** `closed` and `missing` are computed as before. One thing
+does react: a change with a rule whose current legacy evidence is `contradicts` is not
+offered as `next`. Status names the following implementable change and lists the
+skipped one under `held` with its keys. `broken`, `missed` and `survived` never hold a
+change (they are about the act, and fixing the act is part of working the change), and
+a stale contradiction holds nothing.
+
+**In the port's apply loop.** The legacy-port schema's apply instruction, and the
+guidance handoff writes into the target, tell the implementing agent to check a change
+with drafted acts against legacy first: run the harness with `--legacy-only`, record it
+with `ds2 acts record --stdin .`, read `ds2 acts status .`. On `contradicts` it stops
+and does not implement to the rule; it corrects the acceptance entry and the
+requirement to what legacy does, or records `ds2 packet set . <key> not-sure --note …`
+when the difference might be intended. On `broken` or `missed` it corrects the act in
+`parity/acts.json` (or acts by hand through `OVERRIDES`) and runs the check again.
+
+Reasons quote what legacy answered, cut to 200 characters per value. They are stored
+only in the run directory (the evidence store, and the report rendered from it) and
+shown only by ds2's status and report output for that run. The tracker's views carry
+result words only, and no evidence ever enters a runner prompt.
 
 ## Parity and implementation order (after propose)
 
@@ -713,6 +1048,10 @@ extract:
   referee_batch_size: 6 # rules per referee call (1 = one-call-per-rule fidelity)
   max_rounds: 2         # lens-mode rounds on tiny estates (max 8)
   module_pattern: ""    # slice the estate (the --pattern flag)
+acts:
+  batch_size: 6         # rules per act-drafting call, `ds2 acts draft` (max 16)
+sites:
+  patterns: []          # extra decision sites for `ds2 sites build`: {kind, glob, regex}
 budgets:
   max_calls: 600
   max_cost_usd: null    # enforced where the runner reports cost (claude)

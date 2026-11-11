@@ -590,8 +590,10 @@ def test_the_harness_is_exported_and_filled_adapters_survive(tmp_path: Path, fak
         "align.py",
         "checks.py",
         "deliberate.py",
+        "mutate.py",
         "normalize.py",
         "read_db.py",
+        "trace.py",
     ]
     assert harness / "harness.py" in outcome.written
 

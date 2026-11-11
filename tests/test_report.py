@@ -144,3 +144,76 @@ def test_the_extraction_section_names_the_costly_validator() -> None:
     )
     extraction = text.split("## Extraction", 1)[1].split("## ", 1)[0]
     assert "- repaired calls: 4 (top schema errors: rules/0/source)" in extraction  # extract phase only
+
+
+# -- add-drafted-acts-and-extraction-guards 10: acts, evidence and decision sites (D20) --------
+
+
+ACTS = {
+    "rules": 15,
+    "acts": {"drafted": 12, "hand": 1, "none": 2},
+    "legacy": {"holds": 9, "contradicts": 1, "unchecked": 2, "broken": 0},
+    "coverage": {"reached": 8, "missed": 1},
+    "mutation": {"killed": 7, "survived": 1, "invalid": 0},
+    "stale": 3,
+    "flagged": [
+        {
+            "key": "RULE-018",
+            "kind": "legacy",
+            "result": "contradicts",
+            "reason": "by_email.status equals 422: observed 500",
+        },
+        {
+            "key": "RULE-028",
+            "kind": "coverage",
+            "result": "missed",
+            "reason": "0 of 7 cited line(s) executed",
+        },
+    ],
+}
+SITES = {
+    "sites": 120,
+    "cited": 70,
+    "not-a-rule": 30,
+    "open": 20,
+    "uninventoried": 2,
+    "files": [{"file": f"conduit/f{n}.py", "open": 12 - n, "sites": 30} for n in range(7)],
+}
+
+
+def test_a_run_without_acts_or_an_inventory_renders_as_before() -> None:
+    plain = _render()
+    assert "## Legacy evidence" not in plain and "## Decision sites" not in plain
+    assert render_report(state=_state(), catalog=None, groupings=None, acts=None, sites=None) == plain
+
+
+def test_the_report_shows_acts_and_legacy_evidence() -> None:
+    text = render_report(state=_state(), catalog=None, groupings=None, acts=ACTS)
+    section = text.split("## Legacy evidence", 1)[1].split("## Budgets", 1)[0]
+    assert "- acts: 12 drafted, 1 hand, 2 missing" in section
+    assert "- legacy: 9 holds, 1 contradicts, 2 unchecked, 0 broken" in section
+    assert "- coverage: 8 reached, 1 missed" in section
+    assert "- mutation: 7 killed, 1 survived, 0 invalid" in section
+    assert "- stale records: 3" in section
+    assert "- `RULE-018` legacy `contradicts` — by_email.status equals 422: observed 500" in section
+    assert "- `RULE-028` coverage `missed`" in section
+    assert "## Decision sites" not in text
+
+
+def test_the_report_shows_decision_sites_with_the_five_most_open_files() -> None:
+    text = render_report(state=_state(), catalog=None, groupings=None, sites=SITES)
+    section = text.split("## Decision sites", 1)[1].split("## Budgets", 1)[0]
+    assert "- 20 open of 120 (70 cited, 30 not-a-rule)" in section
+    assert "- 2 mined file(s) not inventoried" in section
+    listed = [line.strip() for line in section.splitlines() if line.strip().startswith("- `conduit/")]
+    assert listed[0] == "- `conduit/f0.py`: 12 open of 30" and len(listed) == 5
+    assert "## Legacy evidence" not in text
+
+
+def test_a_flagged_reason_is_kept_on_one_line() -> None:
+    acts = {
+        **ACTS,
+        "flagged": [{"key": "RULE-001", "kind": "legacy", "result": "broken", "reason": "a\n## b"}],
+    }
+    text = render_report(state=_state(), catalog=None, groupings=None, acts=acts)
+    assert "\n## b" not in text

@@ -216,7 +216,8 @@ flowchart LR
     HP --> FX["fix-review-findings<br/>change 10 — APPLIED & ARCHIVED<br/>7 new main specs · ~68 review bugs"]
     FX --> TF["add-test-first-port-closure<br/>change 11 — APPLIED & ARCHIVED<br/>openspec/specs/test-plan-ledger (new) · legacy-port v2 (test-plan + verify artifacts) · closed = verdicts + proven rows · legacyCommit · anchors"]
     TF --> TR["trim-redundant-extraction-checks<br/>change 12 — APPLIED & ARCHIVED<br/>rule-extraction + runner-calls + run-report + run-lifecycle (merged deltas) · one compliance call · fidelity for survivors · cited lines embedded · repairs journaled"]
-    TR -.-> LR["add-legacy-reference-in-specs<br/>APPLIED & ARCHIVED (branch add-legacy-reference-in-specs, PR into main)<br/>change-drafting + handoff-reconciliation + legacy-port-schema (merged deltas) · **Legacy**: line per key · W_SPEC_CITATION_DRIFT · citation-only fix not a stale spec"]
+    TR --> LR["add-legacy-reference-in-specs<br/>APPLIED & ARCHIVED (merged into main, PR #9)<br/>change-drafting + handoff-reconciliation + legacy-port-schema (merged deltas) · **Legacy**: line per key · W_SPEC_CITATION_DRIFT · citation-only fix not a stale spec"]
+    LR --> DA["add-drafted-acts-and-extraction-guards<br/>change 13 — APPLIED & ARCHIVED<br/>drafted-acts + legacy-evidence + decision-site-inventory (new) · parity-harness, target-handoff, run-report, extraction-tracker, tracker-inventory, legacy-port-schema, implementation-order (merged deltas) · acts as data with input cases · legacy-only check · coverage and mutation guards · decision sites · the port loop checks legacy first"]
 ```
 
 ### Legacy reference lines in specs (applied and archived — branch `add-legacy-reference-in-specs`, merged by PR)
@@ -624,3 +625,91 @@ instead of costing a re-mining repair; every repair's schema errors are journale
 real run measures the effect. New runs only: the panel and referee keys changed; a run
 stopped mid-panel warns `W_PANEL_REKEYED` once and re-runs it. Decisions D1–D11 in the
 archived change.
+
+
+### Drafted acts, legacy evidence and the site inventory (applied and archived — change 13)
+
+The parity harness executes one edge of the triangle rule ↔ legacy ↔ port: legacy against
+the port. It never asks whether legacy does what a rule says, whether an act reached the
+code its rule cites, or what the uncited code decides. This change adds those three
+answers, all optional: a run that never calls `ds2 acts draft` or `ds2 sites build`
+behaves exactly as before.
+
+```mermaid
+flowchart TD
+    CAT["analysis/rules_result.json<br/>confirmed rule cards + cited lines"] --> DRAFT["ds2 acts draft<br/>one read-only journaled call per 6 rules<br/>(prompts/draft_acts.md)"]
+    DRAFT --> CHECK{"mechanical checks, per act<br/>paths relative · mutation matches a cited line"}
+    CHECK -- "fails" --> WARN["W_ACT_REJECTED / W_ACT_MUTANT_DROPPED<br/>W_ACT_HAND / W_ACT_MISSING"]
+    CHECK -- "passes" --> STORE["analysis/acts.json<br/>steps · captures · expect · params + cases · mutation"]
+    STORE --> SET["analysis/legacy-check/parity/<br/>scenarios.json · acts.json · seed.sql"]
+    STORE --> PREP["ds2 parity prepare<br/>openspec/changes/ID/parity/acts.json"]
+    SET --> H["harness.py (run by the project)<br/>.derive-spec/parity/ + adapters"]
+    PREP --> H
+    H -- "--legacy-only" --> LEG["legacy: holds / contradicts / unchecked / broken"]
+    H -- "--coverage + trace.py" --> COV["coverage: executed lines of cited files"]
+    H -- "--mutants + mutate.py<br/>DS2_PARITY_LEGACY_SRC" --> MUT["mutation: killed / survived / invalid"]
+    H -- "both systems" --> VER["verdicts: same / meets / expected_diff / failed"]
+    LEG --> REC["ds2 acts record --stdin"]
+    COV --> REC
+    MUT --> REC
+    REC --> EV[".derive-spec/evidence.json<br/>current while scenario hash and act hash match"]
+    VER --> PR["ds2 parity record --stdin<br/>.derive-spec/parity.json"]
+    EV --> ST["ds2 acts status · ds2 parity status (evidence block)<br/>report · tracker Witnessed column<br/>guards warn, closed is unchanged"]
+    PR --> ST
+```
+
+- **The act is data** (`models/acts.py`): 1–12 HTTP steps with captures and `{{name}}`
+  references, the compared responses, up to 8 expectations restating the THEN, optional
+  parameters with up to 6 drafted input cases, and one exact-text mutation of a cited
+  line. `acts/pipeline.py` drafts it through `run_keyed` (template `draft_acts`, phase
+  `acts`); `acts/checks.py` drops an act whose path could leave the system and a
+  mutation that does not match the cited source. Never part of `ds2 run`.
+- **One harness text carries every mode** (`parity/templates.py`): it interprets drafted
+  acts on both systems for the parity verdict (a key in `act.py`'s `OVERRIDES` stays
+  by hand), runs every case, and with `--legacy-only`, `--coverage`, `--mutants` prints
+  evidence instead of verdicts. Under `--mutants` it patches one line under
+  `DS2_PARITY_LEGACY_SRC`, reloads through `mutate.py`, and restores and verifies the
+  file. ds2 itself never runs legacy.
+- **Evidence** (`models/evidence.py`, `acts/evidence.py`) is keyed by rule key and kind,
+  not by change: it exists before propose and stays current after it. ds2 decides
+  `reached`/`missed` from the citation when a coverage entry is recorded. For a
+  handed-off run the current act is the target's `parity/acts.json` entry.
+
+```mermaid
+flowchart LR
+    MINED["files the run mined<br/>shard list + progress.minedFiles"] --> FIND{"finder"}
+    FIND -- "Python that parses" --> AST["ast: branch · raise · route"]
+    FIND -- "COBOL · Java · C# · JS/TS · Go<br/>Python that does not parse" --> PAT["line patterns: branch · raise"]
+    FIND -- "config sites.patterns" --> CFG["project patterns: any kind, incl. write"]
+    FIND -- "no finder" --> UN["uninventoried<br/>W_SITES_UNINVENTORIED"]
+    AST --> INV["ds2 sites build<br/>analysis/sites.json"]
+    PAT --> INV
+    CFG --> INV
+    INV --> JOIN{"line in a confirmed rule's<br/>citation or other sighting?"}
+    JOIN -- "yes" --> CITED["cited"]
+    JOIN -- "no" --> SEL{"covered by a recorded selector?<br/>.derive-spec/site-dispositions.json"}
+    SEL -- "not-a-rule" --> NAR["not-a-rule"]
+    SEL -- "none, or withdrawn" --> OPEN["open<br/>W_SITES_OPEN"]
+    SETCMD["ds2 sites set SELECTOR not-a-rule --note"] --> SEL
+    CITED --> STAT["ds2 sites status · report · ds2 status<br/>tracker Sites column"]
+    NAR --> STAT
+    OPEN --> STAT
+```
+
+- **The inventory** (`sites/`, `models/sites.py`) is deterministic and outside every
+  prompt: zero runner calls, no journal entry. It refuses a legacy tree whose
+  fingerprint differs from the run's (`E_SITES_SOURCE_CHANGED`), because line numbers
+  must be the citations'. Parsed Python is exact; other languages are line patterns and
+  say so per site (`finder`).
+- **Report, status, tracker.** `render_report(acts=, sites=)` and `ds2 status` read the
+  stores at render time and add nothing when a store is absent. The tracker adds
+  Witnessed and Sites **columns** (not rungs: evidence is optional and independent of
+  the ladder), per-item `legacyEvidence` and `sites`, and four watch signals.
+
+- **The port loop checks legacy first** (D22, D23). The legacy-port apply instruction and
+  `APPLY_GUIDANCE` run the legacy-only check before any test of a key: `contradicts`
+  stops the key (correct the acceptance entry and requirement, or record `not-sure`);
+  `broken`/`missed` send the agent to fix the act. `parity_status` skips a change with a
+  current `contradicts` as `next` and lists it under `held`; `closed` is untouched.
+
+Decisions D1–D24 in the archived change (`openspec/changes/archive/2026-11-10-add-drafted-acts-and-extraction-guards/design.md`).

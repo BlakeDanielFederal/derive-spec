@@ -545,9 +545,35 @@ def _report_for(output: Path, state: RunStateDoc) -> str:
     except (OSError, ValueError):
         pass
     by_template = Journal(state_dir(output) / "journal.jsonl").by_template()
+    acts, sites, _findings = _stores_summary(output)
     return render_report(
-        state=state, catalog=catalog, groupings=groupings, by_template=_cost_by_template(by_template, state)
+        state=state,
+        catalog=catalog,
+        groupings=groupings,
+        by_template=_cost_by_template(by_template, state),
+        acts=acts,
+        sites=sites,
     )
+
+
+def _stores_summary(output: Path) -> tuple[dict[str, Any] | None, dict[str, Any] | None, list[Finding]]:
+    """The acts-and-evidence and decision-site summaries the report and `ds2 status`
+    show (D20), read from the stores at render time: None for a store the run does not
+    have. An unreadable store is returned as its finding, never as zero counts."""
+    from derive_spec_v2.acts.evidence import acts_summary
+    from derive_spec_v2.models.disposition import UnreadableStoreError
+    from derive_spec_v2.sites import load_sites_run, sites_summary
+
+    out = Path(output).expanduser().resolve()
+    acts, findings = acts_summary(out)
+    sites = None
+    ctx, _refused = load_sites_run(out)
+    if ctx is not None:
+        try:
+            sites = sites_summary(ctx)
+        except UnreadableStoreError as exc:
+            findings.append(exc.finding)
+    return acts, sites, findings
 
 
 def _exit_code(state: RunStateDoc, findings: list[Finding]) -> int:
@@ -758,6 +784,202 @@ def handoff_check(
 
 
 # -- the packet command group (optional steering; zero runner calls) --------
+
+acts_app = typer.Typer(help="Drafted acts and legacy evidence: a rule's act as data, run on legacy alone.")
+app.add_typer(acts_app, name="acts")
+
+
+@acts_app.command("draft")
+def acts_draft(
+    output: Path = typer.Argument(..., help="run output directory with a completed extraction"),
+    runner: str | None = RunnerOpt,
+    model: str | None = ModelOpt,
+    config: Path | None = ConfigOpt,
+    json_output: bool = JsonOpt,
+) -> None:
+    """Draft each confirmed rule's act as data (optional; never part of `ds2 run`)."""
+    from derive_spec_v2.acts.pipeline import run_draft
+    from derive_spec_v2.group import partial_finding
+
+    out = Path(output).expanduser().resolve()
+    _require_state(out, as_json=json_output)
+    catalog = _run_catalog(out)
+    if catalog is None:
+        _setup_error(
+            "E_CONFIG",
+            f"no readable catalog in {out}; `ds2 acts draft` needs a completed extraction",
+            as_json=json_output,
+        )
+    if (partial := partial_finding(catalog, out)) is not None:  # before any call, before any write
+        _emit({"output": str(out)}, [partial], as_json=json_output, exit_code=2)
+    cfg, _src, out, journal, budgets, state, findings, _moved = _prepare(
+        source=None,
+        output=out,
+        config_path=config,
+        runner=runner,
+        model=model,
+        target_stack=None,
+        target_architecture=None,
+        resume=True,
+        force=False,
+        json_output=json_output,
+    )
+    runner_obj = _runner_for(cfg, as_json=json_output)
+    store = StateStore(out)
+    outcome = run_draft(
+        source=Path(state.source),
+        output_dir=out,
+        cfg=cfg,
+        runner=runner_obj,
+        journal=journal,
+        budgets=budgets,
+        state=state,
+        catalog=catalog,
+    )
+    findings.extend(outcome.findings)
+    payload: dict[str, Any] = {**outcome.counts, "written": [str(path) for path in outcome.written]}
+    exit_code = 1 if findings else 0
+    if (stop := outcome.stopped) is not None:
+        remedy = "raise runner.timeout_s" if stop.code == "E_RUNNER_TIMEOUT" else "fix the runner"
+        findings.append(
+            error(
+                stop.code,
+                f"{stop.detail} — stopped with nothing journaled for this call; the acts already "
+                f"answered were written; {remedy}, then `ds2 acts draft {out}`",
+                element=stop.label or None,
+            )
+        )
+        payload["stopped"] = "runner unavailable"
+        exit_code = 2
+    _record_invocation(state, "acts draft", budgets, findings, store)
+    _emit(payload, findings, as_json=json_output, exit_code=exit_code)
+
+
+@acts_app.command("record")
+def acts_record(
+    output: Path = typer.Argument(..., help="run output directory, or its handed-off target"),
+    stdin: bool = StdinOpt,
+    json_output: bool = JsonOpt,
+) -> None:
+    """Validate harness evidence from stdin and record it (ds2 never runs the harness or legacy)."""
+    import sys
+
+    from derive_spec_v2.acts.evidence import load_context, record_evidence
+
+    ctx, findings = load_context(Path(output).expanduser().resolve())
+    if ctx is None:
+        _emit({"output": str(output)}, findings, as_json=json_output, exit_code=2)
+        return
+    recorded, findings = record_evidence(ctx, sys.stdin.read())
+    rejects = [f for f in findings if f.level == "error"]
+    _emit(
+        {"recorded": recorded, "rejected": len(rejects)},
+        findings,
+        as_json=json_output,
+        exit_code=2 if rejects else (1 if findings else 0),
+    )
+
+
+@acts_app.command("status")
+def acts_status_cmd(
+    output: Path = typer.Argument(..., help="run output directory, or its handed-off target"),
+    json_output: bool = JsonOpt,
+) -> None:
+    """Per rule: its act and its current legacy, coverage and mutation evidence (writes nothing)."""
+    from derive_spec_v2.acts.evidence import acts_status, load_context
+
+    ctx, findings = load_context(Path(output).expanduser().resolve())
+    if ctx is None:
+        _emit({"output": str(output)}, findings, as_json=json_output, exit_code=2)
+        return
+    status, status_findings = acts_status(ctx)
+    if status is None:
+        _emit({"output": str(output)}, status_findings, as_json=json_output, exit_code=2)
+        return
+    _emit(status, status_findings, as_json=json_output, exit_code=1 if status_findings else 0)
+
+
+sites_app = typer.Typer(
+    help="The decision-site inventory: every branch, raise and route in the mined code, cited or not."
+)
+app.add_typer(sites_app, name="sites")
+
+
+def _load_sites_run(output: Path, *, as_json: bool):  # noqa: ANN202
+    from derive_spec_v2.sites import load_sites_run
+
+    out = Path(output).expanduser().resolve()
+    ctx, findings = load_sites_run(out)
+    if ctx is None:
+        _emit({"output": str(out)}, findings, as_json=as_json, exit_code=2)
+    return ctx
+
+
+@sites_app.command("build")
+def sites_build(
+    output: Path = typer.Argument(..., help="run output directory with a completed extraction"),
+    config: Path | None = ConfigOpt,
+    json_output: bool = JsonOpt,
+) -> None:
+    """List every decision site in the files the run mined (deterministic; zero runner calls)."""
+    from derive_spec_v2.sites import build_sites
+
+    try:
+        cfg = _load_config(config)
+    except (OSError, ValueError) as exc:
+        _setup_error("E_CONFIG", str(exc), as_json=json_output)
+    ctx = _load_sites_run(output, as_json=json_output)
+    inventory, findings = build_sites(ctx, cfg)
+    if inventory is None:
+        _emit({"output": str(ctx.output_dir)}, findings, as_json=json_output, exit_code=2)
+        return
+    payload = {
+        "sites": len(inventory.sites),
+        "files": inventory.files,
+        "uninventoried": inventory.uninventoried,
+        "byFinder": inventory.byFinder,
+        "written": [str(ctx.output_dir / "analysis" / "sites.json")],
+    }
+    _emit(payload, findings, as_json=json_output, exit_code=1 if findings else 0)
+
+
+@sites_app.command("set")
+def sites_set(
+    output: Path = typer.Argument(..., help="run output directory"),
+    selector: str = typer.Argument(..., help="a site id, a file path, or file:first-last"),
+    disposition: str = typer.Argument(..., help="not-a-rule (needs --note) or open (withdraws it)"),
+    note: str | None = typer.Option(None, "--note", help="why these sites are not business rules"),
+    json_output: bool = JsonOpt,
+) -> None:
+    """Mark the sites a selector covers as not rules, or withdraw that."""
+    from derive_spec_v2.sites import set_site_disposition
+
+    ctx = _load_sites_run(output, as_json=json_output)
+    payload, findings = set_site_disposition(ctx, selector, disposition, note)
+    if payload is None:
+        _emit({"selector": selector}, findings, as_json=json_output, exit_code=2)
+        return
+    _emit(payload, findings, as_json=json_output, exit_code=1 if findings else 0)
+
+
+@sites_app.command("status")
+def sites_status_cmd(
+    output: Path = typer.Argument(..., help="run output directory"),
+    file: str | None = typer.Option(None, "--file", help="report only files matching this glob"),
+    show_all: bool = typer.Option(False, "--all", help="list every open site (default: the first 50)"),
+    json_output: bool = JsonOpt,
+) -> None:
+    """What extraction has not accounted for: cited, not-a-rule and open sites (writes nothing)."""
+    from derive_spec_v2.sites import sites_status
+
+    ctx = _load_sites_run(output, as_json=json_output)
+    payload, findings = sites_status(ctx, file_glob=file, show_all=show_all)
+    if payload is None:
+        _emit({"output": str(ctx.output_dir)}, findings, as_json=json_output, exit_code=2)
+        return
+    # exit 1 only while a site is open; a stale selector or an uninventoried file still warns
+    _emit(payload, findings, as_json=json_output, exit_code=1 if payload["open"] else 0)
+
 
 packet_app = typer.Typer(help="Optional product steering: keep/change/skip per rule, recorded and followed.")
 app.add_typer(packet_app, name="packet")
@@ -1378,7 +1600,15 @@ def status(
         "progress": _live_progress(catalog),
         "next": _next_command(state, out),
     }
-    _emit(payload, findings, as_json=json_output)
+    acts, sites, store_findings = _stores_summary(out)
+    findings.extend(store_findings)
+    if acts is not None:  # only for a run with an acts store
+        payload["acts"] = acts
+    if sites is not None:  # only for a run with a site inventory
+        payload["sites"] = {key: value for key, value in sites.items() if key != "files"} | {
+            "files": sites["files"][:5]
+        }
+    _emit(payload, findings, as_json=json_output, exit_code=2 if store_findings else 0)
 
 
 def _run_catalog(out: Path) -> RuleCatalog | None:

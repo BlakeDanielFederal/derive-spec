@@ -60,6 +60,11 @@ SIGNAL_FILES: tuple[tuple[str, str], ...] = (
     (STATE_DIRNAME, CARRY_FILENAME),
     (STATE_DIRNAME, PARITY_FILENAME),
     (STATE_DIRNAME, HANDOFF_FILENAME),
+    # add-drafted-acts-and-extraction-guards (D21): acts, evidence, sites and their dispositions
+    (ANALYSIS_SUBDIR, "acts.json"),
+    (STATE_DIRNAME, "evidence.json"),
+    (ANALYSIS_SUBDIR, "sites.json"),
+    (STATE_DIRNAME, "site-dispositions.json"),
 )
 
 
@@ -132,6 +137,9 @@ def delta_line(before: TrackerResult | None, after: TrackerResult) -> str:
         then_rules = previous.rules if previous else 0
         if rollup.rules != then_rules:
             changes.append(f"{rollup.rules - then_rules:+d} rules")
+        then_open = previous.sitesOpen if previous else 0
+        if rollup.sitesOpen != then_open:
+            changes.append(f"{rollup.sitesOpen - then_open:+d} open sites")
         if changes:
             name = "unassigned" if rollup.feature == UNASSIGNED else rollup.feature
             parts.append(f"{name}: " + ", ".join(changes))
@@ -142,6 +150,10 @@ def delta_line(before: TrackerResult | None, after: TrackerResult) -> str:
         previous = previous_runs.get(run.directory.name)
         if previous is None or run.phase != previous.phase or _stages(run) != _stages(previous):
             parts.append(f"{run.directory.name}: {run.phase} [{_stages(run)}]")
+        if run.evidence is not None and run.evidence != (previous.evidence if previous else None):
+            parts.append(
+                f"{run.directory.name}: {run.evidence['witnessed']}/{run.evidence['acted']} witnessed"
+            )
         if run.reconciliation is not None:
             then = (previous.reconciliation if previous else None) or {}
             moved = [

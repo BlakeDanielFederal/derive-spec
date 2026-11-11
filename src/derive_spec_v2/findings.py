@@ -59,7 +59,34 @@ CODES: dict[str, str] = {
     # answer carry-over (change 8)
     "E_CARRY_SOURCE_CHANGED": "the two runs read different legacy code (source fingerprints differ); "
     "answers carry only between runs of the same code",
+    # drafted acts and legacy evidence
+    "E_ACTS_UNKNOWN": "an evidence entry names a rule or key this run does not have",
+    "E_ACTS_VOCAB": "an evidence entry's kind or result is outside the evidence vocabulary",
+    # the decision-site inventory
+    "E_SITES_SOURCE_CHANGED": "the legacy tree is not the one the run read; the site inventory's line "
+    "numbers would not match the citations",
+    "E_SITES_VOCAB": "a site disposition is outside not-a-rule/open, or not-a-rule came without a note",
     # warnings — recorded, never fatal
+    "W_SITES_OPEN": "decision sites are neither cited by a confirmed rule nor marked not-a-rule",
+    "W_SITES_STALE_SELECTOR": "a not-a-rule selector covers no site of the inventory",
+    "W_SITES_UNINVENTORIED": "mined files have no site finder; their decisions are not in the inventory",
+    "W_ACT_MISSING": "a rule has no drafted act (the reply omitted it, the call exhausted its repairs, "
+    "or a budget ran out)",
+    "W_ACT_HAND": "the runner answered that a rule's act cannot be expressed as HTTP steps; it needs a "
+    "hand-written act",
+    "W_ACT_REJECTED": "a drafted act failed a mechanical check (a path leaving the system, or its size) "
+    "and was not stored",
+    "W_ACT_MUTANT_DROPPED": "a drafted mutation did not match the rule's cited source and was dropped; "
+    "the act was kept",
+    "W_ACTS_IGNORED": "the workspace declares the state interface, so the run's drafted acts were not "
+    "written into its changes",
+    "W_ACT_BROKEN": "an act could not run to its end on legacy (a capture found no value)",
+    "W_LEGACY_CONTRADICTS": "the legacy outcome contradicts an expectation drafted from the rule's THEN",
+    "W_ACT_UNREACHED": "an act executed none of its rule's cited lines",
+    "W_ACT_SURVIVED": "an act's outcome did not change when its rule's cited line was mutated",
+    "W_EVIDENCE_STALE": "recorded evidence witnessed a scenario or an act that has since changed; it no "
+    "longer counts",
+    "W_EVIDENCE_MISSING": "rules with an act have no current evidence of some kind",
     "W_SOURCE_CHANGED": "the source tree changed since the run started",
     "W_CONFIG_CHANGED": "the configuration changed since the run started",
     "W_PANEL_REKEYED": "journaled per-rule P0 panel results were not reusable (the panel is now one "

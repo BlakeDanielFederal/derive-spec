@@ -106,12 +106,63 @@ def _repaired_line(by_template: dict[str, dict] | None, phase: str) -> str | Non
     return f"- repaired calls: {repaired}{tail}"
 
 
+def _words(counts: dict[str, int]) -> str:
+    return ", ".join(f"{count} {word}" for word, count in counts.items())
+
+
+def _evidence_section(acts: dict[str, Any]) -> list[str]:
+    """Acts and current legacy evidence (only for a run with an acts store)."""
+    kinds = acts.get("acts", {})
+    lines = [
+        "## Legacy evidence",
+        "",
+        f"- acts: {kinds.get('drafted', 0)} drafted, {kinds.get('hand', 0)} hand, "
+        f"{kinds.get('none', 0)} missing",
+        f"- legacy: {_words(acts.get('legacy', {}))}",
+        f"- coverage: {_words(acts.get('coverage', {}))}",
+        f"- mutation: {_words(acts.get('mutation', {}))}",
+        f"- stale records: {acts.get('stale', 0)}",
+        "",
+    ]
+    flagged = acts.get("flagged", [])
+    if flagged:
+        lines += ["Flagged (guards warn; they do not gate):", ""]
+        for item in flagged:
+            reason = one_line(item.get("reason", ""), 200)
+            lines.append(
+                f"- `{one_line(item['key'], 60)}` {item['kind']} `{item['result']}`"
+                + (f" — {reason}" if reason else "")
+            )
+        lines.append("")
+    return lines
+
+
+def _sites_section(sites: dict[str, Any]) -> list[str]:
+    """Decision-site totals (only for a run with an inventory)."""
+    lines = [
+        "## Decision sites",
+        "",
+        f"- {sites.get('open', 0)} open of {sites.get('sites', 0)} ({sites.get('cited', 0)} cited, "
+        f"{sites.get('not-a-rule', 0)} not-a-rule)",
+        f"- {sites.get('uninventoried', 0)} mined file(s) not inventoried",
+    ]
+    files = sites.get("files", [])[:5]
+    if files:
+        lines += ["- most open:"]
+        for row in files:
+            lines.append(f"  - `{one_line(row['file'], 120)}`: {row['open']} open of {row['sites']}")
+    lines.append("")
+    return lines
+
+
 def render_report(
     *,
     state: RunStateDoc,
     catalog: RuleCatalog | None,
     groupings: GroupingsFile | None,
     by_template: dict[str, dict[str, Any]] | None = None,
+    acts: dict[str, Any] | None = None,
+    sites: dict[str, Any] | None = None,
 ) -> str:
     """The report from what the run recorded: the same text at the end of a run,
     from `ds2 report`, or from a resume over a finished run."""
@@ -230,6 +281,11 @@ def render_report(
             "",
             *(f"- `{one_line(slug, 80)}`" for slug in state.propose.outOfScope),
         ]
+
+    if sites is not None:
+        lines += ["", *_sites_section(sites)[:-1]]
+    if acts is not None:
+        lines += ["", *_evidence_section(acts)[:-1]]
 
     lines += [
         "",
