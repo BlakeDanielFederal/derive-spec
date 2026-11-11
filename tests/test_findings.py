@@ -53,6 +53,7 @@ def test_handoff_codes_are_registered() -> None:
         "W_HANDOFF_DEVIATION_UNBACKED",
         "W_HANDOFF_SPEC_STALE",
         "W_CITATION_UNRESOLVED",
+        "W_SPEC_CITATION_DRIFT",
         "W_PARITY_STALE",
         "E_CARRY_SOURCE_CHANGED",
         "W_CARRY_UNMATCHED",

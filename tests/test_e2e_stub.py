@@ -621,3 +621,102 @@ def test_an_outage_mid_redraft_leaves_a_run_resume_finishes(tmp_path: Path, monk
         "derive-payroll-guards",
         "derive-tiny-cobol-setup",
     ]
+
+
+# ---------------------------------------------------------------------------
+# legacy lines (add-legacy-reference-in-specs D2, D5, D7)
+
+
+def _legacy_lines(output: Path) -> dict[str, list[str]]:
+    specs = sorted((output / "openspec" / "changes").glob("*/specs/**/spec.md"))
+    return {
+        spec.parts[spec.parts.index("changes") + 1]: [
+            line for line in spec.read_text(encoding="utf-8").splitlines() if line.startswith("**Legacy**:")
+        ]
+        for spec in specs
+    }
+
+
+def test_a_legacy_redraft_backfills_the_lines_for_free(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    import json
+
+    from derive_spec_v2.propose import pipeline
+
+    stamp = pipeline.stamp_legacy
+    monkeypatch.setattr(pipeline, "stamp_legacy", lambda text, cards: text)  # a run drafted before the change
+    output = _finished_run(tmp_path, monkeypatch)
+    assert all(lines == [] for lines in _legacy_lines(output).values())
+
+    monkeypatch.setattr(pipeline, "stamp_legacy", stamp)
+    fresh = make_full_stub()
+    monkeypatch.setattr("derive_spec_v2.cli.get_runner", lambda cfg: fresh)
+    result = CliRunner().invoke(
+        app, ["propose", str(output), "--only", "payroll-guards", "--redraft", "--json"]
+    )
+    assert result.exit_code == 0, result.output
+    assert fresh.calls == []
+    state = json.loads((output / ".derive-spec" / "state.json").read_text(encoding="utf-8"))
+    last = state["invocations"][-1]
+    assert last["calls"] == 0 and last["replayed"] == {"proposal": 1, "specs": 1, "design": 1, "tasks": 1}
+    change = next(c for c in state["propose"]["changes"] if c["slug"] == "payroll-guards")
+    assert change["status"] == "gate-passed"
+    lines = _legacy_lines(output)
+    assert lines["derive-payroll-guards"] == [
+        "**Legacy**: RULE-002 — `TAXCALC.cbl:20-25`",
+        "**Legacy**: RULE-003 — `PAYROLL.cbl:44-46`",
+    ]
+    assert all(found == [] for change_id, found in lines.items() if change_id != "derive-payroll-guards")
+
+
+def test_a_legacy_stamped_run_resumes_without_rewriting_a_spec(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    output = _finished_run(tmp_path, monkeypatch)
+    specs = sorted((output / "openspec" / "changes").glob("*/specs/**/spec.md"))
+    assert specs and all(_legacy_lines(output).values())
+    before = {spec: _sha(spec) for spec in specs}
+    fresh = make_full_stub()
+    monkeypatch.setattr("derive_spec_v2.cli.get_runner", lambda cfg: fresh)
+    resumed = CliRunner().invoke(app, ["resume", str(output), "--json"])
+    assert resumed.exit_code == 0, resumed.output
+    assert fresh.calls == []
+    assert {spec: _sha(spec) for spec in specs} == before
+
+
+def test_legacy_lines_name_the_acceptance_entries_ranges(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """D5 alternative (c): line and entry are written from the same card, so a run never drifts."""
+    from derive_spec_v2.reconcile import citation_ranges, read_entries, requirement_keys
+    from derive_spec_v2.spec_grammar import read_line
+
+    cards = {lens: [dict(card) for card in found] for lens, found in LENS_CARDS.items()}
+    cards["validations"][0].update(anchor="CHECK-HOURS", alsoCited=["PAYROLL.cbl:44-46", "PAYROLL.cbl:80-84"])
+    cards["calculations"][1].update(alsoCited=["TAXCALC.cbl:30-31", "TAXCALC.cbl:30-31"])
+    monkeypatch.setitem(globals(), "LENS_CARDS", cards)
+    output = _finished_run(tmp_path, monkeypatch)
+    prepared = CliRunner().invoke(app, ["parity", "prepare", str(output), "--json"])
+    assert prepared.exit_code in (0, 1), prepared.output
+
+    compared = 0
+    for change in sorted((output / "openspec" / "changes").glob("derive-*")):
+        entries = {
+            e.key: e for e in read_entries((change / "tests" / "acceptance.md").read_text(encoding="utf-8"))
+        }
+        for spec in change.glob("specs/**/spec.md"):
+            refs = [ref for line in spec.read_text(encoding="utf-8").splitlines() if (ref := read_line(line))]
+            for ref in refs:
+                entry = entries[ref.key]
+                line_ranges = {r for span in ref.ranges for r in citation_ranges(span)}
+                entry_ranges = set(citation_ranges(f"{entry.citation}; {entry.also_cited}"))
+                assert line_ranges == entry_ranges, ref.line
+                assert ref.anchor == entry.anchor
+                compared += 1
+            names = [
+                line for line in spec.read_text(encoding="utf-8").splitlines() if line.startswith("### ")
+            ]
+            assert len(refs) == sum(len(requirement_keys(name)) for name in names)
+    assert compared == 4
+    assert "**Legacy**: RULE-003 — `PAYROLL.cbl:44-46` in `CHECK-HOURS`; also cited `PAYROLL.cbl:80-84`" in {
+        ref.line
+        for change in (output / "openspec" / "changes").glob("derive-*")
+        for spec in change.glob("specs/**/spec.md")
+        for ref in (read_line(line) for line in spec.read_text(encoding="utf-8").splitlines())
+        if ref
+    }

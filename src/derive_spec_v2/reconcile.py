@@ -8,7 +8,7 @@ by which file changed:
 
     requirement and entry changed → correction     (legacy was misread)
     requirement only              → deviation      (needs a `change` disposition)
-    entry only                    → evidence-only  (W_HANDOFF_SPEC_STALE)
+    entry only                    → evidence-only  (W_HANDOFF_SPEC_STALE, unless only its Citation: changed)
     both removed, change deleted  → refuted
     requirement removed           → omitted        (needs a `skip` disposition)
     new key / hand-written change → added
@@ -37,8 +37,12 @@ from derive_spec_v2.models.disposition import DispositionEntry, latest_answers, 
 from derive_spec_v2.models.handoff import HandoffRecord, load_record, resolve_run_dir
 from derive_spec_v2.models.rules import CITATION_RANGE_RE, RuleCard
 from derive_spec_v2.models.state import RunStateDoc
+from derive_spec_v2.spec_grammar import KEY_PATTERN as KEY_PATTERN  # re-exported (parity.ledger)
+from derive_spec_v2.spec_grammar import KEY_RE as _KEY_RE
+from derive_spec_v2.spec_grammar import REQUIREMENT_RE as _REQUIREMENT_RE
+from derive_spec_v2.spec_grammar import LegacyRef, is_legacy_line, read_line, requirement_keys
 from derive_spec_v2.state import STATE_DIRNAME, STATE_FILENAME
-from derive_spec_v2.textio import sha256_text
+from derive_spec_v2.textio import Fences, sha256_text
 
 PORT_SCHEMA = "legacy-port"
 ACCEPTANCE_REL = "tests/acceptance.md"
@@ -47,12 +51,8 @@ MOVED = "moved"  # a target-wide judgment (Reconciliation.judged), never a per-c
 REMOVED = "removed"  # the location of a recorded export found nowhere in the target (D24)
 TIERS = ("verified", "resolved", "asserted")
 
-KEY_PATTERN = r"RULE-\d+|[a-z0-9][a-z0-9-]*/h\d+"
-_KEY_RE = re.compile(rf"^(?:{KEY_PATTERN})$")
 _HAND_KEY_RE = re.compile(r"^(?P<change>[a-z0-9][a-z0-9-]*)/h\d+$")
-_REQUIREMENT_RE = re.compile(r"^###\s+Requirement:\s*(?P<name>.+?)\s*$")
 _SCENARIO_RE = re.compile(r"^####\s+Scenario:\s*(?P<name>.+?)\s*$")
-_SUFFIX_RE = re.compile(r"\((?P<keys>[^()]*)\)\s*$")
 _ENTRY_RE = re.compile(r"^##\s+(?P<key>\S+)\s+[—–-]\s+(?P<name>.+?)\s*$")
 _LABELS = {
     "given": "Given:",
@@ -66,32 +66,10 @@ _POINTER_LABELS = {"anchor": "Anchor:", "also_cited": "Also cited:"}
 _ARCHIVED_RE = re.compile(r"^\d{4}-\d{2}-\d{2}-(?P<id>.+)$")
 # a thematic break ends a block: what follows it (a hand-added checklist, notes) is not the entry
 _BREAK_RE = re.compile(r"^\s*(?:-{3,}|\*{3,}|_{3,})\s*$")
-# a fenced code block (``` or ~~~, CommonMark-style) holds no headings, breaks, or labels
-_FENCE_RE = re.compile(r"^\s*(?P<fence>`{3,}|~{3,})(?P<info>.*)$")
 
 
 def _ends_block(line: str) -> bool:
     return line.startswith("## ") or line.startswith("# ") or bool(_BREAK_RE.match(line))
-
-
-class _Fences:
-    """Tracks fenced code blocks line by line, so both readers skip what is inside one."""
-
-    def __init__(self) -> None:
-        self.open = ""  # the opening fence while inside a block
-
-    def inside(self, line: str) -> bool:
-        """True when ``line`` opens, lies inside, or closes a fenced block."""
-        match = _FENCE_RE.match(line)
-        fence, info = (match.group("fence"), match.group("info")) if match else ("", "")
-        if not self.open:
-            if not fence or (fence[0] == "`" and "`" in info):
-                return False  # not a fence (a backtick run inside a line is inline code)
-            self.open = fence
-            return True
-        if fence[:1] == self.open[0] and len(fence) >= len(self.open) and not info.strip():
-            self.open = ""
-        return True
 
 
 # ---------------------------------------------------------------------------
@@ -156,6 +134,8 @@ class Requirement:
     text: str  # the normalized block: heading through its scenarios
     path: str = ""  # spec file, change-relative
     scenarios: tuple[str, ...] = ()  # `#### Scenario:` names, whitespace-collapsed, in order (ledger rows)
+    # `**Legacy**:` lines: evidence beside the requirement, never part of its text (D4)
+    legacy: tuple[LegacyRef, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -170,6 +150,7 @@ class Entry:
     text: str  # the normalized entry: heading through its last line, pointer lines left out
     anchor: str = ""  # `Anchor:` — the enclosing function/method/class (D10)
     also_cited: str = ""  # `Also cited:` — further ranges, as written
+    claim: str = ""  # `text` without its `Citation:` line: what the entry says, not where (D9)
 
     @property
     def hash(self) -> str:
@@ -190,14 +171,6 @@ class Entry:
         }
 
 
-def requirement_keys(name: str) -> tuple[str, ...]:
-    """The evidence keys a requirement's name ends with: `(RULE-017)` or `(RULE-017, RULE-039)`."""
-    match = _SUFFIX_RE.search(name)
-    if match is None:
-        return ()
-    return tuple(part.strip() for part in match.group("keys").split(",") if _KEY_RE.match(part.strip()))
-
-
 def read_requirements(text: str, path: str = "") -> list[Requirement]:
     """Every `### Requirement:` block, through its scenarios, up to the next requirement or section."""
     blocks: list[Requirement] = []
@@ -205,6 +178,7 @@ def read_requirements(text: str, path: str = "") -> list[Requirement]:
     name = ""
 
     scenarios: list[str] = []
+    legacy: list[LegacyRef] = []
 
     def close() -> None:
         if current is not None:
@@ -215,10 +189,11 @@ def read_requirements(text: str, path: str = "") -> list[Requirement]:
                     text=normalize("\n".join(current)),
                     path=path,
                     scenarios=tuple(scenarios),
+                    legacy=tuple(legacy),
                 )
             )
 
-    fences = _Fences()
+    fences = Fences()
     for line in text.splitlines():
         if fences.inside(line):
             if current is not None:
@@ -227,10 +202,14 @@ def read_requirements(text: str, path: str = "") -> list[Requirement]:
         match = _REQUIREMENT_RE.match(line)
         if match:
             close()
-            name, current, scenarios = match.group("name"), [line], []
+            name, current, scenarios, legacy = match.group("name"), [line], [], []
         elif _ends_block(line):
             close()
             current = None
+        elif current is not None and is_legacy_line(line):
+            ref = read_line(line)
+            if ref is not None:
+                legacy.append(ref)
         elif current is not None:
             current.append(line)
             if (scenario := _SCENARIO_RE.match(line)) is not None:
@@ -251,8 +230,9 @@ def read_entries(text: str) -> list[Entry]:
         labels = {**_LABELS, **_POINTER_LABELS}
         fields: dict[str, list[str]] = {label: [] for label in labels}
         compared: list[str] = [lines[0]]  # the entry text without its pointer lines
+        claimed: list[str] = [lines[0]]  # ... and without its citation (D9)
         current: str | None = None
-        fences = _Fences()
+        fences = Fences()
         for line in lines[1:]:
             stripped = line.strip()
             fenced = fences.inside(line)
@@ -264,16 +244,19 @@ def read_entries(text: str) -> list[Entry]:
                 fields[current].append(stripped)
             if current not in _POINTER_LABELS:
                 compared.append(line)
+                if current != "citation":
+                    claimed.append(line)
         entries.append(
             Entry(
                 key=key,
                 name=name,
                 **{label: normalize(" ".join(parts)) for label, parts in fields.items()},
                 text=normalize("\n".join(compared)),
+                claim=normalize("\n".join(claimed)),
             )
         )
 
-    fences = _Fences()
+    fences = Fences()
     for line in text.splitlines():
         if fences.inside(line):
             if lines is not None:
@@ -756,7 +739,10 @@ def _reconcile_change(
                     element=key,
                 )
             )
-        elif cls == "evidence-only":
+        elif cls == "evidence-only" and (base_entry is None or base_entry.claim != entry.claim):
+            # D9: an edit confined to the `Citation:` line leaves nothing stale in the
+            # requirement (its text names no legacy path); the spec's own copy of the
+            # range, a `**Legacy**:` line, is checked by the drift check below
             change.findings.append(
                 warning(
                     "W_HANDOFF_SPEC_STALE",
@@ -774,7 +760,51 @@ def _reconcile_change(
             in_parity=entry is not None and cls not in (None, "refuted") and not skip_omitted,
             resolved_at=resolved_at,
         )
+    change.findings.extend(_legacy_drift(port.change_id, current, legacy_root))
     return change
+
+
+def _ranges_text(ranges: set[tuple[str, int, int]]) -> str:
+    return ", ".join(f"{path}:{start}-{end}" for path, start, end in sorted(ranges)) or "no range"
+
+
+def _legacy_drift(change_id: str, current: ChangeText, legacy_root: Path) -> list[Finding]:
+    """D5: every `**Legacy**:` line of the change's current specs against its key's
+    acceptance entry — ranges compared as sets (order, repeats, and the anchor
+    ignored). A line naming no key, or a key its requirement does not end with, is
+    drift; a key with no entry is already E_HANDOFF_KEY and gets nothing here."""
+    findings: list[Finding] = []
+    where = f"{change_id}: "
+    for requirement in current.requirements:
+        for ref in requirement.legacy:
+            if not ref.key or ref.key not in requirement.keys:
+                named = ref.key or "no key"
+                findings.append(
+                    warning(
+                        "W_SPEC_CITATION_DRIFT",
+                        f'{where}requirement "{requirement.name}" holds a legacy line naming {named}, '
+                        f"which the requirement does not end with: {ref.line}",
+                        element=ref.key or requirement.name,
+                    )
+                )
+                continue
+            entry = current.entry(ref.key)
+            if entry is None:
+                continue
+            line_ranges = {r for span in ref.ranges for r in citation_ranges(span, legacy_root)}
+            cited = entry.citation + (f"; {entry.also_cited}" if entry.also_cited else "")
+            entry_ranges = set(citation_ranges(cited, legacy_root))
+            if line_ranges != entry_ranges:
+                findings.append(
+                    warning(
+                        "W_SPEC_CITATION_DRIFT",
+                        f"{where}{ref.key}'s legacy line names {_ranges_text(line_ranges)} but its "
+                        f"acceptance entry names {_ranges_text(entry_ranges)}; "
+                        "update the line with the entry",
+                        element=ref.key,
+                    )
+                )
+    return findings
 
 
 def reconcile(pair: Pair) -> Reconciliation:

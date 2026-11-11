@@ -1295,3 +1295,219 @@ def test_an_entry_deleted_while_its_requirement_stays(tmp_path: Path, fake: Fake
     (key_error,) = [f for f in status["findings"] if f["code"] == "E_HANDOFF_KEY"]
     assert "derive-setup" in key_error["message"] and key_error["element"] == "RULE-001"
     assert status["missing"] == 2  # RULE-001 here, and derive-alpha's RULE-002 (no verdict yet)
+
+
+# ---------------------------------------------------------------------------
+# legacy lines (add-legacy-reference-in-specs D4, D5, D9)
+
+
+def _legacy(key: str = "RULE-001", cited: str = "modA/core.py:1-2", anchor: str = "") -> str:
+    return f"**Legacy**: {key} — `{cited}`" + (f" in `{anchor}`" if anchor else "")
+
+
+def add_line(path: Path, line: str) -> None:
+    edit(path, "\n#### Scenario:", f"\n{line}\n\n#### Scenario:")
+
+
+def handed_off_with_lines(tmp_path: Path) -> tuple[Path, Path]:
+    """`handed_off`, with each run spec carrying ds2's line before the handoff (a run
+    drafted after this change)."""
+    run = make_run(tmp_path, failed=False)
+    add_line(spec_file(run), _legacy())
+    add_line(spec_file(run, "derive-alpha", "cap"), _legacy("RULE-002", "modA/util.py:1-2"))
+    legacy = tmp_path / "legacy-src" / "modA"
+    legacy.mkdir(parents=True)
+    for name in ("core.py", "util.py"):
+        (legacy / name).write_text("".join(f"line {n}\n" for n in range(1, 41)), encoding="utf-8")
+    target = make_target(tmp_path)
+    outcome = run_handoff(run, target)
+    assert outcome.exit_code == 0, [f.render() for f in outcome.findings]
+    return run, target
+
+
+def _cli_check(target: Path) -> tuple[int, list[dict]]:
+    result = CliRunner().invoke(app, ["handoff", "check", str(target), "--json"])
+    return result.exit_code, json.loads(result.output)["findings"]
+
+
+def test_legacy_lines_are_read_outside_the_compared_text() -> None:
+    from conftest import sample_card
+
+    from derive_spec_v2.spec_grammar import stamp
+
+    cards = {
+        "RULE-017": sample_card(source="conduit/articles/views.py:40-52", anchor="update_article"),
+        "RULE-039": sample_card(source="conduit/articles/models.py:20-24"),
+    }
+    stamped = stamp(DRAFTED_SPEC, cards)
+    assert stamped.count("**Legacy**:") == 3
+    plain, lined = read_requirements(DRAFTED_SPEC), read_requirements(stamped)
+    assert [(b.name, b.text, b.scenarios) for b in lined] == [(b.name, b.text, b.scenarios) for b in plain]
+    assert [[(ref.key, ref.ranges, ref.anchor) for ref in b.legacy] for b in lined] == [
+        [
+            ("RULE-017", ("conduit/articles/views.py:40-52",), "update_article"),
+            ("RULE-039", ("conduit/articles/models.py:20-24",), ""),
+        ],
+        [("RULE-039", ("conduit/articles/models.py:20-24",), "")],
+    ]
+    assert all(b.legacy == () for b in plain)
+
+
+def test_adding_legacy_lines_in_a_target_leaves_every_key_untouched(
+    tmp_path: Path, fake: FakeOpenSpec
+) -> None:
+    run, target = handed_off(tmp_path)
+    add_line(spec_file(target), _legacy())
+    add_line(spec_file(target, "derive-alpha", "cap"), _legacy("RULE-002", "modA/util.py:1-2", "util_fn"))
+    rec = check(target)
+    for key, change in (("RULE-001", "derive-setup"), ("RULE-002", "derive-alpha")):
+        result = result_for(rec, key, change)
+        assert (result.classification, result.tier) == ("untouched", "verified")
+    assert rec.findings == []
+    assert _cli_check(target) == (0, [])
+
+
+def test_editing_only_a_legacy_line_is_untouched(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run, target = handed_off_with_lines(tmp_path)
+    assert codes_for(check(target)) == []
+    edit(spec_file(target), "`modA/core.py:1-2`", "`modA/core.py:3-9`")
+    rec = check(target)
+    assert (result_for(rec, "RULE-001").classification, result_for(rec, "RULE-001").tier) == (
+        "untouched",
+        "verified",
+    )
+    assert codes_for(rec) == ["W_SPEC_CITATION_DRIFT"]  # the line now disagrees with its entry
+    edit(spec_file(target), _legacy(cited="modA/core.py:3-9") + "\n\n", "")  # removed altogether
+    rec = check(target)
+    assert result_for(rec, "RULE-001").classification == "untouched" and rec.findings == []
+
+
+def test_ledger_rows_ignore_legacy_lines(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    from derive_spec_v2.parity.ledger import parse_ledger
+
+    run, target = handed_off(tmp_path)
+
+    def rows() -> list:
+        result = CliRunner().invoke(app, ["parity", "prepare", str(target), "--json"])
+        assert result.exit_code in (0, 1), result.output
+        plans = sorted((target / "openspec" / "changes").glob("*/tests/test-plan.md"))
+        assert plans
+        return [parse_ledger(plan.read_text(encoding="utf-8")) for plan in plans]
+
+    before = rows()
+    add_line(spec_file(target), _legacy())
+    add_line(spec_file(target, "derive-alpha", "cap"), _legacy("RULE-002", "modA/util.py:1-2"))
+    assert rows() == before
+
+
+def test_fixed_evidence_leaves_the_legacy_line_behind(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run, target = handed_off_with_lines(tmp_path)
+    edit(acceptance_file(target), "Citation: `modA/core.py:1-2`", "Citation: `modA/core.py:3-9`")
+    rec = check(target)
+    assert result_for(rec, "RULE-001").classification == "evidence-only"
+    code, findings = _cli_check(target)
+    assert code == 1
+    assert [(f["code"], f["element"]) for f in findings] == [("W_SPEC_CITATION_DRIFT", "RULE-001")]
+    message = findings[0]["message"]
+    assert "derive-setup" in message and "modA/core.py:1-2" in message and "modA/core.py:3-9" in message
+
+
+@pytest.mark.parametrize(
+    ("line", "named"),
+    [(_legacy("RULE-099"), "RULE-099"), ("**Legacy**: see `modA/core.py:1-2`", "no key")],
+)
+def test_a_legacy_line_under_the_wrong_requirement_drifts(
+    tmp_path: Path, fake: FakeOpenSpec, line: str, named: str
+) -> None:
+    run, target = handed_off(tmp_path)
+    add_line(spec_file(target), line)
+    code, findings = _cli_check(target)
+    assert code == 1
+    assert [f["code"] for f in findings] == ["W_SPEC_CITATION_DRIFT"]
+    assert "derive-setup" in findings[0]["message"] and named in findings[0]["message"]
+    assert result_for(check(target), "RULE-001").classification == "untouched"
+
+
+def test_specs_without_legacy_lines_stay_quiet(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run, target = handed_off(tmp_path)
+    edit(acceptance_file(target), "Citation: `modA/core.py:1-2`", "Citation: `modA/core.py:3-9`")
+    assert "W_SPEC_CITATION_DRIFT" not in codes_for(check(target))
+
+
+def test_an_anchor_difference_is_not_drift(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run, target = handed_off(tmp_path)
+    edit(
+        acceptance_file(target),
+        "Citation: `modA/core.py:1-2`",
+        "Citation: `modA/core.py:1-2`\nAnchor: core_fn",
+    )
+    add_line(spec_file(target), _legacy(anchor="another_fn"))
+    rec = check(target)
+    assert "W_SPEC_CITATION_DRIFT" not in codes_for(rec)
+
+
+def test_a_legacy_line_whose_key_has_no_entry_is_only_a_key_error(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run, target = handed_off(tmp_path)
+    add_line(spec_file(target), _legacy())
+    acc = acceptance_file(target)
+    acc.write_text(acc.read_text(encoding="utf-8").split("## RULE-001")[0], encoding="utf-8")
+    assert codes_for(check(target)) == ["E_HANDOFF_KEY"]
+
+
+def test_a_legacy_line_with_other_sightings_matches_its_entry(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run, target = handed_off(tmp_path)
+    edit(
+        acceptance_file(target),
+        "Citation: `modA/core.py:1-2`",
+        "Citation: `modA/core.py:1-2`\nAlso cited: `modA/util.py:5-6`; `modA/core.py:1-2`",
+    )
+    add_line(spec_file(target), "**Legacy**: RULE-001 — `modA/core.py:1-2`; also cited `modA/util.py:5-6`")
+    assert codes_for(check(target)) == []
+    edit(spec_file(target), "; also cited `modA/util.py:5-6`", "")
+    assert codes_for(check(target)) == ["W_SPEC_CITATION_DRIFT"]
+
+
+# D9: a citation-only fix is not a stale spec
+
+
+def test_a_citation_only_fix_is_not_a_stale_spec(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run, target = handed_off_with_lines(tmp_path)
+    edit(acceptance_file(target), "Citation: `modA/core.py:1-2`", "Citation: `modA/core.py:3-9`")
+    edit(spec_file(target), "`modA/core.py:1-2`", "`modA/core.py:3-9`")
+    rec = check(target)
+    key = result_for(rec, "RULE-001")
+    assert (key.classification, key.tier, key.resolved_at) == ("evidence-only", "resolved", "tree")
+    assert rec.findings == []
+    assert _cli_check(target) == (0, [])
+
+
+def test_a_citation_only_fix_without_legacy_lines_is_quiet(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run, target = handed_off(tmp_path)
+    edit(acceptance_file(target), "Citation: `modA/core.py:1-2`", "Citation: `modA/core.py:3-9`")
+    rec = check(target)
+    assert result_for(rec, "RULE-001").classification == "evidence-only"
+    assert rec.findings == []
+
+
+def test_a_citation_fix_with_a_changed_scenario_still_warns(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    run, target = handed_off(tmp_path)
+    edit(acceptance_file(target), "Citation: `modA/core.py:1-2`", "Citation: `modA/core.py:3-9`")
+    edit(acceptance_file(target), "Then: t", "Then: t corrected")
+    rec = check(target)
+    assert result_for(rec, "RULE-001").classification == "evidence-only"
+    assert codes_for(rec) == ["W_HANDOFF_SPEC_STALE"]
+
+
+def test_a_citation_only_fix_still_makes_the_verdict_stale(tmp_path: Path, fake: FakeOpenSpec) -> None:
+    from derive_spec_v2.reconcile import verdict_is_current
+
+    run, target = handed_off(tmp_path)
+    before = result_for(check(target), "RULE-001").scenario
+    assert _record(target, [_verdict("RULE-001", scenarioHash=before["hash"])]).exit_code == 0
+    edit(acceptance_file(target), "Citation: `modA/core.py:1-2`", "Citation: `modA/core.py:3-9`")
+    after = result_for(check(target), "RULE-001")
+    assert not verdict_is_current(
+        before["hash"], after.scenario["hash"], handed_off=True, classification=after.classification
+    )
+    result, status = _status(target)
+    assert ("W_PARITY_STALE", "RULE-001") in [(f["code"], f["element"]) for f in status["findings"]]
