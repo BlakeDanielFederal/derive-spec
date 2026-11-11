@@ -9,6 +9,7 @@ reports coverage and the first implementable change.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -42,6 +43,7 @@ from derive_spec_v2.parity.templates import (
     URL_VARIABLES,
     digest,
     harness_files,
+    reset_adapter,
 )
 from derive_spec_v2.reconcile import (
     ACCEPTANCE_REL,
@@ -435,6 +437,87 @@ def resolve_interface(
     return (ACTS_INTERFACE if acts_store else DEFAULT_INTERFACE), []
 
 
+# add-database-reset-and-act-checks (D4): the database a reset may touch, per side. The
+# config holds the database NAME and the NAME of the environment variable holding the
+# connection URL; ds2 never writes a URL or a credential.
+DATABASE_KEYS = {
+    "legacy": ("legacyDatabase", "legacyDb", "DS2_PARITY_LEGACY_DB"),
+    "modernized": ("modernDatabase", "modernDb", "DS2_PARITY_MODERN_DB"),
+}
+DATABASE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_.$-]{0,62}")  # used with fullmatch
+
+
+def recorded_databases(workspace: Path) -> tuple[dict[str, str], list[Finding]]:
+    """The database names the workspace config declares, by side (absent sides left out)."""
+    path = config_path(workspace)
+    block = (_load_config(path) or {}).get("parity")
+    found: dict[str, str] = {}
+    for side, (key, _var_key, _var) in DATABASE_KEYS.items():
+        value = block.get(key) if isinstance(block, dict) else None
+        if value is None:
+            continue
+        if not isinstance(value, str) or not DATABASE_NAME.fullmatch(value):
+            message = f"parity.{key} must be a plain database name, not {value!r}"
+            return {}, [error("E_CONFIG", message, where=str(path))]
+        found[side] = value
+    return found, []
+
+
+def resolve_databases(
+    workspace: Path, flags: dict[str, str | None] | None
+) -> tuple[dict[str, str] | None, list[Finding]]:
+    """The declared databases after the flags: a flag fills an undeclared side; one that
+    contradicts a declared value is E_CONFIG, and nothing may be written then."""
+    own, findings = recorded_databases(workspace)
+    if findings:
+        return None, findings
+    merged = dict(own)
+    for side, value in (flags or {}).items():
+        if value is None:
+            continue
+        key = DATABASE_KEYS[side][0]
+        option = "--legacy-database" if side == "legacy" else "--modern-database"
+        if not DATABASE_NAME.fullmatch(value):
+            return None, [error("E_CONFIG", f"{option} must be a plain database name, not {value!r}")]
+        if side in own and own[side] != value:
+            return None, [
+                error(
+                    "E_CONFIG",
+                    f"{option} {value} contradicts parity.{key}: {own[side]} in {config_path(workspace)}; "
+                    "edit the config to change the declaration",
+                    where=str(config_path(workspace)),
+                )
+            ]
+        merged[side] = value
+    return merged, []
+
+
+def database_keys(databases: dict[str, str]) -> dict[str, str]:
+    """The config keys that record ``databases``: each name and its URL variable's name."""
+    keys: dict[str, str] = {}
+    for side, name in databases.items():
+        key, var_key, var = DATABASE_KEYS[side]
+        keys[key] = name
+        keys[var_key] = var
+    return keys
+
+
+def declare_databases(workspace: Path, databases: dict[str, str]) -> Path | None:
+    """Record ``databases`` in the workspace config. A workspace not yet proposed has no
+    config: it gets one holding only the ``parity`` block (D11); propose's init keeps it."""
+    if not databases:
+        return None
+    path = config_path(workspace)
+    if not path.is_file():
+        text = yaml.safe_dump(
+            {"parity": database_keys(databases)}, sort_keys=False
+        )  # quoted where YAML needs it
+        path.parent.mkdir(parents=True, exist_ok=True)
+        write_text_atomic(path, text)
+        return path
+    return write_parity_config(workspace, database_keys(databases))
+
+
 def _interface_keys(interface: str) -> dict[str, str]:
     keys = {"interface": interface}
     if interface == "http":
@@ -484,14 +567,83 @@ class HarnessSetOutcome:
     hashes: dict[str, str] = field(default_factory=dict)  # home-relative path -> sha256 written
 
 
+GENERATED_FILENAME = "generated.json"  # rel path -> sha256 of each adapter ds2 GENERATED (D7)
+RESET_ADAPTER_REL = "adapters/align.py"
+
+
+def generated_files(home: Path) -> dict[str, set[str]]:
+    """The adapters ds2 generated in this parity home, with every sha256 it wrote there
+    (the record is written BEFORE the file, so a crash between the two never makes ds2's
+    own file look edited). An absent or unreadable record is empty."""
+    try:
+        data = json.loads((home / GENERATED_FILENAME).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {str(k): {str(v) for v in (vs if isinstance(vs, list) else [vs])} for k, vs in data.items()}
+
+
 def edited_harness_files(home: Path) -> list[str]:
-    """The set's files (harness + shipped adapter names) whose text ds2 never shipped."""
+    """The set's files (harness + shipped adapter names) whose text ds2 never shipped
+    or generated: an untouched generated adapter is not an edit (D7)."""
+    generated = generated_files(home)
     edited = []
     for rel, shipped in SHIPPED_DIGESTS.items():
         path = home / rel
-        if path.is_file() and digest(path.read_bytes()) not in shipped:
-            edited.append(rel)
+        if path.is_file():
+            sha = digest(path.read_bytes())
+            if sha not in shipped and sha not in generated.get(rel, set()):
+                edited.append(rel)
     return sorted(edited)
+
+
+def install_reset(home: Path, reset: Any, databases: dict[str, str]) -> HarnessSetOutcome:
+    """Write the generated PostgreSQL reset (``adapters/align.py``) when the run has drafted
+    tables and the workspace declares the legacy database (D5, D7): only over an absent
+    file, a shipped stub, or a file ds2 generated — an edited adapter is the operator's."""
+    from derive_spec_v2.models.reset import TABLE_NAME
+
+    outcome = HarnessSetOutcome()
+    drafted = list(getattr(reset, "tables", None) or [])
+    # re-checked here too: reset.json is a file, and prepare <target> reads the run's
+    tables = [name for name in drafted if isinstance(name, str) and TABLE_NAME.fullmatch(name)]
+    outcome.findings.extend(
+        warning(
+            "W_RESET_TABLE_DROPPED", "not a plain table name; left out of the reset", element=str(name)[:80]
+        )
+        for name in drafted
+        if name not in tables
+    )
+    if not tables:
+        return outcome  # nothing drafted (W_RESET_MISSING was reported where it was drafted)
+    path = home / RESET_ADAPTER_REL
+    generated = generated_files(home)
+    ours = SHIPPED_DIGESTS[RESET_ADAPTER_REL] | generated.get(RESET_ADAPTER_REL, set())
+    if path.is_file() and digest(path.read_bytes()) not in ours:
+        outcome.kept.append(path)  # the operator's adapter: nothing to generate, nothing to warn about
+        return outcome
+    if "legacy" not in databases:  # every check resets the legacy side: it must be declared
+        outcome.findings.append(
+            warning(
+                "W_RESET_UNDECLARED",
+                "the run has a reset table list, but the workspace declares no legacy database to reset; "
+                "declare one with --legacy-database (parity.legacyDatabase) to generate adapters/align.py",
+                where=str(home),
+            )
+        )
+        return outcome
+    data = reset_adapter(tables, databases).encode("utf-8")
+    if path.is_file() and path.read_bytes() == data:
+        return outcome
+    generated.setdefault(RESET_ADAPTER_REL, set()).add(digest(data))
+    record = {rel: sorted(shas) for rel, shas in generated.items()}
+    home.mkdir(parents=True, exist_ok=True)
+    write_text_atomic(home / GENERATED_FILENAME, json.dumps(record, indent=1, sort_keys=True) + "\n")
+    write_bytes_atomic(path, data)
+    outcome.written.append(path)
+    outcome.hashes[RESET_ADAPTER_REL] = digest(data)
+    return outcome
 
 
 def install_harness(
@@ -504,12 +656,15 @@ def install_harness(
     outcome = HarnessSetOutcome()
     templates = {rel: text.encode("utf-8") for rel, text in harness_files(interface).items()}
     edited = edited_harness_files(home)
+    generated = generated_files(home)
     harness_path = home / HARNESS_FILENAME
     harness_current = harness_path.is_file() and harness_path.read_bytes() == templates[HARNESS_FILENAME]
     for rel, template in templates.items():
         path = home / rel
         if not path.is_file():
             data = (absent_from or {}).get(rel, template)
+        elif digest(path.read_bytes()) in generated.get(rel, set()):
+            continue  # ds2's generated adapter: install_reset owns it (D7), never reset to the stub
         elif not edited and path.read_bytes() != template:
             data = template
         else:
@@ -557,6 +712,16 @@ def _run_acts(ctx: RunContext) -> tuple[ActsFile | None, list[Finding]]:
         return None, [error("E_CONFIG", str(exc), where=str(acts_path(ctx.output_dir)))]
 
 
+def _run_reset(ctx: RunContext) -> tuple[Any, list[Finding]]:
+    """The run's reset table list (None when never drafted); unreadable is E_CONFIG."""
+    from derive_spec_v2.models.reset import load_reset
+
+    try:
+        return load_reset(ctx.output_dir), []
+    except ValueError as exc:
+        return None, [error("E_CONFIG", str(exc))]
+
+
 def _change_acts(acts: ActsFile, run_id: str, keys: Any) -> ActsFile:
     """The stored acts of one change's keys, in the change's key order."""
     return ActsFile(runId=run_id, acts={key: acts.acts[key] for key in keys if key in acts.acts})
@@ -571,8 +736,14 @@ def _acts_ignored(workspace: Path, chosen: str) -> Finding:
     )
 
 
-def prepare(ctx: RunContext, interface: str | None = None) -> PrepareResult:
+def prepare(
+    ctx: RunContext, interface: str | None = None, databases: dict[str, str | None] | None = None
+) -> PrepareResult:
     result = PrepareResult()
+    declared_databases, db_findings = resolve_databases(ctx.output_dir, databases)
+    if declared_databases is None:
+        result.findings.extend(db_findings)
+        return result  # a contradicting database flag writes nothing
     acts, acts_findings = _run_acts(ctx)
     if acts_findings:
         result.findings.extend(acts_findings)
@@ -602,7 +773,11 @@ def prepare(ctx: RunContext, interface: str | None = None) -> PrepareResult:
     banner = f"{PREPARE_BANNER} — DO NOT EDIT\n     at: {now}\n     run: {run_id} -->"
 
     # the workspace-central harness set: upgraded while untouched, else kept whole
-    _absorb(result, install_harness(ctx.output_dir / STATE_DIRNAME / PARITY_DIRNAME, chosen))
+    home = ctx.output_dir / STATE_DIRNAME / PARITY_DIRNAME
+    _absorb(result, install_harness(home, chosen))
+    reset, reset_findings = _run_reset(ctx)
+    result.findings.extend(reset_findings)
+    _absorb(result, install_reset(home, reset, declared_databases))
 
     # per-change skeletons; each checklist names its dependencies with their gate status
     proposed = {change.slug: change for change in ctx.state.propose.changes}
@@ -642,10 +817,14 @@ def prepare(ctx: RunContext, interface: str | None = None) -> PrepareResult:
     wanted = {**BASE_CONFIG_KEYS, **(_interface_keys(declared) if declared else {})}
     if (config := write_parity_config(ctx.output_dir, wanted)) is not None:
         result.written.append(config)
+    if (config := declare_databases(ctx.output_dir, declared_databases)) is not None:
+        result.written.append(config)
     return result
 
 
-def prepare_target(ctx: RunContext, interface: str | None = None) -> PrepareResult:
+def prepare_target(
+    ctx: RunContext, interface: str | None = None, databases: dict[str, str | None] | None = None
+) -> PrepareResult:
     """Target mode: rewrite only each ACTIVE port change's parity/scenarios.json
     from its acceptance entries (the reconciled keys), so a correction reaches
     the harness, and give one without a seed a comment-only placeholder; upgrade
@@ -654,6 +833,10 @@ def prepare_target(ctx: RunContext, interface: str | None = None) -> PrepareResu
     only to record an ``--interface`` declaration."""
     result = PrepareResult()
     assert ctx.target is not None
+    declared_databases, db_findings = resolve_databases(ctx.target, databases)
+    if declared_databases is None:
+        result.findings.extend(db_findings)
+        return result
     acts, acts_findings = _run_acts(ctx)
     if acts_findings:
         result.findings.extend(acts_findings)
@@ -699,8 +882,16 @@ def prepare_target(ctx: RunContext, interface: str | None = None) -> PrepareResu
             if subset.acts:
                 result.written.append(write_acts(acts_file, subset))
         _write_ledger(change.directory, change.change_id, result)
-    _absorb(result, install_harness(ctx.target / STATE_DIRNAME / PARITY_DIRNAME, chosen))
+    target_home = ctx.target / STATE_DIRNAME / PARITY_DIRNAME
+    _absorb(result, install_harness(target_home, chosen))
+    reset, reset_findings = _run_reset(ctx)
+    result.findings.extend(reset_findings)
+    _absorb(result, install_reset(target_home, reset, declared_databases))
     if interface is not None and (config := write_parity_config(ctx.target, _interface_keys(interface))):
+        result.written.append(config)
+    if any(databases.values() if databases else ()) and (
+        config := declare_databases(ctx.target, declared_databases)
+    ):
         result.written.append(config)
     return result
 

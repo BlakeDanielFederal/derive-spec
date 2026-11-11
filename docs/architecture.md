@@ -218,6 +218,7 @@ flowchart LR
     TF --> TR["trim-redundant-extraction-checks<br/>change 12 — APPLIED & ARCHIVED<br/>rule-extraction + runner-calls + run-report + run-lifecycle (merged deltas) · one compliance call · fidelity for survivors · cited lines embedded · repairs journaled"]
     TR --> LR["add-legacy-reference-in-specs<br/>APPLIED & ARCHIVED (merged into main, PR #9)<br/>change-drafting + handoff-reconciliation + legacy-port-schema (merged deltas) · **Legacy**: line per key · W_SPEC_CITATION_DRIFT · citation-only fix not a stale spec"]
     LR --> DA["add-drafted-acts-and-extraction-guards<br/>change 13 — APPLIED & ARCHIVED<br/>drafted-acts + legacy-evidence + decision-site-inventory (new) · parity-harness, target-handoff, run-report, extraction-tracker, tracker-inventory, legacy-port-schema, implementation-order (merged deltas) · acts as data with input cases · legacy-only check · coverage and mutation guards · decision sites · the port loop checks legacy first"]
+    DA --> DR["add-database-reset-and-act-checks<br/>change 14 — APPLIED & ARCHIVED (branch add-database-reset-and-act-checks)<br/>database-reset (new) · drafted-acts + legacy-evidence (merged deltas) · drafted table list · generated PostgreSQL align.py guarded by a declared database · read_db optional for --legacy-only · reference checks at draft time"]
 ```
 
 ### Legacy reference lines in specs (applied and archived — branch `add-legacy-reference-in-specs`, merged by PR)
@@ -638,11 +639,15 @@ behaves exactly as before.
 ```mermaid
 flowchart TD
     CAT["analysis/rules_result.json<br/>confirmed rule cards + cited lines"] --> DRAFT["ds2 acts draft<br/>one read-only journaled call per 6 rules<br/>(prompts/draft_acts.md)"]
-    DRAFT --> CHECK{"mechanical checks, per act<br/>paths relative · mutation matches a cited line"}
+    DRAFT --> CHECK{"mechanical checks, per act<br/>paths relative · references provided · literal expected values<br/>mutation matches a cited line"}
     CHECK -- "fails" --> WARN["W_ACT_REJECTED / W_ACT_MUTANT_DROPPED<br/>W_ACT_HAND / W_ACT_MISSING"]
     CHECK -- "passes" --> STORE["analysis/acts.json<br/>steps · captures · expect · params + cases · mutation"]
     STORE --> SET["analysis/legacy-check/parity/<br/>scenarios.json · acts.json · seed.sql"]
     STORE --> PREP["ds2 parity prepare<br/>openspec/changes/ID/parity/acts.json"]
+    DRAFT --> RC["draft_reset call<br/>tables kept only as identifiers found in the mined source"]
+    RC --> RJ["analysis/reset.json"]
+    RJ --> GEN["adapters/align.py, generated for PostgreSQL<br/>needs parity.legacyDatabase · URL only from DS2_PARITY_LEGACY_DB<br/>replaced only while untouched (generated.json)"]
+    GEN --> H
     SET --> H["harness.py (run by the project)<br/>.derive-spec/parity/ + adapters"]
     PREP --> H
     H -- "--legacy-only" --> LEG["legacy: holds / contradicts / unchecked / broken"]
@@ -713,3 +718,26 @@ flowchart LR
   current `contradicts` as `next` and lists it under `held`; `closed` is untouched.
 
 Decisions D1–D24 in the archived change (`openspec/changes/archive/2026-11-10-add-drafted-acts-and-extraction-guards/design.md`).
+
+### The database reset and two more act checks (applied and archived — change 14)
+
+Run 4 of the Flask estate (2026-11-10) was the first run of drafted acts against real
+legacy. It needed a hand-written reset (without one, 10 of 53 rules broke on their own
+leftovers), no state reader at all, and it exposed two act mistakes a mechanical check
+could have caught.
+
+- **Draft-time checks** (`acts/checks.py`): a `{{name}}` must be a declared parameter
+  or captured by an earlier step; expected values may not contain `{{`. They run on the
+  journaled replies too, so an older run is re-checked by its next draft for free.
+- **The reader is optional** under `--legacy-only` when no act being run reads
+  `state.*`; parity mode still requires it.
+- **The reset**: `ds2 acts draft` drafts the tables (`acts/reset.py`, template
+  `draft_reset`) into `analysis/reset.json`; the workspace declares the database each
+  side may touch (`parity.legacyDatabase` / `modernDatabase`, flags on `acts draft` and
+  `parity prepare`); `parity.install_reset` writes `adapters/align.py` from
+  `templates.reset_adapter`, recording its digest in `.derive-spec/parity/generated.json`
+  so an untouched copy is ds2's (regenerated, never reset to the stub, not an edit) and
+  an edited one is the operator's. A run not yet proposed gets a parity-only
+  `openspec/config.yaml`; propose's init now keys on `openspec/changes/`.
+
+Decisions D1–D12 in the archived change (`openspec/changes/archive/2026-11-10-add-database-reset-and-act-checks/design.md`); D12 lists the verification fixes.

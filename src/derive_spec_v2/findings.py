@@ -67,6 +67,12 @@ CODES: dict[str, str] = {
     "numbers would not match the citations",
     "E_SITES_VOCAB": "a site disposition is outside not-a-rule/open, or not-a-rule came without a note",
     # warnings — recorded, never fatal
+    "W_RESET_TABLE_DROPPED": "a drafted reset table is not a plain table name, or is found in no mined file; "
+    "it is left out of the reset",
+    "W_RESET_MISSING": "no reset table list survived (no valid reply, or every name was dropped); "
+    "align.py is not generated",
+    "W_RESET_UNDECLARED": "a reset table list exists but the workspace declares no database to reset "
+    "(parity.legacyDatabase); align.py is not generated",
     "W_SITES_OPEN": "decision sites are neither cited by a confirmed rule nor marked not-a-rule",
     "W_SITES_STALE_SELECTOR": "a not-a-rule selector covers no site of the inventory",
     "W_SITES_UNINVENTORIED": "mined files have no site finder; their decisions are not in the inventory",

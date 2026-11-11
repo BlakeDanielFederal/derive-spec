@@ -232,3 +232,71 @@ def test_well_formed_locations_pass() -> None:
         expect=[{"at": "s1.status", "op": "equals", "value": 1}, {"at": "state.users[0]", "op": "exists"}],
     )
     assert check_act(Act.model_validate(good)) is None
+
+
+# -- add-database-reset-and-act-checks 1 (D8, D9): references and expected values -------------
+
+
+@pytest.mark.parametrize(
+    ("over", "said"),
+    [
+        (  # RULE-007 in run 4: a token no step captured
+            {"steps": [step("reg"), step("upd", headers={"Authorization": "Token {{tok}}"})]},
+            "step 'upd' uses {{tok}}, which no parameter or earlier capture provides",
+        ),
+        (  # a capture used before the step that captures it
+            {"steps": [step("a", path="/api/x/{{token}}"), step("b", capture={"token": "body.token"})]},
+            "step 'a' uses {{token}}",
+        ),
+        ({"steps": [step(json={"user": {"tags": ["x", {"n": "{{nested}}"}]}})]}, "uses {{nested}}"),
+        ({"steps": [step(body="raw {{missing}} text")]}, "uses {{missing}}"),
+    ],
+)
+def test_a_reference_must_be_provided_before_it_is_used(over: dict, said: str) -> None:
+    assert said in (check_act(Act.model_validate(act(**over))) or "")
+
+
+def test_parameters_and_earlier_captures_are_provided() -> None:
+    good = act(
+        params={"title": "t"},
+        steps=[
+            step("reg", capture={"tok": "body.user.token"}, json={"title": "{{title}}"}),
+            step("me", path="/api/x/{{tok}}", headers={"Authorization": "Token {{tok}}"}),
+        ],
+    )
+    assert check_act(Act.model_validate(good)) is None
+
+
+@pytest.mark.parametrize(
+    ("over", "said"),
+    [
+        (  # RULE-052 in run 4
+            {
+                "expect": [
+                    {"at": "s1.headers.access-control-allow-origin", "op": "equals", "value": "{{origin}}"}
+                ]
+            },
+            "the expectation at 's1.headers.access-control-allow-origin' compares against a {{reference}}",
+        ),
+        ({"expect": [{"at": "s1.body.tags", "op": "in", "value": [["a", "{{t}}"]]}]}, "compares against a"),
+        (
+            {
+                "params": {"a": 1},
+                "cases": [{"id": "c", "expect": [{"at": "s1.body", "op": "equals", "value": "{{a}}"}]}],
+            },
+            "case 'c': the expectation at 's1.body'",
+        ),
+    ],
+)
+def test_an_expected_value_may_not_hold_a_reference(over: dict, said: str) -> None:
+    assert said in (check_act(Act.model_validate(act(**over))) or "")
+
+
+def test_braces_that_are_not_a_reference_are_kept() -> None:
+    plain = act(expect=[{"at": "s1.body.note", "op": "equals", "value": "{a} and {b}"}])
+    assert check_act(Act.model_validate(plain)) is None
+
+
+def test_a_reference_used_as_a_key_in_an_expected_value_is_refused() -> None:
+    keyed = act(expect=[{"at": "s1.body", "op": "equals", "value": {"{{name}}": 1}}])
+    assert "compares against a {{reference}}" in (check_act(Act.model_validate(keyed)) or "")

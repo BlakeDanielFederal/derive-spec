@@ -141,7 +141,7 @@ ds2 version             print the version
 ds2 tracker init|build|health|watch      estate coverage across runs (see below)
 ds2 packet build|ingest|status|set       optional product steering: keep/change/skip per rule
 ds2 sites build|set|status <output>      decision sites in the mined code: cited, not-a-rule, open
-ds2 acts draft <output>                  optional: the runner drafts each rule's act as data
+ds2 acts draft <output>                  optional: the runner drafts each rule's act as data (and the reset's tables)
 ds2 acts record|status <run|target>      evidence from running acts on legacy alone
 ds2 parity prepare|record|status         acceptance evidence, recorded verdicts, the INDEX
 ds2 handoff export <run> --into <target> deliver a finished run into the target repo
@@ -469,6 +469,8 @@ ds2 checks every drafted value before it stores anything, one act at a time:
 |---|---|
 | every `path` starts with `/`, not `//`, and holds no scheme, host, backslash or control character; the stored act is at most 16 KB | the act is not stored: `W_ACT_REJECTED` |
 | the mutation's file is inside the legacy root, its line is in the rule's citation or another sighting, `before` occurs exactly once on that line, `after` differs | the mutation is dropped, the act kept: `W_ACT_MUTANT_DROPPED` |
+| every `{{name}}` in a step's path, headers or body is a declared parameter or was captured by an EARLIER step | the act is not stored: `W_ACT_REJECTED` (names the step and the name) |
+| no expected value, in the act or a case, contains `{{` (expected values are compared as written) | the act is not stored: `W_ACT_REJECTED` |
 | the reply holds an act for the rule (and the call returned a valid reply within budget) | no entry: `W_ACT_MISSING` |
 
 The command writes `analysis/acts.json` (the run's store, regenerated whole from the
@@ -478,7 +480,14 @@ confirmed rule, shaped like a change's parity directory, so the checks below run
 before any change exists), and the `http` harness set under `.derive-spec/parity/`.
 Drafted acts are HTTP acts: a workspace that declares `parity.interface: state` keeps
 its harness set (`W_ACTS_IGNORED`). `acts.batch_size` (default 6, 1–16) sets the rules
-per call.
+per call. Because the store is rebuilt from the journal, a check added in a later ds2
+reaches an existing run on its next `ds2 acts draft` without spending an act call.
+
+The command also makes one more read-only call that names the database tables the
+application writes, for the reset below. A name is kept only when it is a plain
+identifier (one optional schema prefix) and occurs as a whole word in a mined file;
+anything else is dropped (`W_RESET_TABLE_DROPPED`). The list goes to
+`analysis/reset.json`; when nothing survives, `W_RESET_MISSING`.
 
 ### Checking rules against legacy alone
 
@@ -487,11 +496,50 @@ generated harness has a legacy-only mode; the run-level check set makes it usabl
 straight after `ds2 acts draft`:
 
 ```bash
+uv run ds2 acts draft derived-specs/<system> --legacy-database conduit_legacy   # PostgreSQL: generates align.py
 cd derived-specs/<system>
 export DS2_PARITY_LEGACY_URL=http://localhost:5000      # no modernized URL is needed
-# fill in .derive-spec/parity/adapters/align.py and read_db.py (seed and read legacy)
+export DS2_PARITY_LEGACY_DB=postgresql://user:password@localhost:5432/conduit_legacy
 python .derive-spec/parity/harness.py analysis/legacy-check --legacy-only > evidence.json
 ```
+
+**The two adapters it needs.** `read_db.py` is optional here: when no act being run
+expects anything under `state.*`, an absent or unfilled reader reads as an empty state
+(an act that does read state still needs it, and the harness names that act; parity
+mode always needs it). `align.py` resets the database before every run of an act, and
+without a reset cases and reruns break: in the first real run, 10 of 53 rules came back
+`broken` only because each case re-registered a user the default run had created.
+
+**The generated reset (PostgreSQL).** Declare the database a reset may touch,
+`--legacy-database <name>` (and `--modern-database <name>` for parity mode) on
+`ds2 acts draft` or `ds2 parity prepare`, or `parity.legacyDatabase` /
+`parity.modernDatabase` in the workspace's `openspec/config.yaml`. With drafted tables
+and a declaration, ds2 writes `.derive-spec/parity/adapters/align.py`, which before
+every run:
+
+1. reads the connection URL from `DS2_PARITY_LEGACY_DB` / `DS2_PARITY_MODERN_DB` (ds2
+   never writes a URL or a credential anywhere);
+2. refuses, as a setup error, unless the URL's path names the declared database, and
+   refuses a URL whose query sets `dbname`, `service` or `servicefile` (libpq would let
+   those connect somewhere else);
+3. runs `psql <url> -w -c "TRUNCATE TABLE … RESTART IDENTITY CASCADE"` over the drafted
+   tables (needs `psql` on `PATH`; never prompts for a password; `PGCONNECT_TIMEOUT`
+   defaults to 10 s, and a run that takes over 120 s fails);
+4. applies the change's `seed.sql` only when it holds real statements and no unfilled
+   `DS2-PARITY: fill` placeholder.
+
+Its messages name variables and databases, never the URL or its credentials (psql's own
+messages are redacted). The URL is still on psql's command line, so it is visible in the
+local process list while psql runs. ds2 rewrites it only while
+it is exactly what ds2 generated (recorded in `.derive-spec/parity/generated.json`);
+edit it and ds2 keeps your copy. An untouched generated adapter does not count as an
+edit of the harness set, so the harness still upgrades. With tables but no
+legacy declaration, `W_RESET_UNDECLARED` and the stub stays (no warning when `align.py`
+is your own); other engines keep a hand-written
+`align.py`. A flag that contradicts the config is `E_CONFIG` before anything is
+written. A run not yet proposed gets an `openspec/config.yaml` holding only the
+`parity` block; propose keeps it. Handoff never carries a generated adapter: run
+`ds2 parity prepare <target> --legacy-database <name>` to generate one for the target.
 
 Per scenario the harness seeds legacy, performs the act (the default run, then every
 case, seeding before each), reads the state, and checks each run's `expect` against

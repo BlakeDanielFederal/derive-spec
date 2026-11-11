@@ -878,3 +878,54 @@ def test_a_reload_that_fails_under_the_mutant_is_invalid(tmp_path, apps, monkeyp
     entry = evidence(out, "mutation")["RULE-018"]
     assert entry["result"] == "invalid" and "did not come back" in entry["reason"]
     assert evidence(out)["RULE-002"]["result"] == "holds"
+
+
+# ---------------------------------------------------------------------------
+# add-database-reset-and-act-checks 2 (D1): the read adapter under --legacy-only
+
+SHIPPED_READ = harness_files("http")["adapters/read_db.py"]
+
+
+def test_the_legacy_only_check_runs_with_the_shipped_reader(tmp_path, apps, monkeypatch, capsys) -> None:  # noqa: ANN001
+    home, change = workspace(tmp_path, [duplicate_act(), title_act()], adapters={"read_db.py": SHIPPED_READ})
+    code, out, err = run(home, [change, "--legacy-only"], monkeypatch, capsys)
+    assert code == 0, err
+    assert {key: e["result"] for key, e in evidence(out).items()} == {
+        "RULE-018": "holds",
+        "RULE-031": "holds",
+    }
+
+
+def test_the_legacy_only_check_runs_with_no_reader_at_all(tmp_path, apps, monkeypatch, capsys) -> None:  # noqa: ANN001
+    home, change = workspace(tmp_path, [duplicate_act()])
+    (home / "adapters" / "read_db.py").unlink()
+    code, out, err = run(home, [change, "--legacy-only"], monkeypatch, capsys)
+    assert code == 0, err
+    assert evidence(out)["RULE-018"]["result"] == "holds"
+
+
+def test_an_act_that_reads_state_still_needs_the_reader(tmp_path, apps, monkeypatch, capsys) -> None:  # noqa: ANN001
+    reads = title_act(
+        cases=[{"id": "c", "params": {"title": "x"}, "expect": [{"at": "state.articles", "op": "exists"}]}]
+    )
+    home, change = workspace(tmp_path, [duplicate_act(), reads], adapters={"read_db.py": SHIPPED_READ})
+    code, out, err = run(home, [change, "--legacy-only"], monkeypatch, capsys)
+    assert code == 2 and out == ""
+    assert "adapters/read_db.py is not filled in, and RULE-031 expects database state" in err
+
+
+def test_parity_mode_still_needs_the_reader(tmp_path, apps, monkeypatch, capsys) -> None:  # noqa: ANN001
+    home, change = workspace(tmp_path, [duplicate_act()], adapters={"read_db.py": SHIPPED_READ})
+    code, out, err = run(home, [change], monkeypatch, capsys)
+    assert code == 2 and out == "" and "adapters/read_db.py is not filled in" in err
+    (home / "adapters" / "read_db.py").unlink()
+    code, out, err = run(home, [change], monkeypatch, capsys)
+    assert code == 2 and "adapters/read_db.py is missing" in err
+
+
+def test_a_missing_reader_names_the_act_that_reads_state(tmp_path, apps, monkeypatch, capsys) -> None:  # noqa: ANN001
+    reads = title_act(cases=[], expect=[{"at": "state.articles", "op": "exists"}])
+    home_dir, change = workspace(tmp_path, [reads])
+    (home_dir / "adapters" / "read_db.py").unlink()
+    code, out, err = run(home_dir, [change, "--legacy-only"], monkeypatch, capsys)
+    assert code == 2 and "read_db.py is missing, and RULE-031 expects database state" in err
