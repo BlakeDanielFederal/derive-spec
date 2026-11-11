@@ -13,7 +13,7 @@ Only 7 commands accept `--config`, so the file cannot reach the rest at all. A m
 
 ## What Changes
 
-- **One file can carry every setting the command line accepts.** `derive-spec.yaml` gains a key for every option that configures behavior (the full map is in design D2). A value set in the file behaves exactly as if its flag had been given; a flag on the command line still wins (D1).
+- **One file can carry every setting the command line accepts.** `derive-spec.yaml` gains a key for every option that configures behavior (the full map is in design D2). A value set in the file behaves exactly as if its flag had been given; a flag on the command line still wins (D1). `--json` gains `--no-json`, so a file's `output.json: true` can be switched off for one call.
 - **Every command reads the config.** Every command except `version` takes `--config` and otherwise finds the nearest `derive-spec.yaml` at or above the working directory, as `run` does today (D3).
 - **The run directory comes from the file.** A command whose only positional argument is a run directory falls back to `output_dir` when it is omitted. `packet set` and `sites set` keep it required, because more required arguments follow it. `tracker init` falls back to `source`, and `handoff export --into` to `handoff.into` (D4).
 - **Workspace declarations stay where they are.** A `parity.interface`, `parity.legacy_database` or `parity.modern_database` value in the file is applied exactly as its flag would be: recorded in the workspace's `openspec/config.yaml`, and refused with `E_CONFIG` when it contradicts what the workspace declares (D5).

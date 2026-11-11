@@ -9,7 +9,7 @@
 ## 2. One resolution path, on every command (D1, D3, D6)
 
 - [ ] 2.1 Add `ConfigOpt` to every command except `version`, and one loader every command calls (`--config`, else the nearest `derive-spec.yaml`, else defaults), with setup errors through `_setup_error`; verify a CLI test per command group that a malformed file exits 2 with `E_CONFIG`.
-- [ ] 2.2 Add `settings(command, flags, cfg)` resolving flag over file over default (file = `model_fields_set`), and make value-defaulted options default to `None` so "not given" is visible; route every command's options through it; verify tests for `tracker.stall_minutes` (file, flag over file, default), `output.json` on `ds2 status`, `run.resume` on `ds2 run`, and `runner.type` on a resume still warning `W_CONFIG_CHANGED`.
+- [ ] 2.2 Add `settings(command, flags, cfg)` resolving flag over file over default (file = `model_fields_set`), and make value-defaulted options default to `None` so "not given" is visible; make `--json` the pair `--json/--no-json` (default `None`) on every command; route every command's options through `settings`; verify tests for `tracker.stall_minutes` (file, flag over file, default), `output.json` on `ds2 status` and `--no-json` overriding it, `run.resume` on `ds2 run`, and `runner.type` on a resume still warning `W_CONFIG_CHANGED`.
 - [ ] 2.3 Record `COMMAND_LINE_ONLY` in `cli.py` (`--force`, `--redraft`, the `packet set` and `sites set` operands and notes, `--stdin`, `--config`) with a reason each; verify `run.force` and `propose.redraft` in a file are refused as unknown keys.
 - [ ] 2.4 Green gate: `uv run pytest -q tests/test_cli.py tests/test_cli_config.py tests/test_config.py && uv run ruff check`.
 

@@ -49,7 +49,9 @@ Keys are snake_case, grouped by the command group they configure. Existing keys 
 | `--file`, `--all` | sites status | `sites.file`, `sites.all` |
 | `--home`, `--stall-minutes` | tracker build, health, watch (and `--home` on init) | `tracker.home`, `tracker.stall_minutes` |
 | `--interval`, `--once`, `--until-done` | tracker watch | `tracker.interval`, `tracker.once`, `tracker.until_done` |
-| `--json` | every command | `output.json` |
+| `--json` / `--no-json` | every command | `output.json` |
+
+`--json` becomes typer's boolean pair `--json/--no-json`, defaulting to `None`, so `--no-json` switches off a file's `output.json: true` for one call (settled 2026-11-11). It is one option with two names, so the completeness test (D8) maps both to `output.json`.
 
 `parity.*` in this file uses snake_case like every other key; it is a different file from the workspace's `openspec/config.yaml`, whose camelCase `parity` block stays as it is (D5).
 
@@ -107,7 +109,7 @@ Rejected: a warning (`W_CONFIG_UNKNOWN_KEY`) — a misspelled `runner` today sil
 ## Risks / Trade-offs
 
 - [A shared `derive-spec.yaml` above several run directories points every command at one `output_dir`] → an explicit argument still wins; the README says to keep one file per run, or to pass the run directory.
-- [`output.json: true` changes what a person sees in the terminal] → it is opt-in, and `--json` remains a flag. A key cannot turn JSON off for one call; the README notes that.
+- [`output.json: true` changes what a person sees in the terminal] → it is opt-in, and `--no-json` turns it off for one call.
 - [`run.resume: true` makes a fresh `ds2 run` over an existing run continue it instead of refusing] → that is the point of the key; `--force` stays command-line only, so the file can never discard a run.
 
 ## Migration Plan
@@ -117,4 +119,7 @@ Rejected: a warning (`W_CONFIG_UNKNOWN_KEY`) — a misspelled `runner` today sil
 
 ## Open Questions
 
-- Whether `--json` should also gain a `--no-json` form, so `output.json: true` can be undone for one call.
+None. Settled by the user on 2026-11-11:
+
+- `--json` gains a `--no-json` form (D2). This was the one open question.
+- The user confirmed three decisions as written: unknown keys are refused, not warned (D7); `--force` and `--redraft` stay command-line only (D6); and `run.resume` keeps its key (D2, Risks).

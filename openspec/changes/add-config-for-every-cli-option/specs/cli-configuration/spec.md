@@ -39,6 +39,10 @@ Every option that configures behavior SHALL have a key in the config file: for e
 - **WHEN** `derive-spec.yaml` sets `output.json: true` and `ds2 status` runs
 - **THEN** it prints the JSON payload, as `ds2 status --json` would
 
+#### Scenario: One call without JSON
+- **WHEN** the same file is read and `ds2 status --no-json` runs
+- **THEN** it prints the human-readable report
+
 #### Scenario: The tracker home from the file
 - **WHEN** the file sets `tracker.home: estates/flask/tracker` and `ds2 tracker watch --once` runs
 - **THEN** it builds the views under `estates/flask/tracker`
