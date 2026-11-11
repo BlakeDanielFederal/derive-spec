@@ -36,9 +36,9 @@
 
 ## 6. Docs and integration
 
-- [ ] 6.1 README: the read adapter rule under `--legacy-only`, the reset table call and its checks, declaring a database (`--legacy-database`, `DS2_PARITY_LEGACY_DB`), the generated adapter and its guard, the two new draft-time rejections; `derive-spec.yaml.example` and the config section unchanged except where a key is documented; verify every documented command against a stub run.
-- [ ] 6.2 `docs/architecture.md`: extend the acts-and-evidence diagram with `analysis/reset.json` and the generated `align.py`, and add the roadmap node; render-check the Mermaid.
-- [ ] 6.3 Green gate: `uv run pytest -q && uv run pytest -q -m openspec tests/test_acts_e2e.py && uv run ruff check && openspec validate add-database-reset-and-act-checks --strict`.
+- [x] 6.1 README: the read adapter rule under `--legacy-only`, the reset table call and its checks, declaring a database (`--legacy-database`, `DS2_PARITY_LEGACY_DB`), the generated adapter and its guard, the two new draft-time rejections; `derive-spec.yaml.example` and the config section unchanged except where a key is documented; verify every documented command against a stub run.
+- [x] 6.2 `docs/architecture.md`: extend the acts-and-evidence diagram with `analysis/reset.json` and the generated `align.py`, and add the roadmap node; render-check the Mermaid.
+- [x] 6.3 Green gate: `uv run pytest -q && uv run pytest -q -m openspec tests/test_acts_e2e.py && uv run ruff check && openspec validate add-database-reset-and-act-checks --strict`.
 
 ## Workflow follow-up
 
