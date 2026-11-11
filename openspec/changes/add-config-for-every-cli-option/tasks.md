@@ -21,10 +21,10 @@
 
 ## 4. Completeness, docs and the example file (D6, D8)
 
-- [ ] 4.1 Add `tests/test_cli_config.py::test_every_option_is_configurable_or_command_line_only` walking `typer.main.get_command(app)`, checking each option and positional against `CONFIG_KEYS` (resolving to a `Config` field) or `COMMAND_LINE_ONLY`; verify it fails when a dummy option is added and passes otherwise.
-- [ ] 4.2 Rewrite `derive-spec.yaml.example` with every key, its default and a one-line explanation, and add a test that its key set equals the keys `Config` defines and that it loads with no finding.
-- [ ] 4.3 README: the configuration section lists every key by command group, the precedence rule, the run-directory fallback, declarations applied like flags, the command-line-only list with reasons, and the unknown-key refusal; verify every documented example runs against a stub run.
-- [ ] 4.4 Green gate: `uv run pytest -q && uv run pytest -q -m openspec tests/test_e2e_stub.py && uv run ruff check && openspec validate add-config-for-every-cli-option --strict`.
+- [x] 4.1 Add `tests/test_cli_config.py::test_every_option_is_configurable_or_command_line_only` walking `typer.main.get_command(app)`, checking each option and positional against `CONFIG_KEYS` (resolving to a `Config` field) or `COMMAND_LINE_ONLY`; verify it fails when a dummy option is added and passes otherwise.
+- [x] 4.2 Rewrite `derive-spec.yaml.example` with every key, its default and a one-line explanation, and add a test that its key set equals the keys `Config` defines and that it loads with no finding.
+- [x] 4.3 README: the configuration section lists every key by command group, the precedence rule, the run-directory fallback, declarations applied like flags, the command-line-only list with reasons, and the unknown-key refusal; verify every documented example runs against a stub run.
+- [x] 4.4 Green gate: `uv run pytest -q && uv run pytest -q -m openspec tests/test_e2e_stub.py && uv run ruff check && openspec validate add-config-for-every-cli-option --strict`.
 
 ## Workflow follow-up
 

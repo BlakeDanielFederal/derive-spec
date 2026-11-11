@@ -20,7 +20,7 @@ from typer.testing import CliRunner
 
 from derive_spec_v2 import cli as cli_module
 from derive_spec_v2.cli import COMMAND_LINE_ONLY, CONFIG_KEYS, app, config_key
-from derive_spec_v2.config import config_keys
+from derive_spec_v2.config import config_keys, load_config
 from derive_spec_v2.parity import config_path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -487,3 +487,85 @@ def test_every_recorded_key_and_reason_names_a_real_parameter() -> None:
     for command, name in [*CONFIG_KEYS, *COMMAND_LINE_ONLY]:
         assert ((command, name) in params) if command != "*" else (name in names), (command, name)
     assert all(reason for reason in COMMAND_LINE_ONLY.values())
+
+
+# ---------------------------------------------------------------------------
+# D8: the example file lists every key
+
+
+def _leaves(data: Any, prefix: str = "") -> set[str]:
+    if isinstance(data, dict):
+        out: set[str] = set()
+        for key, value in data.items():
+            nested = isinstance(value, dict) and value  # an empty mapping (`env: {}`) is a key's value
+            out |= _leaves(value, f"{prefix}{key}.") if nested else {f"{prefix}{key}"}
+        return out
+    return set()
+
+
+def test_the_example_lists_every_key_and_loads() -> None:
+    example = REPO / "derive-spec.yaml.example"
+    data = yaml.safe_load(example.read_text(encoding="utf-8"))
+    assert _leaves(data) == set(config_keys())
+    load_config(example)  # no finding
+
+
+# ---------------------------------------------------------------------------
+# 4.3: the README documents every key and every command-line-only argument, and its
+# examples run
+
+
+def _configuration_section() -> str:
+    text = (REPO / "README.md").read_text(encoding="utf-8")
+    start = text.index("## Configuration (`derive-spec.yaml`, optional)")
+    return text[start : text.index("\n## ", start + 1)]
+
+
+def _yaml_blocks(section: str) -> list[str]:
+    import re
+
+    return re.findall(r"```yaml\n(.*?)```", section, flags=re.DOTALL)
+
+
+def test_every_readme_config_block_loads(tmp_path: Path) -> None:
+    blocks = _yaml_blocks(_configuration_section())
+    assert len(blocks) == 2
+    for n, block in enumerate(blocks):
+        load_config(write_config(tmp_path, block, f"block-{n}.yaml"))
+
+
+def test_the_readme_names_every_key_and_every_command_line_only_argument() -> None:
+    section = _configuration_section()
+    documented = set(_leaves(yaml.safe_load(_yaml_blocks(section)[0])))
+    for key in set(config_keys()) - documented:  # the first block shows the run settings
+        assert f"`{key}`" in section, key
+    for flag in ("--force", "--redraft", "--stdin", "--config", "packet set", "sites set", "--note"):
+        assert flag in section, flag
+
+
+def test_the_readme_run_directory_example_runs(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from test_parity import make_run_dir
+
+    import derive_spec_v2.propose.pipeline as pipeline
+
+    run = make_run_dir(tmp_path / "derived-specs", "flask")
+    monkeypatch.chdir(tmp_path)
+    write_config(tmp_path, _yaml_blocks(_configuration_section())[1])
+    seen: list[Path] = []
+
+    def run_propose(*, output_dir, **_kwargs):  # noqa: ANN001, ANN202
+        seen.append(output_dir)
+        return SimpleNamespace(findings=[], changes=[], outOfScope=[])
+
+    monkeypatch.setattr(pipeline, "run_propose", run_propose)
+    monkeypatch.setattr(cli_module, "get_runner", lambda cfg: object())
+    status = CliRunner().invoke(app, ["status"])  # output.json: true in the example
+    assert status.exit_code == 0, status.output
+    assert payload(status)["runId"] == "run-flask"
+    proposed = CliRunner().invoke(app, ["propose", "--resume"])
+    assert proposed.exit_code == 0, proposed.output
+    assert seen == [run.resolve()]
+    parity = CliRunner().invoke(app, ["parity", "status"])
+    assert parity.exit_code in (0, 1), parity.output
+    explicit = CliRunner().invoke(app, ["parity", "status", str(run)])
+    assert payload(parity) == payload(explicit)
