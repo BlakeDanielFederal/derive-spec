@@ -320,7 +320,11 @@ class Seams:
             raise SetupError("adapters/act.py: OVERRIDES must be a set of scenario keys")
         self.overrides = {str(key) for key in overrides}
         self.align = self._function("align.py", "align")
-        self.read = self._function("read_db.py", "read")
+        # loaded lazily: under --legacy-only it is optional when no act reads state (main decides)
+        read_module = _load("read_db.py", required=False)
+        self.read = getattr(read_module, "read", None) if read_module else None
+        self.read_optional = False
+        self.state_key = ""  # under --legacy-only, the first key whose expectations read state.*
         self.checks = self._table("checks.py", "CHECKS")
         self.diffs = self._table("deliberate.py", "DIFFS")
         normalize_module = _load("normalize.py", required=False)
@@ -662,11 +666,52 @@ def _one_run(
     for side in sides:
         if "broken" in acted[side]:
             continue
-        state = _run("read_db.py", key, seams.read, side, seed)
+        state = _read_state(seams, key, side, seed)
         if not isinstance(state, dict):
             raise SetupError(f"adapters/read_db.py must return {{object: [rows]}} for {key}")
         acted[side]["state"] = state
     return acted
+
+
+def _reads_state(entry: Any) -> bool:
+    """Whether a drafted act's expectations (its own or a case's) read ``state.*``."""
+    if not isinstance(entry, dict) or not entry.get("steps"):
+        return False
+    expectations = list(entry.get("expect") or [])
+    for case in entry.get("cases") or []:
+        if isinstance(case, dict):
+            expectations.extend(case.get("expect") or [])
+    return any(
+        isinstance(item, dict) and str(item.get("at", "")).split(".", 1)[0].split("[", 1)[0] == "state"
+        for item in expectations
+    )
+
+
+def _require_read(seams: Seams) -> None:
+    """The read adapter must exist unless it is optional (D1); same messages as before."""
+    if seams.read_optional or callable(seams.read):
+        return
+    if not (ADAPTERS / "read_db.py").is_file():
+        raise SetupError("adapters/read_db.py is missing; ds2 parity prepare writes it")
+    raise SetupError("adapters/read_db.py defines no read()")
+
+
+def _read_state(seams: Seams, key: str, side: str, seed: str) -> Any:
+    """One system's state after an act. An optional, unfilled reader reads as {}."""
+    if not callable(seams.read):
+        return {}
+    try:
+        return _run("read_db.py", key, seams.read, side, seed)
+    except SetupError as exc:
+        if isinstance(exc.__cause__, NotImplementedError):
+            if seams.read_optional:
+                return {}
+            if seams.state_key:
+                raise SetupError(
+                    f"adapters/read_db.py is not filled in, and {seams.state_key} expects database state "
+                    "(state.…); fill it in to run the legacy-only check"
+                ) from exc
+        raise
 
 
 def _scenario_runs(
@@ -977,6 +1022,12 @@ def main(argv: list[str] | None = None) -> int:
                 if not scenarios:
                     raise SetupError(f"no scenario {options.only} in {options.change_dir}")
             seams = Seams()
+            if options.legacy_only:
+                # the state reader is needed only when an act being run reads state.* (D1)
+                readers = [s["key"] for s in scenarios if _reads_state(acts.get(s["key"]))]
+                seams.state_key = readers[0] if readers else ""
+                seams.read_optional = not readers
+            _require_read(seams)
             for scenario in scenarios:  # before any request: a refused act sends nothing
                 act = _drafted(scenario["key"], acts, seams)
                 if act is not None:
@@ -1241,6 +1292,10 @@ SHIPPED_DIGESTS: dict[str, frozenset[str]] = {
             # with input cases, and gains --legacy-only, --coverage and --mutants; `state` and `http`.
             "4e55e46b1c05a50743156745812f3e7fc738003b01883eab96677c9d37d33d91",
             "4171653bfc3bd2c53746c5eaf8253e511b53a61b1b24cf80b11a28b3a3c72e97",
+            # add-database-reset-and-act-checks (D1): the read adapter is optional under --legacy-only
+            # when no act reads state; `state` and `http`.
+            "7d0635c2c5326c87371caf8f273065aabe52554049a8f6d301fb00f9e2edd380",
+            "862f6d1fdb314ba55e58b11fa2254f76108a446108093d9108f0a4444db73815",
         }
     ),
     # 2b73a71 through 516e81b shipped the same three stubs; change 9 rewrote them.

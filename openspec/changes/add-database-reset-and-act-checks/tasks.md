@@ -9,9 +9,9 @@
 
 ## 2. The read adapter under `--legacy-only` (D1)
 
-- [ ] 2.1 In the harness template, load `read_db.py` lazily under `--legacy-only`: when no drafted act being run has an expectation at `state…` (act or case), an absent file or a `read()` raising `NotImplementedError` yields `{}`; otherwise keep the setup error, naming the first key that reads state; parity mode unchanged; verify in `tests/test_acts_harness.py` the three scenarios of the `legacy-evidence` delta.
-- [ ] 2.2 Register the new harness digests (state and http) in `SHIPPED_DIGESTS` without removing any; delete `parity/__pycache__/templates.*.pyc` after scripted edits; verify `test_every_current_template_is_registered`.
-- [ ] 2.3 Green gate: `uv run pytest -q tests/test_parity_harness.py tests/test_acts_harness.py tests/test_parity_prepare.py && uv run ruff check`.
+- [x] 2.1 In the harness template, load `read_db.py` lazily under `--legacy-only`: when no drafted act being run has an expectation at `state…` (act or case), an absent file or a `read()` raising `NotImplementedError` yields `{}`; otherwise keep the setup error, naming the first key that reads state; parity mode unchanged; verify in `tests/test_acts_harness.py` the three scenarios of the `legacy-evidence` delta.
+- [x] 2.2 Register the new harness digests (state and http) in `SHIPPED_DIGESTS` without removing any; delete `parity/__pycache__/templates.*.pyc` after scripted edits; verify `test_every_current_template_is_registered`.
+- [x] 2.3 Green gate: `uv run pytest -q tests/test_parity_harness.py tests/test_acts_harness.py tests/test_parity_prepare.py && uv run ruff check`.
 
 ## 3. Drafting the reset's tables (D2, D3)
 
