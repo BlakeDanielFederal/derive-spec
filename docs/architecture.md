@@ -220,7 +220,7 @@ flowchart LR
     TR --> LR["add-legacy-reference-in-specs<br/>APPLIED & ARCHIVED (merged into main, PR #9)<br/>change-drafting + handoff-reconciliation + legacy-port-schema (merged deltas) · **Legacy**: line per key · W_SPEC_CITATION_DRIFT · citation-only fix not a stale spec"]
     LR --> DA["add-drafted-acts-and-extraction-guards<br/>change 13 — APPLIED & ARCHIVED<br/>drafted-acts + legacy-evidence + decision-site-inventory (new) · parity-harness, target-handoff, run-report, extraction-tracker, tracker-inventory, legacy-port-schema, implementation-order (merged deltas) · acts as data with input cases · legacy-only check · coverage and mutation guards · decision sites · the port loop checks legacy first"]
     DA --> DR["add-database-reset-and-act-checks<br/>change 14 — APPLIED & ARCHIVED (branch add-database-reset-and-act-checks)<br/>database-reset (new) · drafted-acts + legacy-evidence (merged deltas) · drafted table list · generated PostgreSQL align.py guarded by a declared database · read_db optional for --legacy-only · reference checks at draft time"]
-    DR --> CF["add-config-for-every-cli-option<br/>APPLIED (branch add-config-for-every-cli-option; not yet archived)<br/>cli-configuration (new) · run-lifecycle (delta) · a derive-spec.yaml key for every behavior option · --config on every command · --json/--no-json · run directory from output_dir · unknown keys refused · completeness test"]
+    DR --> CF["add-config-for-every-cli-option<br/>ARCHIVED 2026-11-11 (branch add-config-for-every-cli-option, verify fixes D10)<br/>cli-configuration (new main spec) · run-lifecycle (merged) · a derive-spec.yaml key for every behavior option · --config on every command · --json/--no-json · run directory from output_dir · unknown keys refused · completeness test"]
     TR -.-> SK["add-ds2-skills<br/>PROPOSED (in main, not applied; drafted 2026-11-09 against change 12)<br/>operator-skills (new) · disposition-packets (delta) · eight run-side SKILL.md shipped as package data · ds2 skills install/list · ds2 packet items"]
 ```
 
@@ -745,7 +745,7 @@ could have caught.
 
 Decisions D1–D12 in the archived change (`openspec/changes/archive/2026-11-10-add-database-reset-and-act-checks/design.md`); D12 lists the verification fixes.
 
-### Every setting from derive-spec.yaml (applied — add-config-for-every-cli-option)
+### Every setting from derive-spec.yaml (archived — add-config-for-every-cli-option)
 
 Every command except `version` reads one config file and resolves each option the same
 way. `cli.CONFIG_KEYS` maps (command, parameter) to a dotted key; `cli.settings` returns

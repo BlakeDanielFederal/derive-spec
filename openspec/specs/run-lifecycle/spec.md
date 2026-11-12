@@ -58,7 +58,7 @@ A runner type outside `claude|copilot|codex|gemini|custom`, given by flag or by 
 - **THEN** it exits 2 with `E_CONFIG` naming `claud`, and `out/.derive-spec/state.json` does not exist
 
 ### Requirement: A malformed config is a setup error
-A config file that is missing, unreadable, not valid YAML, or not of the config's shape SHALL exit 2 with `E_CONFIG` naming the file, from every command that reads one, including `ds2 doctor`.
+A config file that is missing, unreadable, not valid YAML, not of the config's shape, or holding a key the config does not define SHALL exit 2 with `E_CONFIG` naming the file (and the key, for an unknown one), from every command that reads one, including `ds2 doctor`.
 
 #### Scenario: Unclosed YAML
 - **WHEN** `ds2 run <src> --config bad.yaml` runs and `bad.yaml` holds `runner: [unclosed`
@@ -67,6 +67,10 @@ A config file that is missing, unreadable, not valid YAML, or not of the config'
 #### Scenario: Doctor with a missing config
 - **WHEN** `ds2 doctor --config /nonexistent.yaml` runs
 - **THEN** it exits 2 with `E_CONFIG`
+
+#### Scenario: A misspelled key
+- **WHEN** `ds2 status --config derive-spec.yaml` runs and the file holds `runer: {type: claude}`
+- **THEN** it exits 2 with `E_CONFIG` naming `derive-spec.yaml` and `runer`
 
 ### Requirement: Setup errors are JSON under --json
 Every command given `--json` SHALL print its setup errors on stdout as a JSON payload whose findings name the error, and SHALL exit 2.
