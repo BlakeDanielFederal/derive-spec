@@ -133,7 +133,8 @@ resume and the journal replays completed calls without re-spawning.
   runs as printed over the existing run.
 - Bounded degradation: per-call failures degrade to recorded gaps/open items;
   only setup errors (bad source, 0 shards, missing binary, unknown runner,
-  malformed config, `--force` on a stage command) abort with exit 2 — before any
+  malformed config or a key it does not define, `--force` on a stage command, a run
+  directory neither the command line nor the config gives) abort with exit 2 — before any
   run state is written, and as a JSON payload under `--json`.
 
 ```mermaid
@@ -219,7 +220,7 @@ flowchart LR
     TR --> LR["add-legacy-reference-in-specs<br/>APPLIED & ARCHIVED (merged into main, PR #9)<br/>change-drafting + handoff-reconciliation + legacy-port-schema (merged deltas) · **Legacy**: line per key · W_SPEC_CITATION_DRIFT · citation-only fix not a stale spec"]
     LR --> DA["add-drafted-acts-and-extraction-guards<br/>change 13 — APPLIED & ARCHIVED<br/>drafted-acts + legacy-evidence + decision-site-inventory (new) · parity-harness, target-handoff, run-report, extraction-tracker, tracker-inventory, legacy-port-schema, implementation-order (merged deltas) · acts as data with input cases · legacy-only check · coverage and mutation guards · decision sites · the port loop checks legacy first"]
     DA --> DR["add-database-reset-and-act-checks<br/>change 14 — APPLIED & ARCHIVED (branch add-database-reset-and-act-checks)<br/>database-reset (new) · drafted-acts + legacy-evidence (merged deltas) · drafted table list · generated PostgreSQL align.py guarded by a declared database · read_db optional for --legacy-only · reference checks at draft time"]
-    DR -.-> CF["add-config-for-every-cli-option<br/>PROPOSED (in main, not applied)<br/>cli-configuration (new) · run-lifecycle (delta) · a derive-spec.yaml key for every behavior option · --config on every command · run directory from output_dir · unknown keys refused · completeness test"]
+    DR --> CF["add-config-for-every-cli-option<br/>ARCHIVED 2026-11-11 (branch add-config-for-every-cli-option, verify fixes D10)<br/>cli-configuration (new main spec) · run-lifecycle (merged) · a derive-spec.yaml key for every behavior option · --config on every command · --json/--no-json · run directory from output_dir · unknown keys refused · completeness test"]
     TR -.-> SK["add-ds2-skills<br/>PROPOSED (in main, not applied; drafted 2026-11-09 against change 12)<br/>operator-skills (new) · disposition-packets (delta) · eight run-side SKILL.md shipped as package data · ds2 skills install/list · ds2 packet items"]
 ```
 
@@ -743,3 +744,38 @@ could have caught.
   `openspec/config.yaml`; propose's init now keys on `openspec/changes/`.
 
 Decisions D1–D12 in the archived change (`openspec/changes/archive/2026-11-10-add-database-reset-and-act-checks/design.md`); D12 lists the verification fixes.
+
+### Every setting from derive-spec.yaml (archived — add-config-for-every-cli-option)
+
+Every command except `version` reads one config file and resolves each option the same
+way. `cli.CONFIG_KEYS` maps (command, parameter) to a dotted key; `cli.settings` returns
+the flag when given, else the config's value at that key (the file's, or the model
+default — `config.py` now carries the defaults the options used to). `_prepare` keeps
+resolving runner, model, target, pattern, source and output for the stage commands,
+adding a recorded run's own values (D12, D27). Every config model is
+`extra="forbid"`: an unknown key, including `run.force` or `propose.redraft`, is
+`E_CONFIG` naming the file and the dotted key. `cli.COMMAND_LINE_ONLY` records the
+arguments with no key and why; `tests/test_cli_config.py` walks the typer tree and fails
+on an option that is in neither list. A run records only its run settings
+(`Config.recorded()`), so its state is what it was before the command sections existed.
+Settled at verify (D10):
+- `load_config` anchors a relative path key (`config.PATH_KEYS`) at the file's directory; a flag's path stays relative to the working directory.
+- A typed `--force` wins over the file's `run.resume` (`cli._resume_with`).
+- `--redraft` needs `--only` typed on the command line.
+- `--stall-minutes` and `--interval` get their keys' "greater than 0" rule (`config.POSITIVE_KEYS`).
+
+```mermaid
+flowchart TD
+    CMD["ds2 &lt;command&gt; [run dir] [flags]"] --> FIND{"--config given?"}
+    FIND -- yes --> LOAD["load_config(file)<br/>relative paths anchored at the file's dir"]
+    FIND -- no --> NEAR["nearest derive-spec.yaml<br/>at or above the cwd, else defaults"] --> LOAD
+    LOAD -- "not YAML · wrong shape · unknown key" --> E2["E_CONFIG, exit 2<br/>file + dotted key, nothing written"]
+    LOAD --> SET["settings(command, flags, cfg)<br/>flag › file › default, per CONFIG_KEYS"]
+    SET --> JSON["--json/--no-json › output.json"]
+    SET --> DIR{"run dir given?"}
+    DIR -- no --> OUT["output_dir (tracker init: source;<br/>handoff export --into: handoff.into)"]
+    OUT -- "none" --> E3["E_CONFIG, exit 2<br/>names the argument and the key"]
+    SET --> DECL["parity.interface / legacy_database / modern_database"]
+    DECL --> WS["resolve_interface · resolve_databases<br/>recorded in openspec/config.yaml,<br/>E_CONFIG on a contradiction"]
+    SET --> PREP["stage commands: _prepare<br/>runner · model · target · pattern<br/>(a recorded run keeps its own unless asked)"]
+```

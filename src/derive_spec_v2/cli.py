@@ -14,13 +14,22 @@ import re
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, NoReturn, get_args
 
 import typer
 
 from derive_spec_v2 import __version__
 from derive_spec_v2.budgets import Budgets
-from derive_spec_v2.config import Config, RunnerType, find_config, load_config
+from derive_spec_v2.config import (
+    POSITIVE_KEYS,
+    POSITIVE_MESSAGE,
+    Config,
+    RunnerType,
+    config_value,
+    find_config,
+    load_config,
+)
 from derive_spec_v2.doctor import run_doctor
 from derive_spec_v2.findings import Finding, error, render_findings, warning
 from derive_spec_v2.models.grouping import GroupingsFile
@@ -56,11 +65,20 @@ RunnerOpt = typer.Option(
 ModelOpt = typer.Option(
     None, "--model", "-m", help="model override for the runner (an existing run keeps its recorded model)"
 )
-JsonOpt = typer.Option(False, "--json", help="machine-readable output")
-ConfigOpt = typer.Option(None, "--config", help="path to derive-spec.yaml")
-OutputOpt = typer.Option(
-    None, "--output", "-o", help="output workspace dir (default ./derived-specs/<system>)"
+JsonOpt = typer.Option(
+    None,
+    "--json/--no-json",
+    help="machine-readable output (default: output.json in derive-spec.yaml, else off)",
 )
+ConfigOpt = typer.Option(
+    None,
+    "--config",
+    help="path to derive-spec.yaml (default: the nearest one at or above the working directory)",
+)
+OutputOpt = typer.Option(
+    None, "--output", "-o", help="output workspace dir (default: output_dir, else ./derived-specs/<system>)"
+)
+ResumeOpt = typer.Option(None, "--resume", help="continue the existing run (default: run.resume)")
 
 
 # ---------------------------------------------------------------------------
@@ -91,6 +109,162 @@ def _load_config(config_path: Path | None) -> Config:
         return load_config(config_path)
     found = find_config(Path.cwd())
     return load_config(found) if found else Config()
+
+
+# add-config-for-every-cli-option (D2): (command, parameter) -> the derive-spec.yaml key its
+# flag or argument sets; "*" is every command. `settings` resolves these; the runner, model,
+# target, pattern, source and output of the stage commands go through `_prepare`, which
+# applies the same flag > file > default rule plus a recorded run's own values (D12, D27).
+_STAGES = ("run", "extract", "group", "propose", "resume", "acts draft")
+_RUN_DIR_COMMANDS = (
+    "group",
+    "propose",
+    "report",
+    "status",
+    "resume",
+    "parity prepare",
+    "parity record",
+    "parity status",
+    "acts draft",
+    "acts record",
+    "acts status",
+    "sites build",
+    "sites status",
+    "packet build",
+    "packet ingest",
+    "packet status",
+)
+CONFIG_KEYS: dict[tuple[str, str], str] = {
+    ("*", "json_output"): "output.json",
+    ("run", "source"): "source",
+    ("extract", "source"): "source",
+    ("tracker init", "source"): "source",
+    ("run", "output"): "output_dir",
+    ("extract", "output"): "output_dir",
+    **{(command, "output"): "output_dir" for command in _RUN_DIR_COMMANDS},
+    ("handoff export", "run"): "output_dir",
+    ("handoff check", "path"): "output_dir",
+    **{(command, "runner"): "runner.type" for command in _STAGES},
+    **{(command, "model"): "runner.model" for command in _STAGES},
+    ("run", "target_stack"): "target.stack",
+    ("run", "target_architecture"): "target.architecture",
+    ("run", "pattern"): "extract.module_pattern",
+    **{(command, "resume"): "run.resume" for command in ("run", "extract", "group", "propose")},
+    ("propose", "only"): "propose.only",
+    ("parity prepare", "interface"): "parity.interface",
+    **{
+        (command, "legacy_database"): "parity.legacy_database" for command in ("parity prepare", "acts draft")
+    },
+    **{
+        (command, "modern_database"): "parity.modern_database" for command in ("parity prepare", "acts draft")
+    },
+    ("packet build", "group"): "packet.group",
+    ("packet build", "carry_from"): "packet.carry_from",
+    ("handoff export", "into"): "handoff.into",
+    ("handoff export", "tools"): "handoff.tools",
+    ("handoff check", "change"): "handoff.change",
+    ("sites status", "file"): "sites.file",
+    ("sites status", "show_all"): "sites.all",
+    **{(f"tracker {name}", "home"): "tracker.home" for name in ("init", "build", "health", "watch")},
+    **{
+        (f"tracker {name}", "stall_minutes"): "tracker.stall_minutes" for name in ("build", "health", "watch")
+    },
+    ("tracker watch", "interval"): "tracker.interval",
+    ("tracker watch", "once"): "tracker.once",
+    ("tracker watch", "until_done"): "tracker.until_done",
+}
+
+_DESTRUCTIVE = "a file would repeat it on every invocation, and the harm is done before a warning is read"
+_ONE_ITEM = "names one action on one item; a file value would give the same answer to whatever item is next"
+_REQUIRED_FIRST = "required: the required arguments after it cannot follow an optional one"
+# D6: the arguments with no config key, and why (the README prints this list); a key for one
+# of them is an unknown key (D7)
+COMMAND_LINE_ONLY: dict[tuple[str, str], str] = {
+    ("*", "config"): "selects the config file itself",
+    **{
+        (command, "force"): f"moves an existing run aside (refused on one stage); {_DESTRUCTIVE}"
+        for command in ("run", "extract", "group", "propose")
+    },
+    ("propose", "redraft"): f"deletes a drafted change; {_DESTRUCTIVE}",
+    **{
+        (command, "stdin"): "a no-op flag: the input is always stdin"
+        for command in ("acts record", "parity record", "packet ingest")
+    },
+    ("packet set", "path"): _REQUIRED_FIRST,
+    ("packet set", "key"): _ONE_ITEM,
+    ("packet set", "disposition"): _ONE_ITEM,
+    ("packet set", "note"): _ONE_ITEM,
+    ("sites set", "output"): _REQUIRED_FIRST,
+    ("sites set", "selector"): _ONE_ITEM,
+    ("sites set", "disposition"): _ONE_ITEM,
+    ("sites set", "note"): _ONE_ITEM,
+}
+
+
+def config_key(command: str, param: str) -> str | None:
+    """The config key a command's parameter maps to (D2), or None."""
+    return CONFIG_KEYS.get((command, param)) or CONFIG_KEYS.get(("*", param))
+
+
+def settings(command: str, flags: dict[str, Any], cfg: Config) -> dict[str, Any]:
+    """Flag over file over default (D1): a flag given on the command line wins; otherwise
+    the config's value at the parameter's key, which is the file's when the file sets it
+    and the built-in default otherwise (the config models carry the defaults the options
+    used to). A flag not given is None, so "not given" is never mistaken for a value."""
+    resolved: dict[str, Any] = {}
+    for name, value in flags.items():
+        if value is None:
+            key = config_key(command, name)
+            if key is None:
+                raise KeyError(f"{command} {name} has no config key")
+            value = config_value(cfg, key)
+        resolved[name] = value
+    return resolved
+
+
+RUN_DIR = {"output": "OUTPUT"}
+RUN_DIR_HELP = " (default: output_dir in derive-spec.yaml)"
+
+
+def _invocation(
+    command: str,
+    config_path: Path | None,
+    json_flag: bool | None,
+    *,
+    require: dict[str, str] | None = None,
+    **flags: Any,
+) -> tuple[Config, bool, SimpleNamespace]:
+    """Every command's start (D3): read the config (``--config``, else the nearest
+    derive-spec.yaml, else defaults), resolve ``--json`` and the given flags, and refuse a
+    required value neither the command line nor the file gives (D4) — all before anything
+    is written. ``require`` maps a parameter to the name the command line shows."""
+    try:
+        cfg = _load_config(config_path)
+    except (OSError, ValueError) as exc:
+        _setup_error("E_CONFIG", str(exc), as_json=bool(json_flag))
+    as_json = bool(settings(command, {"json_output": json_flag}, cfg)["json_output"])
+    for name, value in flags.items():  # a flag gets the rule its key has in the file (D10)
+        if value is not None and config_key(command, name) in POSITIVE_KEYS and value <= 0:
+            _setup_error(
+                "E_CONFIG", f"--{name.replace('_', '-')} {POSITIVE_MESSAGE} (got {value})", as_json=as_json
+            )
+    values = settings(command, flags, cfg)
+    for name, shown in (require or {}).items():
+        if values[name] is None:
+            _setup_error(
+                "E_CONFIG",
+                f"`ds2 {command}` needs {shown}: give it on the command line, or set "
+                f"`{config_key(command, name)}` in derive-spec.yaml",
+                as_json=as_json,
+            )
+    return cfg, as_json, SimpleNamespace(**values)
+
+
+def _resume_with(force: bool, typed: bool | None, resolved: object) -> bool:
+    """`run`/`extract`: a typed --force wins over the file's run.resume (D10) — the file can
+    never cancel a start-over typed on the command line. --resume typed beside --force keeps
+    the rule it always had (resume)."""
+    return bool(typed) if force else bool(resolved)
 
 
 def _default_output(source: Path) -> Path:
@@ -196,9 +370,9 @@ def _pattern_name(pattern: str | None) -> str:
 
 def _prepare(
     *,
+    cfg: Config,
     source: Path | None,
     output: Path | None,
-    config_path: Path | None,
     runner: str | None,
     model: str | None,
     target_stack: str | None,
@@ -208,14 +382,10 @@ def _prepare(
     force: bool,
     json_output: bool = False,
 ) -> tuple[Config, Path, Path, Journal, Budgets, RunStateDoc, list[Finding], Path | None]:
-    """Resolve config, runner, state, journal, budgets. Setup errors exit 2 (a JSON
-    payload under --json) before any run state is written. The last element is where
-    `--force` moved an earlier run aside (D11), or None."""
+    """Resolve runner, state, journal, budgets over the command's loaded config. Setup
+    errors exit 2 (a JSON payload under --json) before any run state is written. The last
+    element is where `--force` moved an earlier run aside (D11), or None."""
     findings: list[Finding] = []
-    try:
-        cfg = _load_config(config_path)
-    except (OSError, ValueError) as exc:
-        _setup_error("E_CONFIG", str(exc), as_json=json_output)
     # asked for = a flag, or a value the config file itself sets (not a model default);
     # an existing run keeps its recorded runner, model, target inputs, and module
     # pattern unless one is asked for (D12, D27)
@@ -355,7 +525,7 @@ def _prepare(
         else:
             cfg.extract.module_pattern = recorded
 
-    state.configSha256 = cfg.model_dump_json(exclude={"source", "output_dir"})
+    state.configSha256 = cfg.recorded()  # run settings only: the command sections are left out (D9)
 
     output.mkdir(parents=True, exist_ok=True)
     if existing is None:
@@ -633,7 +803,9 @@ ModernDatabaseOpt = typer.Option(
 
 @parity_app.command("prepare")
 def parity_prepare(
-    output: Path = typer.Argument(..., help="run output directory, or a handed-off target"),
+    output: Path | None = typer.Argument(
+        None, help="run output directory, or a handed-off target" + RUN_DIR_HELP
+    ),
     interface: ParityInterface | None = typer.Option(
         None,
         "--interface",
@@ -643,7 +815,8 @@ def parity_prepare(
     ),
     legacy_database: str | None = LegacyDatabaseOpt,
     modern_database: str | None = ModernDatabaseOpt,
-    json_output: bool = JsonOpt,
+    config: Path | None = ConfigOpt,
+    json_output: bool | None = JsonOpt,
 ) -> None:
     """Generate harness, adapters, per-change skeletons, and the INDEX (zero runner calls).
 
@@ -652,12 +825,24 @@ def parity_prepare(
     upgraded; an edited one is kept. Exit 0 clean, 1 warnings, 2 errors."""
     from derive_spec_v2.parity import prepare, prepare_target
 
+    # a declaration from the file goes the flag's way: recorded, or refused on a contradiction (D5)
+    _cfg, json_output, s = _invocation(
+        "parity prepare",
+        config,
+        json_output,
+        require=RUN_DIR,
+        output=output,
+        interface=interface,
+        legacy_database=legacy_database,
+        modern_database=modern_database,
+    )
+    output = s.output
     ctx, findings = _load_parity_run(output)
     if ctx is None:
         _emit({"output": str(output)}, findings, as_json=json_output, exit_code=2)
         return
-    declared = interface.value if interface is not None else None
-    databases = {"legacy": legacy_database, "modernized": modern_database}
+    declared = str(s.interface) if s.interface is not None else None
+    databases = {"legacy": s.legacy_database, "modernized": s.modern_database}
     if ctx.target is not None:
         result = prepare_target(ctx, declared, databases)
     else:
@@ -696,15 +881,18 @@ StdinOpt = typer.Option(
 
 @parity_app.command("record")
 def parity_record(
-    output: Path = typer.Argument(..., help="run output directory"),
+    output: Path | None = typer.Argument(None, help="run output directory" + RUN_DIR_HELP),
     stdin: bool = StdinOpt,
-    json_output: bool = JsonOpt,
+    config: Path | None = ConfigOpt,
+    json_output: bool | None = JsonOpt,
 ) -> None:
     """Validate harness verdicts from stdin and record them (a handed-off target records into its run)."""
     import sys
 
     from derive_spec_v2.parity import record_verdicts
 
+    _cfg, json_output, s = _invocation("parity record", config, json_output, require=RUN_DIR, output=output)
+    output = s.output
     ctx, findings = _load_parity_run(output)
     if ctx is None:
         _emit({"output": str(output)}, findings, as_json=json_output, exit_code=2)
@@ -721,12 +909,15 @@ def parity_record(
 
 @parity_app.command("status")
 def parity_status_cmd(
-    output: Path = typer.Argument(..., help="run output directory"),
-    json_output: bool = JsonOpt,
+    output: Path | None = typer.Argument(None, help="run output directory" + RUN_DIR_HELP),
+    config: Path | None = ConfigOpt,
+    json_output: bool | None = JsonOpt,
 ) -> None:
     """Verdict coverage per change and the first implementable change (a run or its handed-off target)."""
     from derive_spec_v2.parity import parity_status
 
+    _cfg, json_output, s = _invocation("parity status", config, json_output, require=RUN_DIR, output=output)
+    output = s.output
     ctx, findings = _load_parity_run(output)
     if ctx is None:
         _emit({"output": str(output)}, findings, as_json=json_output, exit_code=2)
@@ -750,33 +941,54 @@ app.add_typer(handoff_app, name="handoff")
 
 @handoff_app.command("export")
 def handoff_export(
-    run: Path = typer.Argument(..., help="finished, parity-prepared run output directory"),
-    into: Path = typer.Option(..., "--into", help="existing target repo directory to hand off into"),
+    run: Path | None = typer.Argument(
+        None, help="finished, parity-prepared run output directory" + RUN_DIR_HELP
+    ),
+    into: Path | None = typer.Option(
+        None, "--into", help="existing target repo directory to hand off into (default: handoff.into)"
+    ),
     tools: str | None = typer.Option(
         None,
         "--tools",
         help="openspec init tool ids (default from the run's runner: claude, codex, gemini, "
         "github-copilot; none for a custom runner)",
     ),
-    json_output: bool = JsonOpt,
+    config: Path | None = ConfigOpt,
+    json_output: bool | None = JsonOpt,
 ) -> None:
     """Export a finished run into the target repo as a configured openspec workspace."""
     from derive_spec_v2.handoff import run_handoff
 
-    outcome = run_handoff(run, into, tools=tools)
+    _cfg, json_output, s = _invocation(
+        "handoff export",
+        config,
+        json_output,
+        require={"run": "RUN", "into": "--into"},
+        run=run,
+        into=into,
+        tools=tools,
+    )
+    outcome = run_handoff(s.run, s.into, tools=s.tools)
     _emit(outcome.payload(), outcome.findings, as_json=json_output, exit_code=outcome.exit_code)
 
 
 @handoff_app.command("check")
 def handoff_check(
-    path: Path = typer.Argument(..., help="a handed-off run, or the target its .derive-spec/run.json links"),
+    path: Path | None = typer.Argument(
+        None, help="a handed-off run, or the target its .derive-spec/run.json links" + RUN_DIR_HELP
+    ),
     change: str | None = typer.Option(None, "--change", help="report one port change id only"),
-    json_output: bool = JsonOpt,
+    config: Path | None = ConfigOpt,
+    json_output: bool | None = JsonOpt,
 ) -> None:
     """Classify every edit in the target's port changes against the run's frozen copies (writes nothing)."""
     from derive_spec_v2.models.disposition import UnreadableStoreError
     from derive_spec_v2.reconcile import reconcile, resolve_pair
 
+    _cfg, json_output, s = _invocation(
+        "handoff check", config, json_output, require={"path": "PATH"}, path=path, change=change
+    )
+    path, change = s.path, s.change
     pair, findings = resolve_pair(path)
     if pair is None:
         _emit({"path": str(path)}, findings, as_json=json_output, exit_code=2)
@@ -811,20 +1023,32 @@ app.add_typer(acts_app, name="acts")
 
 @acts_app.command("draft")
 def acts_draft(
-    output: Path = typer.Argument(..., help="run output directory with a completed extraction"),
+    output: Path | None = typer.Argument(
+        None, help="run output directory with a completed extraction" + RUN_DIR_HELP
+    ),
     runner: str | None = RunnerOpt,
     model: str | None = ModelOpt,
     config: Path | None = ConfigOpt,
     legacy_database: str | None = LegacyDatabaseOpt,
     modern_database: str | None = ModernDatabaseOpt,
-    json_output: bool = JsonOpt,
+    json_output: bool | None = JsonOpt,
 ) -> None:
     """Draft each confirmed rule's act as data (optional; never part of `ds2 run`)."""
     from derive_spec_v2.acts.pipeline import run_draft
     from derive_spec_v2.group import partial_finding
     from derive_spec_v2.parity import declare_databases, resolve_databases
 
-    out = Path(output).expanduser().resolve()
+    cfg, json_output, s = _invocation(
+        "acts draft",
+        config,
+        json_output,
+        require=RUN_DIR,
+        output=output,
+        legacy_database=legacy_database,
+        modern_database=modern_database,
+    )
+    legacy_database, modern_database = s.legacy_database, s.modern_database
+    out = Path(s.output).expanduser().resolve()
     _require_state(out, as_json=json_output)
     catalog = _run_catalog(out)
     if catalog is None:
@@ -839,9 +1063,9 @@ def acts_draft(
     if databases is None:  # a contradicting or malformed declaration: before any call, before any write
         _emit({"output": str(out)}, refused, as_json=json_output, exit_code=2)
     cfg, _src, out, journal, budgets, state, findings, _moved = _prepare(
+        cfg=cfg,
         source=None,
         output=out,
-        config_path=config,
         runner=runner,
         model=model,
         target_stack=None,
@@ -885,15 +1109,20 @@ def acts_draft(
 
 @acts_app.command("record")
 def acts_record(
-    output: Path = typer.Argument(..., help="run output directory, or its handed-off target"),
+    output: Path | None = typer.Argument(
+        None, help="run output directory, or its handed-off target" + RUN_DIR_HELP
+    ),
     stdin: bool = StdinOpt,
-    json_output: bool = JsonOpt,
+    config: Path | None = ConfigOpt,
+    json_output: bool | None = JsonOpt,
 ) -> None:
     """Validate harness evidence from stdin and record it (ds2 never runs the harness or legacy)."""
     import sys
 
     from derive_spec_v2.acts.evidence import load_context, record_evidence
 
+    _cfg, json_output, s = _invocation("acts record", config, json_output, require=RUN_DIR, output=output)
+    output = s.output
     ctx, findings = load_context(Path(output).expanduser().resolve())
     if ctx is None:
         _emit({"output": str(output)}, findings, as_json=json_output, exit_code=2)
@@ -910,12 +1139,17 @@ def acts_record(
 
 @acts_app.command("status")
 def acts_status_cmd(
-    output: Path = typer.Argument(..., help="run output directory, or its handed-off target"),
-    json_output: bool = JsonOpt,
+    output: Path | None = typer.Argument(
+        None, help="run output directory, or its handed-off target" + RUN_DIR_HELP
+    ),
+    config: Path | None = ConfigOpt,
+    json_output: bool | None = JsonOpt,
 ) -> None:
     """Per rule: its act and its current legacy, coverage and mutation evidence (writes nothing)."""
     from derive_spec_v2.acts.evidence import acts_status, load_context
 
+    _cfg, json_output, s = _invocation("acts status", config, json_output, require=RUN_DIR, output=output)
+    output = s.output
     ctx, findings = load_context(Path(output).expanduser().resolve())
     if ctx is None:
         _emit({"output": str(output)}, findings, as_json=json_output, exit_code=2)
@@ -945,18 +1179,17 @@ def _load_sites_run(output: Path, *, as_json: bool):  # noqa: ANN202
 
 @sites_app.command("build")
 def sites_build(
-    output: Path = typer.Argument(..., help="run output directory with a completed extraction"),
+    output: Path | None = typer.Argument(
+        None, help="run output directory with a completed extraction" + RUN_DIR_HELP
+    ),
     config: Path | None = ConfigOpt,
-    json_output: bool = JsonOpt,
+    json_output: bool | None = JsonOpt,
 ) -> None:
     """List every decision site in the files the run mined (deterministic; zero runner calls)."""
     from derive_spec_v2.sites import build_sites
 
-    try:
-        cfg = _load_config(config)
-    except (OSError, ValueError) as exc:
-        _setup_error("E_CONFIG", str(exc), as_json=json_output)
-    ctx = _load_sites_run(output, as_json=json_output)
+    cfg, json_output, s = _invocation("sites build", config, json_output, require=RUN_DIR, output=output)
+    ctx = _load_sites_run(s.output, as_json=json_output)
     inventory, findings = build_sites(ctx, cfg)
     if inventory is None:
         _emit({"output": str(ctx.output_dir)}, findings, as_json=json_output, exit_code=2)
@@ -977,11 +1210,13 @@ def sites_set(
     selector: str = typer.Argument(..., help="a site id, a file path, or file:first-last"),
     disposition: str = typer.Argument(..., help="not-a-rule (needs --note) or open (withdraws it)"),
     note: str | None = typer.Option(None, "--note", help="why these sites are not business rules"),
-    json_output: bool = JsonOpt,
+    config: Path | None = ConfigOpt,
+    json_output: bool | None = JsonOpt,
 ) -> None:
     """Mark the sites a selector covers as not rules, or withdraw that."""
     from derive_spec_v2.sites import set_site_disposition
 
+    _cfg, json_output, _s = _invocation("sites set", config, json_output)
     ctx = _load_sites_run(output, as_json=json_output)
     payload, findings = set_site_disposition(ctx, selector, disposition, note)
     if payload is None:
@@ -992,16 +1227,20 @@ def sites_set(
 
 @sites_app.command("status")
 def sites_status_cmd(
-    output: Path = typer.Argument(..., help="run output directory"),
+    output: Path | None = typer.Argument(None, help="run output directory" + RUN_DIR_HELP),
     file: str | None = typer.Option(None, "--file", help="report only files matching this glob"),
-    show_all: bool = typer.Option(False, "--all", help="list every open site (default: the first 50)"),
-    json_output: bool = JsonOpt,
+    show_all: bool | None = typer.Option(None, "--all", help="list every open site (default: the first 50)"),
+    config: Path | None = ConfigOpt,
+    json_output: bool | None = JsonOpt,
 ) -> None:
     """What extraction has not accounted for: cited, not-a-rule and open sites (writes nothing)."""
     from derive_spec_v2.sites import sites_status
 
-    ctx = _load_sites_run(output, as_json=json_output)
-    payload, findings = sites_status(ctx, file_glob=file, show_all=show_all)
+    _cfg, json_output, s = _invocation(
+        "sites status", config, json_output, require=RUN_DIR, output=output, file=file, show_all=show_all
+    )
+    ctx = _load_sites_run(s.output, as_json=json_output)
+    payload, findings = sites_status(ctx, file_glob=s.file, show_all=bool(s.show_all))
     if payload is None:
         _emit({"output": str(ctx.output_dir)}, findings, as_json=json_output, exit_code=2)
         return
@@ -1015,20 +1254,32 @@ app.add_typer(packet_app, name="packet")
 
 @packet_app.command("build")
 def packet_build(
-    output: Path = typer.Argument(..., help="run output directory"),
+    output: Path | None = typer.Argument(None, help="run output directory" + RUN_DIR_HELP),
     group: str | None = typer.Option(None, "--group", help="limit the packet to one group slug"),
     carry_from: Path | None = typer.Option(
         None,
         "--carry-from",
         help="a prior run of the same legacy code: offer its answers back, matched by citation",
     ),
-    json_output: bool = JsonOpt,
+    config: Path | None = ConfigOpt,
+    json_output: bool | None = JsonOpt,
 ) -> None:
     """Generate the disposition packet for a grouped run (after group, before propose)."""
     from derive_spec_v2.models.carry import CarryPlan, load_carry, write_carry
     from derive_spec_v2.packet import PACKET_FILENAME, build_packet, prefill
     from derive_spec_v2.packet.carry import after_propose_findings, build_carry
     from derive_spec_v2.textio import write_text_atomic
+
+    _cfg, json_output, s = _invocation(
+        "packet build",
+        config,
+        json_output,
+        require=RUN_DIR,
+        output=output,
+        group=group,
+        carry_from=carry_from,
+    )
+    output, group, carry_from = Path(s.output), s.group, s.carry_from
 
     carry_findings: list[Finding] = []
     plan: CarryPlan | None = None
@@ -1065,9 +1316,10 @@ def packet_build(
 
 @packet_app.command("ingest")
 def packet_ingest(
-    output: Path = typer.Argument(..., help="run output directory"),
+    output: Path | None = typer.Argument(None, help="run output directory" + RUN_DIR_HELP),
     stdin: bool = StdinOpt,
-    json_output: bool = JsonOpt,
+    config: Path | None = ConfigOpt,
+    json_output: bool | None = JsonOpt,
 ) -> None:
     """Validate an answered packet from stdin and record the dispositions."""
     import sys
@@ -1075,6 +1327,9 @@ def packet_ingest(
     from derive_spec_v2.group import load_catalog, partial_finding
     from derive_spec_v2.models.disposition import UnreadableStoreError, append_entries, load_store
     from derive_spec_v2.packet import attach_carried_from, parse_packet
+
+    _cfg, json_output, s = _invocation("packet ingest", config, json_output, require=RUN_DIR, output=output)
+    output = Path(s.output)
 
     try:
         catalog = load_catalog(output)
@@ -1117,10 +1372,13 @@ def packet_set(
     key: str = typer.Argument(..., help="rule id or hand key (<change-id>/hN)"),
     disposition: str = typer.Argument(..., help="keep | change | skip | not-sure"),
     note: str = typer.Option("", "--note", help="recorded word for word; required for change and skip"),
-    json_output: bool = JsonOpt,
+    config: Path | None = ConfigOpt,
+    json_output: bool | None = JsonOpt,
 ) -> None:
     """Record one disposition without a packet round-trip (provenance: set)."""
     from derive_spec_v2.packet import set_disposition
+
+    _cfg, json_output, _s = _invocation("packet set", config, json_output)
 
     run_dir, findings = resolve_run_dir(path)
     if run_dir is None:
@@ -1137,12 +1395,15 @@ def packet_set(
 
 @packet_app.command("status")
 def packet_status_cli(
-    output: Path = typer.Argument(..., help="run output directory"),
-    json_output: bool = JsonOpt,
+    output: Path | None = typer.Argument(None, help="run output directory" + RUN_DIR_HELP),
+    config: Path | None = ConfigOpt,
+    json_output: bool | None = JsonOpt,
 ) -> None:
     """Calls needed, decided, open, and stale ids — per group."""
     from derive_spec_v2.packet import packet_status
 
+    _cfg, json_output, s = _invocation("packet status", config, json_output, require=RUN_DIR, output=output)
+    output = Path(s.output)
     status, findings = packet_status(output)
     if status is None:
         _emit({"output": str(output)}, findings, as_json=json_output, exit_code=2)
@@ -1155,11 +1416,16 @@ def packet_status_cli(
 tracker_app = typer.Typer(help="Estate-scoped coverage rollup across discovered runs.")
 app.add_typer(tracker_app, name="tracker")
 
-HomeOpt = typer.Option(None, "--home", help="tracker home (default ./derived-specs/tracker)")
+HomeOpt = typer.Option(
+    None,
+    "--home",
+    help="tracker home (default: tracker.home in derive-spec.yaml, else ./derived-specs/tracker)",
+)
 StallOpt = typer.Option(
-    15.0,
+    None,
     "--stall-minutes",
-    help="flag a run whose stages are not done and whose newest checkpoint/state write is older than this",
+    help="flag a run whose stages are not done and whose newest checkpoint/state write is older than "
+    "this (default: tracker.stall_minutes, else 15)",
 )
 
 
@@ -1174,15 +1440,22 @@ def _tracker_context(home: Path | None) -> tuple[Path, TrackerConfig | None, lis
 
 @tracker_app.command("init")
 def tracker_init(
-    source: Path = typer.Argument(..., help="legacy repository the tracker watches"),
+    source: Path | None = typer.Argument(
+        None, help="legacy repository the tracker watches (default: source in derive-spec.yaml)"
+    ),
     home: Path | None = HomeOpt,
-    json_output: bool = JsonOpt,
+    config: Path | None = ConfigOpt,
+    json_output: bool | None = JsonOpt,
 ) -> None:
     """Write the tracker home; seed features from top-level source directories."""
     from derive_spec_v2.textio import write_text_atomic
     from derive_spec_v2.tracker import DEFAULT_HOME, TOML_FILENAME, render_tracker_toml, seed_features
 
-    source = source.expanduser().resolve()
+    _cfg, json_output, s = _invocation(
+        "tracker init", config, json_output, require={"source": "SOURCE"}, source=source, home=home
+    )
+    home = s.home
+    source = Path(s.source).expanduser().resolve()
     if not source.is_dir():
         _setup_error(
             "E_SOURCE_MISSING",
@@ -1207,12 +1480,18 @@ def tracker_init(
 @tracker_app.command("build")
 def tracker_build(
     home: Path | None = HomeOpt,
-    stall_minutes: float = StallOpt,
-    json_output: bool = JsonOpt,
+    stall_minutes: float | None = StallOpt,
+    config: Path | None = ConfigOpt,
+    json_output: bool | None = JsonOpt,
 ) -> None:
     """Rollup across discovered runs; write STATUS.md, feature pages, tracker.json."""
     from derive_spec_v2.tracker import build_rollup, discover_runs, health_findings
     from derive_spec_v2.tracker.views import write_views
+
+    _cfg, json_output, s = _invocation(
+        "tracker build", config, json_output, home=home, stall_minutes=stall_minutes
+    )
+    home, stall_minutes = s.home, s.stall_minutes
 
     home_path, config, findings = _tracker_context(home)
     if config is None:
@@ -1238,11 +1517,17 @@ def tracker_build(
 @tracker_app.command("health")
 def tracker_health(
     home: Path | None = HomeOpt,
-    stall_minutes: float = StallOpt,
-    json_output: bool = JsonOpt,
+    stall_minutes: float | None = StallOpt,
+    config: Path | None = ConfigOpt,
+    json_output: bool | None = JsonOpt,
 ) -> None:
     """The staleness lint; exits 1 when any warning is reported."""
     from derive_spec_v2.tracker import build_rollup, discover_runs, health_findings
+
+    _cfg, json_output, s = _invocation(
+        "tracker health", config, json_output, home=home, stall_minutes=stall_minutes
+    )
+    home, stall_minutes = s.home, s.stall_minutes
 
     home_path, config, findings = _tracker_context(home)
     if config is None:
@@ -1263,18 +1548,34 @@ def tracker_health(
 @tracker_app.command("watch")
 def tracker_watch(
     home: Path | None = HomeOpt,
-    interval: float = typer.Option(5.0, "--interval", help="seconds between polls"),
-    stall_minutes: float = StallOpt,
-    once: bool = typer.Option(False, "--once", help="one pass, then exit"),
-    until_done: bool = typer.Option(
-        False,
+    interval: float | None = typer.Option(
+        None, "--interval", help="seconds between polls (default: tracker.interval, else 5)"
+    ),
+    stall_minutes: float | None = StallOpt,
+    once: bool | None = typer.Option(None, "--once", help="one pass, then exit"),
+    until_done: bool | None = typer.Option(
+        None,
         "--until-done",
         help="exit after the rebuild in which every included run's propose is done or a stage failed",
     ),
-    json_output: bool = JsonOpt,
+    config: Path | None = ConfigOpt,
+    json_output: bool | None = JsonOpt,
 ) -> None:
     """Rebuild the views whenever a discovered run changes (polling; zero runner calls)."""
     from derive_spec_v2.tracker.watch import watch
+
+    _cfg, json_output, s = _invocation(
+        "tracker watch",
+        config,
+        json_output,
+        home=home,
+        interval=interval,
+        stall_minutes=stall_minutes,
+        once=once,
+        until_done=until_done,
+    )
+    home, interval, stall_minutes = s.home, s.interval, s.stall_minutes
+    once, until_done = bool(s.once), bool(s.until_done)
 
     home_path, config, findings = _tracker_context(home)
     if config is None:
@@ -1302,13 +1603,10 @@ def tracker_watch(
 @app.command()
 def doctor(
     config: Path | None = ConfigOpt,
-    json_output: bool = JsonOpt,
+    json_output: bool | None = JsonOpt,
 ) -> None:
     """Check the environment: python, openspec CLI, runner CLIs, config."""
-    try:
-        cfg = _load_config(config)
-    except (OSError, ValueError) as exc:
-        _setup_error("E_CONFIG", str(exc), as_json=json_output)
+    cfg, json_output, _s = _invocation("doctor", config, json_output)
     findings, report = run_doctor(cfg)
     _emit(
         report,
@@ -1334,19 +1632,23 @@ def run(
         None, "--pattern", "-p", help="slice the estate: glob matched against shard names and file paths"
     ),
     config: Path | None = ConfigOpt,
-    resume: bool = typer.Option(False, "--resume", help="continue an existing run in the output dir"),
+    resume: bool | None = typer.Option(
+        None, "--resume", help="continue an existing run in the output dir (default: run.resume)"
+    ),
     force: bool = typer.Option(
         False,
         "--force",
         help="start over: the existing run's outputs move aside into .derive-spec/previous/<runId>/",
     ),
-    json_output: bool = JsonOpt,
+    json_output: bool | None = JsonOpt,
 ) -> None:
     """The full pipeline: extract → group → propose → report (autonomous)."""
+    cfg, json_output, s = _invocation("run", config, json_output, resume=resume)
+    resume = _resume_with(force, resume, s.resume)
     cfg, src, out, journal, budgets, state, findings, moved = _prepare(
+        cfg=cfg,
         source=source,
         output=output,
-        config_path=config,
         runner=runner,
         model=model,
         target_stack=target_stack,
@@ -1383,17 +1685,19 @@ def extract(
     runner: str | None = RunnerOpt,
     model: str | None = ModelOpt,
     config: Path | None = ConfigOpt,
-    resume: bool = typer.Option(False, "--resume"),
+    resume: bool | None = ResumeOpt,
     force: bool = typer.Option(
         False, "--force", help="start over: the existing run's outputs move aside into .derive-spec/previous/"
     ),
-    json_output: bool = JsonOpt,
+    json_output: bool | None = JsonOpt,
 ) -> None:
     """Stage A alone: Method-A business-rule extraction."""
+    cfg, json_output, s = _invocation("extract", config, json_output, resume=resume)
+    resume = _resume_with(force, resume, s.resume)
     cfg, src, out, journal, budgets, state, findings, moved = _prepare(
+        cfg=cfg,
         source=source,
         output=output,
-        config_path=config,
         runner=runner,
         model=model,
         target_stack=None,
@@ -1441,21 +1745,27 @@ STAGE_FORCE_HELP = (
 
 @app.command()
 def group(
-    output: Path = typer.Argument(..., help="output workspace with analysis/rules_result.json"),
+    output: Path | None = typer.Argument(
+        None, help="output workspace with analysis/rules_result.json" + RUN_DIR_HELP
+    ),
     runner: str | None = RunnerOpt,
     model: str | None = ModelOpt,
     config: Path | None = ConfigOpt,
-    resume: bool = typer.Option(False, "--resume"),
+    resume: bool | None = ResumeOpt,
     force: bool = typer.Option(False, "--force", help=STAGE_FORCE_HELP),
-    json_output: bool = JsonOpt,
+    json_output: bool | None = JsonOpt,
 ) -> None:
     """Stage B alone: bootstrap-first logical grouping."""
+    cfg, json_output, s = _invocation(
+        "group", config, json_output, require=RUN_DIR, output=output, resume=resume
+    )
+    output, resume = Path(s.output), bool(s.resume)
     if force:
-        _refuse_stage_force(Path(output), as_json=json_output)
+        _refuse_stage_force(output, as_json=json_output)
     cfg, _src, out, journal, budgets, state, findings, _moved = _prepare(
+        cfg=cfg,
         source=None,
-        output=Path(output),
-        config_path=config,
+        output=output,
         runner=runner,
         model=model,
         target_stack=None,
@@ -1492,12 +1802,16 @@ def group(
 
 @app.command()
 def propose(
-    output: Path = typer.Argument(..., help="output workspace with analysis/GROUPINGS.json"),
+    output: Path | None = typer.Argument(
+        None, help="output workspace with analysis/GROUPINGS.json" + RUN_DIR_HELP
+    ),
     runner: str | None = RunnerOpt,
     model: str | None = ModelOpt,
-    only: str | None = typer.Option(None, "--only", help="propose only this group slug"),
+    only: str | None = typer.Option(
+        None, "--only", help="propose only this group slug (default: propose.only)"
+    ),
     config: Path | None = ConfigOpt,
-    resume: bool = typer.Option(False, "--resume"),
+    resume: bool | None = ResumeOpt,
     force: bool = typer.Option(False, "--force", help=STAGE_FORCE_HELP),
     redraft: bool = typer.Option(
         False,
@@ -1505,16 +1819,27 @@ def propose(
         help="with --only: discard that group's drafted change and draft it again from the current "
         "dispositions (unchanged calls replay from the journal)",
     ),
-    json_output: bool = JsonOpt,
+    json_output: bool | None = JsonOpt,
 ) -> None:
     """Stage C alone: OpenSpec proposal packages (bootstrap change first)."""
+    cfg, json_output, s = _invocation(
+        "propose", config, json_output, require=RUN_DIR, output=output, only=only, resume=resume
+    )
+    typed_only = only
+    output, only, resume = Path(s.output), s.only, bool(s.resume)
     if force:
-        _refuse_stage_force(Path(output), as_json=json_output)
+        _refuse_stage_force(output, as_json=json_output)
     if redraft:
-        if not only:
+        if not typed_only:  # the change to delete is named on the command line, never by the file (D10)
             _emit(
                 {},
-                [error("E_CONFIG", "--redraft re-drafts one change: pass --only <slug>")],
+                [
+                    error(
+                        "E_CONFIG",
+                        "--redraft re-drafts one change: pass --only <slug> on the command line "
+                        "(a configured propose.only does not count)",
+                    )
+                ],
                 as_json=json_output,
                 exit_code=2,
             )
@@ -1532,9 +1857,9 @@ def propose(
             )
         resume = True
     cfg, _src, out, journal, budgets, state, findings, _moved = _prepare(
+        cfg=cfg,
         source=None,
-        output=Path(output),
-        config_path=config,
+        output=output,
         runner=runner,
         model=model,
         target_stack=None,
@@ -1581,10 +1906,13 @@ def propose(
 
 @app.command()
 def report(
-    output: Path = typer.Argument(..., help="output workspace"),
-    json_output: bool = JsonOpt,
+    output: Path | None = typer.Argument(None, help="output workspace" + RUN_DIR_HELP),
+    config: Path | None = ConfigOpt,
+    json_output: bool | None = JsonOpt,
 ) -> None:
     """Re-render PIPELINE_REPORT.md from the recorded state (findings and call totals included)."""
+    _cfg, json_output, s = _invocation("report", config, json_output, require=RUN_DIR, output=output)
+    output = s.output
     state = _require_state(Path(output), as_json=json_output)
     path = write_report(Path(output), _report_for(Path(output), state))
     _emit({"report": str(path)}, [], as_json=json_output)
@@ -1592,11 +1920,13 @@ def report(
 
 @app.command()
 def status(
-    output: Path = typer.Argument(..., help="output workspace"),
-    json_output: bool = JsonOpt,
+    output: Path | None = typer.Argument(None, help="output workspace" + RUN_DIR_HELP),
+    config: Path | None = ConfigOpt,
+    json_output: bool | None = JsonOpt,
 ) -> None:
     """Stage statuses, change gates, journal stats, and the next command (writes nothing)."""
-    out = Path(output)
+    _cfg, json_output, s = _invocation("status", config, json_output, require=RUN_DIR, output=output)
+    out = Path(s.output)
     state = _require_state(out, as_json=json_output)
     journal = Journal(state_dir(out) / "journal.jsonl")
     catalog = _run_catalog(out)
@@ -1681,17 +2011,18 @@ def _next_command(state: RunStateDoc, out: Path) -> str:
 
 @app.command()
 def resume(
-    output: Path = typer.Argument(..., help="output workspace"),
+    output: Path | None = typer.Argument(None, help="output workspace" + RUN_DIR_HELP),
     runner: str | None = RunnerOpt,
     model: str | None = ModelOpt,
     config: Path | None = ConfigOpt,
-    json_output: bool = JsonOpt,
+    json_output: bool | None = JsonOpt,
 ) -> None:
     """Continue a stopped run from its recorded source, settings, and stage states."""
-    state = _require_state(Path(output), as_json=json_output)
+    _cfg, as_json, s = _invocation("resume", config, json_output, require=RUN_DIR, output=output)
+    state = _require_state(Path(s.output), as_json=as_json)
     run(
         source=Path(state.source),
-        output=Path(output),
+        output=Path(s.output),
         runner=runner,
         model=model,
         target_stack=None,

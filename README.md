@@ -148,10 +148,13 @@ ds2 handoff export <run> --into <target> deliver a finished run into the target 
 ds2 handoff check <run|target>           classify every edit in the target against the run
 ```
 
-Every command except `version` takes `--json`. Exit codes: `0` clean · `1` findings or failed
+Every command except `version` takes `--json` (`--no-json` turns off a config's
+`output.json`) and `--config`, and every run directory argument falls back to the
+config's `output_dir` (see Configuration). Exit codes: `0` clean · `1` findings or failed
 gates (partial results still produced) · `2` setup error (bad source, no shards, missing
-CLI, an unknown runner, a missing or malformed config file, a run that already exists
-without `--resume`, `--force` on a stage command). A setup error writes no run state,
+CLI, an unknown runner, a missing or malformed config file or a key it does not define,
+a run that already exists without `--resume`, `--force` on a stage command, a run
+directory neither the command line nor the config gives). A setup error writes no run state,
 and under `--json` it is a JSON payload on stdout whose `findings` name it (`E_CONFIG`,
 `E_SOURCE_MISSING`, …). `ds2 status` warns `W_CATALOG_FOLDED_CONFIRMED` (still exit 0,
 nothing written) when a catalog extracted before merged duplicates were removed lists a
@@ -1109,11 +1112,94 @@ target:
   architecture: docs/target-architecture.md
 openspec:
   context: "…"          # written into the run's openspec config; every drafting prompt carries it
+# … and one key per command option: run, propose, parity, packet, handoff, tracker,
+# output, sites.file/all (below)
 ```
 
-ds2 reads the nearest `derive-spec.yaml` at or above the current directory, or
-the file `--config` names. See `derive-spec.yaml.example` for every key with its
-explanation. CLI flags override config values.
+Every command except `ds2 version` reads one config file: the one `--config`
+names, else the nearest `derive-spec.yaml` at or above the current directory.
+`derive-spec.yaml.example` lists every key with its default and a one-line
+explanation. A relative path in the file (`source`, `output_dir`,
+`target.architecture`, `tracker.home`, `packet.carry_from`, `handoff.into`) is
+relative to the file's own directory, so the file means the same from a subdirectory
+or through `--config`; a path given on the command line is relative to the working
+directory.
+
+**Precedence.** A flag on the command line wins. Otherwise the file's value applies,
+and otherwise the built-in default. A value in the file behaves exactly as its flag
+would, with the same warnings and refusals. A key you write counts as asked for even
+at its default value: on an existing run, `runner.type`, `runner.model`,
+`extract.module_pattern`, `target.stack` and `target.architecture` from the file
+replace what the run recorded, with `W_CONFIG_CHANGED`, just as `-r`, `-m`,
+`--pattern` and the target flags do. `--no-json` turns off `output.json: true` for
+one call. A typed `--force` wins over the file's `run.resume: true`: the run moves
+aside and starts over. A flag gets the same checks as its key, so
+`--stall-minutes 0` is refused like `tracker.stall_minutes: 0`.
+
+**Unknown keys are refused.** A key the config does not define, such as a misspelled
+`runer:`, stops every command with `E_CONFIG` (exit 2) naming the file and the dotted
+key, before anything is written. A misspelled `runner` would otherwise run on the
+default runner and spend money.
+
+**The key for each option,** beside the keys in the block above:
+
+| Option | Commands | Key |
+|---|---|---|
+| `<source>` | run, extract, tracker init | `source` |
+| `--output`, and the run directory argument | run, extract; every command whose only argument is a run directory | `output_dir` |
+| `--resume` | run, extract, group, propose | `run.resume` |
+| `--only` | propose | `propose.only` |
+| `--interface` | parity prepare | `parity.interface` |
+| `--legacy-database`, `--modern-database` | acts draft, parity prepare | `parity.legacy_database`, `parity.modern_database` |
+| `--group`, `--carry-from` | packet build | `packet.group`, `packet.carry_from` |
+| `--into`, `--tools` | handoff export | `handoff.into`, `handoff.tools` |
+| `--change` | handoff check | `handoff.change` |
+| `--file`, `--all` | sites status | `sites.file`, `sites.all` |
+| `--home` | tracker init, build, health, watch | `tracker.home` |
+| `--stall-minutes` | tracker build, health, watch | `tracker.stall_minutes` |
+| `--interval`, `--once`, `--until-done` | tracker watch | `tracker.interval`, `tracker.once`, `tracker.until_done` |
+| `--json` / `--no-json` | every command | `output.json` |
+
+```yaml
+output_dir: derived-specs/flask
+run: {resume: true}
+tracker: {home: derived-specs/tracker, stall_minutes: 30}
+output: {json: true}
+```
+
+**The run directory from the file.** A command whose only argument is a run
+directory (or a run or its handed-off target) uses `output_dir` when the argument is
+omitted: with the file above, `ds2 status`, `ds2 propose --resume` and
+`ds2 parity status` all work on `derived-specs/flask`. `ds2 tracker init` falls back
+to `source`, and `ds2 handoff export` to `handoff.into` for `--into`. An argument
+given on the command line wins. When neither gives a value, the command exits 2 with
+`E_CONFIG` naming the argument and the key. `packet set` and `sites set` keep their
+run directory required, because required arguments follow it.
+
+**Declarations from the file are applied like flags.** `parity.interface`,
+`parity.legacy_database` and `parity.modern_database` feed the same path as
+`--interface`, `--legacy-database` and `--modern-database`. When the workspace's
+`openspec/config.yaml` declares none, the value is recorded there; the workspace
+config stays the record of what a workspace declares. When the value contradicts the
+workspace's declaration, the command exits 2 with `E_CONFIG` and writes nothing.
+Database URLs never go in a file: they come only from `DS2_PARITY_LEGACY_DB` and
+`DS2_PARITY_MODERN_DB` at run time.
+
+**What stays on the command line.** These arguments have no key, and a key for one
+of them is refused as an unknown key:
+
+| Argument | Why |
+|---|---|
+| `--force` (run, extract, group, propose) | It moves an existing run aside. In a file it would do so on every invocation, and the harm is done before anyone reads a warning. |
+| `--redraft` (propose) | It deletes a drafted change. Same reason. The change it deletes is named by `--only` on the command line; a configured `propose.only` does not count. |
+| `packet set <run> <key> <disposition> --note`, `sites set <run> <selector> <disposition> --note` | Each names one action on one item; a file value would give the same answer to whatever item is next. Their run directory stays required because required arguments follow it. |
+| `--stdin` (acts record, parity record, packet ingest) | A no-op flag: the input is always stdin. |
+| `--config` | It selects the file itself. |
+
+The lists live in code (`cli.CONFIG_KEYS`, `cli.COMMAND_LINE_ONLY`), and a test walks
+every command's options: a new option with neither a key nor a recorded reason fails
+the suite. Environment variables (`DS2_RUNNER_CMD`, the parity URL and database
+variables) and the tracker's `tracker.toml` are not configured through this file.
 
 Every `ds2 propose` writes three keys into the run's `openspec/config.yaml`:
 `schema`, `context` (from `openspec.context`), and `rules` (ds2's per-artifact

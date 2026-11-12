@@ -1,17 +1,34 @@
 # derive-spec v2 configuration — copy to derive-spec.yaml (or pass --config).
-# Every key is optional; CLI flags override these values.
+#
+# Every key is optional, and every key below is shown with its default. A flag on the
+# command line wins over the file, and the file over the default. Every command except
+# `ds2 version` reads this file: the one --config names, else the nearest derive-spec.yaml
+# at or above the working directory. A key not listed here is refused (E_CONFIG, exit 2),
+# so a misspelling never runs on a default. A relative path here is relative to this
+# file's directory; a path on the command line is relative to the working directory.
+#
+# A key you write counts as asked for, even at its default value. On a run that already
+# exists, runner.type, runner.model, extract.module_pattern, target.stack and
+# target.architecture then replace what the run recorded (W_CONFIG_CHANGED). Delete the
+# keys you do not mean to set.
+#
+# These stay on the command line and have no key: --force and --redraft (a file would
+# repeat them on every invocation), the operands and --note of `packet set` and
+# `sites set` (one action on one item), --stdin (the input is always stdin) and --config.
 
-# The legacy repository, used when `ds2 run` / `ds2 extract` name no source.
-#   source: /path/to/legacy-repo
-# Where the run's workspace goes; --output wins. Default:
-# ./derived-specs/<source-name>/
-#   output_dir: derived-specs/my-system
+# The legacy repository: `ds2 run`, `ds2 extract` and `ds2 tracker init` use it when they
+# name no source.
+source: null
+# The run's workspace. `ds2 run` / `ds2 extract` write there (--output wins; default
+# ./derived-specs/<source-name>/), and every command that takes a run directory uses it
+# when the argument is omitted.
+output_dir: null
 
-# The pipeline's AI coding CLI.
+# The pipeline's AI coding CLI (run, extract, group, propose, resume, acts draft).
 runner:
-  # claude | copilot | codex | gemini | custom
+  # claude | copilot | codex | gemini | custom  (-r/--runner)
   type: claude
-  # model override where the CLI supports one (claude, codex, gemini)
+  # model override where the CLI supports one (claude, codex, gemini)  (-m/--model)
   model: null
   # custom runner only: argv prefix. Use "{prompt}" in any element to
   # substitute the prompt as one argument; without it the prompt is piped to
@@ -26,9 +43,9 @@ runner:
   # concurrent runner calls (ordered barriers — results never depend on
   # completion order, so resume stays deterministic)
   max_parallel: 4
-  # repair attempts after a failed execution; 0+retries ≤ 2 (max 3 executions)
+  # repair attempts after a failed execution; 0..2 (max 3 executions)
   retries: 2
-  # per-call timeout
+  # per-call timeout in seconds
   timeout_s: 600
 
 extract:
@@ -42,7 +59,7 @@ extract:
   # earlier; plugin cap: 8
   max_rounds: 2
   # slice the estate: a glob matched against shard names and file paths
-  # (the --pattern flag); empty = the whole estate
+  # (-p/--pattern on `ds2 run`); empty = the whole estate
   module_pattern: ""
 
 acts:
@@ -59,6 +76,10 @@ sites:
   #   - kind: write
   #     glob: "**/*.py"
   #     regex: 'db\.session\.(add|delete)\('
+  # `ds2 sites status`: report only files matching this glob  (--file)
+  file: null
+  # `ds2 sites status`: list every open site, not the first 50  (--all)
+  all: false
 
 budgets:
   # total runner calls for one run; work that does not fit is skipped and
@@ -69,12 +90,14 @@ budgets:
   # refuse estates beyond this many shards — point a module pattern at a slice
   shard_cap: 200
 
-# Makes the FIRST proposal package (setup/scaffolding) concrete.
+# Makes the FIRST proposal package (setup/scaffolding) concrete (`ds2 run`).
 target:
-  stack: "Java 21, Spring Boot 3"
+  # the target stack, e.g. "Java 21, Spring Boot 3"  (--target-stack)
+  stack: null
   # a markdown file with the target architecture, embedded into the
-  # setup/scaffolding package's prompts
-  architecture: docs/target-architecture.md
+  # setup/scaffolding package's prompts, e.g. docs/target-architecture.md
+  # (--target-architecture)
+  architecture: null
 
 # Written into the openspec workspace config; the drafting prompts repeat
 # these as constraints.
@@ -85,3 +108,60 @@ openspec:
     was verified by a second reader. Treat requirements as behavior
     contracts; suspected defects and open questions live in design.md, never
     in SHALL text.
+
+run:
+  # continue the run in the output directory instead of refusing it
+  # (run, extract, group, propose; --resume). --force has no key, and a typed
+  # --force wins over this.
+  resume: false
+
+propose:
+  # `ds2 propose`: draft only this group slug  (--only); --redraft still needs
+  # --only typed on the command line
+  only: null
+
+# The values the matching flags would give. They are applied exactly as the flags:
+# recorded in the workspace's openspec/config.yaml when it declares none, and refused
+# (E_CONFIG, nothing written) when they contradict what it declares.
+parity:
+  # state | http  (`ds2 parity prepare --interface`)
+  interface: null
+  # the database a generated reset may truncate on each side (acts draft and
+  # parity prepare; --legacy-database / --modern-database). The connection URLs
+  # come only from DS2_PARITY_LEGACY_DB / DS2_PARITY_MODERN_DB, never from a file.
+  legacy_database: null
+  modern_database: null
+
+packet:
+  # `ds2 packet build`: limit the packet to one group slug  (--group)
+  group: null
+  # `ds2 packet build`: a prior run of the same legacy code whose answers are
+  # offered back, matched by citation  (--carry-from)
+  carry_from: null
+
+handoff:
+  # `ds2 handoff export`: the target repo  (--into)
+  into: null
+  # `ds2 handoff export`: openspec init tool ids; default from the run's runner  (--tools)
+  tools: null
+  # `ds2 handoff check`: report one port change id only  (--change)
+  change: null
+
+# The tracker commands' options; the estate's features stay in tracker.toml.
+tracker:
+  # the tracker home; null = ./derived-specs/tracker  (--home)
+  home: null
+  # flag a run whose stages are not done and whose newest write is older than
+  # this many minutes (build, health, watch; --stall-minutes)
+  stall_minutes: 15.0
+  # `ds2 tracker watch`: seconds between polls  (--interval)
+  interval: 5.0
+  # `ds2 tracker watch`: one pass, then exit  (--once)
+  once: false
+  # `ds2 tracker watch`: exit once every included run is done or failed  (--until-done)
+  until_done: false
+
+output:
+  # machine-readable output on every command (--json); --no-json turns it off
+  # for one call
+  json: false
