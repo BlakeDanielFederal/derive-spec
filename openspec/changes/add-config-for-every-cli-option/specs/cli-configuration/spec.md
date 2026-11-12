@@ -18,7 +18,7 @@ Every ds2 command except `version` SHALL accept `--config <file>` and, without i
 - **THEN** the settings come from `other.yaml`
 
 ### Requirement: A flag wins over the file, the file over the default
-For every setting, a value given on the command line SHALL win over the config file's value, and the config file's value SHALL win over the built-in default. A value set in the file SHALL behave exactly as if its flag had been given, including the warnings and refusals the flag would cause.
+For every setting, a value given on the command line SHALL win over the config file's value, and the config file's value SHALL win over the built-in default. A value set in the file SHALL behave exactly as if its flag had been given, including the warnings and refusals the flag would cause. A typed `--force` SHALL win over the file's `run.resume`, and a flag's value SHALL be checked by the same rule as its key's value.
 
 #### Scenario: The file sets the stall threshold
 - **WHEN** `derive-spec.yaml` sets `tracker.stall_minutes: 30` and `ds2 tracker build` runs with no flag
@@ -31,6 +31,28 @@ For every setting, a value given on the command line SHALL win over the config f
 #### Scenario: A file value is "asked for" like a flag
 - **WHEN** a resumed run recorded runner `claude` and the file sets `runner.type: codex`
 - **THEN** the run switches to `codex` and reports `W_CONFIG_CHANGED`, as `-r codex` would
+
+#### Scenario: A typed force wins over the file's resume
+- **WHEN** the file sets `run.resume: true` and `ds2 run <src> --force` runs over an existing run
+- **THEN** the existing run moves aside under `.derive-spec/previous/` and a new run starts
+
+#### Scenario: A flag gets the file's rule
+- **WHEN** `ds2 tracker build --stall-minutes 0` runs
+- **THEN** it exits 2 with `E_CONFIG`, as `tracker.stall_minutes: 0` in the file would
+
+### Requirement: A relative path in the file is relative to the file
+A relative path the config file gives SHALL resolve against the directory holding the file, whether the file was discovered or named by `--config`. A path given on the command line SHALL resolve against the working directory.
+
+#### Scenario: A file found from a subdirectory
+- **WHEN** `derive-spec.yaml` sets `output_dir: derived-specs/flask` and `ds2 status` runs in a subdirectory of the file's directory
+- **THEN** it reports on `derived-specs/flask` beside the file
+
+### Requirement: A deleted change is named on the command line
+`ds2 propose --redraft` SHALL delete and re-draft only the change named by `--only` on the command line; a `propose.only` value in the config file SHALL NOT satisfy it.
+
+#### Scenario: Redraft without a typed slug
+- **WHEN** the file sets `propose.only: alpha` and `ds2 propose <run> --redraft` runs without `--only`
+- **THEN** it exits 2 with `E_CONFIG` and deletes nothing
 
 ### Requirement: Every behavior option has a key
 Every option that configures behavior SHALL have a key in the config file: for example `run.resume`, `propose.only`, `parity.interface`, `parity.legacy_database`, `parity.modern_database`, `packet.group`, `packet.carry_from`, `handoff.into`, `handoff.tools`, `handoff.change`, `sites.file`, `sites.all`, `tracker.home`, `tracker.stall_minutes`, `tracker.interval`, `tracker.once`, `tracker.until_done`, and `output.json`, beside the keys that exist today.

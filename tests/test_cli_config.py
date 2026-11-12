@@ -490,6 +490,129 @@ def test_every_recorded_key_and_reason_names_a_real_parameter() -> None:
 
 
 # ---------------------------------------------------------------------------
+# D10: settled at verify (2026-11-11)
+
+
+@pytest.mark.parametrize("command", ["run", "extract"])
+@pytest.mark.parametrize(
+    ("file_resume", "flags", "expected"),
+    [
+        (True, ["--force"], False),  # a typed --force wins over the file's run.resume
+        (True, ["--force", "--resume"], True),  # both typed: the rule they always had
+        (True, [], True),
+        (False, ["--force"], False),
+    ],
+)
+def test_a_typed_force_wins_over_the_files_resume(  # type: ignore[no-untyped-def]
+    tmp_path: Path, monkeypatch, command: str, file_resume: bool, flags: list[str], expected: bool
+) -> None:
+    seen: list[tuple[bool, bool]] = []
+
+    def prepare(*, resume, force, **_kwargs):  # noqa: ANN001, ANN202
+        seen.append((resume, force))
+        raise typer.Exit(0)
+
+    monkeypatch.setattr(cli_module, "_prepare", prepare)
+    config = write_config(tmp_path, {"run": {"resume": file_resume}}, "resume.yaml")
+    result = CliRunner().invoke(app, [command, str(FIXTURE), *flags, "--config", str(config)])
+    assert result.exit_code == 0, result.output
+    assert seen == [(expected, "--force" in flags)]
+
+
+def test_a_typed_force_moves_the_run_aside_despite_the_files_resume(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from test_cli import _extracted
+
+    output = _extracted(tmp_path, monkeypatch)
+    earlier = json.loads((output / ".derive-spec" / "state.json").read_text())["runId"]
+    seen: list[dict] = []
+    _no_stages(monkeypatch, seen)
+    config = write_config(tmp_path, {"run": {"resume": True}}, "resume.yaml")
+    result = CliRunner().invoke(
+        app, ["run", str(FIXTURE), "--output", str(output), "--force", "--config", str(config), "--json"]
+    )
+    assert result.exit_code == 0, result.output
+    moved = output / ".derive-spec" / "previous" / earlier  # run ids are per second: they may repeat
+    assert payload(result)["movedAside"] == str(moved) and (moved / ".derive-spec" / "state.json").is_file()
+    assert seen == [{"resume": False, "runner": "claude"}]
+
+
+def test_redraft_takes_its_change_from_the_command_line_only(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    import derive_spec_v2.propose.pipeline as pipeline
+
+    run = _run(tmp_path)
+    state = run / ".derive-spec" / "state.json"
+    before = state.read_bytes()
+    drafted = SimpleNamespace(findings=[], changes=[], outOfScope=[])
+    monkeypatch.setattr(pipeline, "run_propose", lambda **_kwargs: drafted)
+    monkeypatch.setattr(cli_module, "get_runner", lambda cfg: object())
+    only = write_config(tmp_path, {"propose": {"only": "alpha"}}, "only.yaml")
+    refused = CliRunner().invoke(app, ["propose", str(run), "--redraft", "--config", str(only), "--json"])
+    assert refused.exit_code == 2 and codes(refused) == ["E_CONFIG"]
+    assert "--only <slug> on the command line" in payload(refused)["findings"][0]["message"]
+    assert state.read_bytes() == before  # nothing deleted
+    typed = CliRunner().invoke(
+        app, ["propose", str(run), "--only", "alpha", "--redraft", "--config", str(only), "--json"]
+    )
+    assert typed.exit_code == 0, typed.output
+    changes = [c["changeId"] for c in json.loads(state.read_text())["propose"]["changes"]]
+    assert "derive-alpha" not in changes  # the typed --only re-drafts as before
+
+
+def test_relative_paths_in_the_file_are_relative_to_the_file(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    _run(tmp_path)  # tmp_path/slice-a
+    write_config(tmp_path, {"output_dir": "slice-a"})
+    (tmp_path / "notes").mkdir()
+    monkeypatch.chdir(tmp_path / "notes")
+    found = CliRunner().invoke(app, ["status", "--json"])  # the file is discovered from a subdirectory
+    assert found.exit_code == 0, found.output
+    assert payload(found)["runId"] == "run-slice-a"
+
+    (tmp_path / "conf").mkdir()
+    write_config(tmp_path / "conf", {"output_dir": "../slice-a"}, "flask.yaml")
+    elsewhere = CliRunner().invoke(app, ["status", "--config", "../conf/flask.yaml", "--json"])
+    assert elsewhere.exit_code == 0, elsewhere.output
+    assert payload(elsewhere)["runId"] == "run-slice-a"
+    flag = CliRunner().invoke(app, ["status", "slice-a", "--json"])  # a flag stays cwd-relative
+    assert flag.exit_code == 2, flag.output
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["tracker", "build", "--stall-minutes", "0"],
+        ["tracker", "health", "--stall-minutes", "-3"],
+        ["tracker", "watch", "--once", "--interval", "0"],
+    ],
+)
+def test_a_flag_gets_the_files_range_rule(tmp_path: Path, argv: list[str]) -> None:
+    home = _tracker_home(tmp_path)
+    result = CliRunner().invoke(app, [*argv, "--home", str(home), "--json"])
+    assert result.exit_code == 2, result.output
+    assert codes(result) == ["E_CONFIG"]
+    assert "must be greater than 0" in payload(result)["findings"][0]["message"]
+
+
+def test_the_file_contradicting_the_workspace_in_acts_draft_writes_nothing(
+    tmp_path: Path, monkeypatch
+) -> None:  # type: ignore[no-untyped-def]
+    from test_acts_draft import make_acts_run
+
+    run = make_acts_run(tmp_path, 1, declared=True)  # declares parity.legacyDatabase: legacy_db
+    before = config_path(run).read_bytes()
+    config = write_config(tmp_path, {"parity": {"legacy_database": "other_db"}}, "db.yaml")
+
+    def no_runner(cfg):  # noqa: ANN001, ANN202
+        raise AssertionError("a refused draft builds no runner")
+
+    monkeypatch.setattr(cli_module, "get_runner", no_runner)
+    result = CliRunner().invoke(app, ["acts", "draft", str(run), "--config", str(config), "--json"])
+    assert result.exit_code == 2, result.output
+    assert codes(result) == ["E_CONFIG"]
+    assert config_path(run).read_bytes() == before
+    assert not (run / "analysis" / "acts.json").exists()
+
+
+# ---------------------------------------------------------------------------
 # D8: the example file lists every key
 
 

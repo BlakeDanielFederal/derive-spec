@@ -26,6 +26,14 @@
 - [x] 4.3 README: the configuration section lists every key by command group, the precedence rule, the run-directory fallback, declarations applied like flags, the command-line-only list with reasons, and the unknown-key refusal; verify every documented example runs against a stub run.
 - [x] 4.4 Green gate: `uv run pytest -q && uv run pytest -q -m openspec tests/test_e2e_stub.py && uv run ruff check && openspec validate add-config-for-every-cli-option --strict`.
 
+## 5. Settled at verify (D10)
+
+- [x] 5.1 `ds2 run|extract --force` without a typed `--resume` starts over even when the file sets `run.resume: true` (`cli._resume_with`); verify the force/resume matrix for both commands and a real move-aside.
+- [x] 5.2 `ds2 propose --redraft` needs `--only` typed on the command line; verify a file's `propose.only` alone exits 2 and deletes nothing, and a typed `--only` re-drafts.
+- [x] 5.3 Anchor relative path keys (`config.PATH_KEYS`) at the config file's directory in `load_config`; verify discovery from a subdirectory, `--config` from elsewhere, a flag staying cwd-relative, and `PATH_KEYS` equal to the config's path fields.
+- [x] 5.4 Check `--stall-minutes` and `--interval` by their keys' rule (`config.POSITIVE_KEYS`); verify `0` and a negative value exit 2 with `E_CONFIG`. Add the missing test for a contradiction from the file in `acts draft`.
+- [x] 5.5 README, `derive-spec.yaml.example`, the delta spec and design D10 describe the four rules; green gate: `uv run pytest -q && uv run pytest -q -m openspec tests/test_e2e_stub.py && uv run ruff check && openspec validate add-config-for-every-cli-option --strict`.
+
 ## Workflow follow-up
 
 - Verify, then archive and check `openspec validate --specs --strict`.

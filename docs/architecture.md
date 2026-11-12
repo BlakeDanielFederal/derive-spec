@@ -758,11 +758,16 @@ adding a recorded run's own values (D12, D27). Every config model is
 arguments with no key and why; `tests/test_cli_config.py` walks the typer tree and fails
 on an option that is in neither list. A run records only its run settings
 (`Config.recorded()`), so its state is what it was before the command sections existed.
+Settled at verify (D10):
+- `load_config` anchors a relative path key (`config.PATH_KEYS`) at the file's directory; a flag's path stays relative to the working directory.
+- A typed `--force` wins over the file's `run.resume` (`cli._resume_with`).
+- `--redraft` needs `--only` typed on the command line.
+- `--stall-minutes` and `--interval` get their keys' "greater than 0" rule (`config.POSITIVE_KEYS`).
 
 ```mermaid
 flowchart TD
     CMD["ds2 &lt;command&gt; [run dir] [flags]"] --> FIND{"--config given?"}
-    FIND -- yes --> LOAD["load_config(file)"]
+    FIND -- yes --> LOAD["load_config(file)<br/>relative paths anchored at the file's dir"]
     FIND -- no --> NEAR["nearest derive-spec.yaml<br/>at or above the cwd, else defaults"] --> LOAD
     LOAD -- "not YAML · wrong shape · unknown key" --> E2["E_CONFIG, exit 2<br/>file + dotted key, nothing written"]
     LOAD --> SET["settings(command, flags, cfg)<br/>flag › file › default, per CONFIG_KEYS"]

@@ -4,8 +4,8 @@
 # command line wins over the file, and the file over the default. Every command except
 # `ds2 version` reads this file: the one --config names, else the nearest derive-spec.yaml
 # at or above the working directory. A key not listed here is refused (E_CONFIG, exit 2),
-# so a misspelling never runs on a default. Relative paths resolve against the working
-# directory.
+# so a misspelling never runs on a default. A relative path here is relative to this
+# file's directory; a path on the command line is relative to the working directory.
 #
 # A key you write counts as asked for, even at its default value. On a run that already
 # exists, runner.type, runner.model, extract.module_pattern, target.stack and
@@ -111,11 +111,13 @@ openspec:
 
 run:
   # continue the run in the output directory instead of refusing it
-  # (run, extract, group, propose; --resume). --force has no key.
+  # (run, extract, group, propose; --resume). --force has no key, and a typed
+  # --force wins over this.
   resume: false
 
 propose:
-  # `ds2 propose`: draft only this group slug  (--only)
+  # `ds2 propose`: draft only this group slug  (--only); --redraft still needs
+  # --only typed on the command line
   only: null
 
 # The values the matching flags would give. They are applied exactly as the flags:

@@ -21,7 +21,15 @@ import typer
 
 from derive_spec_v2 import __version__
 from derive_spec_v2.budgets import Budgets
-from derive_spec_v2.config import Config, RunnerType, config_value, find_config, load_config
+from derive_spec_v2.config import (
+    POSITIVE_KEYS,
+    POSITIVE_MESSAGE,
+    Config,
+    RunnerType,
+    config_value,
+    find_config,
+    load_config,
+)
 from derive_spec_v2.doctor import run_doctor
 from derive_spec_v2.findings import Finding, error, render_findings, warning
 from derive_spec_v2.models.grouping import GroupingsFile
@@ -235,6 +243,11 @@ def _invocation(
     except (OSError, ValueError) as exc:
         _setup_error("E_CONFIG", str(exc), as_json=bool(json_flag))
     as_json = bool(settings(command, {"json_output": json_flag}, cfg)["json_output"])
+    for name, value in flags.items():  # a flag gets the rule its key has in the file (D10)
+        if value is not None and config_key(command, name) in POSITIVE_KEYS and value <= 0:
+            _setup_error(
+                "E_CONFIG", f"--{name.replace('_', '-')} {POSITIVE_MESSAGE} (got {value})", as_json=as_json
+            )
     values = settings(command, flags, cfg)
     for name, shown in (require or {}).items():
         if values[name] is None:
@@ -245,6 +258,13 @@ def _invocation(
                 as_json=as_json,
             )
     return cfg, as_json, SimpleNamespace(**values)
+
+
+def _resume_with(force: bool, typed: bool | None, resolved: object) -> bool:
+    """`run`/`extract`: a typed --force wins over the file's run.resume (D10) — the file can
+    never cancel a start-over typed on the command line. --resume typed beside --force keeps
+    the rule it always had (resume)."""
+    return bool(typed) if force else bool(resolved)
 
 
 def _default_output(source: Path) -> Path:
@@ -1624,7 +1644,7 @@ def run(
 ) -> None:
     """The full pipeline: extract → group → propose → report (autonomous)."""
     cfg, json_output, s = _invocation("run", config, json_output, resume=resume)
-    resume = bool(s.resume)
+    resume = _resume_with(force, resume, s.resume)
     cfg, src, out, journal, budgets, state, findings, moved = _prepare(
         cfg=cfg,
         source=source,
@@ -1673,7 +1693,7 @@ def extract(
 ) -> None:
     """Stage A alone: Method-A business-rule extraction."""
     cfg, json_output, s = _invocation("extract", config, json_output, resume=resume)
-    resume = bool(s.resume)
+    resume = _resume_with(force, resume, s.resume)
     cfg, src, out, journal, budgets, state, findings, moved = _prepare(
         cfg=cfg,
         source=source,
@@ -1805,14 +1825,21 @@ def propose(
     cfg, json_output, s = _invocation(
         "propose", config, json_output, require=RUN_DIR, output=output, only=only, resume=resume
     )
+    typed_only = only
     output, only, resume = Path(s.output), s.only, bool(s.resume)
     if force:
         _refuse_stage_force(output, as_json=json_output)
     if redraft:
-        if not only:
+        if not typed_only:  # the change to delete is named on the command line, never by the file (D10)
             _emit(
                 {},
-                [error("E_CONFIG", "--redraft re-drafts one change: pass --only <slug>")],
+                [
+                    error(
+                        "E_CONFIG",
+                        "--redraft re-drafts one change: pass --only <slug> on the command line "
+                        "(a configured propose.only does not count)",
+                    )
+                ],
                 as_json=json_output,
                 exit_code=2,
             )

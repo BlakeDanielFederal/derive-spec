@@ -106,6 +106,19 @@ Rejected: a warning (`W_CONFIG_UNKNOWN_KEY`) — a misspelled `runner` today sil
 - Commands that took a required run directory still accept it; omitting it now falls back instead of failing.
 - Run state, journal keys, prompts and the workspace config format are unchanged.
 
+### D10 — Settled at verify (2026-11-11)
+
+An independent review of the applied change found these. The user settled them:
+
+- **A typed `--force` wins over the file's `run.resume`.** Without the rule, `run: {resume: true}` (the README's own example) made `ds2 run <src> --force` resume silently: nothing moved aside, and no flag could get `--force` back. Now `--force` without a typed `--resume` starts over. Typing both keeps today's rule (resume). `cli._resume_with` holds the rule for `run` and `extract`; `group` and `propose` refuse `--force` anyway.
+- **`--redraft` takes its change only from a typed `--only`.** A configured `propose.only` armed the deletion with no slug typed. The change to delete is the subject of one action, which is the D6 reason for a value to stay on the command line. A plain `ds2 propose` still uses `propose.only`.
+- **A relative path in the file is relative to the file's directory.** Discovery walks up from the working directory, so a cwd-relative `output_dir` broke from any subdirectory. `config.PATH_KEYS` (`source`, `output_dir`, `target.architecture`, `tracker.home`, `packet.carry_from`, `handoff.into`) are anchored by `load_config`, and a test keeps the list equal to the config's path-typed fields. `sites.file` is a glob over repo-relative paths, not a filesystem path. A path on the command line stays cwd-relative. The only `derive-spec.yaml` on this machine (a v1 file in tsca-api-openspec-pilot) is refused anyway, so no existing file changes meaning.
+- **A flag gets its key's rule.** `tracker.stall_minutes` and `tracker.interval` must be greater than 0 in the file (task 1.2), but the flags took any number, and `--interval -3` would have crashed in `time.sleep`. `config.POSITIVE_KEYS` now checks both, the flags in `_invocation`, as `E_CONFIG` exit 2.
+- **No `--no-*` forms beyond `--no-json`** (the user's choice). A file that sets `run.resume`, `tracker.once`, `tracker.until_done` or `sites.all` to true is turned off by editing the file.
+- **Left as they are:**
+  - A contradiction from the file still names the flag (`--legacy-database x contradicts …`), with the value and the workspace file it contradicts.
+  - A copied example still "asks for" `runner.*` and `target.*` at their defaults on a resumed run. The example's header says to delete the keys you do not mean to set.
+
 ## Risks / Trade-offs
 
 - [A shared `derive-spec.yaml` above several run directories points every command at one `output_dir`] → an explicit argument still wins; the README says to keep one file per run, or to pass the run directory.
@@ -123,3 +136,4 @@ None. Settled by the user on 2026-11-11:
 
 - `--json` gains a `--no-json` form (D2). This was the one open question.
 - The user confirmed three decisions as written: unknown keys are refused, not warned (D7); `--force` and `--redraft` stay command-line only (D6); and `run.resume` keeps its key (D2, Risks).
+- The four questions verify raised were settled the same day (D10).

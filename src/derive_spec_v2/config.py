@@ -198,8 +198,13 @@ class TrackerCommandsConfig(_Strict):
     @classmethod
     def _positive(cls, value: float) -> float:
         if value <= 0:
-            raise ValueError("must be greater than 0")
+            raise ValueError(POSITIVE_MESSAGE)
         return value
+
+
+# the keys whose value must be greater than 0, in the file and on the command line (D10)
+POSITIVE_KEYS = frozenset({"tracker.stall_minutes", "tracker.interval"})
+POSITIVE_MESSAGE = "must be greater than 0"
 
 
 class OutputConfig(_Strict):
@@ -289,9 +294,38 @@ def load_config(path: Path) -> Config:
     if not isinstance(data, dict):
         raise ValueError(f"{path}: config must be a YAML mapping")
     try:
-        return Config.model_validate(data)
+        cfg = Config.model_validate(data)
     except ValidationError as exc:
         raise ValueError(f"{path}: {_describe(exc)}") from exc
+    _anchor(cfg, path.parent)
+    return cfg
+
+
+# the keys that name a filesystem path; a relative one in the file is relative to the file
+# (D10), while a flag's stays relative to the working directory. `sites.file` is a glob over
+# repo-relative paths, not one of them.
+PATH_KEYS = (
+    "source",
+    "output_dir",
+    "target.architecture",
+    "tracker.home",
+    "packet.carry_from",
+    "handoff.into",
+)
+
+
+def _anchor(cfg: Config, base: Path) -> None:
+    """Make each relative path the file sets relative to the file's directory, so a file
+    found from a subdirectory (or named by --config elsewhere) means what it says."""
+    for key in PATH_KEYS:
+        *sections, leaf = key.split(".")
+        owner: BaseModel = cfg
+        for section in sections:
+            owner = getattr(owner, section)
+        value = getattr(owner, leaf)
+        if value is not None:
+            value = value.expanduser()
+            setattr(owner, leaf, value if value.is_absolute() else base.absolute() / value)
 
 
 def find_config(start: Path) -> Path | None:

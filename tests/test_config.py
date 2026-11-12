@@ -140,9 +140,10 @@ output: {json: true}
     )
     assert cfg.run.resume and cfg.propose.only == "user-accounts"
     assert (cfg.parity.interface, cfg.parity.legacy_database) == ("http", "conduit_legacy")
-    assert cfg.packet.carry_from == Path("../run-3") and cfg.handoff.into == Path("../go-target")
+    # relative paths are relative to the file (D10)
+    assert cfg.packet.carry_from == tmp_path / "../run-3" and cfg.handoff.into == tmp_path / "../go-target"
     assert (cfg.sites.file, cfg.sites.all) == ("app/**", True)
-    assert cfg.tracker.home == Path("estates/flask/tracker") and cfg.tracker.stall_minutes == 30
+    assert cfg.tracker.home == tmp_path / "estates/flask/tracker" and cfg.tracker.stall_minutes == 30
     assert cfg.output.json_ is True
 
 
@@ -182,3 +183,55 @@ def test_a_run_records_only_its_run_settings() -> None:
     recorded = json.loads(cfg.recorded())
     assert set(recorded) == {"runner", "extract", "acts", "sites", "budgets", "target", "openspec"}
     assert set(recorded["sites"]) == {"patterns"}
+
+
+def _path_fields(model: type = Config, prefix: str = "") -> set[str]:
+    import typing
+
+    from pydantic import BaseModel
+
+    found: set[str] = set()
+    for name, field in model.model_fields.items():
+        key = prefix + (field.alias or name)
+        annotation = field.annotation
+        if isinstance(annotation, type) and issubclass(annotation, BaseModel):
+            found |= _path_fields(annotation, key + ".")
+        elif annotation is Path or Path in typing.get_args(annotation):
+            found.add(key)
+    return found
+
+
+def test_the_path_keys_are_every_path_the_config_holds() -> None:
+    from derive_spec_v2.config import PATH_KEYS
+
+    assert _path_fields() == set(PATH_KEYS)  # a new path key is anchored too (D10)
+
+
+def test_a_relative_path_in_the_file_is_relative_to_the_file(tmp_path: Path) -> None:
+    import yaml
+
+    conf = tmp_path / "conf"
+    conf.mkdir()
+    path = conf / "derive-spec.yaml"
+    data = {
+        "source": "../legacy",
+        "output_dir": "/abs/out",
+        "target": {"architecture": "~/arch.md"},
+        "tracker": {"home": "estate/tracker"},
+        "packet": {"carry_from": "../prior"},
+        "handoff": {"into": "../target"},
+        "sites": {"file": "app/*.py"},  # a glob over repo-relative paths: left as written
+    }
+    path.write_text(yaml.safe_dump(data), encoding="utf-8")
+    cfg = load_config(path)
+    assert cfg.source is not None and cfg.source.resolve() == (tmp_path / "legacy").resolve()
+    assert cfg.output_dir == Path("/abs/out")
+    assert cfg.target.architecture == Path.home() / "arch.md"
+    assert cfg.tracker.home == conf / "estate" / "tracker"
+    assert (
+        cfg.packet.carry_from is not None
+        and cfg.packet.carry_from.resolve() == (tmp_path / "prior").resolve()
+    )
+    assert cfg.handoff.into is not None and cfg.handoff.into.resolve() == (tmp_path / "target").resolve()
+    assert cfg.sites.file == "app/*.py"
+    assert {"source", "output_dir"} <= cfg.model_fields_set  # still asked for (D1)
