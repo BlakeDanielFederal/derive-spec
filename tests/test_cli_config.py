@@ -70,7 +70,8 @@ def codes(result) -> list[str]:  # noqa: ANN001
 
 def test_the_tree_is_the_one_the_design_counted() -> None:
     paths = [path for path, _command in commands()]
-    assert len(paths) == 28 and "version" in paths  # 27 configurable commands + version
+    # 27 configurable commands + version (add-config-for-every-cli-option), + packet items (add-ds2-skills)
+    assert len(paths) == 29 and "version" in paths and "packet items" in paths
 
 
 # ---------------------------------------------------------------------------

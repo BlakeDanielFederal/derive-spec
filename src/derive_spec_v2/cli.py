@@ -131,6 +131,7 @@ _RUN_DIR_COMMANDS = (
     "sites build",
     "sites status",
     "packet build",
+    "packet items",
     "packet ingest",
     "packet status",
 )
@@ -158,8 +159,8 @@ CONFIG_KEYS: dict[tuple[str, str], str] = {
     **{
         (command, "modern_database"): "parity.modern_database" for command in ("parity prepare", "acts draft")
     },
-    ("packet build", "group"): "packet.group",
-    ("packet build", "carry_from"): "packet.carry_from",
+    **{(command, "group"): "packet.group" for command in ("packet build", "packet items")},
+    **{(command, "carry_from"): "packet.carry_from" for command in ("packet build", "packet items")},
     ("handoff export", "into"): "handoff.into",
     ("handoff export", "tools"): "handoff.tools",
     ("handoff check", "change"): "handoff.change",
@@ -1312,6 +1313,66 @@ def packet_build(
         }
     all_findings = carry_findings + findings
     _emit(payload, all_findings, as_json=json_output, exit_code=1 if all_findings else 0)
+
+
+@packet_app.command("items")
+def packet_items_command(
+    output: Path | None = typer.Argument(None, help="run output directory" + RUN_DIR_HELP),
+    group: str | None = typer.Option(None, "--group", help="limit the items to one group slug"),
+    carry_from: Path | None = typer.Option(
+        None,
+        "--carry-from",
+        help="a prior run of the same legacy code: offer its answers back, matched by citation",
+    ),
+    config: Path | None = ConfigOpt,
+    json_output: bool | None = JsonOpt,
+) -> None:
+    """The packet's questions as data (what `packet build` would list); writes no packet."""
+    from derive_spec_v2.models.carry import CarryPlan, write_carry
+    from derive_spec_v2.packet import packet_items
+    from derive_spec_v2.packet.carry import after_propose_findings, build_carry
+
+    _cfg, json_output, s = _invocation(
+        "packet items",
+        config,
+        json_output,
+        require=RUN_DIR,
+        output=output,
+        group=group,
+        carry_from=carry_from,
+    )
+    output, group, carry_from = Path(s.output), s.group, s.carry_from
+
+    carry_findings: list[Finding] = []
+    plan: CarryPlan | None = None
+    if carry_from is not None:
+        plan, carry_findings = build_carry(Path(carry_from).expanduser(), output)
+        if plan is None:
+            _emit({"output": str(output)}, carry_findings, as_json=json_output, exit_code=2)
+            return
+    payload, findings = packet_items(output, group, plan)
+    if payload is None:
+        _emit({"output": str(output)}, carry_findings + findings, as_json=json_output, exit_code=2)
+        return
+    if plan is not None:  # the match table is the product of --carry-from, as with packet build
+        write_carry(output, plan)
+        carry_findings += after_propose_findings(output, {i.ruleId for i in plan.items if i.answers()})
+    all_findings = carry_findings + findings
+    if json_output:
+        _emit(payload, all_findings, as_json=True, exit_code=1 if all_findings else 0)
+        return
+    lines = [f"{payload['counts']['items']} item(s) in {payload['scope']}:"]
+    for item in payload["items"]:
+        answer = item["disposition"]["disposition"] if item["disposition"] else "unanswered"
+        lines.append(f"  {item['key']} [{item['group']}] {item['name']} — {answer}")
+        lines.extend(f"      {label}" for label in item["labels"])
+        if item["evidence"] and item["evidence"].get("legacy"):
+            lines.append(f"      legacy check: {item['evidence']['legacy']}")
+    lines.append(f"{payload['counts']['clean']} clean rule(s) share each group's bulk question.")
+    if all_findings:
+        lines += ["", render_findings(all_findings)]
+    typer.echo("\n".join(lines))
+    raise typer.Exit(1 if all_findings else 0)
 
 
 @packet_app.command("ingest")

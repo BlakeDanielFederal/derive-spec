@@ -8,6 +8,7 @@ is tamper-evident by construction — ingest trusts only what markers delimit.
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -194,13 +195,23 @@ def _bulk_block(slug: str, clean: list[RuleCard]) -> str:
     )
 
 
-def build_packet(
-    output_dir: Path, group_slug: str | None = None, plan: CarryPlan | None = None
-) -> tuple[str | None, list[Finding]]:
-    """The generated packet for a run (all groups, or one). Requires GROUPINGS.json.
-    Rules needing a call, rules carrying a prior run's answers (``plan``, by default
-    the stored ``carry.json``), and rules already answered are listed on their own;
-    the rest share the bulk question. Reads only."""
+@dataclass
+class _Selection:
+    """What a packet shows, per group: the rules listed on their own (needing a
+    call, carrying a prior run's answers, or already answered) and the clean rest.
+    ``packet build`` renders it; ``packet items`` reports it as data."""
+
+    catalog: RuleCatalog
+    answers: dict[str, DispositionEntry]
+    plan: CarryPlan | None
+    carried: dict[str, CarryItem]
+    groups: list[tuple[Any, list[RuleCard], list[RuleCard], list[RuleCard]]]  # group, rules, listed, clean
+    calls: set[str]
+
+
+def _select(
+    output_dir: Path, group_slug: str | None, plan: CarryPlan | None
+) -> tuple[_Selection | None, list[Finding]]:
     try:
         catalog = load_catalog(output_dir)
         groupings = GroupingsFile.model_validate_json(
@@ -227,6 +238,29 @@ def build_packet(
             ]
 
     by_id = {rule.ruleId: rule for rule in catalog.confirmed}
+    selected = []
+    calls: set[str] = set()
+    for group in groups:
+        rules = [by_id[rid] for rid in group.ruleIds if rid in by_id]
+        needing = [r for r in rules if needs_call(r, catalog.coverage, set(carried))]
+        calls.update(r.ruleId or "" for r in needing)
+        listed = [r for r in rules if r in needing or (r.ruleId or "") in answers]
+        clean = [r for r in rules if r not in listed]
+        selected.append((group, rules, listed, clean))
+    return _Selection(catalog, answers, plan, carried, selected, calls), []
+
+
+def build_packet(
+    output_dir: Path, group_slug: str | None = None, plan: CarryPlan | None = None
+) -> tuple[str | None, list[Finding]]:
+    """The generated packet for a run (all groups, or one). Requires GROUPINGS.json.
+    Rules needing a call, rules carrying a prior run's answers (``plan``, by default
+    the stored ``carry.json``), and rules already answered are listed on their own;
+    the rest share the bulk question. Reads only."""
+    selection, findings = _select(output_dir, group_slug, plan)
+    if selection is None:
+        return None, findings
+    catalog, answers, plan, carried = selection.catalog, selection.answers, selection.plan, selection.carried
     scope = group_slug or "all groups"
     lines = [
         _HEADER_BEGIN,
@@ -241,11 +275,7 @@ def build_packet(
         "",
     ]
     flagged_total = 0
-    for group in groups:
-        rules = [by_id[rid] for rid in group.ruleIds if rid in by_id]
-        calls = [r for r in rules if needs_call(r, catalog.coverage, set(carried))]
-        listed = [r for r in rules if r in calls or (r.ruleId or "") in answers]
-        clean = [r for r in rules if r not in listed]
+    for group, rules, listed, clean in selection.groups:
         lines += [
             f"## Group: {_safe(group.name)} ({_safe(group.slug)}) — capability `{_safe(group.capability)}`",
             "",
@@ -266,7 +296,7 @@ def build_packet(
                 ),
                 "",
             ]
-            if rule in calls:
+            if (rule.ruleId or "") in selection.calls:
                 flagged_total += 1
         if clean:
             lines += [_bulk_block(group.slug, clean), ""]
@@ -277,6 +307,121 @@ def build_packet(
         "",
     ]
     return "\n".join(lines), []
+
+
+# ---------------------------------------------------------------------------
+# packet items (the packet's questions as data, for a skill to ask one by one)
+
+
+def _carried_data(item: CarryItem | None, plan: CarryPlan | None) -> dict[str, Any] | None:
+    if item is None or plan is None:
+        return None
+    agreed, _note = prefill(item)
+    return {
+        "from": plan.fromRun,
+        "fromRunId": plan.fromRunId,
+        "agree": bool(agreed),
+        "disposition": agreed or None,
+        "sources": [
+            {
+                "key": source.key,
+                "name": source.name,
+                "disposition": source.disposition,
+                "note": source.note,
+                "judgment": source.judgment,
+                "citation": source.citation,
+                "overlap": source.overlap,
+            }
+            for source in item.sources
+        ],
+    }
+
+
+def _evidence_by_key(output_dir: Path) -> tuple[dict[str, dict[str, Any]], list[Finding]]:
+    """Each rule's current legacy evidence, by kind. Read only when the run has an
+    acts or evidence store, so a run without one is never reconciled; an unreadable
+    store comes back as its finding, never as "no evidence"."""
+    from derive_spec_v2.acts.evidence import has_stores, load_context, rule_evidence
+
+    if not has_stores(output_dir):
+        return {}, []
+    ctx, findings = load_context(output_dir)
+    if ctx is None:
+        return {}, findings
+    try:
+        rows = rule_evidence(ctx)
+    except UnreadableStoreError as exc:
+        return {}, [exc.finding]
+    out: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        if not row.results and not row.stale:
+            continue
+        evidence: dict[str, Any] = {"act": row.act}
+        for kind in ("legacy", "coverage", "mutation"):
+            evidence[kind] = row.result(kind)
+        evidence["reasons"] = {kind: record.reason for kind, record in row.results.items() if record.reason}
+        evidence["stale"] = list(row.stale)
+        out[row.key] = evidence
+    return out, []
+
+
+def packet_items(
+    output_dir: Path, group_slug: str | None = None, plan: CarryPlan | None = None
+) -> tuple[dict[str, Any] | None, list[Finding]]:
+    """The items ``packet build`` would list on their own, as data, and the clean
+    rules each group's bulk question covers. Same selection and refusals as
+    ``build_packet``; reads only."""
+    selection, findings = _select(output_dir, group_slug, plan)
+    if selection is None:
+        return None, findings
+    evidence, evidence_findings = _evidence_by_key(output_dir)
+    if any(f.level == "error" for f in evidence_findings):
+        return None, evidence_findings
+    catalog, plan = selection.catalog, selection.plan
+    items: list[dict[str, Any]] = []
+    clean: dict[str, list[str]] = {}
+    for group, _rules, listed, rest in selection.groups:
+        for rule in listed:
+            key = rule.ruleId or ""
+            item = selection.carried.get(key)
+            from_run = plan.fromRunId if plan and item else None
+            answer = selection.answers.get(key)
+            items.append(
+                {
+                    "key": key,
+                    "group": group.slug,
+                    "name": rule.name,
+                    "category": rule.category,
+                    "priority": rule.priority,
+                    "confidence": rule.confidence,
+                    "source": rule.source,
+                    "given": rule.given,
+                    "when": rule.when,
+                    "then": rule.then,
+                    "labels": labels_for(rule, catalog.coverage, from_run),
+                    "needsCall": key in selection.calls,
+                    "disposition": (
+                        {"disposition": answer.disposition, "note": answer.note} if answer else None
+                    ),
+                    "carried": _carried_data(item, plan if item else None),
+                    "evidence": evidence.get(key),
+                }
+            )
+        clean[group.slug] = [rule.ruleId or "" for rule in rest]
+    payload = {
+        "output": str(output_dir),
+        "system": catalog.system,
+        "scope": group_slug or "all groups",
+        "items": items,
+        "clean": clean,
+        "counts": {
+            "items": len(items),
+            "needCall": sum(1 for item in items if item["needsCall"]),
+            "answered": sum(1 for item in items if item["disposition"]),
+            "clean": sum(len(ids) for ids in clean.values()),
+        },
+    }
+    return payload, evidence_findings
 
 
 # ---------------------------------------------------------------------------

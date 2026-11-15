@@ -70,7 +70,7 @@ selection (`needs_call`, group scoping, `plan` from `--carry-from`) and `labels_
 emits per item `key, group, name, given, when, then, labels, disposition, carried[],
 evidence` and `clean` per group; refusals identical to `packet build`. `evidence` is the
 rule's current legacy evidence by kind (`legacy`: holds | contradicts | unchecked |
-broken, `coverage`, `mutant`) or null — read only when the run has an acts or evidence
+broken, `coverage`, `mutation`, with the reasons and any stale kinds) or null — read only when the run has an acts or evidence
 store (`acts.evidence.has_stores`), so a run without one is never reconciled. With
 `--carry-from` it writes `carry.json` exactly as `packet build` does (the plan is the
 product; the packet file is not). Options read `packet.group` / `packet.carry_from`,
