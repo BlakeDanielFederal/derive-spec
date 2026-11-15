@@ -226,6 +226,28 @@ the hand-off as a coverage gap. `W_SITES_UNINVENTORIED` offers `sites.patterns` 
   installer warns when `<dir>/.derive-spec/state.json` exists ("this is a run; skills
   belong in the workspace above") and still obeys an explicit `--into`.
 
+## Settled with the user
+
+2026-11-15, before the revision: the chain ends at handoff; every answer comes before
+drafting (D10); stage skills only, no front door (D11); the legacy-check skill runs the
+harness itself after a confirmation naming the database (D12).
+
+2026-11-15, after the revision, each as drafted:
+- A contradicted rule that is wrong is recorded `not-sure` with what legacy did as the
+  note (D12), not `change` or `skip`.
+- A site called a missed rule stays open as a reported gap; no sliced re-run is offered
+  (D16).
+- `--coverage` and `--mutants` are offered after `--legacy-only`, each a separate
+  confirmed run (D12).
+- The harness command is pre-approved in `ds2-legacy-check`'s allowed tools; the
+  skill's confirmation is the one gate (D5).
+- `ds2-draft` reports what is still unanswered and asks; it neither refuses nor drafts
+  silently (D10).
+- Drafting and redrafting stay one skill (D15).
+- `packet items` carries each rule's legacy evidence (D4).
+- `ds2-setup` writes `derive-spec.yaml` itself after showing it (D13, D14).
+- `--into` gets a `skills.into` key rather than a command-line-only reason (D2).
+
 ## Compatibility
 
 Additive: new commands, a new config section (`skills.into`, left out of
