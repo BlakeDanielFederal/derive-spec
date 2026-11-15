@@ -37,14 +37,16 @@ SKILL_NAMES = CHAIN + COMPANIONS
 SKILLS_SUBDIR = Path(".claude") / "skills"
 RECORD_FILENAME = "skills.json"
 
-# D5: every skill may call the CLI and read; a few may do one thing more, and only those
+# D5: every skill may call the CLI and read; a few may do one thing more, and only those.
+# Claude Code checks the Write tool against Edit(path) rules (a Write(path) rule never
+# matches), so one Edit rule covers creating and changing a file.
 BASE_TOOLS = ("Bash(ds2:*)", "Bash(uv run ds2:*)", "Read")
-_CONFIG_WRITE = ("Write(**/derive-spec.yaml)", "Edit(**/derive-spec.yaml)")
+_CONFIG_WRITE = ("Edit(**/derive-spec.yaml)",)
 _HARNESS = (
     "Bash(python .derive-spec/parity/harness.py:*)",
     "Bash(python3 .derive-spec/parity/harness.py:*)",
 )
-_ADAPTERS = ("Write(**/.derive-spec/parity/adapters/**)", "Edit(**/.derive-spec/parity/adapters/**)")
+_ADAPTERS = ("Edit(**/.derive-spec/parity/adapters/**)",)
 EXTRA_TOOLS: dict[str, tuple[str, ...]] = {
     "ds2-setup": _CONFIG_WRITE,
     "ds2-sites": ("Edit(**/derive-spec.yaml)",),

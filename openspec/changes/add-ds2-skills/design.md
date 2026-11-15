@@ -89,10 +89,14 @@ is the base `Bash(ds2:*), Bash(uv run ds2:*), Read` plus, from one table in
 
 | skill | extra tools |
 |---|---|
-| `ds2-setup` | `Write(**/derive-spec.yaml)`, `Edit(**/derive-spec.yaml)` |
+| `ds2-setup` | `Edit(**/derive-spec.yaml)` |
 | `ds2-sites` | `Edit(**/derive-spec.yaml)` (only `sites.patterns`) |
 | `ds2-legacy-check` | `Bash(python .derive-spec/parity/harness.py:*)`, `Bash(python3 .derive-spec/parity/harness.py:*)` |
-| `ds2-adapters` | `Write(**/.derive-spec/parity/adapters/**)`, `Edit(**/.derive-spec/parity/adapters/**)` |
+| `ds2-adapters` | `Edit(**/.derive-spec/parity/adapters/**)` |
+
+Claude Code checks the Write tool against `Edit(path)` rules; a `Write(path)` rule never
+matches, so one `Edit` rule covers creating and changing a file (found while applying,
+from the Claude Code permissions documentation).
 
 Rejected: `Bash(*)` or `Bash(python:*)` (a skill that can run anything cannot be
 trusted to "orchestrate, not write"); one tool set for all skills (would hand every
@@ -215,10 +219,15 @@ the hand-off as a coverage gap. `W_SITES_UNINVENTORIED` offers `sites.patterns` 
   database other than the declared one; the skill names that database in its
   confirmation; `--mutants` works only on the copy under `DS2_PARITY_LEGACY_SRC` and
   restores it with a sha256 check.
-- **Harness permission patterns depend on the working directory.** The pre-approved
-  pattern matches only a run from the run directory; from anywhere else Claude Code
-  asks, which is a second gate rather than a failure. The dogfood task checks the
-  pattern.
+- **Harness permission patterns depend on the working directory, and last one turn.**
+  The pre-approved pattern matches the command as the skill writes it, run from the run
+  directory (a `cd` into a folder inside the workspace does not prompt, and each part of
+  the pipe is checked on its own: `ds2 acts record` is covered by `Bash(ds2:*)`). A
+  skill's `allowed-tools` applies only during the turn that invoked it and clears at the
+  operator's next typed message, so a harness run in a later turn asks again — a second
+  gate rather than a failure (popup answers stay within the turn). Checked against the
+  Claude Code skills and permissions documentation while applying; live pre-approval
+  could not be observed from the applying session, which ran in auto mode.
 - **Popup fatigue on a large estate.** 40 flagged rules is 10 popups. Mitigation:
   `--group` scoping is the first step the review offers; carried agreements are
   pre-answered as `keep`-by-agreement only when the user says so (never silently).

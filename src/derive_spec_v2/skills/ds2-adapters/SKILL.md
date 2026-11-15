@@ -1,7 +1,7 @@
 ---
 name: ds2-adapters
 description: Fill in the parity harness's adapter files for a ds2 run — the seams the operator owns (act overrides for hand or wrong acts, the database reset, state reads, coverage tracing, the mutant reload). Called from the legacy check and prepare. Use when the user says "write the act override", "fill in the adapters", "set up coverage tracing", or "write the reload adapter".
-allowed-tools: Bash(ds2:*), Bash(uv run ds2:*), Read, Write(**/.derive-spec/parity/adapters/**), Edit(**/.derive-spec/parity/adapters/**)
+allowed-tools: Bash(ds2:*), Bash(uv run ds2:*), Read, Edit(**/.derive-spec/parity/adapters/**)
 license: Apache-2.0
 compatibility: Requires the ds2 CLI (uv run ds2) and, for draft/prepare/handoff, openspec 1.15.0+.
 metadata:

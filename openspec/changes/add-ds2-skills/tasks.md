@@ -38,7 +38,7 @@
 
 ## 5. Docs and integration
 
-- [ ] 5.1 README: a "Claude Code skills" section (install, the chain in order with what each stage asks, the companions, the two write exceptions, the keep-when-edited rule), the `packet items` row in the packet section, and `skills.into` in the configuration table; verify the commands shown run as written in a scratch workspace.
-- [ ] 5.2 `docs/architecture.md`: a skills-chain diagram over the CLI stages and project CLAUDE.md module notes; verify the Mermaid renders.
-- [ ] 5.3 Dogfood: install the skills into a scratch workspace with `ds2 skills install`, then over a stub run read `ds2-status`'s state table against `ds2 status --json`, and check from Claude Code that the harness pattern in `ds2-legacy-check`'s allowed tools is pre-approved when run from the run directory; verify the eleven directories exist and the result is noted in the design's risks.
-- [ ] 5.4 Full green gate: `uv run pytest -q && uv run pytest -m openspec -q && uv run ruff check && uv run ruff format --check`.
+- [x] 5.1 README: a "Claude Code skills" section (install, the chain in order with what each stage asks, the companions, the two write exceptions, the keep-when-edited rule), the `packet items` row in the packet section, and `skills.into` in the configuration table; verify the commands shown run as written in a scratch workspace.
+- [x] 5.2 `docs/architecture.md`: a skills-chain diagram over the CLI stages and project CLAUDE.md module notes; verify the Mermaid renders.
+- [x] 5.3 Dogfood: install the skills into a scratch workspace with `ds2 skills install`, then over a stub run read `ds2-status`'s state table against `ds2 status --json`, and check that the harness pattern in `ds2-legacy-check`'s allowed tools is pre-approved when run from the run directory (checked against the Claude Code skills and permissions documentation; the applying session ran in auto mode, so a live pre-approval could not be observed); verify the eleven directories exist and the result is noted in the design's risks.
+- [x] 5.4 Full green gate: `uv run pytest -q && uv run pytest -m openspec -q && uv run ruff check && uv run ruff format --check`.

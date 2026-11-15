@@ -1,7 +1,7 @@
 ---
 name: ds2-setup
 description: Set up derive-spec v2 (ds2) for a legacy repository — check the environment, write a derive-spec.yaml holding only the settings the operator picks, and confirm the runner and openspec are ready. Use when the user says "set up derive-spec for this repo", "configure ds2", "check my ds2 setup", or "start deriving specs from this code".
-allowed-tools: Bash(ds2:*), Bash(uv run ds2:*), Read, Write(**/derive-spec.yaml), Edit(**/derive-spec.yaml)
+allowed-tools: Bash(ds2:*), Bash(uv run ds2:*), Read, Edit(**/derive-spec.yaml)
 license: Apache-2.0
 compatibility: Requires the ds2 CLI (uv run ds2) and, for draft/prepare/handoff, openspec 1.15.0+.
 metadata:

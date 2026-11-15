@@ -34,7 +34,9 @@ run's state and names the stage skill that continues it. It only reads.
    | done | failed), `changes[]` (id, status), `progress` (a live extraction's phase and
    counts), `costByTemplate` (calls, repairs, replays and `costUsd` per template, with
    its `phase`), `acts` and `sites` (present only when the run has them), `next` (the
-   runnable next ds2 command), and the findings.
+   runnable next ds2 command), and the findings. `next` knows only the three pipeline
+   stages: right after grouping it suggests `ds2 propose`, while the chain puts the
+   sites, the legacy check and the packet first. The table in step 4 decides.
 2. `ds2 report <run>` for the full picture: extraction counts and gaps, groups, the gate
    table, out-of-scope groups, decision sites, legacy evidence, budgets.
 3. Explain the findings grouped by code, in plain words (each code's meaning is in

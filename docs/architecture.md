@@ -221,16 +221,22 @@ flowchart LR
     LR --> DA["add-drafted-acts-and-extraction-guards<br/>change 13 — APPLIED & ARCHIVED<br/>drafted-acts + legacy-evidence + decision-site-inventory (new) · parity-harness, target-handoff, run-report, extraction-tracker, tracker-inventory, legacy-port-schema, implementation-order (merged deltas) · acts as data with input cases · legacy-only check · coverage and mutation guards · decision sites · the port loop checks legacy first"]
     DA --> DR["add-database-reset-and-act-checks<br/>change 14 — APPLIED & ARCHIVED (branch add-database-reset-and-act-checks)<br/>database-reset (new) · drafted-acts + legacy-evidence (merged deltas) · drafted table list · generated PostgreSQL align.py guarded by a declared database · read_db optional for --legacy-only · reference checks at draft time"]
     DR --> CF["add-config-for-every-cli-option<br/>ARCHIVED 2026-11-11 (branch add-config-for-every-cli-option, verify fixes D10)<br/>cli-configuration (new main spec) · run-lifecycle (merged) · a derive-spec.yaml key for every behavior option · --config on every command · --json/--no-json · run directory from output_dir · unknown keys refused · completeness test"]
-    CF -.-> SK["add-ds2-skills<br/>PROPOSED 2026-11-09, REVISED 2026-11-15 (branch add-ds2-skills, not applied)<br/>operator-skills (new) · disposition-packets (delta) · eleven SKILL.md as package data following the pipeline setup → handoff · ds2 skills install/list · ds2 packet items with legacy evidence"]
+    CF --> SK["add-ds2-skills<br/>APPLIED 2026-11-15 (branch add-ds2-skills; proposed 2026-11-09, revised 2026-11-15)<br/>operator-skills (new) · disposition-packets (delta) · eleven SKILL.md as package data following the pipeline setup → handoff · ds2 skills install/list · ds2 packet items with legacy evidence"]
 ```
 
-### Planned: the skill chain (add-ds2-skills, not applied)
+### The skill chain (add-ds2-skills, applied on its branch)
 
-Eleven Claude Code skills over the CLI, shipped as package data and installed with
-`ds2 skills install`. The eight chain skills each name the next; every question a
-person answers comes before `propose`, so the answers shape the first draft. Skills
-call `ds2` (and, for the legacy check, the run's harness); they write nothing
-themselves except adapter files and `derive-spec.yaml` (design D13).
+Eleven Claude Code skills over the CLI, shipped as package data
+(`src/derive_spec_v2/skills/<name>/SKILL.md`) and installed with `ds2 skills install`,
+which keeps a hash record in `<dir>/.derive-spec/skills.json` so an untouched copy
+upgrades and an edited one is kept (`W_SKILLS_KEPT`). The eight chain skills each name
+the next; every question a person answers comes before `propose`, so the answers shape
+the first draft. `ds2 packet items` gives the review skill the packet's questions as
+data, each with its legacy evidence. Skills call `ds2` (and, for the legacy check, the
+run's harness); they write nothing themselves except adapter files and
+`derive-spec.yaml` (design D13). `tests/test_skills.py` lints every skill against the
+real command tree and finding registry, and checks the chain is unbroken. `ds2 status`'s
+`next` knows only the three stages; `ds2-status` maps a run to its skill instead.
 
 ```mermaid
 flowchart LR
