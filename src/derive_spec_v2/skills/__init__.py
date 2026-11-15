@@ -16,7 +16,7 @@ from importlib.resources import files
 from pathlib import Path
 
 from derive_spec_v2 import __version__
-from derive_spec_v2.findings import Finding, warning
+from derive_spec_v2.findings import Finding, error, warning
 from derive_spec_v2.state import STATE_DIRNAME, STATE_FILENAME
 from derive_spec_v2.textio import sha256_hex, write_bytes_atomic, write_text_atomic
 
@@ -77,20 +77,45 @@ def record_path(into: Path) -> Path:
     return into / STATE_DIRNAME / RECORD_FILENAME
 
 
+class UnreadableRecord(Exception):
+    """``skills.json`` exists but cannot be read as a record: reported, never read as
+    empty (an empty record would blame every installed copy as edited)."""
+
+    def __init__(self, path: Path, reason: str) -> None:
+        super().__init__(f"{path}: {reason}")
+        self.path = path
+        self.finding = error(
+            "E_CONFIG",
+            f"{path} is not a readable skills record ({reason}); move it aside and install again",
+            where=str(path),
+        )
+
+
 def load_record(into: Path) -> dict[str, str]:
-    """The hashes the last install wrote, by workspace-relative path. A missing or
-    unreadable record reads as none: each copy is then compared with the shipped text
-    only, so an edited copy is still never replaced."""
-    try:
-        data = json.loads(record_path(into).read_text(encoding="utf-8"))
-        written = data.get("written", {})
-    except (OSError, ValueError, AttributeError):
+    """The hashes the last install wrote, by workspace-relative path; {} when there is no
+    record. Raises ``UnreadableRecord`` for a record that exists but cannot be read."""
+    path = record_path(into)
+    if not path.exists():
         return {}
-    return {str(k): str(v) for k, v in written.items()} if isinstance(written, dict) else {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise UnreadableRecord(path, getattr(exc, "strerror", None) or str(exc)) from exc
+    written = data.get("written") if isinstance(data, dict) else None
+    if not isinstance(written, dict):
+        raise UnreadableRecord(path, "no `written` table")
+    return {str(k): str(v) for k, v in written.items()}
+
+
+_NOT_A_FILE = "not-a-file"
 
 
 def _sha(path: Path) -> str | None:
-    return sha256_hex(path.read_bytes()) if path.is_file() else None
+    """The file's sha256; None when nothing is there; ``_NOT_A_FILE`` for a directory or
+    anything else that is not a regular file."""
+    if path.is_file():
+        return sha256_hex(path.read_bytes())
+    return _NOT_A_FILE if path.exists() or path.is_symlink() else None
 
 
 def is_run_dir(path: Path) -> bool:
@@ -114,13 +139,30 @@ class InstallOutcome:
             "record": str(record_path(self.into)),
         }
 
+    @property
+    def exit_code(self) -> int:
+        if any(f.level == "error" for f in self.findings):
+            return 2
+        return 1 if self.findings else 0
+
 
 def install(into: Path) -> InstallOutcome:
     """Write every shipped skill under ``<into>/.claude/skills/`` (D2): an absent file is
     written; a file equal to the record (or, with no record, to the shipped text) is
     replaced when the shipped text differs; any other file was edited and is kept
-    (``W_SKILLS_KEPT``). The record holds what ds2 last wrote for every file it owns."""
+    (``W_SKILLS_KEPT``). The record holds what ds2 last wrote for every file it owns, and
+    is written even when one file fails, so what was written is never mistaken for an edit.
+    A missing directory, an unreadable record, or a file that cannot be written is an
+    ``E_CONFIG`` (exit 2), reported per file; nothing is written for an unreadable record."""
     outcome = InstallOutcome(into=into)
+    if not into.is_dir():
+        outcome.findings.append(error("E_CONFIG", f"{into} is not a directory", where=str(into)))
+        return outcome
+    try:
+        record = load_record(into)
+    except UnreadableRecord as exc:
+        outcome.findings.append(exc.finding)
+        return outcome
     if is_run_dir(into):
         outcome.findings.append(
             warning(
@@ -129,43 +171,61 @@ def install(into: Path) -> InstallOutcome:
                 where=str(into),
             )
         )
-    record = load_record(into)
     new_record: dict[str, str] = {}
     for name, data in bundle().items():
         rel = skill_rel(name)
         path = into / rel
         shipped = sha256_hex(data)
-        current = _sha(path)
-        baseline = record.get(rel, shipped)
-        if current == shipped:
-            outcome.unchanged.append(rel)
-            new_record[rel] = shipped
-        elif current is None or current == baseline:
-            write_bytes_atomic(path, data)
-            outcome.written.append(rel)
-            new_record[rel] = shipped
-        else:
-            outcome.kept.append(rel)
-            outcome.findings.append(
-                warning(
-                    "W_SKILLS_KEPT",
-                    f"{rel} was edited after it was installed; it is kept as it is",
-                    element=name,
-                    where=str(path),
+        try:
+            current = _sha(path)
+            baseline = record.get(rel, shipped)
+            if current == shipped:
+                outcome.unchanged.append(rel)
+                new_record[rel] = shipped
+            elif current == _NOT_A_FILE:
+                raise IsADirectoryError(f"{rel} is not a regular file")
+            elif current is None or current == baseline:
+                write_bytes_atomic(path, data)
+                outcome.written.append(rel)
+                new_record[rel] = shipped
+            else:
+                outcome.kept.append(rel)
+                outcome.findings.append(
+                    warning(
+                        "W_SKILLS_KEPT",
+                        f"{rel} was edited after it was installed; it is kept as it is",
+                        element=name,
+                        where=str(path),
+                    )
                 )
-            )
+                if rel in record:
+                    new_record[rel] = record[rel]
+        except OSError as exc:
             if rel in record:
                 new_record[rel] = record[rel]
+            reason = exc.strerror or str(exc)
+            outcome.findings.append(
+                error("E_CONFIG", f"{rel} could not be written: {reason}", element=name, where=str(path))
+            )
     if new_record != record or not record_path(into).is_file():
         at = datetime.now(UTC).isoformat(timespec="seconds")
         document = {"written": new_record, "at": at, "version": __version__}
-        write_text_atomic(record_path(into), json.dumps(document, indent=1, sort_keys=True) + "\n")
+        try:
+            write_text_atomic(record_path(into), json.dumps(document, indent=1, sort_keys=True) + "\n")
+        except OSError as exc:
+            outcome.findings.append(
+                error(
+                    "E_CONFIG",
+                    f"the skills record could not be written: {exc.strerror or exc}",
+                    where=str(record_path(into)),
+                )
+            )
     return outcome
 
 
 def inventory(into: Path) -> dict[str, str | None]:
     """Each shipped skill's state under ``into`` (D3), or None for every skill when the
-    workspace has no ``.claude/skills/``. Writes nothing."""
+    workspace has no ``.claude/skills/``. Writes nothing. Raises ``UnreadableRecord``."""
     if not (into / SKILLS_SUBDIR).is_dir():
         return dict.fromkeys(SKILL_NAMES)
     record = load_record(into)
@@ -181,7 +241,7 @@ def inventory(into: Path) -> dict[str, str | None]:
         elif rel in record and current == record[rel]:
             states[name] = "outdated"
         else:
-            states[name] = "edited"
+            states[name] = "edited"  # anything else at the path, a directory included, is not ds2's
     return states
 
 

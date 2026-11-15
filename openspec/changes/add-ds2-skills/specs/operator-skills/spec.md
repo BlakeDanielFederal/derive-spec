@@ -39,6 +39,10 @@ The eight chain skills SHALL hand off in this order: `ds2-setup`, `ds2-extract`,
 - **WHEN** `ds2-draft` starts over a run with 3 open sites and 2 unanswered packet items
 - **THEN** its text has it name both counts and ask before the `ds2 propose` call
 
+#### Scenario: An outage during extraction
+- **WHEN** `ds2 extract` stops with `E_RUNNER_UNAVAILABLE`
+- **THEN** `ds2-extract`'s text has it continue that stage with `ds2 extract <source> --output <run> --resume`, never `ds2 resume`, which would go on to draft
+
 ### Requirement: Skills name only real commands and codes
 Every shipped skill SHALL reference only `ds2` commands, subcommands and flags that the installed CLI's help tree defines and only finding codes ds2 registers, and SHALL not mention `--force`, `handoff export` or `harness.py` in a paragraph without a confirmation word (`confirm`, `ask`, `popup`).
 
@@ -113,7 +117,7 @@ For each rule whose current legacy evidence is `contradicts`, `ds2-legacy-check`
 
 #### Scenario: Legacy does what the rule does not say
 - **WHEN** RULE-014 contradicts and the operator answers that the rule is wrong
-- **THEN** the skill runs `ds2 packet set <run> RULE-014 not-sure --note "<what legacy did>"` and `ds2 packet status` shows the answer
+- **THEN** the skill runs `ds2 packet set <run> RULE-014 not-sure --note "<what legacy did>"` and RULE-014's item in `ds2 packet items` carries that answer
 
 ### Requirement: Sites are triaged file by file
 `ds2-sites` SHALL build the inventory with `ds2 sites build`, ask about open sites grouped by file, record a site, range or whole file the operator calls not a rule with `ds2 sites set … not-a-rule --note`, and list the sites left open as coverage gaps in its hand-off.

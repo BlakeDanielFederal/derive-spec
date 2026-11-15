@@ -88,7 +88,7 @@ and their install through `handoff export` — in the target, openspec's own app
 and the legacy-port schema's per-key instructions carry the work; a front-door skill; a
 Claude Code plugin/marketplace listing; any change to what the pipeline writes, journals
 or costs; a new way to add a rule extraction missed (an open site stays a reported gap).
-Design decisions D1–D16.
+Design decisions D1–D17.
 
 ## Capabilities
 
@@ -99,7 +99,8 @@ Design decisions D1–D16.
 
 ### Modified Capabilities
 - `disposition-packets`: a read-only `packet items` command exposing the packet's
-  items, with their legacy evidence, as JSON.
+  items, with their legacy evidence, as JSON; and a rule whose current legacy evidence
+  contradicts it needs a call, with its own label (settled at verify, D17).
 
 ## Impact
 

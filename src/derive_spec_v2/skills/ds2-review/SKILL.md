@@ -42,11 +42,14 @@ open question, `keep` (the default for every unflagged rule) drafts it as extrac
    whether to carry its answers; the first call then adds `--carry-from <sibling>`.
 2. `ds2 packet items <run> --json` (with `--group <slug>` when the operator wants one
    group at a time — offer it when more than 16 items need a call). Read `items[]`:
-   `key`, `group`, `name`, `given`/`when`/`then`, `labels` (why a person is needed),
+   `key`, `group`, `name`, `given`/`when`/`then`, `labels` (why a person is needed —
+   "legacy contradicts this rule" when the legacy check failed on it),
    `disposition` (an answer already recorded), `carried` (a prior run's answers and
    whether they `agree`), `evidence` (the legacy check: `legacy` holds | contradicts |
    unchecked | broken, plus `coverage` and `mutation`). `clean` lists, per group, the
-   rules nobody flagged; they stay `keep` unless the operator asks otherwise.
+   rules nobody flagged; they stay `keep` unless the operator asks otherwise. If `scope`
+   is not `all groups` without a `--group` from you, `packet.group` in
+   `derive-spec.yaml` narrows every read: say so.
 3. Ask, group by group, up to four items per popup. Each question shows the rule's name,
    Given/When/Then, its labels, carried answers, and its evidence; the options are keep,
    change, skip and not-sure. An item the legacy check already answered shows that

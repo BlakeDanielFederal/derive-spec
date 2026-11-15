@@ -196,3 +196,54 @@ def test_the_human_output_lists_each_item(tmp_path: Path) -> None:
     assert result.exit_code == 0, result.output
     assert "RULE-002 [payroll] Defect rule — unanswered" in result.output
     assert "1 clean rule(s)" in result.output
+
+
+# -- settled at verify (D17): a contradicted rule needs a call even when nothing else flagged it
+
+
+def test_a_contradicted_clean_rule_needs_a_call(tmp_path: Path) -> None:
+    run = grouped_acts_run(tmp_path)  # RULE-003 is High-confidence, clean
+    code, payload = cli("packet", "items", str(run))
+    assert payload["clean"] == {"all": ["RULE-003"]}
+
+    record(run, entry(run, "RULE-003", result="contradicts", reason="legacy answered 422"))
+    code, payload = cli("packet", "items", str(run))
+    assert code == 0, payload
+    item = {i["key"]: i for i in payload["items"]}["RULE-003"]
+    assert item["needsCall"] is True
+    assert item["labels"] == ["legacy contradicts this rule: legacy answered 422"]
+    assert item["evidence"]["legacy"] == "contradicts" and item["disposition"] is None
+    assert payload["clean"] == {"all": []}
+
+    packet, _ = build_packet(run)
+    assert packet is not None and "<!-- ds2:item:RULE-003 begin -->" in packet
+    assert flag_lines(packet, "RULE-003") == ["legacy contradicts this rule: legacy answered 422"]
+    code, status = cli("packet", "status", str(run))
+    assert status["totalCallsNeeded"] == 3 and status["totalDecided"] == 0
+
+    record(run, entry(run, "RULE-003", result="holds"))  # the newest evidence decides
+    code, payload = cli("packet", "items", str(run))
+    assert payload["clean"] == {"all": ["RULE-003"]}
+
+
+def test_a_contradiction_reaches_the_drafting_warning(tmp_path: Path) -> None:
+    from derive_spec_v2.packet import contradicted_keys, needs_call
+
+    run = grouped_acts_run(tmp_path)
+    record(run, entry(run, "RULE-003", result="contradicts", reason="422"))
+    contradicted, findings = contradicted_keys(run)
+    assert contradicted == {"RULE-003": "422"} and findings == []
+    catalog = json.loads((run / "analysis" / "rules_result.json").read_text())
+    from derive_spec_v2.models.rules import RuleCatalog
+
+    rules = {r.ruleId: r for r in RuleCatalog.model_validate(catalog).confirmed}
+    assert needs_call(rules["RULE-003"], None, set(), contradicted)
+    assert not needs_call(rules["RULE-003"], None, set())  # without the evidence it is clean
+
+
+def test_an_unreadable_evidence_store_refuses_every_packet_command(tmp_path: Path) -> None:
+    run = grouped_acts_run(tmp_path)
+    evidence_path(run).write_text("{not json")
+    for command in ("build", "items", "status"):
+        code, payload = cli("packet", command, str(run))
+        assert code == 2 and payload["findings"][0]["code"] == "E_CONFIG", command

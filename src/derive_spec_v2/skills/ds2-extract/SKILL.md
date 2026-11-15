@@ -25,7 +25,10 @@ before the proposals are drafted.
 
 - Call ds2 as `ds2` (or `uv run ds2` in the ds2 checkout) with `--json`; exit 0
   continue, 1 show the findings and ask, 2 stop and report the setup error.
-- Never run `ds2 propose` or `ds2 run` here: drafting waits for the review stages.
+- Never run `ds2 propose`, `ds2 run` or `ds2 resume` here: drafting waits for the review
+  stages, and `ds2 resume` (which the CLI's own messages suggest after an outage)
+  continues every remaining stage, drafting included. Continue the stage that stopped
+  instead.
 - Every change to the run goes through a ds2 command.
 
 ## Preconditions
@@ -39,10 +42,13 @@ before the proposals are drafted.
    `output_dir` is set). Exit 2 with no state means a new run. Otherwise read `stages`:
    - `extract` and `group` both `done`: this stage is finished — hand off.
    - anything else: the run continues with `--resume`.
-2. Name the price. Look for a sibling run (another directory beside this run's with a
-   `.derive-spec/state.json`) and run `ds2 status <sibling> --json`; sum `costUsd` over
-   its `costByTemplate` entries whose `phase` is `extract` or `group`. State the runner,
-   the model and that sum (or "no comparable run") and ask before going on.
+2. Name the price. The runner and model: `runner` and `model` in this run's
+   `ds2 status --json`, or for a new run `runner.type` / `runner.model` in
+   `derive-spec.yaml` (default claude and the CLI's own model). Look for a sibling run
+   (another directory beside this run's with a `.derive-spec/state.json`) and run
+   `ds2 status <sibling> --json`; sum `costUsd` over its `costByTemplate` entries whose
+   `phase` is `extract` or `group`. State the runner, the model and that sum (or "no
+   comparable run") and ask before going on.
 3. Extract: `ds2 extract <source> --json` for a new run, or
    `ds2 extract <source> --output <run> --resume --json` to continue. The run directory
    defaults to `./derived-specs/<source-name>/` or `output_dir`.
@@ -61,23 +67,21 @@ handed-off run refuses it (`E_HANDOFF_FROZEN`).
 
 | Code | Meaning | Do |
 |---|---|---|
-| `E_RUNNER_UNAVAILABLE`, `E_RUNNER_TIMEOUT` | the runner stopped answering (rate limit, outage); nothing was lost | wait, then `ds2 resume <run> --json` — it replays every finished call for free |
-| `E_RUNNER_FAILED` | the runner could not start | fix the runner (`ds2-setup`), then resume |
-| `E_NO_SHARDS`, `E_SHARD_CAP`, `E_TOO_BROAD`, `E_SOURCE_MISSING` | the source is wrong or too large | fix `source` or set `extract.module_pattern` with `ds2-setup` |
+| `E_RUNNER_UNAVAILABLE`, `E_RUNNER_TIMEOUT` | the runner stopped answering (rate limit, outage); nothing was lost | wait, then ask and continue the stage that stopped — `ds2 extract <source> --output <run> --resume --json` or `ds2 group <run> --resume --json` — which replays every finished call for free; not `ds2 resume`, which would also draft |
+| `E_RUNNER_FAILED` | the runner could not start | fix the runner (`ds2-setup`), then continue the stage as above |
+| `E_NO_SHARDS`, `E_SHARD_CAP`, `E_SOURCE_MISSING` | the source is wrong, empty or too large | fix `source` or set `extract.module_pattern` with `ds2-setup` |
 | `W_BUDGET_TRUNCATED` | a budget stopped some work; it is reported as gaps, never dropped silently | say which budget; raising it and resuming finishes the work |
 | `W_SOURCE_CHANGED` | the legacy tree changed since the run started | warn: citations may drift; ask whether to continue |
-| `E_EXTRACT_PARTIAL` | the catalog is a checkpoint of an unfinished extraction | resume the extraction |
+| `E_EXTRACT_PARTIAL` | the catalog is a checkpoint of an unfinished extraction | continue it: `ds2 extract <source> --output <run> --resume --json` |
 | `W_CATALOG_FOLDED_CONFIRMED` | merged rules are still listed as confirmed (an older run) | mention it; nothing to do |
 | `W_PANEL_REKEYED` | the P0 panel's calls were re-keyed by a newer ds2 | one-time cost on resume; nothing to do |
-| `W_P0_UNJUDGED`, `W_UNVERIFIED_RULES` | some rules were not fully judged | the packet flags them for the operator (`ds2-review`) |
-| `W_INJECTION_FLAGS` | the legacy source holds instruction-shaped text | it was fenced and reported, never followed; mention the files |
 | `W_GROUP_FALLBACK` | the grouping reply was repaired mechanically | groups are valid; mention it |
 | `E_GROUP_PARTITION` | grouping could not produce a valid partition | stop; report it — drafting is refused until grouping passes |
 
 ## Pause points
 
-- Before `ds2 extract`, `ds2 group` and `ds2 resume`: runner, model, the comparable
-  cost, and a yes.
+- Before `ds2 extract` and `ds2 group`, a first run or a continuation: runner, model,
+  the comparable cost, and a yes.
 - Before `--force`: a popup naming what moves aside.
 
 ## Hand-off

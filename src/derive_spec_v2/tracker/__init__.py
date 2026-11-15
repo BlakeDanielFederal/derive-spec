@@ -29,7 +29,7 @@ from derive_spec_v2.models.handoff import is_handed_off
 from derive_spec_v2.models.parity import latest_verdicts, load_parity
 from derive_spec_v2.models.rules import RuleCatalog, folded_still_confirmed
 from derive_spec_v2.models.state import RunStateDoc
-from derive_spec_v2.packet import needs_call
+from derive_spec_v2.packet import contradicted_keys, needs_call
 from derive_spec_v2.reconcile import (
     KeyResult,
     Reconciliation,
@@ -613,8 +613,11 @@ def join_run(items: list[TrackerItem], run: TrackerRun, health: list[Finding], a
             "none of its answers are joined",
         )
     carried = carried_rule_ids(run.directory)  # read once: rules carrying a prior run's answers
+    # a current legacy contradiction is a call too; an unreadable evidence store is reported
+    # by the evidence join, so here it only leaves those rules uncounted
+    contradicted = contradicted_keys(run.directory)[0] if catalog is not None and not catalog.partial else {}
     flagged_rules = (
-        [rule for rule in catalog.confirmed if needs_call(rule, catalog.coverage, carried)]
+        [rule for rule in catalog.confirmed if needs_call(rule, catalog.coverage, carried, contradicted)]
         if catalog is not None and not catalog.partial
         else []
     )

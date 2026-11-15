@@ -37,8 +37,9 @@ order to implement in, setup/scaffolding first.
 
 1. The interface. Read `<run>/openspec/config.yaml`:
    - `parity.interface` declared: use it, pass no flag.
-   - none declared and the run has drafted acts (`ds2 acts status <run> --json` lists
-     rules): ds2 picks `http`; pass no flag.
+   - none declared and the run has an acts store (`ds2 status <run> --json` has an
+     `acts` block — `ds2 acts status` lists every rule even without one, so it cannot
+     tell): ds2 picks `http`; pass no flag.
    - none declared and no acts: ask in a popup — `state` (compare database state after
      each action) or `http` (compare HTTP responses, and state when read) — and pass
      `--interface <choice>`.

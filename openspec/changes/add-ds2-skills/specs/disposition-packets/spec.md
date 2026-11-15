@@ -20,3 +20,28 @@
 #### Scenario: Options from the config file
 - **WHEN** `derive-spec.yaml` sets `output_dir: runs/flask` and `packet.group: auth` and `ds2 packet items --json` runs with no arguments
 - **THEN** the items of group `auth` in `runs/flask` are reported, exactly as `ds2 packet items runs/flask --group auth --json` reports them
+
+## MODIFIED Requirements
+
+### Requirement: Item selection and labels are deterministic
+Every packet label SHALL come from recorded state, inventing no calls: a `suspectedDefect` → "possible legacy bug: keep or fix"; below-High confidence → "confirm as described" with the SME question; a P0 in `coverage.p0Unjudged` → "the P0 panel did not judge this rule"; a current legacy `contradicts` → "legacy contradicts this rule" with its reason; carried answers or judgments → "carried from run <run-id>". Every other unanswered rule SHALL enter only through its group's bulk question.
+
+#### Scenario: Clean rules appear only in the bulk question
+- **WHEN** a group's five rules are all High-confidence with no defects, SME questions, or unjudged P0s, and none carries anything from a prior run
+- **THEN** the packet lists none of them individually and shows one bulk question naming all five ids
+
+#### Scenario: A rule carries two labels
+- **WHEN** a P0 rule has both a suspected defect and an unjudged panel flag
+- **THEN** its packet item lists both labels
+
+#### Scenario: A carried clean rule is listed on its own
+- **WHEN** a clean High-confidence rule matches a prior run's answered rule
+- **THEN** it is listed individually with the label "carried from run <run-id>" and left out of its group's bulk question
+
+#### Scenario: A contradicted clean rule is listed on its own
+- **WHEN** the legacy check's newest evidence for a clean High-confidence rule is `contradicts` with the reason "legacy answered 422"
+- **THEN** `packet build` and `packet items` list it individually with the label "legacy contradicts this rule: legacy answered 422", `packet status` counts it as a call needed, and once newer evidence `holds` it returns to the bulk question
+
+#### Scenario: An unreadable evidence store is never read as no contradiction
+- **WHEN** the run's `.derive-spec/evidence.json` cannot be read
+- **THEN** `packet build`, `packet items` and `packet status` exit 2 with `E_CONFIG` naming the store

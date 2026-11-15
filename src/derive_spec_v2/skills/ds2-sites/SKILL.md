@@ -39,9 +39,10 @@ business rule) or a rule the extraction missed. The operator says which, file by
 ## Steps
 
 1. `ds2 sites build <run> --json` — the inventory, written to the run's analysis.
-   Report `sites`, `cited`, `open` and `uninventoried`.
-2. `ds2 sites status <run> --all --json`. Group `openSites` by file (`files` gives the
-   open count per file). Read a file's open sites with Read when the text alone does
+   Report `sites` and `uninventoried` from it; the cited and open counts come from the
+   status call next.
+2. `ds2 sites status <run> --all --json`. Report `cited`, `open` and `not-a-rule`.
+   Group `openSites` by file (`files` gives the open count per file). Read a file's open sites with Read when the text alone does
    not say what the decision is.
 3. One popup per file, up to four sites per question set:
    - "not a rule" — plumbing, framework glue, logging, error formatting. A whole file

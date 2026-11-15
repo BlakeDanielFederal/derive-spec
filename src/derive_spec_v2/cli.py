@@ -1498,7 +1498,7 @@ def skills_install(
     target = Path(s.into) if s.into is not None else Path.cwd()
     outcome = install(target)
     if json_output:
-        _emit(outcome.payload(), outcome.findings, as_json=True, exit_code=1 if outcome.findings else 0)
+        _emit(outcome.payload(), outcome.findings, as_json=True, exit_code=outcome.exit_code)
         return
     lines = [f"skills in {target / '.claude' / 'skills'}:"]
     lines += [f"  wrote     {rel}" for rel in outcome.written]
@@ -1507,7 +1507,7 @@ def skills_install(
     if outcome.findings:
         lines += ["", render_findings(outcome.findings)]
     typer.echo("\n".join(lines))
-    raise typer.Exit(1 if outcome.findings else 0)
+    raise typer.Exit(outcome.exit_code)
 
 
 @skills_app.command("list")
@@ -1517,11 +1517,15 @@ def skills_list(
     json_output: bool | None = JsonOpt,
 ) -> None:
     """The shipped skills in pipeline order and, under a workspace, each one's state."""
-    from derive_spec_v2.skills import CHAIN, descriptions, inventory
+    from derive_spec_v2.skills import CHAIN, UnreadableRecord, descriptions, inventory
 
     _cfg, json_output, s = _invocation("skills list", config, json_output, into=into)
     target = Path(s.into) if s.into is not None else Path.cwd()
-    states = inventory(target)
+    try:
+        states = inventory(target)
+    except UnreadableRecord as exc:
+        _emit({"into": str(target)}, [exc.finding], as_json=json_output, exit_code=2)
+        return
     described = descriptions()
     skills = [
         {
@@ -2077,6 +2081,8 @@ def status(
         "runId": state.runId,
         "system": state.system,
         "source": state.source,
+        "runner": state.runner,  # what a resumed stage calls (a paid step names it first)
+        "model": state.model,
         "stages": {
             "extract": state.extract.status.value,
             "group": state.group.status.value,

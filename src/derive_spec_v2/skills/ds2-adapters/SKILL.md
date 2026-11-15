@@ -25,9 +25,9 @@ once and never overwrites an edited copy. This skill drafts them with the operat
 
 ## Rules
 
-- The only files this skill writes are under `<run>/.derive-spec/parity/adapters/`, and
-  never one that `.derive-spec/parity/generated.json` lists (ds2 generated it, for
-  example the reset `align.py`; ds2 regenerates it). Show every change as a diff and
+- Never touch a file that `.derive-spec/parity/generated.json` lists: ds2 generated it
+  (for example the reset `align.py`) and regenerates it. The only files this skill
+  writes are under `<run>/.derive-spec/parity/adapters/`. Show every change as a diff and
   write it only on a yes.
 - Never put a credential in an adapter: connection details come from the environment
   at run time (`DS2_PARITY_LEGACY_DB`, `DS2_PARITY_MODERN_DB`, or the operator's own

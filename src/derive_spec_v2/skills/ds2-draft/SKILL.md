@@ -38,13 +38,17 @@ group (the setup/scaffolding group first), each validated with `openspec validat
    - open decision sites: `ds2 sites status <run> --json` (`open`), when the run has an
      inventory;
    - contradictions with no answer: in `ds2 packet items <run> --json`, items whose
-     `evidence.legacy` is `contradicts` and whose `disposition` is null;
+     `evidence.legacy` is `contradicts` and whose `disposition` is null (a contradicted
+     rule always needs a call, so it is an item even when nothing else flagged it);
    - unanswered flagged rules: items with `needsCall` true and no `disposition`.
+   If the payload's `scope` is not `all groups`, `packet.group` in `derive-spec.yaml`
+   narrows it: say so, since the counts then cover one group only.
    Ask whether to draft anyway or go back (`ds2-sites`, `ds2-legacy-check`,
    `ds2-review`). Unanswered rules are drafted as extracted; answering later costs a
    redraft of that group.
-2. Name the price: runner, model, and a sibling run's `costByTemplate` cost for phase
-   `propose` (or "no comparable run"); ask before going on.
+2. Name the price: the run's `runner` and `model` (from `ds2 status --json`) and a
+   sibling run's `costByTemplate` cost for phase `propose` (or "no comparable run"); ask
+   before going on.
 3. Draft: `ds2 propose <run> --resume --json`. The payload lists each change with its
    gate status; `outOfScope` lists groups whose every rule was skipped (no change).
 4. A failed gate (`E_GATE_FAILED`): show the issues from the payload, then, after asking,
@@ -65,16 +69,17 @@ group (the setup/scaffolding group first), each validated with `openspec validat
 | `W_PACKET_OPEN` | flagged rules were drafted with no answer | step 1 already asked; mention the count |
 | `E_GATE_FAILED` | a change failed strict validation or coverage after its repairs | step 4 |
 | `W_CARRY_AFTER_PROPOSE` | carried answers arrived after drafting | step 5 for the named groups |
-| `E_HANDOFF_FROZEN` | the run was handed off; its changes now live in the target | no redraft; fix them in the target |
+| `E_HANDOFF_FROZEN` | the run was handed off; its changes now live in the target | no redraft; the implementer corrects them in the target through openspec's apply flow — this skill only reports it |
 | `E_EXTRACT_PARTIAL` | extraction unfinished | back to `ds2-extract` |
 | `E_CONFIG` | grouping failed, an unknown `--only`, or `--redraft` without a typed `--only` | name the cause; pick a slug from `ds2 status --json` |
 | `E_OPENSPEC_MISSING` | no openspec CLI | `ds2-setup` |
-| `E_RUNNER_UNAVAILABLE`, `E_RUNNER_TIMEOUT` | the runner stopped answering | wait, then `ds2 resume <run> --json` |
-| `W_BUDGET_TRUNCATED` | a budget stopped drafting | raise it and resume |
+| `E_RUNNER_UNAVAILABLE`, `E_RUNNER_TIMEOUT` | the runner stopped answering | wait, then ask and continue: `ds2 propose <run> --resume --json` (with `--only <slug>` when one change was being repaired); not `ds2 resume`, which drafts every group |
+| `W_BUDGET_TRUNCATED` | a budget stopped drafting | raise it, ask, and continue as above |
 
 ## Pause points
 
-- Before `ds2 propose`, a repair and a redraft: runner, model, cost, and a yes.
+- Before `ds2 propose` — a first draft, a continuation, a repair or a redraft: runner,
+  model, cost, and a yes.
 - Before the first draft: the open sites, contradictions and unanswered items, and a yes.
 
 ## Hand-off

@@ -40,7 +40,10 @@ None: this skill is where the chain starts.
 ## Steps
 
 1. Run `ds2 doctor --json`. Read `checks[]` — `python`, `openspec` (its detail is the
-   installed version), `runner:<binary>`, `claude:isolation` — and the findings.
+   installed version), `runner:<binary>`, `claude:isolation` — and the findings. An
+   `E_CONFIG` here is not a reason to stop: this skill exists to fix it. One naming
+   `source_root`, `target_root` or `judge_priority_counts` is a derive-spec v1 file (step
+   2).
 2. Read `derive-spec.yaml` if one exists at or above the working directory (the same
    file every ds2 command reads). List the keys it sets. If its keys are `source_root`,
    `target_root` or `judge_priority_counts`, it is a derive-spec v1 config: ds2 refuses
@@ -58,7 +61,14 @@ None: this skill is where the chain starts.
 4. Show the YAML — only the answered keys, under a comment pointing at
    `derive-spec.yaml.example` for the rest — and ask before writing it. Extend an
    existing file with Edit; never replace it. Relative paths in the file are relative
-   to the file's own directory.
+   to the file's own directory. Never write `packet.group` or `packet.carry_from`: they
+   would narrow every packet read the later skills make.
+   Before writing `runner.type`, `runner.model`, `target.stack` or `target.architecture`
+   into a workspace that already holds runs, list those runs (`ds2 status <run> --json`)
+   and ask: every one of them takes those values at its next continuation
+   (`W_CONFIG_CHANGED`), and a changed runner or model re-spends the calls of any stage
+   not finished. A run is a directory under the runs' folder holding
+   `.derive-spec/state.json`.
 5. Run `ds2 doctor --json` again. An `E_CONFIG` names the key to fix; fix it with the
    operator and run the check again.
 6. Runner login. With `runner.type: claude`, ds2 calls `claude -p`, which uses the
@@ -74,7 +84,7 @@ None: this skill is where the chain starts.
 
 | Code | Meaning | Do |
 |---|---|---|
-| `E_CONFIG` | the file has a key ds2 does not define, or a bad value | name the key; fix it with the operator |
+| `E_CONFIG` | the file has a key ds2 does not define, or a bad value; `source_root`, `target_root` or `judge_priority_counts` means a derive-spec v1 file | name the key; fix it with the operator; a v1 file is renamed and a v2 file written |
 | `E_OPENSPEC_MISSING` | no openspec CLI on PATH | needed from `ds2-draft` on; 1.15.0+ for handoff |
 | `E_RUNNER_FAILED` | the selected runner's CLI is not installed | install it or pick another runner |
 | `W_RUNNER_ISOLATION` | the installed claude lacks a flag that keeps read-only calls away from the legacy repo's own CLAUDE.md, hooks and tools | update claude before a paid run |

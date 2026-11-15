@@ -67,8 +67,10 @@ the shipped text only (`installed`/`edited`). Writes nothing.
 
 **D4 — `ds2 packet items` is the review skill's data source.** Reuses `build_packet`'s
 selection (`needs_call`, group scoping, `plan` from `--carry-from`) and `labels_for`;
-emits per item `key, group, name, given, when, then, labels, disposition, carried[],
-evidence` and `clean` per group; refusals identical to `packet build`. `evidence` is the
+emits per item `key, group, name, given, when, then, labels, disposition, carried,
+evidence` (plus category, priority, confidence, source and `needsCall`; `disposition` is
+`{disposition, note}` or null, `carried` is `{from, fromRunId, agree, disposition,
+sources[]}` or null) and `clean` per group; refusals identical to `packet build`. `evidence` is the
 rule's current legacy evidence by kind (`legacy`: holds | contradicts | unchecked |
 broken, `coverage`, `mutation`, with the reasons and any stale kinds) or null — read only when the run has an acts or evidence
 store (`acts.evidence.has_stores`), so a run without one is never reconciled. With
@@ -102,7 +104,8 @@ Rejected: `Bash(*)` or `Bash(python:*)` (a skill that can run anything cannot be
 trusted to "orchestrate, not write"); one tool set for all skills (would hand every
 skill the harness and the adapter files).
 
-**D6 — Skill shape.** Each skill: *When to use* → *Preconditions* (what `ds2 status
+**D6 — Skill shape.** Each skill: *When to use* → *Rules* (how to call ds2, what it may
+write) → *Preconditions* (what `ds2 status
 --json` must say) → *Steps* (numbered, each a CLI call with the fields to read) →
 *Interpreting findings* (a table of codes → what to say / do) → *Pause points* →
 *Hand-off* (which skill comes next, and when a stage is skipped). Prose mirrors
@@ -209,6 +212,44 @@ the hand-off as a coverage gap. `W_SITES_UNINVENTORIED` offers `sites.patterns` 
 (shown, written on a yes, then `sites build` again). Rejected: asking site by site (run
 4 had 28 open sites, about 13 in four plumbing files).
 
+**D17 — Settled at verify (2026-11-15).** An independent review found two defects and
+eleven gaps; the user settled the two open calls in a popup:
+- *A contradicted rule needs a call.* A current legacy `contradicts` joins the one
+  needs-a-call predicate with the label "legacy contradicts this rule: <reason>", so
+  `packet build`, `packet items`, `packet status`, `W_PACKET_OPEN` and the tracker's
+  calls column all show it, even on a rule nothing else flagged (before, `packet items`
+  left it in `clean` and the pre-draft check could never count it). The evidence is read
+  only behind `has_stores`; an unreadable store refuses every packet command
+  (`E_CONFIG`, exit 2), while `propose` and the tracker, which only warn or count, leave
+  those rules out. Rejected: only `packet items` listing it (the markdown packet and the
+  counts would disagree with the skills); the skills joining `acts status` themselves.
+- *A configured `packet.group` narrows every packet read.* Skills check the payload's
+  `scope` and say so when it is not `all groups`; `ds2-setup` never writes
+  `packet.group` or `packet.carry_from`. Rejected: an `--all-groups` flag.
+- *Fixed as found:* outages before drafting continue the stage that stopped
+  (`ds2 extract … --resume`, `ds2 group … --resume`, `ds2 propose … --resume`) — never
+  `ds2 resume`, which runs every remaining stage, propose included; `ds2 status --json`
+  gains `runner` and `model`, which every paid confirmation names; `ds2-prepare` tells
+  an acts store by the `acts` block of `ds2 status` (`ds2 acts status` lists every rule
+  even without one); "prepared" is each gate-passed change's `tests/acceptance.md` and
+  `parity/scenarios.json` (`ds2 parity status` cannot tell); `ds2-status`'s table is
+  read top-down, first match wins, drafted and handed-off runs first; `ds2-handoff`
+  describes `kept` (change ids) and `keptFiles` (target files) correctly and names the
+  implementer, not itself, as who corrects the target; `ds2-setup` treats `E_CONFIG` as
+  its job (a v1 file is recognised from it) and warns before writing a runner, model or
+  target into a workspace with runs; codes registered but never emitted are no longer
+  explained. `skills install` refuses a directory that does not exist, reports a file it
+  cannot write and an unreadable `skills.json` as `E_CONFIG` (exit 2) instead of a
+  traceback or eleven false "edited" warnings, and records what it did write even when
+  another file fails. The lint now reads fenced blocks and every `ds2` in a span, knows
+  more edit verbs, lets a "never" excuse only the verb it precedes, checks a
+  confirmation per list item and table row ("asked for" no longer counts), checks codes
+  in the frontmatter and that some command emits them, refuses printing or reading a
+  database-URL variable, and requires each hand-off to name exactly its next skill.
+- *Known, not fixed:* a skill dropped by a newer package leaves its file and is no
+  longer reported; `packet items` refuses a handed-off run whose target moved, as
+  `packet status` already did.
+
 ## Risks / Trade-offs
 
 - **Prose drifts from the CLI.** Mitigation: the lint fails on any command, flag or
@@ -256,6 +297,9 @@ harness itself after a confirmation naming the database (D12).
 - `packet items` carries each rule's legacy evidence (D4).
 - `ds2-setup` writes `derive-spec.yaml` itself after showing it (D13, D14).
 - `--into` gets a `skills.into` key rather than a command-line-only reason (D2).
+
+2026-11-15, at verify (D17): a current legacy `contradicts` makes a rule need a call
+everywhere the predicate is used; skills check a narrowed `scope` and say so.
 
 ## Compatibility
 

@@ -41,22 +41,26 @@ run's state and names the stage skill that continues it. It only reads.
    table, out-of-scope groups, decision sites, legacy evidence, budgets.
 3. Explain the findings grouped by code, in plain words (each code's meaning is in
    the skill that handles it).
-4. Name the skill that continues the run:
+4. Name the skill that continues the run. Read the table from the top; the first row
+   that matches wins.
 
    | The run | Continue with |
    |---|---|
+   | config or environment errors (`E_CONFIG`, a missing runner or openspec) | `ds2-setup` |
+   | handed off (`<run>/.derive-spec/handoff.json` exists) | the target's openspec apply flow; `ds2-handoff` for `ds2 handoff check` |
    | no state, or `extract` / `group` not done | `ds2-extract` |
-   | grouped, no `sites` block | `ds2-sites` |
+   | `propose` done, and a change gate-failed or answers changed after drafting (`W_CARRY_AFTER_PROPOSE`, or the operator says so) | `ds2-draft` |
+   | `propose` done, a gate-passed change without `tests/acceptance.md` and `parity/scenarios.json` under `<run>/openspec/changes/<id>/` | `ds2-prepare` |
+   | `propose` done and prepared | `ds2-handoff` |
+   | no `sites` block | `ds2-sites` |
    | open sites the operator has not seen | `ds2-sites` |
    | no `acts` block, legacy runnable, check not declined | `ds2-legacy-check` |
    | flagged rules unanswered (`ds2 packet status <run> --json`) | `ds2-review` |
-   | `propose` not done, a change gate-failed, or answers newer than a change | `ds2-draft` |
-   | changes gate-passed, not prepared (`ds2 parity status <run> --json` fails) | `ds2-prepare` |
-   | prepared, not handed off | `ds2-handoff` |
-   | handed off | the target's openspec apply flow; `ds2-handoff` for `ds2 handoff check` |
-   | config or environment errors (`E_CONFIG`, a missing runner or openspec) | `ds2-setup` |
+   | anything else before drafting | `ds2-draft` |
 
-   Say which skill and why in one line; offer to run it.
+   A run made by `ds2 run` was drafted before any review: it lands on the `propose done`
+   rows; offer the sites, the legacy check and the packet as optional, each answer then
+   costing a redraft of its group. Say which skill and why in one line; offer to run it.
 
 ## Interpreting findings
 

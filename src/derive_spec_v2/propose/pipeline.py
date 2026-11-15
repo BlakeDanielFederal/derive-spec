@@ -30,7 +30,7 @@ from derive_spec_v2.models.disposition import (
 from derive_spec_v2.models.grouping import Grouping, GroupingsFile
 from derive_spec_v2.models.rules import RuleCard
 from derive_spec_v2.models.state import ChangeStatus, RunStateDoc, StageStatus, TargetInput
-from derive_spec_v2.packet import carried_ids, needs_call
+from derive_spec_v2.packet import carried_ids, contradicted_keys, needs_call
 from derive_spec_v2.prompts import render, untrusted_block
 from derive_spec_v2.propose import openspec_cli as osc
 from derive_spec_v2.propose.mapping import (
@@ -316,6 +316,9 @@ def run_propose(
 
     answers = latest_answers(load_store(output_dir))  # optional steering; empty by default
     carried = carried_ids(output_dir)  # rules carrying a prior run's answers need a call too
+    # a current legacy contradiction needs a call too (W_PACKET_OPEN warns, never gates: an
+    # evidence store that cannot be read only leaves those rules out of the warning)
+    contradicted, _evidence_findings = contradicted_keys(output_dir)
     recorded = {change.changeId for change in state.propose.changes}
 
     for group in groupings.groups:  # bootstrap group is stored first
@@ -332,7 +335,7 @@ def run_propose(
         undecided = [
             r
             for r in group_rules
-            if needs_call(r, catalog.coverage, carried) and (r.ruleId or "") not in answers
+            if needs_call(r, catalog.coverage, carried, contradicted) and (r.ruleId or "") not in answers
         ]
         if undecided:
             out.findings.append(

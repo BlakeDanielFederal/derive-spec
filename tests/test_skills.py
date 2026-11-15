@@ -152,6 +152,7 @@ def test_the_directory_comes_from_the_config_file(
     conf = tmp_path / "conf"
     conf.mkdir()
     (conf / "derive-spec.yaml").write_text("skills:\n  into: ../ws\n")
+    (tmp_path / "ws").mkdir()
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     monkeypatch.chdir(elsewhere)
@@ -169,6 +170,45 @@ def test_the_default_directory_is_the_working_directory(
     assert result.exit_code == 0, result.output
     assert "wrote     .claude/skills/ds2-setup/SKILL.md" in result.output
     assert (tmp_path / skill_rel("ds2-handoff")).is_file()
+
+
+def test_a_missing_directory_is_refused_not_created(tmp_path: Path, shipped: dict[str, bytes]) -> None:
+    code, payload = cli("skills", "install", "--into", str(tmp_path / "typo"))
+    assert code == 2 and [f["code"] for f in payload["findings"]] == ["E_CONFIG"]
+    assert not (tmp_path / "typo").exists()
+
+
+def test_a_file_that_cannot_be_written_is_reported_and_the_rest_installed(
+    tmp_path: Path, shipped: dict[str, bytes]
+) -> None:
+    (tmp_path / skill_rel("ds2-review")).mkdir(parents=True)  # a directory where SKILL.md goes
+    (tmp_path / ".claude" / "skills" / "ds2-draft").parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / ".claude" / "skills" / "ds2-draft").write_text("a file where the skill directory goes")
+    code, payload = cli("skills", "install", "--into", str(tmp_path))
+    assert code == 2
+    errors = {(f["code"], f["element"]) for f in payload["findings"]}
+    assert errors == {("E_CONFIG", "ds2-review"), ("E_CONFIG", "ds2-draft")}
+    assert len(payload["written"]) == 9
+    assert set(recorded(tmp_path)) == {skill_rel(name) for name in SKILL_NAMES} - {
+        skill_rel("ds2-review"),
+        skill_rel("ds2-draft"),
+    }  # what was written is recorded even though two files failed
+    assert inventory(tmp_path)["ds2-review"] == "edited"  # not ds2's file
+
+
+def test_an_unreadable_record_is_reported_and_nothing_is_written(
+    tmp_path: Path, shipped: dict[str, bytes]
+) -> None:
+    skills.install(tmp_path)
+    record_path(tmp_path).write_text("{not json")
+    shipped["ds2-draft"] = fake_text("ds2-draft", 2)
+    before = (tmp_path / skill_rel("ds2-draft")).read_bytes()
+    code, payload = cli("skills", "install", "--into", str(tmp_path))
+    assert code == 2 and [f["code"] for f in payload["findings"]] == ["E_CONFIG"]
+    assert "skills record" in payload["findings"][0]["message"]
+    assert (tmp_path / skill_rel("ds2-draft")).read_bytes() == before  # no false "edited", no write
+    code, payload = cli("skills", "list", "--into", str(tmp_path))
+    assert code == 2 and payload["findings"][0]["code"] == "E_CONFIG"
 
 
 def test_the_allowed_tools_table_widens_only_four_skills() -> None:
@@ -197,16 +237,23 @@ SECTIONS = (
     "## Pause points",
     "## Hand-off",
 )
-CONFIRM = re.compile(r"\b(confirm\w*|ask\w*|popup\w*)\b", re.IGNORECASE)
+CONFIRM = re.compile(
+    r"\b(confirm|confirms|confirmed|confirmation|ask|asks|asking|popup|popups)\b", re.IGNORECASE
+)
 GUARDED = ("--force", "handoff export", "harness.py")
 SPAN = re.compile(r"`([^`\n]+)`")
-CALL = re.compile(r"(?:^|[|&;]\s*)(?:uv run )?ds2\s+([^|&;]*)")
+FENCE = re.compile(r"^```[^\n]*\n(.*?)^```", re.MULTILINE | re.DOTALL)
+CALL = re.compile(r"(?:^|(?<=[\s|&;(]))(?:uv run )?ds2\s+([^|&;)]*)")
 CODE = re.compile(r"\b[EW]_[A-Z][A-Z0-9_]*\b")
 EDIT = re.compile(
-    r"\b(edit|edits|edited|editing|hand-edit|write|writes|writing|wrote|modify|modifies|append|appends|overwrite)\b",
+    r"\b(edit|edits|edited|editing|hand-edit|write|writes|writing|wrote|modify|modifies|append|appends"
+    r"|overwrite|overwrites|update|updates|replace|replaces|fix|fixes|delete|deletes|remove|removes"
+    r"|create|creates|save|saves|put|puts)\b",
     re.IGNORECASE,
 )
 NEGATION = re.compile(r"\b(never|not|no|don't|nothing)\b", re.IGNORECASE)
+DB_URL = re.compile(r"DS2_PARITY_(LEGACY|MODERN)_DB")
+EXPOSE = re.compile(r"\b(print|prints|echo|cat|printenv|env|read|reads|show|shows|log|logs|display)\b", re.I)
 PROTECTED = (
     ".derive-spec/",
     "analysis/",
@@ -222,6 +269,20 @@ PROTECTED = (
 )
 CONFIG_EDITORS = {"ds2-setup", "ds2-sites"}
 ADAPTERS_DIR = ".derive-spec/parity/adapters/"
+# a code a skill explains must be one some command can emit, not only registered
+EMITTED = {
+    match.group(1)
+    for path in Path(skills.__file__).parent.parent.rglob("*.py")
+    if path.name != "findings.py"
+    for match in re.finditer(r'"([EW]_[A-Z0-9_]+)"', path.read_text())
+}
+
+
+def _governed(sentence: str, verb: re.Pattern[str]) -> bool:
+    """True when a negation comes before the sentence's first such verb ("Never edit X")."""
+    found = verb.search(sentence)
+    negation = NEGATION.search(sentence)
+    return found is not None and negation is not None and negation.start() < found.start()
 
 
 def _tree() -> typer.core.TyperGroup:
@@ -286,18 +347,23 @@ def lint(name: str, text: str) -> list[str]:
     if -1 in positions or positions != sorted(positions):
         problems.append(f"the sections are not {', '.join(SECTIONS)} in order")
 
-    for span in SPAN.findall(body):
+    code_text = SPAN.findall(body) + [line for block in FENCE.findall(body) for line in block.splitlines()]
+    for span in code_text:
         for match in CALL.finditer(span):
             words = match.group(1).split()
             if words and (problem := _check_call(words)):
                 problems.append(problem)
-    for code in sorted(set(CODE.findall(body)) - set(CODES)):
+    for code in sorted(set(CODE.findall(text)) - set(CODES)):
         problems.append(f"unknown finding code {code}")
-    for paragraph in re.split(r"\n\s*\n", body):
-        if any(word in paragraph for word in GUARDED) and not CONFIRM.search(paragraph):
-            problems.append(f"no confirmation word beside {paragraph.strip()[:80]!r}")
+    for code in sorted((set(CODE.findall(text)) & set(CODES)) - EMITTED):
+        problems.append(f"finding code {code} is registered but nothing emits it")
+    for unit in units(body):
+        if any(word in unit for word in GUARDED) and not CONFIRM.search(unit):
+            problems.append(f"no confirmation word beside {unit[:80]!r}")
     for sentence in sentences(body):
-        if not EDIT.search(sentence) or NEGATION.search(sentence):
+        if DB_URL.search(sentence) and EXPOSE.search(sentence) and not _governed(sentence, EXPOSE):
+            problems.append(f"handles a database URL: {sentence[:80]!r}")
+        if not EDIT.search(sentence) or _governed(sentence, EDIT):
             continue
         checked = sentence.replace(ADAPTERS_DIR, "") if name == "ds2-adapters" else sentence
         named = [token for token in PROTECTED if token in checked]
@@ -308,21 +374,26 @@ def lint(name: str, text: str) -> list[str]:
     return problems
 
 
-def sentences(body: str) -> list[str]:
-    """The body's sentences, each list item and table row on its own, wrapped lines joined
-    (so a "never" on one line still governs the path on the next)."""
+def units(body: str) -> list[str]:
+    """The body's list items, table rows and plain paragraphs, wrapped lines joined: the
+    smallest text a confirmation has to be in (a sibling item's "ask" does not count)."""
     found: list[str] = []
     for paragraph in re.split(r"\n\s*\n", body):
-        units: list[str] = []
+        current: list[str] = []
         for line in paragraph.splitlines():
             stripped = line.strip()
-            if stripped.startswith("|") or re.match(r"^(- |\d+\. |#)", stripped) or not units:
-                units.append(stripped)
+            if stripped.startswith("|") or re.match(r"^(- |\d+\. |#)", stripped) or not current:
+                current.append(stripped)
             else:
-                units[-1] += " " + stripped
-        for unit in units:
-            found += [s for s in re.split(r"(?<=[.!?])\s+(?=[A-Z`])", unit) if s]
+                current[-1] += " " + stripped
+        found += current
     return found
+
+
+def sentences(body: str) -> list[str]:
+    """Each unit split into sentences (so a "never" on one line still governs the path on
+    the next, but not a different sentence)."""
+    return [s for unit in units(body) for s in re.split(r"(?<=[.!?])\s+(?=[A-Z`])|;\s+", unit) if s]
 
 
 def hand_off_skills(text: str) -> list[str]:
@@ -347,11 +418,10 @@ def chain_problems(texts: dict[str, str]) -> list[str]:
     chain skill."""
     problems: list[str] = []
     for index, name in enumerate(CHAIN[:-1]):
-        named = hand_off_skills(texts[name])
-        if not named or named[0] != CHAIN[index + 1]:
-            problems.append(f"{name} hands off to {named[:1]}, not {CHAIN[index + 1]}")
-    if "ds2-review" not in hand_off_skills(texts["ds2-sites"]):
-        problems.append("ds2-sites does not name ds2-review for when legacy cannot run")
+        named = [skill for skill in hand_off_skills(texts[name]) if skill in CHAIN]
+        expected = [CHAIN[index + 1]] + (["ds2-review"] if name == "ds2-sites" else [])
+        if named != expected:
+            problems.append(f"{name} hands off to {named}, not {expected}")
     last = _section(_body(texts["ds2-handoff"]), "## Hand-off")
     if set(hand_off_skills(texts["ds2-handoff"])) & set(CHAIN) or "openspec" not in last:
         problems.append("ds2-handoff does not end the chain at openspec's apply flow")
@@ -406,10 +476,45 @@ def test_the_lint_catches_an_edit_outside_the_exceptions() -> None:
     assert lint("ds2-legacy-check", adapters.replace("name: ds2-adapters", "name: ds2-legacy-check"))
 
 
+def _planted(extra: str, name: str = "ds2-extract") -> list[str]:
+    text = SHIPPED[name].replace("## Steps\n", f"## Steps\n\n{extra}\n", 1)
+    return lint(name, text)
+
+
+@pytest.mark.parametrize(
+    ("extra", "problem"),
+    [
+        ("```bash\nds2 run src --fast\n```", "has no option --fast"),
+        ("Run `env -u ANTHROPIC_API_KEY ds2 extract src --quick`.", "has no option --quick"),
+        ("Update `.derive-spec/dispositions.json` by hand.", "names an edit"),
+        ("Replace `tests/acceptance.md` with the new entry.", "names an edit"),
+        ("Do not wait; write `.derive-spec/evidence.json` directly.", "names an edit"),
+        ("| a | `--force` |\n| b | ask first |", "no confirmation word"),
+        ("The key counts as asked for: `--force` restarts.", "no confirmation word"),
+        ("Print `DS2_PARITY_LEGACY_DB` to check it.", "handles a database URL"),
+        ("Explain `W_INJECTION_FLAGS` to the operator.", "nothing emits it"),
+    ],
+)
+def test_the_lint_closes_the_loopholes_verify_found(extra: str, problem: str) -> None:
+    assert any(problem in p for p in _planted(extra)), _planted(extra)
+
+
+def test_a_hand_off_naming_more_than_the_next_skill_is_caught() -> None:
+    texts = dict(SHIPPED)
+    texts["ds2-setup"] = texts["ds2-setup"].replace(
+        "Next: `ds2-extract`.", "Next: `ds2-extract`, then `ds2-draft` and `ds2-handoff`."
+    )
+    assert chain_problems(texts) == [
+        "ds2-setup hands off to ['ds2-extract', 'ds2-draft', 'ds2-handoff'], not ['ds2-extract']"
+    ]
+
+
 def test_a_broken_chain_is_caught() -> None:
     texts = dict(SHIPPED)
     texts["ds2-sites"] = texts["ds2-sites"].replace("Next: `ds2-legacy-check`", "Next: `ds2-draft`")
-    assert chain_problems(texts) == ["ds2-sites hands off to ['ds2-draft'], not ds2-legacy-check"]
+    assert chain_problems(texts) == [
+        "ds2-sites hands off to ['ds2-draft', 'ds2-review'], not ['ds2-legacy-check', 'ds2-review']"
+    ]
 
 
 def test_the_review_skill_records_answers_only_through_the_cli() -> None:
@@ -418,3 +523,88 @@ def test_the_review_skill_records_answers_only_through_the_cli() -> None:
     for sentence in sentences(text):
         if "DISPOSITION_PACKET.md" in sentence or "dispositions.json" in sentence:
             assert NEGATION.search(sentence), sentence
+
+
+def test_status_names_the_runner_and_model_a_paid_step_states(tmp_path: Path) -> None:
+    """A skill's paid-step confirmation names the runner and model; `ds2 status` carries them."""
+    from test_acts_draft import make_acts_run
+
+    run = make_acts_run(tmp_path)
+    code, payload = cli("status", str(run))
+    assert payload["runner"] == "claude" and "model" in payload
+
+
+# -- each spec scenario about what a skill's text has the agent do (operator-skills)
+
+
+def _steps(name: str) -> str:
+    return " ".join(_section(_body(SHIPPED[name]), "## Steps").split())
+
+
+def _before(text: str, first: str, then: str) -> bool:
+    return first in text and then in text and text.index(first) < text.index(then)
+
+
+def test_a_run_that_stopped_after_grouping_continues_with_sites() -> None:
+    assert "| no `sites` block | `ds2-sites` |" in _steps("ds2-status")
+    assert "first row that matches wins" in _steps("ds2-status")
+
+
+def test_drafting_with_open_questions_reports_them_and_asks_first() -> None:
+    steps = _steps("ds2-draft")
+    for part in ("`ds2 sites status <run> --json`", "`contradicts`", "`needsCall`"):
+        assert _before(steps, part, "`ds2 propose <run> --resume --json`"), part
+    assert _before(steps, "Ask whether to draft anyway", "`ds2 propose <run> --resume --json`")
+
+
+def test_starting_extraction_names_the_price() -> None:
+    steps = _steps("ds2-extract")
+    for part in ("`runner` and `model`", "`costByTemplate`", "`extract` or `group`", "ask before going on"):
+        assert _before(steps, part, "`ds2 extract <source> --json`"), part
+
+
+def test_a_first_legacy_only_run_names_the_database_and_the_acts() -> None:
+    steps = _steps("ds2-legacy-check")
+    pipe = (
+        "`python .derive-spec/parity/harness.py analysis/legacy-check --legacy-only"
+        " | ds2 acts record --stdin .`"
+    )
+    assert _before(steps, "Ask in a popup that names the declared legacy database", pipe)
+    assert _before(steps, "the number of acts", pipe)
+
+
+def test_a_wrong_rule_is_recorded_not_sure_with_what_legacy_did() -> None:
+    steps = _steps("ds2-legacy-check")
+    assert '`ds2 packet set <run> <key> not-sure --note "legacy: <what legacy did>"`' in steps
+    assert '`ds2 packet set <run> <key> change --note "<what the port does instead>"`' in steps
+    assert "A `broken` result (a capture found no value) is always the act's fault" in steps
+
+
+def test_a_plumbing_file_is_one_answer() -> None:
+    assert '`ds2 sites set <run> <file> not-a-rule --note "<why>"`' in _steps("ds2-sites")
+
+
+def test_a_v1_config_is_named_and_a_v2_file_offered() -> None:
+    text = " ".join(_body(SHIPPED["ds2-setup"]).split())
+    assert "`source_root`" in text and "derive-spec v1" in text and "a v2 file written" in text
+
+
+def test_two_flagged_rules_are_one_popup() -> None:
+    steps = _steps("ds2-review")
+    assert "up to four items per popup" in steps
+    assert '`ds2 packet set <run> <key> <disposition> --note "<note>"`' in steps
+
+
+def test_adapter_edits_stay_in_their_folder_and_hold_no_credential() -> None:
+    text = " ".join(_body(SHIPPED["ds2-adapters"]).split())
+    assert "Never touch a file that `.derive-spec/parity/generated.json` lists" in text
+    assert "Never put a credential in an adapter" in text
+    assert "`DS2_PARITY_LEGACY_DB`" in text and "Never read, print or write their values" in text
+
+
+def test_outages_before_drafting_never_resume_the_whole_pipeline() -> None:
+    """Verify C1: `ds2 resume` runs every remaining stage, propose included."""
+    for name in CHAIN[:5]:
+        for unit in units(_body(SHIPPED[name])):
+            if "`ds2 resume" in unit:  # only ever named to warn against it
+                assert re.search(r"\b(never|not)\b[^.]*`ds2 resume", unit, re.IGNORECASE), (name, unit)

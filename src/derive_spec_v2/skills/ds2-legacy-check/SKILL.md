@@ -31,8 +31,8 @@ drafting unchecked.
   continue, 1 show the findings and ask, 2 stop and report the setup error.
 - Evidence is recorded only through `ds2 acts record`, answers only through
   `ds2 packet set`. Adapter code is written by `ds2-adapters`, never by this skill.
-- The harness reads three environment variables, set by the operator in the shell that
-  started Claude Code: `DS2_PARITY_LEGACY_URL` (the running legacy app),
+- The harness takes three environment variables from the shell that started Claude
+  Code, where the operator sets them: `DS2_PARITY_LEGACY_URL` (the running legacy app),
   `DS2_PARITY_LEGACY_DB` (the database URL the reset uses) and, for mutants,
   `DS2_PARITY_LEGACY_SRC` (a copy of the legacy source the app serves). Never read,
   print or write their values; when the harness reports one missing, name the variable
@@ -68,8 +68,10 @@ drafting unchecked.
 6. `ds2 acts status <run> --json`: per rule `legacy` is holds, contradicts, unchecked or
    broken. Report the totals.
 7. Every contradiction gets an answer. Show the rule (`ds2 packet items <run> --json`
-   has its Given/When/Then), its act (`analysis/acts.json`) and the harness's reason,
-   then ask, up to four rules per popup:
+   lists every contradicted rule as an item, labelled "legacy contradicts this rule",
+   with its Given/When/Then; if its `scope` is not `all groups`, `packet.group` in
+   `derive-spec.yaml` narrows it — say so), its act (`analysis/acts.json`) and the
+   harness's reason, then ask, up to four rules per popup:
    - "the act is wrong" — `ds2-adapters` writes an override for that key; run the
      harness again (step 5, with its confirmation) and record.
    - "the rule is wrong; legacy is right" —
@@ -107,7 +109,8 @@ drafting unchecked.
 | `W_RESET_MISSING`, `W_RESET_UNDECLARED` | no generated reset | step 4 |
 | `W_EVIDENCE_STALE` | evidence for an act or rule that changed since | run the harness again |
 | `W_EVIDENCE_MISSING` | rules with an act have no current evidence | run the harness |
-| `E_ACTS_UNKNOWN`, `E_ACTS_VOCAB` | the evidence named a rule or word ds2 does not know | the harness output was not this run's; stop |
+| `E_ACTS_VOCAB` | the evidence input was not evidence — most often empty, because the harness exited 2 on a setup error | relay the harness's own message (step 5) and fix its cause |
+| `E_ACTS_UNKNOWN` | the evidence named a rule this run does not have | the harness ran another run's set; stop |
 | `E_EXTRACT_PARTIAL` | extraction unfinished | back to `ds2-extract` |
 
 ## Pause points

@@ -320,7 +320,8 @@ phase and counts.
 
 The pipeline is autonomous and treats every rule as `keep`. When a product call
 matters — suspected defects, below-High-confidence rules, P0s the panel left
-unjudged — the packet loop records a person's answer and the outputs follow it:
+unjudged, rules the legacy check contradicts (`ds2 acts`) — the packet loop records a
+person's answer and the outputs follow it:
 
 ```bash
 uv run ds2 packet build derived-specs/<system>   # writes DISPOSITION_PACKET.md (--group <slug> for one)
