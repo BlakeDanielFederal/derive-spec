@@ -177,3 +177,244 @@ def test_the_allowed_tools_table_widens_only_four_skills() -> None:
     harness = {name for name in SKILL_NAMES if any("harness.py" in t for t in skills.allowed_tools(name))}
     adapters = {name for name in SKILL_NAMES if any("adapters" in t for t in skills.allowed_tools(name))}
     assert harness == {"ds2-legacy-check"} and adapters == {"ds2-adapters"}
+
+
+# ---------------------------------------------------------------------------
+# the lint every shipped skill passes (D8)
+
+import re  # noqa: E402
+
+import typer  # noqa: E402
+
+from derive_spec_v2.findings import CODES  # noqa: E402
+from derive_spec_v2.skills import CHAIN, allowed_tools, frontmatter  # noqa: E402
+
+SECTIONS = (
+    "## When to use",
+    "## Preconditions",
+    "## Steps",
+    "## Interpreting findings",
+    "## Pause points",
+    "## Hand-off",
+)
+CONFIRM = re.compile(r"\b(confirm\w*|ask\w*|popup\w*)\b", re.IGNORECASE)
+GUARDED = ("--force", "handoff export", "harness.py")
+SPAN = re.compile(r"`([^`\n]+)`")
+CALL = re.compile(r"(?:^|[|&;]\s*)(?:uv run )?ds2\s+([^|&;]*)")
+CODE = re.compile(r"\b[EW]_[A-Z][A-Z0-9_]*\b")
+EDIT = re.compile(
+    r"\b(edit|edits|edited|editing|hand-edit|write|writes|writing|wrote|modify|modifies|append|appends|overwrite)\b",
+    re.IGNORECASE,
+)
+NEGATION = re.compile(r"\b(never|not|no|don't|nothing)\b", re.IGNORECASE)
+PROTECTED = (
+    ".derive-spec/",
+    "analysis/",
+    "openspec/changes/",
+    "tests/acceptance.md",
+    "tests/test-plan.md",
+    "DISPOSITION_PACKET.md",
+    "dispositions.json",
+    "evidence.json",
+    "acts.json",
+    "rules_result.json",
+    "GROUPINGS.json",
+)
+CONFIG_EDITORS = {"ds2-setup", "ds2-sites"}
+ADAPTERS_DIR = ".derive-spec/parity/adapters/"
+
+
+def _tree() -> typer.core.TyperGroup:
+    return typer.main.get_command(app)
+
+
+def _options(command: object) -> set[str]:
+    found = {"--help"}
+    for param in getattr(command, "params", []):
+        found.update(param.opts)
+        found.update(getattr(param, "secondary_opts", []))
+    return found
+
+
+def _check_call(words: list[str]) -> str | None:
+    """None when `ds2 <words>` names a real command with real options, else the problem."""
+    node: object = _tree()
+    path: list[str] = []
+    rest = list(words)
+    while rest and isinstance(node, typer.core.TyperGroup) and rest[0] in node.commands:
+        path.append(rest[0])
+        node = node.commands[rest.pop(0)]
+    if not path or isinstance(node, typer.core.TyperGroup):
+        return f"`ds2 {' '.join(words)}` names no command"
+    options = _options(node)
+    for word in rest:
+        word = word.strip("[]")
+        if word.startswith("-") and word not in ("-", "--") and word.split("=")[0] not in options:
+            return f"`ds2 {' '.join(path)}` has no option {word}"
+    return None
+
+
+def _body(text: str) -> str:
+    end = text.find("\n---\n", 4)
+    return text[end + 5 :] if text.startswith("---\n") and end > 0 else text
+
+
+def _section(body: str, heading: str) -> str:
+    start = body.find(heading + "\n")
+    if start < 0:
+        return ""
+    nxt = body.find("\n## ", start + len(heading))
+    return body[start : nxt if nxt > 0 else len(body)]
+
+
+def lint(name: str, text: str) -> list[str]:
+    """Every problem with one skill text (an empty list passes)."""
+    problems: list[str] = []
+    meta = frontmatter(text)
+    if meta.get("name") != name:
+        problems.append(f"frontmatter name {meta.get('name')!r} is not {name!r}")
+    if len(re.findall(r'"[^"]+"', meta.get("description", ""))) < 3:
+        problems.append("the description names fewer than three quoted trigger phrases")
+    tools = [tool.strip() for tool in meta.get("allowed-tools", "").split(", ") if tool.strip()]
+    if tools != list(allowed_tools(name)):
+        problems.append(f"allowed-tools {tools} is not {list(allowed_tools(name))}")
+    if meta.get("license") != "Apache-2.0":
+        problems.append("the license is not Apache-2.0")
+
+    body = _body(text)
+    positions = [body.find(heading + "\n") for heading in SECTIONS]
+    if -1 in positions or positions != sorted(positions):
+        problems.append(f"the sections are not {', '.join(SECTIONS)} in order")
+
+    for span in SPAN.findall(body):
+        for match in CALL.finditer(span):
+            words = match.group(1).split()
+            if words and (problem := _check_call(words)):
+                problems.append(problem)
+    for code in sorted(set(CODE.findall(body)) - set(CODES)):
+        problems.append(f"unknown finding code {code}")
+    for paragraph in re.split(r"\n\s*\n", body):
+        if any(word in paragraph for word in GUARDED) and not CONFIRM.search(paragraph):
+            problems.append(f"no confirmation word beside {paragraph.strip()[:80]!r}")
+    for sentence in sentences(body):
+        if not EDIT.search(sentence) or NEGATION.search(sentence):
+            continue
+        checked = sentence.replace(ADAPTERS_DIR, "") if name == "ds2-adapters" else sentence
+        named = [token for token in PROTECTED if token in checked]
+        if "derive-spec.yaml" in sentence and name not in CONFIG_EDITORS:
+            named.append("derive-spec.yaml")
+        if named:
+            problems.append(f"names an edit to {', '.join(named)}: {sentence[:80]!r}")
+    return problems
+
+
+def sentences(body: str) -> list[str]:
+    """The body's sentences, each list item and table row on its own, wrapped lines joined
+    (so a "never" on one line still governs the path on the next)."""
+    found: list[str] = []
+    for paragraph in re.split(r"\n\s*\n", body):
+        units: list[str] = []
+        for line in paragraph.splitlines():
+            stripped = line.strip()
+            if stripped.startswith("|") or re.match(r"^(- |\d+\. |#)", stripped) or not units:
+                units.append(stripped)
+            else:
+                units[-1] += " " + stripped
+        for unit in units:
+            found += [s for s in re.split(r"(?<=[.!?])\s+(?=[A-Z`])", unit) if s]
+    return found
+
+
+def hand_off_skills(text: str) -> list[str]:
+    return re.findall(r"`(ds2-[a-z-]+)`", _section(_body(text), "## Hand-off"))
+
+
+SHIPPED = {name: data.decode("utf-8") for name, data in skills.bundle().items()}
+
+
+def test_eleven_skills_ship_with_the_package() -> None:
+    assert list(SHIPPED) == list(SKILL_NAMES) and len(SHIPPED) == 11
+
+
+@pytest.mark.parametrize("name", SKILL_NAMES)
+def test_every_skill_passes_the_lint(name: str) -> None:
+    assert lint(name, SHIPPED[name]) == []
+
+
+def chain_problems(texts: dict[str, str]) -> list[str]:
+    """Following each chain skill's hand-off from ds2-setup must visit CHAIN in order and
+    end at ds2-handoff, which names openspec's apply flow; ds2-status maps state to every
+    chain skill."""
+    problems: list[str] = []
+    for index, name in enumerate(CHAIN[:-1]):
+        named = hand_off_skills(texts[name])
+        if not named or named[0] != CHAIN[index + 1]:
+            problems.append(f"{name} hands off to {named[:1]}, not {CHAIN[index + 1]}")
+    if "ds2-review" not in hand_off_skills(texts["ds2-sites"]):
+        problems.append("ds2-sites does not name ds2-review for when legacy cannot run")
+    last = _section(_body(texts["ds2-handoff"]), "## Hand-off")
+    if set(hand_off_skills(texts["ds2-handoff"])) & set(CHAIN) or "openspec" not in last:
+        problems.append("ds2-handoff does not end the chain at openspec's apply flow")
+    table = _section(_body(texts["ds2-status"]), "## Steps")
+    problems += [f"ds2-status never names {name}" for name in CHAIN if f"`{name}`" not in table]
+    return problems
+
+
+def test_the_chain_is_unbroken() -> None:
+    assert chain_problems(SHIPPED) == []
+
+
+def _broken(**changes: str) -> str:
+    text = SHIPPED["ds2-extract"]
+    for old, new in changes.items():
+        assert old in text
+        text = text.replace(old, new, 1)
+    return text
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "problem"),
+    [
+        ("`ds2 group <run> --resume --json`", "`ds2 group <run> --fast --json`", "has no option --fast"),
+        ("`ds2 report <run>`", "`ds2 reports <run>`", "names no command"),
+        ("| `W_GROUP_FALLBACK` |", "| `W_GROUP_FALLBAK` |", "unknown finding code W_GROUP_FALLBAK"),
+        (
+            "- Before `--force`: a popup naming what moves aside.",
+            "- Run `ds2 extract <source> --force` to start over.",
+            "no confirmation word",
+        ),
+        ("name: ds2-extract", "name: ds2-extracts", "frontmatter name"),
+        ("Read\nlicense", "Read, Bash(*)\nlicense", "allowed-tools"),
+        ("## Pause points", "## Stops", "sections"),
+    ],
+)
+def test_the_lint_catches_each_kind_of_problem(old: str, new: str, problem: str) -> None:
+    problems = lint("ds2-extract", _broken(**{old: new}))
+    assert any(problem in p for p in problems), problems
+
+
+def test_the_lint_catches_an_edit_outside_the_exceptions() -> None:
+    planted = _broken(**{"## Steps\n": "## Steps\n\nWrite the result into `.derive-spec/evidence.json`.\n"})
+    assert any("names an edit to .derive-spec/, evidence.json" in p for p in lint("ds2-extract", planted))
+    config = _broken(**{"## Steps\n": "## Steps\n\nEdit `derive-spec.yaml` to add a key.\n"})
+    assert any("derive-spec.yaml" in p for p in lint("ds2-extract", config))
+    assert lint("ds2-setup", SHIPPED["ds2-setup"]) == []  # setup may write the config
+    adapters = SHIPPED["ds2-adapters"].replace(
+        "## Steps\n", "## Steps\n\nEdit `.derive-spec/parity/adapters/act.py`.\n"
+    )
+    assert lint("ds2-adapters", adapters) == []
+    assert lint("ds2-legacy-check", adapters.replace("name: ds2-adapters", "name: ds2-legacy-check"))
+
+
+def test_a_broken_chain_is_caught() -> None:
+    texts = dict(SHIPPED)
+    texts["ds2-sites"] = texts["ds2-sites"].replace("Next: `ds2-legacy-check`", "Next: `ds2-draft`")
+    assert chain_problems(texts) == ["ds2-sites hands off to ['ds2-draft'], not ds2-legacy-check"]
+
+
+def test_the_review_skill_records_answers_only_through_the_cli() -> None:
+    text = _body(SHIPPED["ds2-review"])
+    assert "ds2 packet set <run> <key> <disposition>" in text
+    for sentence in sentences(text):
+        if "DISPOSITION_PACKET.md" in sentence or "dispositions.json" in sentence:
+            assert NEGATION.search(sentence), sentence
