@@ -139,13 +139,14 @@ ds2 doctor              environment checks (python, openspec, runner CLIs)
 ds2 version             print the version
 
 ds2 tracker init|build|health|watch      estate coverage across runs (see below)
-ds2 packet build|ingest|status|set       optional product steering: keep/change/skip per rule
+ds2 packet build|items|ingest|status|set optional product steering: keep/change/skip per rule
 ds2 sites build|set|status <output>      decision sites in the mined code: cited, not-a-rule, open
 ds2 acts draft <output>                  optional: the runner drafts each rule's act as data (and the reset's tables)
 ds2 acts record|status <run|target>      evidence from running acts on legacy alone
 ds2 parity prepare|record|status         acceptance evidence, recorded verdicts, the INDEX
 ds2 handoff export <run> --into <target> deliver a finished run into the target repo
 ds2 handoff check <run|target>           classify every edit in the target against the run
+ds2 skills install|list [--into <dir>]   the Claude Code skills that walk the pipeline (see below)
 ```
 
 Every command except `version` takes `--json` (`--no-json` turns off a config's
@@ -159,6 +160,53 @@ and under `--json` it is a JSON payload on stdout whose `findings` name it (`E_C
 `E_SOURCE_MISSING`, …). `ds2 status` warns `W_CATALOG_FOLDED_CONFIRMED` (still exit 0,
 nothing written) when a catalog extracted before merged duplicates were removed lists a
 rule as both folded and confirmed; re-derive for a clean catalog.
+
+## Claude Code skills
+
+ds2 ships eleven Claude Code skills — `SKILL.md` workflows over this CLI, the way
+`openspec init` installs openspec's — that walk an operator from an empty workspace to
+proposals handed off into the target, asking in popups wherever a person decides:
+
+```bash
+uv run ds2 skills install            # writes .claude/skills/ds2-*/SKILL.md here (--into <dir>, or skills.into)
+uv run ds2 skills list               # each skill and its state: installed, outdated, edited, absent
+```
+
+Eight skills form one chain; each ends by naming the next, and `ds2-status` names the
+one that continues any run. Every question comes before the proposals are drafted, so
+the answers shape the first draft instead of costing a redraft:
+
+| Skill | Runs | Asks the operator |
+|---|---|---|
+| `ds2-setup` | `ds2 doctor`; writes `derive-spec.yaml` | source, runs directory, runner and model, target stack — only the keys answered are written |
+| `ds2-extract` | `ds2 extract`, then `ds2 group` (paid) | a yes, after the runner, model and a comparable run's cost; `--force` only after a popup |
+| `ds2-sites` | `ds2 sites build/status/set` (free) | per file: not a rule (with a note), or a missed rule, reported as a gap |
+| `ds2-legacy-check` | `ds2 acts draft` (paid), the harness against running legacy, `ds2 acts record` | a yes naming the database the reset truncates; per contradiction: the act is wrong, the rule is wrong (`not-sure`), or legacy has a bug (`change`); coverage and mutants on offer |
+| `ds2-review` | `ds2 packet items`, `ds2 packet set` (free) | keep / change / skip / not-sure per flagged rule, up to four per popup, each shown with its legacy evidence |
+| `ds2-draft` | `ds2 propose` (paid); repairs a failed gate; redrafts a group whose answers changed | what is still unanswered, then a yes after the cost |
+| `ds2-prepare` | `ds2 parity prepare`, `ds2 parity status` (free) | `state` or `http`, when nothing declares an interface |
+| `ds2-handoff` | `ds2 handoff export`, `ds2 handoff check` | the target directory and tools, in a popup that says the run is frozen afterwards |
+
+The companions: `ds2-adapters` fills the harness's adapter files with the operator (an
+act override, a reset, coverage tracing, the mutant reload), `ds2-status` says where a
+run stands, and `ds2-tracker` covers the estate view and watching a long run.
+
+Skills orchestrate; the CLI writes. Each skill may run only `ds2`, `uv run ds2` and
+Read, plus one table of extras: `ds2-setup` and `ds2-sites` may edit `derive-spec.yaml`
+(after showing the change), `ds2-legacy-check` may run the run's
+`.derive-spec/parity/harness.py`, and `ds2-adapters` may edit the operator-owned files
+under `.derive-spec/parity/adapters/` — never one `generated.json` lists. No skill reads,
+prints or writes a database URL; those come from `DS2_PARITY_LEGACY_DB` /
+`DS2_PARITY_MODERN_DB` in the shell that started Claude Code. The legacy check pipes the
+harness into `ds2`, so put `ds2` on PATH (`uv tool install <this checkout>`).
+
+`ds2 skills install` keeps a record of what it wrote (`<dir>/.derive-spec/skills.json`):
+a later install replaces a copy that is still as ds2 wrote it, adds skills a newer ds2
+ships, and keeps a copy you edited (`W_SKILLS_KEPT`, exit 1). Installing into a run
+directory warns (`W_SKILLS_RUN_DIR`): skills belong in the workspace that holds the runs.
+A test lints every shipped skill against the real CLI — commands, flags and finding
+codes must exist, `--force`, `handoff export` and the harness need a confirmation
+beside them, and the chain must be unbroken.
 
 ## Autonomy & failure behavior
 
@@ -272,13 +320,15 @@ phase and counts.
 
 The pipeline is autonomous and treats every rule as `keep`. When a product call
 matters — suspected defects, below-High-confidence rules, P0s the panel left
-unjudged — the packet loop records a person's answer and the outputs follow it:
+unjudged, rules the legacy check contradicts (`ds2 acts`) — the packet loop records a
+person's answer and the outputs follow it:
 
 ```bash
 uv run ds2 packet build derived-specs/<system>   # writes DISPOSITION_PACKET.md (--group <slug> for one)
 # answer it in markdown: tick one box per rule; change/skip need a note
 uv run ds2 packet ingest --stdin < derived-specs/<system>/DISPOSITION_PACKET.md <run-dir>
 uv run ds2 packet status <run-dir>               # calls needed / decided / open (carried rules count)
+uv run ds2 packet items <run-dir> --json         # the same items as data, with their legacy evidence (writes nothing)
 uv run ds2 packet set <run|target> <key> <keep|change|skip|not-sure> --note "<why>"   # one answer
 ```
 
@@ -1120,10 +1170,10 @@ Every command except `ds2 version` reads one config file: the one `--config`
 names, else the nearest `derive-spec.yaml` at or above the current directory.
 `derive-spec.yaml.example` lists every key with its default and a one-line
 explanation. A relative path in the file (`source`, `output_dir`,
-`target.architecture`, `tracker.home`, `packet.carry_from`, `handoff.into`) is
-relative to the file's own directory, so the file means the same from a subdirectory
-or through `--config`; a path given on the command line is relative to the working
-directory.
+`target.architecture`, `tracker.home`, `packet.carry_from`, `handoff.into`,
+`skills.into`) is relative to the file's own directory, so the file means the same
+from a subdirectory or through `--config`; a path given on the command line is
+relative to the working directory.
 
 **Precedence.** A flag on the command line wins. Otherwise the file's value applies,
 and otherwise the built-in default. A value in the file behaves exactly as its flag
@@ -1151,9 +1201,10 @@ default runner and spend money.
 | `--only` | propose | `propose.only` |
 | `--interface` | parity prepare | `parity.interface` |
 | `--legacy-database`, `--modern-database` | acts draft, parity prepare | `parity.legacy_database`, `parity.modern_database` |
-| `--group`, `--carry-from` | packet build | `packet.group`, `packet.carry_from` |
+| `--group`, `--carry-from` | packet build, packet items | `packet.group`, `packet.carry_from` |
 | `--into`, `--tools` | handoff export | `handoff.into`, `handoff.tools` |
 | `--change` | handoff check | `handoff.change` |
+| `--into` | skills install, skills list | `skills.into` |
 | `--file`, `--all` | sites status | `sites.file`, `sites.all` |
 | `--home` | tracker init, build, health, watch | `tracker.home` |
 | `--stall-minutes` | tracker build, health, watch | `tracker.stall_minutes` |

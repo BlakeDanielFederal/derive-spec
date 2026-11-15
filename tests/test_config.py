@@ -185,6 +185,11 @@ def test_a_run_records_only_its_run_settings() -> None:
     assert set(recorded["sites"]) == {"patterns"}
 
 
+def test_the_skills_section_never_reaches_a_run(tmp_path: Path) -> None:
+    """add-ds2-skills: `skills.into` is a command option, so `state.configSha256` is unchanged."""
+    assert Config.model_validate({"skills": {"into": str(tmp_path)}}).recorded() == Config().recorded()
+
+
 def _path_fields(model: type = Config, prefix: str = "") -> set[str]:
     import typing
 

@@ -131,6 +131,7 @@ _RUN_DIR_COMMANDS = (
     "sites build",
     "sites status",
     "packet build",
+    "packet items",
     "packet ingest",
     "packet status",
 )
@@ -158,11 +159,12 @@ CONFIG_KEYS: dict[tuple[str, str], str] = {
     **{
         (command, "modern_database"): "parity.modern_database" for command in ("parity prepare", "acts draft")
     },
-    ("packet build", "group"): "packet.group",
-    ("packet build", "carry_from"): "packet.carry_from",
+    **{(command, "group"): "packet.group" for command in ("packet build", "packet items")},
+    **{(command, "carry_from"): "packet.carry_from" for command in ("packet build", "packet items")},
     ("handoff export", "into"): "handoff.into",
     ("handoff export", "tools"): "handoff.tools",
     ("handoff check", "change"): "handoff.change",
+    **{(command, "into"): "skills.into" for command in ("skills install", "skills list")},
     ("sites status", "file"): "sites.file",
     ("sites status", "show_all"): "sites.all",
     **{(f"tracker {name}", "home"): "tracker.home" for name in ("init", "build", "health", "watch")},
@@ -1314,6 +1316,66 @@ def packet_build(
     _emit(payload, all_findings, as_json=json_output, exit_code=1 if all_findings else 0)
 
 
+@packet_app.command("items")
+def packet_items_command(
+    output: Path | None = typer.Argument(None, help="run output directory" + RUN_DIR_HELP),
+    group: str | None = typer.Option(None, "--group", help="limit the items to one group slug"),
+    carry_from: Path | None = typer.Option(
+        None,
+        "--carry-from",
+        help="a prior run of the same legacy code: offer its answers back, matched by citation",
+    ),
+    config: Path | None = ConfigOpt,
+    json_output: bool | None = JsonOpt,
+) -> None:
+    """The packet's questions as data (what `packet build` would list); writes no packet."""
+    from derive_spec_v2.models.carry import CarryPlan, write_carry
+    from derive_spec_v2.packet import packet_items
+    from derive_spec_v2.packet.carry import after_propose_findings, build_carry
+
+    _cfg, json_output, s = _invocation(
+        "packet items",
+        config,
+        json_output,
+        require=RUN_DIR,
+        output=output,
+        group=group,
+        carry_from=carry_from,
+    )
+    output, group, carry_from = Path(s.output), s.group, s.carry_from
+
+    carry_findings: list[Finding] = []
+    plan: CarryPlan | None = None
+    if carry_from is not None:
+        plan, carry_findings = build_carry(Path(carry_from).expanduser(), output)
+        if plan is None:
+            _emit({"output": str(output)}, carry_findings, as_json=json_output, exit_code=2)
+            return
+    payload, findings = packet_items(output, group, plan)
+    if payload is None:
+        _emit({"output": str(output)}, carry_findings + findings, as_json=json_output, exit_code=2)
+        return
+    if plan is not None:  # the match table is the product of --carry-from, as with packet build
+        write_carry(output, plan)
+        carry_findings += after_propose_findings(output, {i.ruleId for i in plan.items if i.answers()})
+    all_findings = carry_findings + findings
+    if json_output:
+        _emit(payload, all_findings, as_json=True, exit_code=1 if all_findings else 0)
+        return
+    lines = [f"{payload['counts']['items']} item(s) in {payload['scope']}:"]
+    for item in payload["items"]:
+        answer = item["disposition"]["disposition"] if item["disposition"] else "unanswered"
+        lines.append(f"  {item['key']} [{item['group']}] {item['name']} — {answer}")
+        lines.extend(f"      {label}" for label in item["labels"])
+        if item["evidence"] and item["evidence"].get("legacy"):
+            lines.append(f"      legacy check: {item['evidence']['legacy']}")
+    lines.append(f"{payload['counts']['clean']} clean rule(s) share each group's bulk question.")
+    if all_findings:
+        lines += ["", render_findings(all_findings)]
+    typer.echo("\n".join(lines))
+    raise typer.Exit(1 if all_findings else 0)
+
+
 @packet_app.command("ingest")
 def packet_ingest(
     output: Path | None = typer.Argument(None, help="run output directory" + RUN_DIR_HELP),
@@ -1409,6 +1471,80 @@ def packet_status_cli(
         _emit({"output": str(output)}, findings, as_json=json_output, exit_code=2)
         return
     _emit(status, findings, as_json=json_output)
+
+
+# -- the skills command group (Claude Code skills over this CLI; add-ds2-skills) --
+
+skills_app = typer.Typer(help="Install and list the Claude Code skills that walk the pipeline.")
+app.add_typer(skills_app, name="skills")
+
+IntoSkillsOpt = typer.Option(
+    None,
+    "--into",
+    help="the workspace whose .claude/skills/ holds the skills (default: skills.into, else the working dir)",
+)
+
+
+@skills_app.command("install")
+def skills_install(
+    into: Path | None = IntoSkillsOpt,
+    config: Path | None = ConfigOpt,
+    json_output: bool | None = JsonOpt,
+) -> None:
+    """Write the ds2 skills into <dir>/.claude/skills/; an edited copy is kept."""
+    from derive_spec_v2.skills import install
+
+    _cfg, json_output, s = _invocation("skills install", config, json_output, into=into)
+    target = Path(s.into) if s.into is not None else Path.cwd()
+    outcome = install(target)
+    if json_output:
+        _emit(outcome.payload(), outcome.findings, as_json=True, exit_code=outcome.exit_code)
+        return
+    lines = [f"skills in {target / '.claude' / 'skills'}:"]
+    lines += [f"  wrote     {rel}" for rel in outcome.written]
+    lines += [f"  kept      {rel} (edited)" for rel in outcome.kept]
+    lines += [f"  unchanged {rel}" for rel in outcome.unchanged]
+    if outcome.findings:
+        lines += ["", render_findings(outcome.findings)]
+    typer.echo("\n".join(lines))
+    raise typer.Exit(outcome.exit_code)
+
+
+@skills_app.command("list")
+def skills_list(
+    into: Path | None = IntoSkillsOpt,
+    config: Path | None = ConfigOpt,
+    json_output: bool | None = JsonOpt,
+) -> None:
+    """The shipped skills in pipeline order and, under a workspace, each one's state."""
+    from derive_spec_v2.skills import CHAIN, UnreadableRecord, descriptions, inventory
+
+    _cfg, json_output, s = _invocation("skills list", config, json_output, into=into)
+    target = Path(s.into) if s.into is not None else Path.cwd()
+    try:
+        states = inventory(target)
+    except UnreadableRecord as exc:
+        _emit({"into": str(target)}, [exc.finding], as_json=json_output, exit_code=2)
+        return
+    described = descriptions()
+    skills = [
+        {
+            "name": name,
+            "role": "chain" if name in CHAIN else "companion",
+            "state": state,
+            "description": described[name],
+        }
+        for name, state in states.items()
+    ]
+    payload = {"into": str(target), "skills": skills}
+    if json_output:
+        _emit(payload, [], as_json=True)
+        return
+    lines = [f"ds2 skills ({target / '.claude' / 'skills'}):"]
+    for skill in skills:
+        state = skill["state"] or "-"
+        lines.append(f"  {skill['name']:<18} {skill['role']:<9} {state}")
+    typer.echo("\n".join(lines))
 
 
 # -- the tracker command group (deterministic; zero runner calls) ------------
@@ -1945,6 +2081,8 @@ def status(
         "runId": state.runId,
         "system": state.system,
         "source": state.source,
+        "runner": state.runner,  # what a resumed stage calls (a paid step names it first)
+        "model": state.model,
         "stages": {
             "extract": state.extract.status.value,
             "group": state.group.status.value,

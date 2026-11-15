@@ -76,6 +76,9 @@ CODES: dict[str, str] = {
     "W_SITES_OPEN": "decision sites are neither cited by a confirmed rule nor marked not-a-rule",
     "W_SITES_STALE_SELECTOR": "a not-a-rule selector covers no site of the inventory",
     "W_SITES_UNINVENTORIED": "mined files have no site finder; their decisions are not in the inventory",
+    "W_SKILLS_KEPT": "an installed skill was edited after ds2 wrote it; install kept it as it is",
+    "W_SKILLS_RUN_DIR": "skills were installed into a run directory; they belong in the workspace "
+    "that holds the runs",
     "W_ACT_MISSING": "a rule has no drafted act (the reply omitted it, the call exhausted its repairs, "
     "or a budget ran out)",
     "W_ACT_HAND": "the runner answered that a rule's act cannot be expressed as HTTP steps; it needs a "

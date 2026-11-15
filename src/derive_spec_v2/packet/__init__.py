@@ -8,6 +8,7 @@ is tamper-evident by construction — ingest trusts only what markers delimit.
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -47,8 +48,11 @@ _BULK_OPTIONS = ("keep all", "not-sure all")
 # deterministic flagging
 
 
-def labels_for(rule: RuleCard, coverage: Any, carried_from: str | None = None) -> list[str]:
-    """Why a rule needs a person — derived, never invented."""
+def labels_for(
+    rule: RuleCard, coverage: Any, carried_from: str | None = None, contradiction: str | None = None
+) -> list[str]:
+    """Why a rule needs a person — derived, never invented. ``contradiction`` is legacy's
+    reason when the rule's current legacy evidence is `contradicts` (None otherwise)."""
     labels: list[str] = []
     if rule.suspectedDefect:
         labels.append(f"possible legacy bug: keep or fix — suspected defect: {rule.suspectedDefect}")
@@ -57,16 +61,55 @@ def labels_for(rule: RuleCard, coverage: Any, carried_from: str | None = None) -
         labels.append(f"confirm as described — SME question: {question}")
     if rule.priority == "P0" and rule.name in (coverage.p0Unjudged if coverage else []):
         labels.append("the P0 panel did not judge this rule")
+    if contradiction is not None:
+        reason = contradiction or "an expectation drafted from its THEN failed on legacy"
+        labels.append(f"legacy contradicts this rule: {reason}")
     if carried_from:
         labels.append(f"carried from run {carried_from}")
     return labels
 
 
-def needs_call(rule: RuleCard, coverage: Any, carried: set[str] | frozenset[str] = frozenset()) -> bool:
-    """The one rule for "a person must decide this": a label, or answers or
-    judgments carried onto it from a prior run (``carry.json``). Item selection,
+def needs_call(
+    rule: RuleCard,
+    coverage: Any,
+    carried: set[str] | frozenset[str] = frozenset(),
+    contradicted: set[str] | frozenset[str] | dict[str, str] = frozenset(),
+) -> bool:
+    """The one rule for "a person must decide this": a label, answers or judgments
+    carried onto it from a prior run (``carry.json``), or a current `contradicts` from the
+    legacy check (``contradicted``, from ``contradicted_keys``). Item selection,
     ``packet status``, ``W_PACKET_OPEN``, and the tracker's calls column all use it."""
-    return bool(labels_for(rule, coverage)) or (rule.ruleId or "") in carried
+    rule_id = rule.ruleId or ""
+    return bool(labels_for(rule, coverage)) or rule_id in carried or rule_id in contradicted
+
+
+def _evidence_rows(output_dir: Path) -> tuple[list[Any] | None, list[Finding]]:
+    """The run's per-rule legacy evidence (``acts.evidence.rule_evidence``), read only when
+    the run has an acts or evidence store; [] without one. None with the findings when a
+    store or its context cannot be read — never read as "no evidence"."""
+    from derive_spec_v2.acts.evidence import has_stores, load_context, rule_evidence
+
+    if not has_stores(output_dir):
+        return [], []
+    ctx, findings = load_context(output_dir)
+    if ctx is None:
+        return None, findings
+    try:
+        return rule_evidence(ctx), []
+    except UnreadableStoreError as exc:
+        return None, [exc.finding]
+
+
+def _contradicted(rows: list[Any]) -> dict[str, str]:
+    return {row.key: row.results["legacy"].reason for row in rows if row.result("legacy") == "contradicts"}
+
+
+def contradicted_keys(output_dir: Path) -> tuple[dict[str, str], list[Finding]]:
+    """Rules whose CURRENT legacy evidence is `contradicts`, with legacy's reason (add-ds2-skills
+    D17: a contradiction needs a person even on a rule nothing else flagged). Empty for a run
+    without acts or evidence stores; the findings name a store that cannot be read."""
+    rows, findings = _evidence_rows(output_dir)
+    return (_contradicted(rows) if rows is not None else {}), findings
 
 
 def carried_ids(output_dir: Path) -> set[str]:
@@ -194,13 +237,25 @@ def _bulk_block(slug: str, clean: list[RuleCard]) -> str:
     )
 
 
-def build_packet(
-    output_dir: Path, group_slug: str | None = None, plan: CarryPlan | None = None
-) -> tuple[str | None, list[Finding]]:
-    """The generated packet for a run (all groups, or one). Requires GROUPINGS.json.
-    Rules needing a call, rules carrying a prior run's answers (``plan``, by default
-    the stored ``carry.json``), and rules already answered are listed on their own;
-    the rest share the bulk question. Reads only."""
+@dataclass
+class _Selection:
+    """What a packet shows, per group: the rules listed on their own (needing a
+    call, carrying a prior run's answers, or already answered) and the clean rest.
+    ``packet build`` renders it; ``packet items`` reports it as data."""
+
+    catalog: RuleCatalog
+    answers: dict[str, DispositionEntry]
+    plan: CarryPlan | None
+    carried: dict[str, CarryItem]
+    groups: list[tuple[Any, list[RuleCard], list[RuleCard], list[RuleCard]]]  # group, rules, listed, clean
+    calls: set[str]
+    contradicted: dict[str, str]  # key -> legacy's reason, for a current `contradicts`
+    evidence: list[Any]  # acts.evidence.RuleEvidence rows ([] without stores)
+
+
+def _select(
+    output_dir: Path, group_slug: str | None, plan: CarryPlan | None
+) -> tuple[_Selection | None, list[Finding]]:
     try:
         catalog = load_catalog(output_dir)
         groupings = GroupingsFile.model_validate_json(
@@ -215,6 +270,10 @@ def build_packet(
         answers = latest_answers(load_store(output_dir))
     except UnreadableStoreError as exc:
         return None, [exc.finding]
+    rows, evidence_findings = _evidence_rows(output_dir)
+    if rows is None:
+        return None, evidence_findings
+    contradicted = _contradicted(rows)
     if plan is None:
         plan = load_carry(output_dir)
     carried = plan.by_rule() if plan else {}
@@ -227,6 +286,29 @@ def build_packet(
             ]
 
     by_id = {rule.ruleId: rule for rule in catalog.confirmed}
+    selected = []
+    calls: set[str] = set()
+    for group in groups:
+        rules = [by_id[rid] for rid in group.ruleIds if rid in by_id]
+        needing = [r for r in rules if needs_call(r, catalog.coverage, set(carried), contradicted)]
+        calls.update(r.ruleId or "" for r in needing)
+        listed = [r for r in rules if r in needing or (r.ruleId or "") in answers]
+        clean = [r for r in rules if r not in listed]
+        selected.append((group, rules, listed, clean))
+    return _Selection(catalog, answers, plan, carried, selected, calls, contradicted, rows), []
+
+
+def build_packet(
+    output_dir: Path, group_slug: str | None = None, plan: CarryPlan | None = None
+) -> tuple[str | None, list[Finding]]:
+    """The generated packet for a run (all groups, or one). Requires GROUPINGS.json.
+    Rules needing a call, rules carrying a prior run's answers (``plan``, by default
+    the stored ``carry.json``), and rules already answered are listed on their own;
+    the rest share the bulk question. Reads only."""
+    selection, findings = _select(output_dir, group_slug, plan)
+    if selection is None:
+        return None, findings
+    catalog, answers, plan, carried = selection.catalog, selection.answers, selection.plan, selection.carried
     scope = group_slug or "all groups"
     lines = [
         _HEADER_BEGIN,
@@ -241,11 +323,7 @@ def build_packet(
         "",
     ]
     flagged_total = 0
-    for group in groups:
-        rules = [by_id[rid] for rid in group.ruleIds if rid in by_id]
-        calls = [r for r in rules if needs_call(r, catalog.coverage, set(carried))]
-        listed = [r for r in rules if r in calls or (r.ruleId or "") in answers]
-        clean = [r for r in rules if r not in listed]
+    for group, rules, listed, clean in selection.groups:
         lines += [
             f"## Group: {_safe(group.name)} ({_safe(group.slug)}) — capability `{_safe(group.capability)}`",
             "",
@@ -259,14 +337,16 @@ def build_packet(
             lines += [
                 _item_block(
                     rule,
-                    labels_for(rule, catalog.coverage, from_run),
+                    labels_for(
+                        rule, catalog.coverage, from_run, selection.contradicted.get(rule.ruleId or "")
+                    ),
                     answers.get(rule.ruleId or ""),
                     item,
                     from_run or "",
                 ),
                 "",
             ]
-            if rule in calls:
+            if (rule.ruleId or "") in selection.calls:
                 flagged_total += 1
         if clean:
             lines += [_bulk_block(group.slug, clean), ""]
@@ -277,6 +357,106 @@ def build_packet(
         "",
     ]
     return "\n".join(lines), []
+
+
+# ---------------------------------------------------------------------------
+# packet items (the packet's questions as data, for a skill to ask one by one)
+
+
+def _carried_data(item: CarryItem | None, plan: CarryPlan | None) -> dict[str, Any] | None:
+    if item is None or plan is None:
+        return None
+    agreed, _note = prefill(item)
+    return {
+        "from": plan.fromRun,
+        "fromRunId": plan.fromRunId,
+        "agree": bool(agreed),
+        "disposition": agreed or None,
+        "sources": [
+            {
+                "key": source.key,
+                "name": source.name,
+                "disposition": source.disposition,
+                "note": source.note,
+                "judgment": source.judgment,
+                "citation": source.citation,
+                "overlap": source.overlap,
+            }
+            for source in item.sources
+        ],
+    }
+
+
+def _evidence_by_key(rows: list[Any]) -> dict[str, dict[str, Any]]:
+    """Each rule's current legacy evidence, by kind; rules with none are left out."""
+    out: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        if not row.results and not row.stale:
+            continue
+        evidence: dict[str, Any] = {"act": row.act}
+        for kind in ("legacy", "coverage", "mutation"):
+            evidence[kind] = row.result(kind)
+        evidence["reasons"] = {kind: record.reason for kind, record in row.results.items() if record.reason}
+        evidence["stale"] = list(row.stale)
+        out[row.key] = evidence
+    return out
+
+
+def packet_items(
+    output_dir: Path, group_slug: str | None = None, plan: CarryPlan | None = None
+) -> tuple[dict[str, Any] | None, list[Finding]]:
+    """The items ``packet build`` would list on their own, as data, and the clean
+    rules each group's bulk question covers. Same selection and refusals as
+    ``build_packet``; reads only."""
+    selection, findings = _select(output_dir, group_slug, plan)
+    if selection is None:
+        return None, findings
+    evidence = _evidence_by_key(selection.evidence)
+    catalog, plan = selection.catalog, selection.plan
+    items: list[dict[str, Any]] = []
+    clean: dict[str, list[str]] = {}
+    for group, _rules, listed, rest in selection.groups:
+        for rule in listed:
+            key = rule.ruleId or ""
+            item = selection.carried.get(key)
+            from_run = plan.fromRunId if plan and item else None
+            answer = selection.answers.get(key)
+            items.append(
+                {
+                    "key": key,
+                    "group": group.slug,
+                    "name": rule.name,
+                    "category": rule.category,
+                    "priority": rule.priority,
+                    "confidence": rule.confidence,
+                    "source": rule.source,
+                    "given": rule.given,
+                    "when": rule.when,
+                    "then": rule.then,
+                    "labels": labels_for(rule, catalog.coverage, from_run, selection.contradicted.get(key)),
+                    "needsCall": key in selection.calls,
+                    "disposition": (
+                        {"disposition": answer.disposition, "note": answer.note} if answer else None
+                    ),
+                    "carried": _carried_data(item, plan if item else None),
+                    "evidence": evidence.get(key),
+                }
+            )
+        clean[group.slug] = [rule.ruleId or "" for rule in rest]
+    payload = {
+        "output": str(output_dir),
+        "system": catalog.system,
+        "scope": group_slug or "all groups",
+        "items": items,
+        "clean": clean,
+        "counts": {
+            "items": len(items),
+            "needCall": sum(1 for item in items if item["needsCall"]),
+            "answered": sum(1 for item in items if item["disposition"]),
+            "clean": sum(len(ids) for ids in clean.values()),
+        },
+    }
+    return payload, []
 
 
 # ---------------------------------------------------------------------------
@@ -503,10 +683,15 @@ def packet_status(output_dir: Path) -> tuple[dict[str, Any] | None, list[Finding
         return None, findings
     by_id = {rule.ruleId: rule for rule in catalog.confirmed}
     carried = carried_ids(output_dir)
+    contradicted, evidence_findings = contradicted_keys(output_dir)
+    if evidence_findings:
+        return None, evidence_findings
     groups: list[dict[str, Any]] = []
     for group in groupings.groups:
         flagged = [
-            rid for rid in group.ruleIds if rid in by_id and needs_call(by_id[rid], catalog.coverage, carried)
+            rid
+            for rid in group.ruleIds
+            if rid in by_id and needs_call(by_id[rid], catalog.coverage, carried, contradicted)
         ]
         decided = [rid for rid in flagged if rid in answers]
         groups.append(

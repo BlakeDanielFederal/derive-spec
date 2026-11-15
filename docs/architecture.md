@@ -221,7 +221,39 @@ flowchart LR
     LR --> DA["add-drafted-acts-and-extraction-guards<br/>change 13 — APPLIED & ARCHIVED<br/>drafted-acts + legacy-evidence + decision-site-inventory (new) · parity-harness, target-handoff, run-report, extraction-tracker, tracker-inventory, legacy-port-schema, implementation-order (merged deltas) · acts as data with input cases · legacy-only check · coverage and mutation guards · decision sites · the port loop checks legacy first"]
     DA --> DR["add-database-reset-and-act-checks<br/>change 14 — APPLIED & ARCHIVED (branch add-database-reset-and-act-checks)<br/>database-reset (new) · drafted-acts + legacy-evidence (merged deltas) · drafted table list · generated PostgreSQL align.py guarded by a declared database · read_db optional for --legacy-only · reference checks at draft time"]
     DR --> CF["add-config-for-every-cli-option<br/>ARCHIVED 2026-11-11 (branch add-config-for-every-cli-option, verify fixes D10)<br/>cli-configuration (new main spec) · run-lifecycle (merged) · a derive-spec.yaml key for every behavior option · --config on every command · --json/--no-json · run directory from output_dir · unknown keys refused · completeness test"]
-    TR -.-> SK["add-ds2-skills<br/>PROPOSED (in main, not applied; drafted 2026-11-09 against change 12)<br/>operator-skills (new) · disposition-packets (delta) · eight run-side SKILL.md shipped as package data · ds2 skills install/list · ds2 packet items"]
+    CF --> SK["add-ds2-skills<br/>ARCHIVED 2026-11-15 (branch add-ds2-skills, verify fixes D17)<br/>operator-skills (new main spec) · disposition-packets (merged) · eleven SKILL.md as package data following the pipeline setup → handoff · ds2 skills install/list · ds2 packet items with legacy evidence · a contradicted rule needs a call"]
+```
+
+### The skill chain (add-ds2-skills, archived)
+
+Eleven Claude Code skills over the CLI, shipped as package data
+(`src/derive_spec_v2/skills/<name>/SKILL.md`) and installed with `ds2 skills install`,
+which keeps a hash record in `<dir>/.derive-spec/skills.json` so an untouched copy
+upgrades and an edited one is kept (`W_SKILLS_KEPT`). The eight chain skills each name
+the next; every question a person answers comes before `propose`, so the answers shape
+the first draft. `ds2 packet items` gives the review skill the packet's questions as
+data, each with its legacy evidence; a rule the legacy check contradicts needs a call
+(it joins the packet with its own label, design D17). Skills call `ds2` (and, for the legacy check, the
+run's harness); they write nothing themselves except adapter files and
+`derive-spec.yaml` (design D13). `tests/test_skills.py` lints every skill against the
+real command tree and finding registry, and checks the chain is unbroken. `ds2 status`'s
+`next` knows only the three stages; `ds2-status` maps a run to its skill instead.
+
+```mermaid
+flowchart LR
+    SU["ds2-setup<br/>doctor · derive-spec.yaml<br/>(only chosen keys)"] --> EX["ds2-extract<br/>extract + group<br/>(paid, confirmed)"]
+    EX --> SI["ds2-sites<br/>sites build · triage<br/>per file"]
+    SI --> LC["ds2-legacy-check<br/>acts draft · harness<br/>--legacy-only · acts record"]
+    SI -. "legacy cannot run" .-> RV
+    LC --> RV["ds2-review<br/>packet items → popups<br/>→ packet set"]
+    RV --> DR["ds2-draft<br/>propose (and redraft)"]
+    DR --> PR["ds2-prepare<br/>parity prepare"]
+    PR --> HO["ds2-handoff<br/>handoff export · check"]
+    HO --> AP["target: openspec apply<br/>(legacy-port schema)"]
+    LC <-.-> AD["ds2-adapters<br/>.derive-spec/parity/adapters/"]
+    PR -.-> AD
+    ST["ds2-status<br/>state → next skill"] -.-> EX
+    TK["ds2-tracker<br/>estate view · watch"]
 ```
 
 ### Legacy reference lines in specs (applied and archived — branch `add-legacy-reference-in-specs`, merged by PR)
