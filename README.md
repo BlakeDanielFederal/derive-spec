@@ -1120,10 +1120,10 @@ Every command except `ds2 version` reads one config file: the one `--config`
 names, else the nearest `derive-spec.yaml` at or above the current directory.
 `derive-spec.yaml.example` lists every key with its default and a one-line
 explanation. A relative path in the file (`source`, `output_dir`,
-`target.architecture`, `tracker.home`, `packet.carry_from`, `handoff.into`) is
-relative to the file's own directory, so the file means the same from a subdirectory
-or through `--config`; a path given on the command line is relative to the working
-directory.
+`target.architecture`, `tracker.home`, `packet.carry_from`, `handoff.into`,
+`skills.into`) is relative to the file's own directory, so the file means the same
+from a subdirectory or through `--config`; a path given on the command line is
+relative to the working directory.
 
 **Precedence.** A flag on the command line wins. Otherwise the file's value applies,
 and otherwise the built-in default. A value in the file behaves exactly as its flag
@@ -1151,9 +1151,10 @@ default runner and spend money.
 | `--only` | propose | `propose.only` |
 | `--interface` | parity prepare | `parity.interface` |
 | `--legacy-database`, `--modern-database` | acts draft, parity prepare | `parity.legacy_database`, `parity.modern_database` |
-| `--group`, `--carry-from` | packet build | `packet.group`, `packet.carry_from` |
+| `--group`, `--carry-from` | packet build, packet items | `packet.group`, `packet.carry_from` |
 | `--into`, `--tools` | handoff export | `handoff.into`, `handoff.tools` |
 | `--change` | handoff check | `handoff.change` |
+| `--into` | skills install, skills list | `skills.into` |
 | `--file`, `--all` | sites status | `sites.file`, `sites.all` |
 | `--home` | tracker init, build, health, watch | `tracker.home` |
 | `--stall-minutes` | tracker build, health, watch | `tracker.stall_minutes` |

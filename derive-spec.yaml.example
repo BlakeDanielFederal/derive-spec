@@ -147,6 +147,11 @@ handoff:
   # `ds2 handoff check`: report one port change id only  (--change)
   change: null
 
+# `ds2 skills install` / `ds2 skills list`: the workspace whose .claude/skills/ holds
+# the ds2 skills; null = the working directory  (--into)
+skills:
+  into: null
+
 # The tracker commands' options; the estate's features stay in tracker.toml.
 tracker:
   # the tracker home; null = ./derived-specs/tracker  (--home)

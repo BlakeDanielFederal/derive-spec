@@ -164,6 +164,7 @@ CONFIG_KEYS: dict[tuple[str, str], str] = {
     ("handoff export", "into"): "handoff.into",
     ("handoff export", "tools"): "handoff.tools",
     ("handoff check", "change"): "handoff.change",
+    **{(command, "into"): "skills.into" for command in ("skills install", "skills list")},
     ("sites status", "file"): "sites.file",
     ("sites status", "show_all"): "sites.all",
     **{(f"tracker {name}", "home"): "tracker.home" for name in ("init", "build", "health", "watch")},
@@ -1470,6 +1471,76 @@ def packet_status_cli(
         _emit({"output": str(output)}, findings, as_json=json_output, exit_code=2)
         return
     _emit(status, findings, as_json=json_output)
+
+
+# -- the skills command group (Claude Code skills over this CLI; add-ds2-skills) --
+
+skills_app = typer.Typer(help="Install and list the Claude Code skills that walk the pipeline.")
+app.add_typer(skills_app, name="skills")
+
+IntoSkillsOpt = typer.Option(
+    None,
+    "--into",
+    help="the workspace whose .claude/skills/ holds the skills (default: skills.into, else the working dir)",
+)
+
+
+@skills_app.command("install")
+def skills_install(
+    into: Path | None = IntoSkillsOpt,
+    config: Path | None = ConfigOpt,
+    json_output: bool | None = JsonOpt,
+) -> None:
+    """Write the ds2 skills into <dir>/.claude/skills/; an edited copy is kept."""
+    from derive_spec_v2.skills import install
+
+    _cfg, json_output, s = _invocation("skills install", config, json_output, into=into)
+    target = Path(s.into) if s.into is not None else Path.cwd()
+    outcome = install(target)
+    if json_output:
+        _emit(outcome.payload(), outcome.findings, as_json=True, exit_code=1 if outcome.findings else 0)
+        return
+    lines = [f"skills in {target / '.claude' / 'skills'}:"]
+    lines += [f"  wrote     {rel}" for rel in outcome.written]
+    lines += [f"  kept      {rel} (edited)" for rel in outcome.kept]
+    lines += [f"  unchanged {rel}" for rel in outcome.unchanged]
+    if outcome.findings:
+        lines += ["", render_findings(outcome.findings)]
+    typer.echo("\n".join(lines))
+    raise typer.Exit(1 if outcome.findings else 0)
+
+
+@skills_app.command("list")
+def skills_list(
+    into: Path | None = IntoSkillsOpt,
+    config: Path | None = ConfigOpt,
+    json_output: bool | None = JsonOpt,
+) -> None:
+    """The shipped skills in pipeline order and, under a workspace, each one's state."""
+    from derive_spec_v2.skills import CHAIN, descriptions, inventory
+
+    _cfg, json_output, s = _invocation("skills list", config, json_output, into=into)
+    target = Path(s.into) if s.into is not None else Path.cwd()
+    states = inventory(target)
+    described = descriptions()
+    skills = [
+        {
+            "name": name,
+            "role": "chain" if name in CHAIN else "companion",
+            "state": state,
+            "description": described[name],
+        }
+        for name, state in states.items()
+    ]
+    payload = {"into": str(target), "skills": skills}
+    if json_output:
+        _emit(payload, [], as_json=True)
+        return
+    lines = [f"ds2 skills ({target / '.claude' / 'skills'}):"]
+    for skill in skills:
+        state = skill["state"] or "-"
+        lines.append(f"  {skill['name']:<18} {skill['role']:<9} {state}")
+    typer.echo("\n".join(lines))
 
 
 # -- the tracker command group (deterministic; zero runner calls) ------------

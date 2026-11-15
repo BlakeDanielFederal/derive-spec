@@ -223,7 +223,7 @@ the hand-off as a coverage gap. `W_SITES_UNINVENTORIED` offers `sites.patterns` 
   `--group` scoping is the first step the review offers; carried agreements are
   pre-answered as `keep`-by-agreement only when the user says so (never silently).
 - **Install into the wrong directory.** Default cwd could be a run dir. Mitigation: the
-  installer warns when `<dir>/.derive-spec/state.json` exists ("this is a run; skills
+  installer warns (`W_SKILLS_RUN_DIR`, exit 1) when `<dir>/.derive-spec/state.json` exists ("this is a run; skills
   belong in the workspace above") and still obeys an explicit `--into`.
 
 ## Settled with the user

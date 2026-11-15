@@ -8,11 +8,11 @@
 
 ## 2. Skills module and CLI (D1, D2, D3, D5)
 
-- [ ] 2.1 Add `src/derive_spec_v2/skills/__init__.py` with `CHAIN` (the eight chain names in order), `COMPANIONS`, `ALLOWED_TOOLS` (base + the D5 table), `bundle() -> dict[str, bytes]` over the package data, `install(into) -> InstallOutcome(written, kept, unchanged, findings)` applying the record rule (D2) via `write_bytes_atomic`, and `inventory(into) -> dict[name, state]` (D3); verify unit tests for fresh install, upgrade of an untouched copy, edited copy kept with `W_SKILLS_KEPT`, a new skill added, and each list state.
-- [ ] 2.2 Register `W_SKILLS_KEPT` in `findings.py`; verify the registry test.
-- [ ] 2.3 Add a `skills` config section with `into` (a path, in `PATH_KEYS`, left out of `Config.recorded()`) and its line in `derive-spec.yaml.example`; verify `test_the_path_keys_are_every_path_the_config_holds`, the example key-set test, and that `Config.recorded()` of a config setting `skills.into` equals one without it.
-- [ ] 2.4 Add the `ds2 skills install|list` typer group (`--into` falling back to `skills.into` then cwd, `--config`, `--json/--no-json`; install exits 1 when anything is kept, list writes nothing; a warning when the directory is a run directory per the design risk) with `CONFIG_KEYS` entries; verify CLI tests for both commands' payloads and exit codes, `skills.into` resolved against the config file's directory, and the completeness walk.
-- [ ] 2.5 Green gate: `uv run pytest -q tests/test_skills.py tests/test_cli.py tests/test_cli_config.py tests/test_config.py && uv run ruff check`.
+- [x] 2.1 Add `src/derive_spec_v2/skills/__init__.py` with `CHAIN` (the eight chain names in order), `COMPANIONS`, `ALLOWED_TOOLS` (base + the D5 table), `bundle() -> dict[str, bytes]` over the package data, `install(into) -> InstallOutcome(written, kept, unchanged, findings)` applying the record rule (D2) via `write_bytes_atomic`, and `inventory(into) -> dict[name, state]` (D3); verify unit tests for fresh install, upgrade of an untouched copy, edited copy kept with `W_SKILLS_KEPT`, a new skill added, and each list state.
+- [x] 2.2 Register `W_SKILLS_KEPT` in `findings.py`; verify the registry test.
+- [x] 2.3 Add a `skills` config section with `into` (a path, in `PATH_KEYS`, left out of `Config.recorded()`) and its line in `derive-spec.yaml.example`; verify `test_the_path_keys_are_every_path_the_config_holds`, the example key-set test, and that `Config.recorded()` of a config setting `skills.into` equals one without it.
+- [x] 2.4 Add the `ds2 skills install|list` typer group (`--into` falling back to `skills.into` then cwd, `--config`, `--json/--no-json`; install exits 1 when anything is kept, list writes nothing; a warning when the directory is a run directory per the design risk) with `CONFIG_KEYS` entries; verify CLI tests for both commands' payloads and exit codes, `skills.into` resolved against the config file's directory, and the completeness walk.
+- [x] 2.5 Green gate: `uv run pytest -q tests/test_skills.py tests/test_cli.py tests/test_cli_config.py tests/test_config.py && uv run ruff check`.
 
 ## 3. The eleven skills (D6, D7, D9–D16)
 

@@ -185,6 +185,10 @@ class HandoffConfig(_Strict):
     change: str | None = None  # `ds2 handoff check --change`
 
 
+class SkillsConfig(_Strict):
+    into: Path | None = None  # `ds2 skills install|list --into`: the workspace (default: cwd)
+
+
 class TrackerCommandsConfig(_Strict):
     """The tracker commands' options (estate data stays in tracker.toml)."""
 
@@ -213,7 +217,7 @@ class OutputConfig(_Strict):
 
 
 # the sections that configure a command, not a run: left out of the config a run records
-COMMAND_SECTIONS = frozenset({"run", "propose", "parity", "packet", "handoff", "tracker", "output"})
+COMMAND_SECTIONS = frozenset({"run", "propose", "parity", "packet", "handoff", "skills", "tracker", "output"})
 
 
 class Config(_Strict):
@@ -231,6 +235,7 @@ class Config(_Strict):
     parity: ParityConfig = Field(default_factory=ParityConfig)
     packet: PacketConfig = Field(default_factory=PacketConfig)
     handoff: HandoffConfig = Field(default_factory=HandoffConfig)
+    skills: SkillsConfig = Field(default_factory=SkillsConfig)
     tracker: TrackerCommandsConfig = Field(default_factory=TrackerCommandsConfig)
     output: OutputConfig = Field(default_factory=OutputConfig)
 
@@ -311,6 +316,7 @@ PATH_KEYS = (
     "tracker.home",
     "packet.carry_from",
     "handoff.into",
+    "skills.into",
 )
 
 
