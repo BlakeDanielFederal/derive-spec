@@ -1,0 +1,17 @@
+{
+ "at": "2026-11-16T03:52:47+00:00",
+ "version": "0.1.0",
+ "written": {
+  ".claude/skills/ds2-adapters/SKILL.md": "24d6eedfde0872e14919b8ec6983865b8b21873d7f6b8b3be61a406734055482",
+  ".claude/skills/ds2-draft/SKILL.md": "81359027bbe2592a0aa27ebae29159705089184ea937ac8ae81e4f3b12cbe75c",
+  ".claude/skills/ds2-extract/SKILL.md": "b3115ed1b6b63753879cf726592f5c4ae3527aad6cdc267b7f52fe03a238fd16",
+  ".claude/skills/ds2-handoff/SKILL.md": "50e7341df958be269a0bc990a9e6c25b4de66e39ff1ad528db30509c5c6f693a",
+  ".claude/skills/ds2-legacy-check/SKILL.md": "7946c29e1058e85d6185ef54196594fc3501b6e5a2d762cfab3789345ca2b381",
+  ".claude/skills/ds2-prepare/SKILL.md": "59973748a90a642beabe27ed67ba86564722d4988cba6a9e9168aec2284d4c9e",
+  ".claude/skills/ds2-review/SKILL.md": "099b79536466a9f8414c99ab3e29b11d135e88183e8ab0a14333d396d667a9f3",
+  ".claude/skills/ds2-setup/SKILL.md": "7be6d882be685001d0ce5bbd46ecf21e25d9e275882278432cdc97e5dd517549",
+  ".claude/skills/ds2-sites/SKILL.md": "5aa7c44fe8083c46324412411f725c90d17173b7a28da1aa019b853dc38ee38c",
+  ".claude/skills/ds2-status/SKILL.md": "71be9d314fbbe3c543053632f7552e4d76315ab929e1c375f02dfcea8c124a1c",
+  ".claude/skills/ds2-tracker/SKILL.md": "9c10ed1c8cc4a5a40a0f065ca3778e5d81797836a8662840f291ad4c8c4e792c"
+ }
+}
