@@ -14,7 +14,14 @@ spring:
     hibernate:
       ddl-auto: validate
     properties:
+      # Validation runs in the services (legacy model validations), not on every flush.
       jakarta.persistence.validation.mode: none
+      # Rails 7.0 default: active_record.default_timezone = :utc (RULE-072)
+      hibernate.jdbc.time_zone: UTC
+  # Rails 7.0 default: config.time_zone = "UTC" (RULE-072). Other settings keep the
+  # Spring Boot 3.3 defaults (design D8); a profile file may override any of them.
+  jackson:
+    time-zone: UTC
 
 server:
   port: 8080

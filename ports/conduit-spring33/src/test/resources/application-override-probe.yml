@@ -1,0 +1,4 @@
+# Test-only profile proving that a per-profile setting overrides a default (RULE-072).
+spring:
+  jackson:
+    time-zone: America/Chicago
