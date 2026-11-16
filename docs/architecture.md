@@ -222,6 +222,7 @@ flowchart LR
     DA --> DR["add-database-reset-and-act-checks<br/>change 14 — APPLIED & ARCHIVED (branch add-database-reset-and-act-checks)<br/>database-reset (new) · drafted-acts + legacy-evidence (merged deltas) · drafted table list · generated PostgreSQL align.py guarded by a declared database · read_db optional for --legacy-only · reference checks at draft time"]
     DR --> CF["add-config-for-every-cli-option<br/>ARCHIVED 2026-11-11 (branch add-config-for-every-cli-option, verify fixes D10)<br/>cli-configuration (new main spec) · run-lifecycle (merged) · a derive-spec.yaml key for every behavior option · --config on every command · --json/--no-json · run directory from output_dir · unknown keys refused · completeness test"]
     CF --> SK["add-ds2-skills<br/>ARCHIVED 2026-11-15 (branch add-ds2-skills, verify fixes D17)<br/>operator-skills (new main spec) · disposition-packets (merged) · eleven SKILL.md as package data following the pipeline setup → handoff · ds2 skills install/list · ds2 packet items with legacy evidence · a contradicted rule needs a call"]
+    SK --> TS["add-tree-sitter-site-finders<br/>ARCHIVED 2026-11-16 (branch claude/sharp-cray-5lp0zj)<br/>site-parsers (new main spec) · decision-site-inventory + operator-skills (deltas) · tree-sitter finders for Java, C#, Go, JS/TS, Ruby (core deps) · routes per language · C, C++, Kotlin on demand via ds2 sites parsers install · D1 supersedes D18 (1)(2)"]
 ```
 
 ### The skill chain (add-ds2-skills, archived)
@@ -254,6 +255,39 @@ flowchart LR
     PR -.-> AD
     ST["ds2-status<br/>state → next skill"] -.-> EX
     TK["ds2-tracker<br/>estate view · watch"]
+```
+
+### Tree-sitter site finders (add-tree-sitter-site-finders, archived)
+
+`ds2 sites build` now parses Java, C#, Go, JavaScript, TypeScript/TSX and Ruby with
+tree-sitter (`sites/grammars.py` registry, `sites/syntax.py` mappings as data); their
+grammars are package dependencies (prebuilt abi3 wheels, no compiler). This change's
+D1 supersedes parts (1) and (2) of D18 in `add-drafted-acts-and-extraction-guards`:
+line patterns are now the fallback, not the finder, for those languages; Python stays
+on `ast`, COBOL on patterns, and D18's rejection of shipped write detection stands —
+routes are matched by shape (a verb-named call or annotation and a path-shaped string;
+Rails routes files need no leading `/`), writes would need types. C, C++ and Kotlin
+have mappings and pinned packages that `ds2 sites parsers install` adds into ds2's own
+interpreter after `ds2-sites` asks (no new `allowed-tools`). A partly parsed file keeps
+its tree (`W_SITES_PARSE_PARTIAL`) unless more than half is unreadable; `sites.json`
+records each language's finder and grammar version, and a rebuild whose record differs
+warns `W_SITES_FINDER_CHANGED`. A missing, failed or unloadable grammar degrades to the
+pattern finder or `uninventoried`, never exit 2.
+
+```mermaid
+flowchart LR
+    F["mined file"] --> PY{".py?"}
+    PY -- yes --> AST["ast<br/>(patterns if it does not parse)"]
+    PY -- no --> G{"grammar for the suffix?"}
+    G -- "core or installed on-demand" --> L{"loads?"}
+    L -- yes --> TS["tree-sitter parse"]
+    TS --> H{"unreadable lines<br/>&gt; half the file?"}
+    H -- no --> TSS["finder tree-sitter<br/>W_SITES_PARSE_PARTIAL if any"]
+    H -- yes --> FB
+    L -- no --> FB["patterns if the language has them,<br/>else uninventoried<br/>W_SITES_PARSER_MISSING / _UNUSABLE"]
+    G -- none --> PAT{"line patterns?"}
+    PAT -- "COBOL" --> P2["finder pattern"]
+    PAT -- no --> U["uninventoried<br/>(sites.patterns can cover it)"]
 ```
 
 ### Legacy reference lines in specs (applied and archived — branch `add-legacy-reference-in-specs`, merged by PR)

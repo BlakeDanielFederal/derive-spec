@@ -26,6 +26,7 @@ from derive_spec_v2.models.sites import (
     OPEN,
     SITE_DISPOSITIONS,
     SITE_KINDS,
+    ParserRecord,
     Site,
     SiteDisposition,
     SiteDispositionsFile,
@@ -45,6 +46,16 @@ from derive_spec_v2.sites.finders import (
     pattern_sites,
     python_sites,
 )
+from derive_spec_v2.sites.grammars import (
+    BY_LANGUAGE,
+    MISSING,
+    ON_DEMAND,
+    Unavailable,
+    grammar_of,
+    load,
+)
+from derive_spec_v2.sites.grammars import version as grammar_version
+from derive_spec_v2.sites.syntax import syntax_sites
 from derive_spec_v2.state import STATE_DIRNAME, STATE_FILENAME
 from derive_spec_v2.textio import one_line, write_text_atomic
 
@@ -102,22 +113,61 @@ def mined_files(ctx: SitesContext) -> list[str]:
     return sorted(Path(rel).as_posix() for rel in files)
 
 
-def _found_in(rel: str, text: str, patterns: list[ConfigPattern]) -> tuple[list[tuple[int, str, str]], bool]:
-    """(line, kind, finder) for one file, and whether any finder can read it."""
+@dataclass
+class FileFinding:
+    """What the finders made of one mined file."""
+
+    found: list[tuple[int, str, str]]  # (line, kind, finder)
+    covered: bool  # some finder could read it
+    language: str | None  # the grammar's or the line patterns' language name
+    unparsed: list[tuple[int, int]] = field(default_factory=list)  # ranges the grammar could not read
+    fell_back: bool = False  # more than half unparsed: the tree was not used
+    unavailable: Unavailable | None = None  # the language's grammar could not be used
+
+
+def _found_in(rel: str, text: str, patterns: list[ConfigPattern]) -> FileFinding:
+    """Python by ``ast``; a language with a usable grammar by tree-sitter, unless more
+    than half the file is unreadable (D4); else line patterns; else none. Config
+    sites are added on top."""
     own: Found | None = None
     finder = "pattern"
     language = language_of(rel)
+    grammar = grammar_of(rel)
+    name = "python" if rel.lower().endswith(".py") else (grammar.language if grammar else None)
+    name = name or (language.name if language else None)
+    outcome = FileFinding(found=[], covered=False, language=name)
     if rel.lower().endswith(".py"):
         own = python_sites(text)
         finder = "ast" if own is not None else "pattern"
+    elif grammar is not None:
+        loaded = load(grammar.language)
+        if isinstance(loaded, Unavailable):
+            outcome.unavailable = loaded
+        else:
+            parsed = syntax_sites(rel, text, grammar.language)
+            outcome.unparsed, outcome.fell_back = parsed.unparsed, parsed.fell_back
+            if not parsed.fell_back:
+                own, finder = parsed.found, "tree-sitter"
     if own is None and language is not None:
-        own = pattern_sites(text, language)
+        own, finder = pattern_sites(text, language), "pattern"
     declared = config_sites(rel, text, patterns)
-    covered = own is not None or any(pattern.covers(rel) for pattern in patterns)
+    outcome.covered = own is not None or any(pattern.covers(rel) for pattern in patterns)
     found = [(line, kind, finder) for line, kind in own or []]
     seen = {(line, kind) for line, kind, _ in found}
-    found += [(line, kind, "config") for line, kind in declared if (line, kind) not in seen]
-    return found, covered
+    outcome.found = found + [(line, kind, "config") for line, kind in declared if (line, kind) not in seen]
+    return outcome
+
+
+def parser_record(language: str, rel_example: str) -> ParserRecord | None:
+    """The finder a language uses in this process, with its grammar when it parses."""
+    if language == "python":
+        return ParserRecord(finder="ast")
+    grammar = BY_LANGUAGE.get(language)
+    if grammar is not None and not isinstance(load(language), Unavailable):
+        return ParserRecord(finder="tree-sitter", package=grammar.package, version=grammar_version(grammar))
+    if language_of(rel_example) is not None:
+        return ParserRecord(finder="pattern")
+    return None
 
 
 def build_sites(ctx: SitesContext, cfg: Config) -> tuple[SitesFile | None, list[Finding]]:
@@ -148,6 +198,9 @@ def build_sites(ctx: SitesContext, cfg: Config) -> tuple[SitesFile | None, list[
     ]
     sites: list[Site] = []
     uninventoried: list[str] = []
+    partial: list[tuple[str, list[tuple[int, int]], bool]] = []
+    unavailable: dict[str, tuple[Unavailable, list[str]]] = {}
+    examples: dict[str, str] = {}  # language -> one of its files
     read = 0
     for rel in mined_files(ctx):
         try:
@@ -155,15 +208,21 @@ def build_sites(ctx: SitesContext, cfg: Config) -> tuple[SitesFile | None, list[
         except OSError:
             uninventoried.append(rel)
             continue
-        found, covered = _found_in(rel, text, patterns)
-        if not covered:
+        outcome = _found_in(rel, text, patterns)
+        if outcome.language is not None:
+            examples.setdefault(outcome.language, rel)
+        if outcome.unparsed:
+            partial.append((rel, outcome.unparsed, outcome.fell_back))
+        if outcome.unavailable is not None and outcome.language is not None:
+            unavailable.setdefault(outcome.language, (outcome.unavailable, []))[1].append(rel)
+        if not outcome.covered:
             uninventoried.append(rel)
             continue
         read += 1
         lines = text.splitlines()
         repeats: dict[tuple[int, str], int] = {}
         order = {kind: index for index, kind in enumerate(SITE_KINDS)}
-        for line, kind, finder in sorted(found, key=lambda item: (item[0], order[item[1]])):
+        for line, kind, finder in sorted(outcome.found, key=lambda item: (item[0], order[item[1]])):
             repeats[(line, kind)] = seen = repeats.get((line, kind), 0) + 1
             suffix = f"#{seen}" if seen > 1 else ""
             source_line = lines[line - 1] if 0 < line <= len(lines) else ""
@@ -180,16 +239,110 @@ def build_sites(ctx: SitesContext, cfg: Config) -> tuple[SitesFile | None, list[
     by_finder: dict[str, int] = {}
     for site in sites:
         by_finder[site.finder] = by_finder.get(site.finder, 0) + 1
+    parsers = {
+        language: record
+        for language, rel in sorted(examples.items())
+        if (record := parser_record(language, rel)) is not None
+    }
     inventory = SitesFile(
         runId=ctx.state.runId,
         at=datetime.now(UTC).isoformat(timespec="seconds"),
         files=read,
         uninventoried=uninventoried,
         byFinder=dict(sorted(by_finder.items())),
+        parsers=parsers,
         sites=sites,
     )
+    changed = _finder_changes(ctx.output_dir, parsers)
     write_text_atomic(sites_path(ctx.output_dir), inventory.model_dump_json(indent=1) + "\n")
-    return inventory, _uninventoried_findings(inventory)
+    return inventory, [
+        *_uninventoried_findings(inventory),
+        *_parser_findings(partial, unavailable),
+        *changed,
+    ]
+
+
+def _finder_changes(output_dir: Path, parsers: dict[str, ParserRecord]) -> list[Finding]:
+    """W_SITES_FINDER_CHANGED against the inventory this build replaces (D7). An
+    unreadable or absent one compares as nothing to compare; one written before the
+    record existed compares as every language unknown."""
+    try:
+        previous = load_sites(output_dir)
+    except UnreadableStoreError:
+        return []
+    if previous is None:
+        return []
+    before = previous.parsers or {}
+    moved = [
+        f"{language}: {before[language].describe() if language in before else 'unknown'} -> "
+        f"{parsers[language].describe() if language in parsers else 'none'}"
+        for language in sorted(set(before) | set(parsers))
+        if before.get(language) != parsers.get(language)
+    ]
+    if not moved:
+        return []
+    return [
+        warning(
+            "W_SITES_FINDER_CHANGED",
+            f"{len(moved)} language(s) were found with a different finder or grammar than the last "
+            "inventory; their sites may differ for that reason alone",
+            element="; ".join(moved),
+        )
+    ]
+
+
+def _parser_findings(
+    partial: list[tuple[str, list[tuple[int, int]], bool]],
+    unavailable: dict[str, tuple[Unavailable, list[str]]],
+) -> list[Finding]:
+    findings: list[Finding] = []
+    if partial:
+        items = [
+            f"{rel}:{','.join(f'{a}-{b}' if a != b else str(a) for a, b in ranges)}"
+            + (" (fell back: more than half unreadable)" if fell_back else "")
+            for rel, ranges, fell_back in partial
+        ]
+        fell = sum(1 for *_rest, fell_back in partial if fell_back)
+        findings.append(
+            warning(
+                "W_SITES_PARSE_PARTIAL",
+                f"{len(partial)} parsed file(s) hold regions the grammar could not read"
+                + (f"; {fell} fell back to line patterns or no finder" if fell else ""),
+                element="; ".join(items[:12]) + (f"; +{len(items) - 12} more" if len(items) > 12 else ""),
+            )
+        )
+    missing = {
+        language: files
+        for language, (why, files) in unavailable.items()
+        if why.reason == MISSING and BY_LANGUAGE[language].source == ON_DEMAND
+    }
+    unusable = {
+        language: (why, files) for language, (why, files) in unavailable.items() if language not in missing
+    }
+    if missing:
+        findings.append(
+            warning(
+                "W_SITES_PARSER_MISSING",
+                "mined files are in a language ds2 can parse but whose grammar is not installed; they fell "
+                "back to line patterns or no finder (ds2 sites parsers install adds the grammar)",
+                element=", ".join(
+                    f"{language} ({len(files)} file(s))" for language, files in sorted(missing.items())
+                ),
+            )
+        )
+    if unusable:
+        findings.append(
+            warning(
+                "W_SITES_PARSER_UNUSABLE",
+                "a grammar is installed but will not load; its language's files fell back to line patterns "
+                "or no finder",
+                element="; ".join(
+                    f"{language} ({len(files)} file(s)): {why.detail or why.reason}"
+                    for language, (why, files) in sorted(unusable.items())
+                ),
+            )
+        )
+    return findings
 
 
 def _uninventoried_findings(inventory: SitesFile) -> list[Finding]:

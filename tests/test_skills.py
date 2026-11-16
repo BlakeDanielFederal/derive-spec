@@ -11,7 +11,7 @@ import pytest
 from typer.testing import CliRunner
 
 from derive_spec_v2 import skills
-from derive_spec_v2.cli import app
+from derive_spec_v2.cli import _ListByDefault, app
 from derive_spec_v2.skills import SKILL_NAMES, inventory, record_path, skill_rel
 
 # ---------------------------------------------------------------------------
@@ -240,7 +240,7 @@ SECTIONS = (
 CONFIRM = re.compile(
     r"\b(confirm|confirms|confirmed|confirmation|ask|asks|asking|popup|popups)\b", re.IGNORECASE
 )
-GUARDED = ("--force", "handoff export", "harness.py")
+GUARDED = ("--force", "handoff export", "harness.py", "parsers install")
 SPAN = re.compile(r"`([^`\n]+)`")
 FENCE = re.compile(r"^```[^\n]*\n(.*?)^```", re.MULTILINE | re.DOTALL)
 CALL = re.compile(r"(?:^|(?<=[\s|&;(]))(?:uv run )?ds2\s+([^|&;)]*)")
@@ -305,6 +305,8 @@ def _check_call(words: list[str]) -> str | None:
     while rest and isinstance(node, typer.core.TyperGroup) and rest[0] in node.commands:
         path.append(rest[0])
         node = node.commands[rest.pop(0)]
+        if isinstance(node, _ListByDefault) and (not rest or rest[0] not in node.commands):
+            rest.insert(0, "list")  # `ds2 sites parsers <run>` is `ds2 sites parsers list <run>`
     if not path or isinstance(node, typer.core.TyperGroup):
         return f"`ds2 {' '.join(words)}` names no command"
     options = _options(node)
@@ -493,10 +495,17 @@ def _planted(extra: str, name: str = "ds2-extract") -> list[str]:
         ("The key counts as asked for: `--force` restarts.", "no confirmation word"),
         ("Print `DS2_PARITY_LEGACY_DB` to check it.", "handles a database URL"),
         ("Explain `W_INJECTION_FLAGS` to the operator.", "nothing emits it"),
+        ("Run `ds2 sites parsers install <run>`.", "no confirmation word"),
+        ("Then `ds2 sites parsers install <run> --json` adds the grammars.", "no confirmation word"),
     ],
 )
 def test_the_lint_closes_the_loopholes_verify_found(extra: str, problem: str) -> None:
     assert any(problem in p for p in _planted(extra)), _planted(extra)
+
+
+def test_a_grammar_install_after_a_confirmation_passes_the_lint() -> None:
+    assert _planted("Ask the operator to confirm, then run `ds2 sites parsers install <run> --json`.") == []
+    assert _planted("Run `ds2 sites parsers <run> --json` and `ds2 sites parsers list <run>`.") == []
 
 
 def test_a_hand_off_naming_more_than_the_next_skill_is_caught() -> None:
@@ -608,3 +617,28 @@ def test_outages_before_drafting_never_resume_the_whole_pipeline() -> None:
         for unit in units(_body(SHIPPED[name])):
             if "`ds2 resume" in unit:  # only ever named to warn against it
                 assert re.search(r"\b(never|not)\b[^.]*`ds2 resume", unit, re.IGNORECASE), (name, unit)
+
+
+def test_grammar_installs_add_no_tool_permission() -> None:
+    """Grammar installs run only through ds2 (operator-skills): no skill may call a
+    package manager, and ds2-setup installs no grammar itself."""
+    for name in SKILL_NAMES:
+        tools = " ".join(allowed_tools(name))
+        assert not re.search(r"\b(pip|uv pip|uv tool|uv add|npm|apt)\b", tools), (name, tools)
+    setup = " ".join(SHIPPED["ds2-setup"].split())
+    assert "`ds2-sites` may later offer" in setup and "This skill installs no grammar." in setup
+    assert "parsers install" not in setup
+
+
+def test_the_sites_skill_asks_before_a_grammar_install_and_builds_on_a_no() -> None:
+    """operator-skills: `Kotlin is missing` and `The operator declines` (text-level)."""
+    body = " ".join(SHIPPED["ds2-sites"].split())
+    parsers = body.index("`ds2 sites parsers <run> --json`")
+    ask = body.index("ask in one popup whether to install", parsers)
+    install = body.index("Only on a yes run `ds2 sites parsers install <run> --json`", ask)
+    build = body.index("`ds2 sites build <run> --json`", install)
+    assert parsers < ask < install < build
+    named = body[ask:install]
+    assert all(word in named for word in ("language", "file count", "package", "version", "`interpreter`"))
+    assert "On a no, or on `W_SITES_PARSER_INSTALL_FAILED`, go on" in body
+    assert "the languages that had no parser" in body
