@@ -1379,6 +1379,8 @@ journaled for the call, the budgets halt, and the run stops with exit 2 and
 uv run pytest -q               # stub suite: no AI CLI, no network
 uv run pytest -m openspec -q   # real openspec CLI (validate red+green, propose loop, full e2e)
 uv run pytest -m agent -q      # opt-in: the whole pipeline on a real AI CLI
+# the on-demand grammar fixtures (C, C++, Kotlin) skip unless their pinned grammars are present:
+uv run --with tree-sitter-c==0.24.2 --with tree-sitter-cpp==0.23.4 --with tree-sitter-kotlin==1.1.0 pytest -q tests/test_site_parsers.py
 uv run ruff check && uv run ruff format --check
 ```
 

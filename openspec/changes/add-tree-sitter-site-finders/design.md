@@ -181,7 +181,7 @@ skills lint's `GUARDED` phrases gain `parsers install`; no `allowed-tools` chang
 - [Two ds2 environments] → the payload and the popup name the interpreter path; the
   skill calls `ds2` the same way for `parsers install` and `sites build`.
 - [Grammar ABI drift against `tree-sitter` 0.26] → the lock pins core grammars and a
-  test loads each; on-demand pins are tested in CI by installing them in the test job.
+  test loads each; on-demand pins are tested locally with `uv run --with <pinned grammars> pytest` (README, Tests) — the repo has no CI.
 - [Rails routes drawn from files outside `config/routes*`] (an engine's own
   `config/routes.rb` is covered; a custom `draw` path is not) → `sites.patterns` route
   entries for that file.
