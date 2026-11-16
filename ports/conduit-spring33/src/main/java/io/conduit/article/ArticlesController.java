@@ -46,6 +46,10 @@ public class ArticlesController {
     private static final String ARTICLE = "/api/articles/{slug:[^.]+}";
     private static final String ARTICLE_FORMAT = ARTICLE + ".{format:[^.]+}";
 
+    /** Top-level {@code resources :articles} (config/routes.rb:4), RULE-065: member routes use :id. */
+    private static final String TOP_ARTICLE = "/articles/{id:[^.]+}";
+    private static final String TOP_ARTICLE_FORMAT = TOP_ARTICLE + ".{format:[^.]+}";
+
     private final ArticleService articles;
     private final ArticleJson json;
     private final ArticleListing listing;
@@ -62,7 +66,7 @@ public class ArticlesController {
      * limit goes through {@code Kernel#Integer}, so a non-integer limit raises (500). A filter is
      * applied when its value is present.
      */
-    @GetMapping({"/api/articles", "/api/articles.{format:[^.]+}"})
+    @GetMapping({"/api/articles", "/api/articles.{format:[^.]+}", "/articles", "/articles.{format:[^.]+}"})
     public Map<String, Object> index(HttpServletRequest request) {
         String offset = lastValue(request, "offset");
         String limit = lastValue(request, "limit");
@@ -105,7 +109,7 @@ public class ArticlesController {
     }
 
     /** POST /api/articles (articles#create), RULE-025. */
-    @PostMapping({"/api/articles", "/api/articles.{format:[^.]+}"})
+    @PostMapping({"/api/articles", "/api/articles.{format:[^.]+}", "/articles", "/articles.{format:[^.]+}"})
     public ResponseEntity<Object> create(@CurrentUser User currentUser, @RequestBody(required = false) JsonNode body) {
         ArticleParams params = ArticleParams.require(body);
         Article article = new Article();
@@ -165,6 +169,31 @@ public class ArticlesController {
         }
         articles.destroy(article);
         return ResponseEntity.noContent().build();
+    }
+
+    // ---- top-level resources :articles (RULE-065) ---------------------------------------------
+    // The same controller serves /articles/:id, but set_article! reads params[:slug], which this
+    // route never sets: find_by_slug(nil) finds nothing and show/update/destroy raise (500) once
+    // the token has been checked. There is no feed or favorite route outside /api, so
+    // /articles/feed is show.
+
+    /** GET /articles/:id (articles#show with a nil slug), RULE-065. */
+    @GetMapping({TOP_ARTICLE, TOP_ARTICLE_FORMAT})
+    public Map<String, Object> showById(@CurrentUser User currentUser, @PathVariable String id) {
+        return show(currentUser, null);
+    }
+
+    /** PUT/PATCH /articles/:id (articles#update with a nil slug), RULE-065. */
+    @RequestMapping(path = {TOP_ARTICLE, TOP_ARTICLE_FORMAT}, method = {RequestMethod.PUT, RequestMethod.PATCH})
+    public ResponseEntity<Object> updateById(@CurrentUser User currentUser, @PathVariable String id,
+                                             @RequestBody(required = false) JsonNode body) {
+        return update(currentUser, null, body);
+    }
+
+    /** DELETE /articles/:id (articles#destroy with a nil slug), RULE-065. */
+    @DeleteMapping({TOP_ARTICLE, TOP_ARTICLE_FORMAT})
+    public ResponseEntity<Object> destroyById(@CurrentUser User currentUser, @PathVariable String id) {
+        return destroy(currentUser, null);
     }
 
     /** Rails {@code params[name]}: the last value of a repeated query parameter. */

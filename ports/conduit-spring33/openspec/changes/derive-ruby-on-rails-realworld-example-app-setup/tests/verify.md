@@ -66,3 +66,23 @@ the index check (`bothFollowerColumnsAreIndexed`).
   until the article-authoring change.
 - Spring Security's default response headers (e.g. `X-Frame-Options: DENY`, cache headers) differ from
   the legacy Rails defaults; the routing/surface change should align them.
+
+## Parity (added 2026-11-16, after the HTTP API existed)
+
+`scripts/parity.sh openspec/changes/derive-ruby-on-rails-realworld-example-app-setup`: 18 keys
+`same`, 0 failed, no port fix needed. Acts: `.derive-spec/parity/adapters/acts_ruby_on_rails_realworld_example_app_setup.py`.
+Model validations are driven through the endpoints that save the models; schema rules are observed
+through the rows each act leaves (compared after every act) and through the 500 a database
+rejection produces:
+
+- RULE-011 / RULE-019: an update to another user's email / username skips the create-only
+  validation and hits the unique index -> 500 on both; case variants are distinct values (201/200).
+- RULE-021: destroying an article that still has comments -> 500 (foreign key, no cascade); after
+  its comment is deleted the destroy is 204.
+- RULE-022 / RULE-039: `tagList: ["x","x"]` writes two identical articles_tags rows (no unique
+  index); favorite/follow twice write one row (the model guards with `include?`).
+- RULE-015: an update may take another article's title (duplicate titles and slugs).
+
+No action (not HTTP-observable): RULE-045 (seeds are not loaded; both databases are emptied before
+every scenario), RULE-047 (signing secret source; each side signs with its own secret),
+RULE-057 (API-only middleware: nothing in status or body), RULE-072 (framework defaults).

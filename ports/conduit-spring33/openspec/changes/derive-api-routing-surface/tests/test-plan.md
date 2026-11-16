@@ -6,12 +6,12 @@
 
 | Key | Requirement | Scenario | Test file | Test name | State | Proof |
 |---|---|---|---|---|---|---|
-| RULE-065 | Unprefixed duplicate resources for comments, tags and articles (RULE-065) | Unprefixed comments route matches |  |  | red |  |
-| RULE-065 | Unprefixed duplicate resources for comments, tags and articles (RULE-065) | Unprefixed tags write route matches |  |  | red |  |
-| RULE-065 | Unprefixed duplicate resources for comments, tags and articles (RULE-065) | Unprefixed articles route matches |  |  | red |  |
-| RULE-065 | Unprefixed duplicate resources for comments, tags and articles (RULE-065) | Articles identified differently on the two surfaces |  |  | red |  |
-| RULE-066 | Public API route surface for auth, users and profiles (RULE-066) | Matching route is dispatched |  |  | red |  |
-| RULE-066 | Public API route surface for auth, users and profiles (RULE-066) | Articles identified by slug |  |  | red |  |
-| RULE-066 | Public API route surface for auth, users and profiles (RULE-066) | Profiles identified by username |  |  | red |  |
-| RULE-066 | Public API route surface for auth, users and profiles (RULE-066) | Users limited to show and create |  |  | red |  |
-| RULE-066 | Public API route surface for auth, users and profiles (RULE-066) | Unmatched route |  |  | red |  |
+| RULE-065 | Unprefixed duplicate resources for comments, tags and articles (RULE-065) | Unprefixed comments route matches | `src/test/java/io/conduit/config/ApiRoutingSurfaceTest.java` | unprefixedCommentsRouteMatches | green | `./gradlew test --tests 'io.conduit.config.ApiRoutingSurfaceTest.unprefixedCommentsRouteMatches'` |
+| RULE-065 | Unprefixed duplicate resources for comments, tags and articles (RULE-065) | Unprefixed tags write route matches | `src/test/java/io/conduit/config/ApiRoutingSurfaceTest.java` | unprefixedTagsWriteRouteMatches | green | `./gradlew test --tests 'io.conduit.config.ApiRoutingSurfaceTest.unprefixedTagsWriteRouteMatches'` |
+| RULE-065 | Unprefixed duplicate resources for comments, tags and articles (RULE-065) | Unprefixed articles route matches | `src/test/java/io/conduit/config/ApiRoutingSurfaceTest.java` | unprefixedArticlesRouteMatches | green | `./gradlew test --tests 'io.conduit.config.ApiRoutingSurfaceTest.unprefixedArticlesRouteMatches'` |
+| RULE-065 | Unprefixed duplicate resources for comments, tags and articles (RULE-065) | Articles identified differently on the two surfaces | `src/test/java/io/conduit/config/ApiRoutingSurfaceTest.java` | articlesIdentifiedDifferentlyOnTheTwoSurfaces | green | `./gradlew test --tests 'io.conduit.config.ApiRoutingSurfaceTest.articlesIdentifiedDifferentlyOnTheTwoSurfaces'` |
+| RULE-066 | Public API route surface for auth, users and profiles (RULE-066) | Matching route is dispatched | `src/test/java/io/conduit/config/ApiRoutingSurfaceTest.java` | matchingRouteIsDispatched | green | `./gradlew test --tests 'io.conduit.config.ApiRoutingSurfaceTest.matchingRouteIsDispatched'` |
+| RULE-066 | Public API route surface for auth, users and profiles (RULE-066) | Articles identified by slug | `src/test/java/io/conduit/config/ApiRoutingSurfaceTest.java` | articlesIdentifiedBySlug | green | `./gradlew test --tests 'io.conduit.config.ApiRoutingSurfaceTest.articlesIdentifiedBySlug'` |
+| RULE-066 | Public API route surface for auth, users and profiles (RULE-066) | Profiles identified by username | `src/test/java/io/conduit/config/ApiRoutingSurfaceTest.java` | profilesIdentifiedByUsername | green | `./gradlew test --tests 'io.conduit.config.ApiRoutingSurfaceTest.profilesIdentifiedByUsername'` |
+| RULE-066 | Public API route surface for auth, users and profiles (RULE-066) | Users limited to show and create | `src/test/java/io/conduit/config/ApiRoutingSurfaceTest.java` | usersLimitedToShowAndCreate | green | `./gradlew test --tests 'io.conduit.config.ApiRoutingSurfaceTest.usersLimitedToShowAndCreate'` |
+| RULE-066 | Public API route surface for auth, users and profiles (RULE-066) | Unmatched route | `src/test/java/io/conduit/config/ApiRoutingSurfaceTest.java` | unmatchedRoute | green | `./gradlew test --tests 'io.conduit.config.ApiRoutingSurfaceTest.unmatchedRoute'` |

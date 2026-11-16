@@ -88,10 +88,36 @@ public class CommentsController {
         return ResponseEntity.noContent().build();
     }
 
+    // ---- top-level resources :comments (RULE-065) ---------------------------------------------
+    // index, create and destroy check the token, then set_article! does find_by_slug!(nil)
+    // (no :article_slug on this route): RecordNotFound, 404. show and update are routed but have no
+    // action (ActionNotFound, 404 before authorization), which unmapped methods give here too.
+
+    /** GET /comments (comments#index without an article slug), RULE-065. */
+    @GetMapping({"/comments", "/comments.{format:[^.]+}"})
+    public Map<String, Object> topLevelIndex() {
+        throw articleNotFound();
+    }
+
+    /** POST /comments (comments#create without an article slug), RULE-065. */
+    @PostMapping({"/comments", "/comments.{format:[^.]+}"})
+    public Map<String, Object> topLevelCreate() {
+        throw articleNotFound();
+    }
+
+    /** DELETE /comments/:id (comments#destroy without an article slug), RULE-065. */
+    @DeleteMapping({"/comments/{id:[^.]+}", "/comments/{id:[^.]+}.{format:[^.]+}"})
+    public Map<String, Object> topLevelDestroy(@PathVariable String id) {
+        throw articleNotFound();
+    }
+
+    private static ResponseStatusException articleNotFound() {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, "Couldn't find Article");
+    }
+
     /** {@code Article.find_by_slug!(params[:article_slug])}. */
     private Article article(String slug) {
-        return articles.findBySlug(slug).orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "Couldn't find Article"));
+        return articles.findBySlug(slug).orElseThrow(CommentsController::articleNotFound);
     }
 
     /**
