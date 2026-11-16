@@ -66,7 +66,11 @@ The route table is the spec's (decision-site-inventory, the per-language route
 requirements). Annotation/attribute/decorator matchers need only the name
 because a bare `@GetMapping` is a route; call matchers need the path guard (`/…` or
 `METHOD /…`) because `get`/`Get` are everyday method names. Ruby `resources`,
-`resource` and `root` need no guard: their names are route-only. Matching is on the
+`resource` and `root` need no guard: their names are route-only. In a Rails routes
+file (`config/routes.rb`, `config/routes/**/*.rb`) the receiverless verb calls need no
+guard either: Rails paths are usually written without a leading `/` (`get "about",
+to: "pages#about"`, `post :cancel`), and inside that file a receiverless `get` means
+nothing else. This is the one matcher keyed on the file path. Matching is on the
 callee's last name segment (`app.get`, `router.get`, `r.Get` alike). A site is a line,
 so `resources :orders` is one site even though it expands to seven endpoints.
 
@@ -75,8 +79,10 @@ call or annotation with a literal path. A write depends on what the receiver is
 (`order.save()`, `session.add(x)`), which needs types and framework knowledge.
 
 Rejected: routes for on-demand languages now — no route table was agreed for them;
-`sites.patterns` with `kind: route` covers them. Rejected: requiring a leading `/` for
-Ruby `get`/`post` in `config/routes.rb` too — accepted as a known gap (Risks).
+`sites.patterns` with `kind: route` covers them. Rejected: dropping the Ruby path
+guard everywhere — receiverless `get`/`post` are also request-spec and controller-test
+calls (`get :show`, `get "orders/1"`), which would become routes. Rejected: the guard in
+routes files too — it misses most Rails routes.
 
 ### D4 — A partly parsed file keeps its tree; past half, it falls back
 
@@ -176,9 +182,9 @@ skills lint's `GUARDED` phrases gain `parsers install`; no `allowed-tools` chang
   skill calls `ds2` the same way for `parsers install` and `sites build`.
 - [Grammar ABI drift against `tree-sitter` 0.26] → the lock pins core grammars and a
   test loads each; on-demand pins are tested in CI by installing them in the test job.
-- [Rails routes without a leading `/`] (`get "about", to: …`) are missed by the path
-  guard → `sites.patterns` route entries for `config/routes.rb`; revisit in a
-  follow-up if Rails estates show it.
+- [Rails routes drawn from files outside `config/routes*`] (an engine's own
+  `config/routes.rb` is covered; a custom `draw` path is not) → `sites.patterns` route
+  entries for that file.
 - [Route false positives such as `cache.get("/tmp/x")`] → cheap to dismiss with
   `ds2 sites set … not-a-rule`.
 - [Install size grows by seven wheels] → accepted (D2).

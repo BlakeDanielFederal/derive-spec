@@ -44,7 +44,15 @@ A `route` site SHALL be found for a member call named `get`, `post`, `put`, `pat
 - **THEN** the inventory holds a `route` site at line 17
 
 ### Requirement: Ruby routes
-A `route` site SHALL be found for a call without a receiver named `get`, `post`, `put`, `patch`, `delete` or `match`, and, with no path check, for one named `resources`, `resource` or `root`.
+A `route` site SHALL be found for a call without a receiver named `get`, `post`, `put`, `patch`, `delete` or `match`, and, with no path check, for one named `resources`, `resource` or `root`. In a Rails routes file — `config/routes.rb` or a `.rb` file under `config/routes/` — the verb calls SHALL need no path check: any first argument (a string with or without a leading `/`, a symbol, or a `"path" => "controller#action"` pair) makes the line a route.
+
+#### Scenario: A Rails route without a leading slash
+- **WHEN** `config/routes.rb` holds `get "about", to: "pages#about"` on line 5 and `post :cancel` on line 9
+- **THEN** the inventory holds `route` sites at lines 5 and 9
+
+#### Scenario: A request spec is not a route
+- **WHEN** `spec/requests/orders_spec.rb` holds `get "orders/1"` on line 12
+- **THEN** the inventory holds no `route` site at line 12
 
 #### Scenario: Rails resources
 - **WHEN** `config/routes.rb` holds `resources :orders` on line 3

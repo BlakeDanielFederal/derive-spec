@@ -20,7 +20,9 @@ compiler involved, which removes the build pain D18 rejected tree-sitter for.
   attributes and minimal-API `Map*` calls, Express/Koa/Fastify verb calls and NestJS
   decorators, Rails/Sinatra verb calls and `resources`/`resource`/`root`, and Go
   `net/http`/mux/gin/echo/chi/fiber registrations. Call-shaped matchers require a
-  path-shaped string; annotation-shaped matchers match by name. Shipped write detection
+  path-shaped string; annotation-shaped matchers match by name. In Rails routes files
+  (`config/routes.rb`, `config/routes/**`) verb calls need no leading `/`, so
+  `get "about", to: "pages#about"` is a route. Shipped write detection
   stays rejected.
 - **Partly parsed files** (D4): a tree with error regions is kept; its sites come from
   the tree and `W_SITES_PARSE_PARTIAL` names the file and the unparsed line ranges. When
