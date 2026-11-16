@@ -6,12 +6,12 @@
 
 | Key | Requirement | Scenario | Test file | Test name | State | Proof |
 |---|---|---|---|---|---|---|
-| RULE-034 | Follow adds target once and unfollow removes target (RULE-034) | First follow adds the target |  |  | red |  |
-| RULE-034 | Follow adds target once and unfollow removes target (RULE-034) | Repeated follow is ignored |  |  | red |  |
-| RULE-034 | Follow adds target once and unfollow removes target (RULE-034) | Unfollow removes the target |  |  | red |  |
-| RULE-028 | Profile follow and unfollow change the relationship and report status (RULE-028) | Follow via profile username |  |  | red |  |
-| RULE-028 | Profile follow and unfollow change the relationship and report status (RULE-028) | Unfollow via profile username |  |  | red |  |
-| RULE-037 | Follow and unfollow are exposed as POST and DELETE on the profile follow address (RULE-037) | POST creates the relationship |  |  | red |  |
-| RULE-037 | Follow and unfollow are exposed as POST and DELETE on the profile follow address (RULE-037) | DELETE removes the relationship |  |  | red |  |
-| RULE-068 | Public profile view always reports not following (RULE-068) | Anonymous viewer |  |  | red |  |
-| RULE-068 | Public profile view always reports not following (RULE-068) | Authenticated follower views profile |  |  | red |  |
+| RULE-034 | Follow adds target once and unfollow removes target (RULE-034) | First follow adds the target | `src/test/java/io/conduit/user/FollowUsersTest.java` | firstFollowAddsTheTarget | green | `./gradlew test --tests 'io.conduit.user.FollowUsersTest.firstFollowAddsTheTarget'` |
+| RULE-034 | Follow adds target once and unfollow removes target (RULE-034) | Repeated follow is ignored | `src/test/java/io/conduit/user/FollowUsersTest.java` | repeatedFollowIsIgnored | green | `./gradlew test --tests 'io.conduit.user.FollowUsersTest.repeatedFollowIsIgnored'` |
+| RULE-034 | Follow adds target once and unfollow removes target (RULE-034) | Unfollow removes the target | `src/test/java/io/conduit/user/FollowUsersTest.java` | unfollowRemovesTheTarget | green | `./gradlew test --tests 'io.conduit.user.FollowUsersTest.unfollowRemovesTheTarget'` |
+| RULE-028 | Profile follow and unfollow change the relationship and report status (RULE-028) | Follow via profile username | `src/test/java/io/conduit/profile/ProfilesTest.java` | followViaProfileUsername | green | `./gradlew test --tests 'io.conduit.profile.ProfilesTest.followViaProfileUsername'` |
+| RULE-028 | Profile follow and unfollow change the relationship and report status (RULE-028) | Unfollow via profile username | `src/test/java/io/conduit/profile/ProfilesTest.java` | unfollowViaProfileUsername | green | `./gradlew test --tests 'io.conduit.profile.ProfilesTest.unfollowViaProfileUsername'` |
+| RULE-037 | Follow and unfollow are exposed as POST and DELETE on the profile follow address (RULE-037) | POST creates the relationship | `src/test/java/io/conduit/profile/ProfilesTest.java` | postCreatesTheRelationship | green | `./gradlew test --tests 'io.conduit.profile.ProfilesTest.postCreatesTheRelationship'` |
+| RULE-037 | Follow and unfollow are exposed as POST and DELETE on the profile follow address (RULE-037) | DELETE removes the relationship | `src/test/java/io/conduit/profile/ProfilesTest.java` | deleteRemovesTheRelationship | green | `./gradlew test --tests 'io.conduit.profile.ProfilesTest.deleteRemovesTheRelationship'` |
+| RULE-068 | Public profile view always reports not following (RULE-068) | Anonymous viewer | `src/test/java/io/conduit/profile/ProfilesTest.java` | anonymousViewer | green | `./gradlew test --tests 'io.conduit.profile.ProfilesTest.anonymousViewer'` |
+| RULE-068 | Public profile view always reports not following (RULE-068) | Authenticated follower views profile | `src/test/java/io/conduit/profile/ProfilesTest.java` | authenticatedFollowerViewsProfile | green | `./gradlew test --tests 'io.conduit.profile.ProfilesTest.authenticatedFollowerViewsProfile'` |

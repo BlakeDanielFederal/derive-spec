@@ -6,19 +6,19 @@
 
 | Key | Requirement | Scenario | Test file | Test name | State | Proof |
 |---|---|---|---|---|---|---|
-| RULE-001 | Slug derived from title on every save (RULE-001) | Slug set on create |  |  | red |  |
-| RULE-001 | Slug derived from title on every save (RULE-001) | Slug recomputed on update |  |  | red |  |
-| RULE-025 | Article creation with tag sync (RULE-025) | Successful creation |  |  | red |  |
-| RULE-025 | Article creation with tag sync (RULE-025) | Missing article payload |  |  | red |  |
-| RULE-030 | Tag sync by name with find-or-create (RULE-030) | Existing tag attached |  |  | red |  |
-| RULE-030 | Tag sync by name with find-or-create (RULE-030) | New tag created |  |  | red |  |
-| RULE-013 | Article lookup by slug (RULE-013) | Slug matches an article |  |  | red |  |
-| RULE-013 | Article lookup by slug (RULE-013) | No article matches |  |  | red |  |
-| RULE-067 | Slug is not required to be unique (RULE-067) | Two articles share a slug |  |  | red |  |
-| RULE-005 | Only the author may edit an article (RULE-005) | Non-owner edit rejected |  |  | red |  |
-| RULE-023 | Only the author may delete an article (RULE-023) | Owner deletes |  |  | red |  |
-| RULE-049 | Owner check (RULE-049) | Matching user |  |  | red |  |
-| RULE-049 | Owner check (RULE-049) | Different user |  |  | red |  |
-| RULE-043 | No state or status fields on articles (RULE-043) | Deletion is permanent |  |  | red |  |
-| RULE-044 | Record timestamps (RULE-044) | Timestamps on create |  |  | red |  |
-| RULE-044 | Record timestamps (RULE-044) | Updated time on update |  |  | red |  |
+| RULE-001 | Slug derived from title on every save (RULE-001) | Slug set on create | `src/test/java/io/conduit/article/ArticleSlugTest.java` | slugSetOnCreate | green | `./gradlew test --tests 'io.conduit.article.ArticleSlugTest.slugSetOnCreate'` |
+| RULE-001 | Slug derived from title on every save (RULE-001) | Slug recomputed on update | `src/test/java/io/conduit/article/ArticleSlugTest.java` | slugRecomputedOnUpdate | green | `./gradlew test --tests 'io.conduit.article.ArticleSlugTest.slugRecomputedOnUpdate'` |
+| RULE-025 | Article creation with tag sync (RULE-025) | Successful creation | `src/test/java/io/conduit/article/ArticleCreationTest.java` | successfulCreation | green | `./gradlew test --tests 'io.conduit.article.ArticleCreationTest.successfulCreation'` |
+| RULE-025 | Article creation with tag sync (RULE-025) | Missing article payload | `src/test/java/io/conduit/article/ArticleCreationTest.java` | missingArticlePayload | green | `./gradlew test --tests 'io.conduit.article.ArticleCreationTest.missingArticlePayload'` |
+| RULE-030 | Tag sync by name with find-or-create (RULE-030) | Existing tag attached | `src/test/java/io/conduit/article/ArticleTagSyncTest.java` | existingTagAttached | green | `./gradlew test --tests 'io.conduit.article.ArticleTagSyncTest.existingTagAttached'` |
+| RULE-030 | Tag sync by name with find-or-create (RULE-030) | New tag created | `src/test/java/io/conduit/article/ArticleTagSyncTest.java` | newTagCreated | green | `./gradlew test --tests 'io.conduit.article.ArticleTagSyncTest.newTagCreated'` |
+| RULE-013 | Article lookup by slug (RULE-013) | Slug matches an article | `src/test/java/io/conduit/article/ArticleLookupTest.java` | slugMatchesAnArticle | green | `./gradlew test --tests 'io.conduit.article.ArticleLookupTest.slugMatchesAnArticle'` |
+| RULE-013 | Article lookup by slug (RULE-013) | No article matches | `src/test/java/io/conduit/article/ArticleLookupTest.java` | noArticleMatches | green | `./gradlew test --tests 'io.conduit.article.ArticleLookupTest.noArticleMatches'` |
+| RULE-067 | Slug is not required to be unique (RULE-067) | Two articles share a slug | `src/test/java/io/conduit/article/ArticleSlugNotUniqueTest.java` | twoArticlesShareASlug | green | `./gradlew test --tests 'io.conduit.article.ArticleSlugNotUniqueTest.twoArticlesShareASlug'` |
+| RULE-005 | Only the author may edit an article (RULE-005) | Non-owner edit rejected | `src/test/java/io/conduit/article/ArticleOwnershipTest.java` | nonOwnerEditRejected | green | `./gradlew test --tests 'io.conduit.article.ArticleOwnershipTest.nonOwnerEditRejected'` |
+| RULE-023 | Only the author may delete an article (RULE-023) | Owner deletes | `src/test/java/io/conduit/article/ArticleOwnershipTest.java` | ownerDeletes | green | `./gradlew test --tests 'io.conduit.article.ArticleOwnershipTest.ownerDeletes'` |
+| RULE-049 | Owner check (RULE-049) | Matching user | `src/test/java/io/conduit/auth/OwnershipTest.java` | matchingUser | green | `./gradlew test --tests 'io.conduit.auth.OwnershipTest.matchingUser'` |
+| RULE-049 | Owner check (RULE-049) | Different user | `src/test/java/io/conduit/auth/OwnershipTest.java` | differentUser | green | `./gradlew test --tests 'io.conduit.auth.OwnershipTest.differentUser'` |
+| RULE-043 | No state or status fields on articles (RULE-043) | Deletion is permanent | `src/test/java/io/conduit/article/ArticleLifecycleTest.java` | deletionIsPermanent | green | `./gradlew test --tests 'io.conduit.article.ArticleLifecycleTest.deletionIsPermanent'` |
+| RULE-044 | Record timestamps (RULE-044) | Timestamps on create | `src/test/java/io/conduit/article/ArticleLifecycleTest.java` | timestampsOnCreate | green | `./gradlew test --tests 'io.conduit.article.ArticleLifecycleTest.timestampsOnCreate'` |
+| RULE-044 | Record timestamps (RULE-044) | Updated time on update | `src/test/java/io/conduit/article/ArticleLifecycleTest.java` | updatedTimeOnUpdate | green | `./gradlew test --tests 'io.conduit.article.ArticleLifecycleTest.updatedTimeOnUpdate'` |

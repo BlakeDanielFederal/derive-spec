@@ -3,8 +3,7 @@ package io.conduit.user;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
+import io.conduit.common.StrongParams;
 
 import java.util.Iterator;
 import java.util.List;
@@ -36,23 +35,7 @@ public final class UserParams {
     }
 
     public static UserParams require(JsonNode body) {
-        JsonNode user = body == null || !body.isObject() ? null : body.get("user");
-        if (body != null && body.isObject() && !body.has("user")) {
-            ObjectNode wrapped = JsonNodeFactory.instance.objectNode();
-            for (String column : COLUMNS) {
-                if (body.has(column)) {
-                    wrapped.set(column, body.get(column));
-                }
-            }
-            user = wrapped;
-        }
-        if (user == null || user.isNull() || (user.isObject() && user.isEmpty())
-                || (user.isTextual() && user.asText().isBlank()) || (user.isArray() && user.isEmpty())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "param is missing or the value is empty: user");
-        }
-        if (!user.isObject()) {
-            throw new IllegalArgumentException("undefined method `permit' for " + user.getNodeType());
-        }
+        ObjectNode user = StrongParams.require(body, "user", COLUMNS);
         ObjectNode permitted = JsonNodeFactory.instance.objectNode();
         for (Iterator<Map.Entry<String, JsonNode>> it = user.fields(); it.hasNext(); ) {
             Map.Entry<String, JsonNode> field = it.next();
@@ -85,14 +68,7 @@ public final class UserParams {
         };
     }
 
-    /** ActiveModel string type cast: null stays nil, true/false become "t"/"f", numbers their text. */
     private static String cast(JsonNode value) {
-        if (value.isNull()) {
-            return null;
-        }
-        if (value.isBoolean()) {
-            return value.booleanValue() ? "t" : "f";
-        }
-        return value.asText();
+        return StrongParams.cast(value);
     }
 }

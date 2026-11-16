@@ -65,6 +65,35 @@ public class UserService {
         users.flush();
     }
 
+    /**
+     * Legacy {@code User#follow} (RULE-034): adds {@code target} to the user's followed set unless
+     * it is already there, so a repeated follow creates no duplicate. Self-follow is not guarded
+     * (legacy; open question RULE-028/RULE-034).
+     */
+    @Transactional
+    public void follow(User follower, User target) {
+        if (!follows(follower, target)) {
+            users.insertFollow(follower.getId(), target.getId());
+        }
+    }
+
+    /** Legacy {@code User#unfollow} (RULE-034): removes {@code target} from the followed set. */
+    @Transactional
+    public void unfollow(User follower, User target) {
+        users.deleteFollow(follower.getId(), target.getId());
+    }
+
+    /** Legacy {@code User#does_follow_another_user} (RULE-034): read from the stored relationship. */
+    @Transactional(readOnly = true)
+    public boolean follows(User follower, User target) {
+        return users.existsFollow(follower.getId(), target.getId());
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<User> findByUsername(String username) {
+        return users.findByUsername(username);
+    }
+
     @Transactional(readOnly = true)
     public Optional<User> find(Long id) {
         return users.findById(id);

@@ -1,5 +1,6 @@
 package io.conduit.article;
 
+import io.conduit.common.OwnedRecord;
 import io.conduit.common.TimestampedEntity;
 import io.conduit.tag.Tag;
 import io.conduit.user.User;
@@ -22,7 +23,7 @@ import java.util.Set;
 /** Legacy {@code articles} table (db/schema.rb:14-24). */
 @Entity
 @Table(name = "articles")
-public class Article extends TimestampedEntity {
+public class Article extends TimestampedEntity implements OwnedRecord {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -80,6 +81,10 @@ public class Article extends TimestampedEntity {
     public void setBody(String body) { this.body = body; }
     public User getUser() { return user; }
     public void setUser(User user) { this.user = user; }
+
+    /** {@code user_id}; reading the id of a lazy author does not load it. */
+    @Override
+    public Long getUserId() { return user == null ? null : user.getId(); }
     public Set<Tag> getTags() { return tags; }
     public Set<User> getFavoritedBy() { return favoritedBy; }
 
