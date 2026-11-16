@@ -14,4 +14,5 @@ derived-specs/
 CLAUDE.md
 .claude/
 .serena/
-.mcp.json.agents/
+.mcp.json
+.agents/
