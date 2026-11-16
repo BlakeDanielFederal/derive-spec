@@ -1,0 +1,28 @@
+# Default (production-like) profile. Secrets come from the environment only.
+spring:
+  application:
+    name: conduit
+  datasource:
+    url: jdbc:postgresql://localhost:5432/conduit
+    username: conduit
+    password: conduit
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      jakarta.persistence.validation.mode: none
+
+server:
+  port: 8080
+
+conduit:
+  security:
+    # Signing secret (legacy secret_key_base). Required: startup fails when blank (design D9).
+    secret-key-base: ${CONDUIT_SECRET_KEY_BASE:}
+  password:
+    # Legacy bcrypt cost (BCrypt::Engine default cost outside the test environment).
+    bcrypt-cost: 12

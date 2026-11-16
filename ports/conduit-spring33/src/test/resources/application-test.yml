@@ -1,0 +1,15 @@
+# Test profile: local PostgreSQL 16 (Testcontainers unavailable in this environment).
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/conduit_test
+    username: conduit
+    password: conduit
+  flyway:
+    clean-disabled: false
+
+conduit:
+  security:
+    secret-key-base: test-only-secret-key-base-not-for-production
+  password:
+    # Rails sets ActiveModel::SecurePassword.min_cost in the test environment.
+    bcrypt-cost: 4

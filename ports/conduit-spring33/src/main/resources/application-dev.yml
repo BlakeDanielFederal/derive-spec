@@ -1,0 +1,5 @@
+# Development profile: NOT for production. Provides a non-production signing secret
+# when CONDUIT_SECRET_KEY_BASE is not set, and enables the demo seed (RULE-045).
+conduit:
+  security:
+    secret-key-base: ${CONDUIT_SECRET_KEY_BASE:dev-only-secret-key-base-not-for-production}
