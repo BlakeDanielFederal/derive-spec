@@ -222,7 +222,7 @@ flowchart LR
     DA --> DR["add-database-reset-and-act-checks<br/>change 14 — APPLIED & ARCHIVED (branch add-database-reset-and-act-checks)<br/>database-reset (new) · drafted-acts + legacy-evidence (merged deltas) · drafted table list · generated PostgreSQL align.py guarded by a declared database · read_db optional for --legacy-only · reference checks at draft time"]
     DR --> CF["add-config-for-every-cli-option<br/>ARCHIVED 2026-11-11 (branch add-config-for-every-cli-option, verify fixes D10)<br/>cli-configuration (new main spec) · run-lifecycle (merged) · a derive-spec.yaml key for every behavior option · --config on every command · --json/--no-json · run directory from output_dir · unknown keys refused · completeness test"]
     CF --> SK["add-ds2-skills<br/>ARCHIVED 2026-11-15 (branch add-ds2-skills, verify fixes D17)<br/>operator-skills (new main spec) · disposition-packets (merged) · eleven SKILL.md as package data following the pipeline setup → handoff · ds2 skills install/list · ds2 packet items with legacy evidence · a contradicted rule needs a call"]
-    SK --> TS["add-tree-sitter-site-finders<br/>APPLIED (branch claude/sharp-cray-5lp0zj)<br/>site-parsers (new) · decision-site-inventory + operator-skills (deltas) · tree-sitter finders for Java, C#, Go, JS/TS, Ruby (core deps) · routes per language · C, C++, Kotlin on demand via ds2 sites parsers install · D1 supersedes D18 (1)(2)"]
+    SK --> TS["add-tree-sitter-site-finders<br/>ARCHIVED 2026-11-16 (branch claude/sharp-cray-5lp0zj)<br/>site-parsers (new main spec) · decision-site-inventory + operator-skills (deltas) · tree-sitter finders for Java, C#, Go, JS/TS, Ruby (core deps) · routes per language · C, C++, Kotlin on demand via ds2 sites parsers install · D1 supersedes D18 (1)(2)"]
 ```
 
 ### The skill chain (add-ds2-skills, archived)
@@ -257,7 +257,7 @@ flowchart LR
     TK["ds2-tracker<br/>estate view · watch"]
 ```
 
-### Tree-sitter site finders (add-tree-sitter-site-finders, applied)
+### Tree-sitter site finders (add-tree-sitter-site-finders, archived)
 
 `ds2 sites build` now parses Java, C#, Go, JavaScript, TypeScript/TSX and Ruby with
 tree-sitter (`sites/grammars.py` registry, `sites/syntax.py` mappings as data); their
