@@ -76,6 +76,15 @@ CODES: dict[str, str] = {
     "W_SITES_OPEN": "decision sites are neither cited by a confirmed rule nor marked not-a-rule",
     "W_SITES_STALE_SELECTOR": "a not-a-rule selector covers no site of the inventory",
     "W_SITES_UNINVENTORIED": "mined files have no site finder; their decisions are not in the inventory",
+    "W_SITES_PARSE_PARTIAL": "a parsed file holds regions the grammar could not read; their sites may be "
+    "missing, and a file mostly unreadable fell back to line patterns or no finder",
+    "W_SITES_PARSER_MISSING": "mined files are in a language ds2 can parse but whose grammar is not "
+    "installed (ds2 sites parsers install adds it)",
+    "W_SITES_PARSER_UNUSABLE": "a grammar is installed but will not load; its language's files fell back",
+    "W_SITES_PARSER_INSTALL_FAILED": "a grammar package could not be installed; its language's files "
+    "fall back",
+    "W_SITES_FINDER_CHANGED": "a language's finder or grammar version differs from the last inventory's, "
+    "so its sites may differ for that reason alone",
     "W_SKILLS_KEPT": "an installed skill was edited after ds2 wrote it; install kept it as it is",
     "W_SKILLS_RUN_DIR": "skills were installed into a run directory; they belong in the workspace "
     "that holds the runs",

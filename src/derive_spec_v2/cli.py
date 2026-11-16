@@ -130,6 +130,8 @@ _RUN_DIR_COMMANDS = (
     "acts status",
     "sites build",
     "sites status",
+    "sites parsers list",
+    "sites parsers install",
     "packet build",
     "packet items",
     "packet ingest",
@@ -1201,6 +1203,7 @@ def sites_build(
         "files": inventory.files,
         "uninventoried": inventory.uninventoried,
         "byFinder": inventory.byFinder,
+        "parsers": {language: record.model_dump() for language, record in (inventory.parsers or {}).items()},
         "written": [str(ctx.output_dir / "analysis" / "sites.json")],
     }
     _emit(payload, findings, as_json=json_output, exit_code=1 if findings else 0)
@@ -1248,6 +1251,56 @@ def sites_status_cmd(
         return
     # exit 1 only while a site is open; a stale selector or an uninventoried file still warns
     _emit(payload, findings, as_json=json_output, exit_code=1 if payload["open"] else 0)
+
+
+class _ListByDefault(typer.core.TyperGroup):
+    """`ds2 sites parsers <run>` means `ds2 sites parsers list <run>`."""
+
+    def parse_args(self, ctx: Any, args: list[str]) -> list[str]:
+        if not args or (args[0] not in self.commands and args[0] not in ("--help", "-h")):
+            args = ["list", *args]
+        return super().parse_args(ctx, args)
+
+
+parsers_app = typer.Typer(
+    cls=_ListByDefault,
+    help="The tree-sitter grammars a run's languages use: list them (default) or install the missing ones.",
+)
+sites_app.add_typer(parsers_app, name="parsers")
+
+
+@parsers_app.command("list")
+def sites_parsers_list(
+    output: Path | None = typer.Argument(None, help="run output directory" + RUN_DIR_HELP),
+    config: Path | None = ConfigOpt,
+    json_output: bool | None = JsonOpt,
+) -> None:
+    """Each language the run mined: its finder, its grammar and whether it is installed (writes nothing)."""
+    from derive_spec_v2.sites.parsers import parsers_report
+
+    _cfg, json_output, s = _invocation(
+        "sites parsers list", config, json_output, require=RUN_DIR, output=output
+    )
+    ctx = _load_sites_run(s.output, as_json=json_output)
+    payload, findings = parsers_report(ctx)
+    _emit(payload, findings, as_json=json_output, exit_code=1 if findings else 0)
+
+
+@parsers_app.command("install")
+def sites_parsers_install(
+    output: Path | None = typer.Argument(None, help="run output directory" + RUN_DIR_HELP),
+    config: Path | None = ConfigOpt,
+    json_output: bool | None = JsonOpt,
+) -> None:
+    """Install the missing pinned grammars of the run's on-demand languages into ds2's interpreter."""
+    from derive_spec_v2.sites.parsers import install_parsers
+
+    _cfg, json_output, s = _invocation(
+        "sites parsers install", config, json_output, require=RUN_DIR, output=output
+    )
+    ctx = _load_sites_run(s.output, as_json=json_output)
+    payload, findings = install_parsers(ctx)
+    _emit(payload, findings, as_json=json_output, exit_code=1 if findings else 0)
 
 
 packet_app = typer.Typer(help="Optional product steering: keep/change/skip per rule, recorded and followed.")

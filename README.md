@@ -141,6 +141,7 @@ ds2 version             print the version
 ds2 tracker init|build|health|watch      estate coverage across runs (see below)
 ds2 packet build|items|ingest|status|set optional product steering: keep/change/skip per rule
 ds2 sites build|set|status <output>      decision sites in the mined code: cited, not-a-rule, open
+ds2 sites parsers [list|install] <output> the grammars a run's languages use; install the missing ones
 ds2 acts draft <output>                  optional: the runner drafts each rule's act as data (and the reset's tables)
 ds2 acts record|status <run|target>      evidence from running acts on legacy alone
 ds2 parity prepare|record|status         acceptance evidence, recorded verdicts, the INDEX
@@ -407,11 +408,31 @@ uv run ds2 sites set derived-specs/<system> conduit/commands.py not-a-rule --not
 | Files | Finder | Sites found |
 |---|---|---|
 | Python that parses | `ast` (exact) | `branch`: `if`, `elif`, `while`, conditional expressions, `match` cases, `assert` · `raise` · `route`: a decorator named `route`/`get`/`post`/`put`/`patch`/`delete` whose first argument is a string |
-| COBOL, Java, C#, JavaScript, TypeScript, Go, and Python that does not parse (Python 2) | `pattern` (line patterns: an approximation) | `branch` and `raise` keywords at the start of a line, comment lines skipped |
+| Java, C#, Go, JavaScript, TypeScript (and TSX), Ruby — and C, C++, Kotlin once their grammar is installed | `tree-sitter` (exact) | `branch`: conditionals, loop conditions (not for-each), `switch`/`case`/`when` arms, conditional expressions, `catch`/`rescue` · `raise`: `throw`, Ruby `raise`/`fail`, Go `panic`, C `abort`/`exit` · `route`: the table below (not for C, C++, Kotlin) |
+| COBOL; Java, C#, JS/TS or Go when their grammar cannot be used; Python that does not parse (Python 2) | `pattern` (line patterns: an approximation) | `branch` and `raise` keywords at the start of a line, comment lines skipped |
 | any file a `sites.patterns` entry covers | `config` | whatever kind the entry names |
 
-ds2 ships no framework knowledge, so `write` sites exist only where the project
-declares them:
+Short-circuit `&&`/`||` are never sites. Go's `errors.New`/`fmt.Errorf` are not raises
+under the parser: the `if err != nil` beside them is the decision.
+
+**Routes.** Matched by shape in the syntax tree. Annotations, attributes and
+decorators match by name alone; calls match by the last part of the callee's name and
+need a *path-shaped* first argument — a string starting with `/`, or with an HTTP
+method, a space and `/` (Go 1.22's `"GET /orders/{id}"`):
+
+| Language | Route when |
+|---|---|
+| Java | `@GetMapping` `@PostMapping` `@PutMapping` `@DeleteMapping` `@PatchMapping` `@RequestMapping` (Spring), `@Path` (JAX-RS) |
+| C# | `[HttpGet]` `[HttpPost]` `[HttpPut]` `[HttpDelete]` `[HttpPatch]` `[Route]`; `app.MapGet/MapPost/MapPut/MapDelete/MapPatch("/…")` |
+| JavaScript, TypeScript | `x.get/post/put/patch/delete/all/route("/…")` (Express, Koa, Fastify); `@Get` `@Post` `@Put` `@Patch` `@Delete` (NestJS) |
+| Ruby | `get/post/put/patch/delete/match "/…"` with no receiver (Sinatra); `resources`, `resource`, `root`. In a Rails routes file (`config/routes.rb`, `config/routes/**/*.rb`) the verbs need no `/`: `get "about", to: "pages#about"` and `post :cancel` are routes |
+| Go | `x.HandleFunc/Handle` (net/http, mux), `x.GET/POST/PUT/PATCH/DELETE` (gin, echo), `x.Get/Post/Put/Patch/Delete` (chi, fiber), each with `"/…"` |
+
+A site is a line: `resources :orders` is one site. `cache.get("user:42")` is no route;
+a false positive such as `cache.get("/tmp/x")` is dismissed like any other site.
+Frameworks outside the table (Struts, JSF, Grape, Django `path()`) take a
+`sites.patterns` entry of `kind: route`. ds2 detects no writes: a write depends on what
+the receiver is, so `write` sites exist only where the project declares them:
 
 ```yaml
 sites:
@@ -421,10 +442,39 @@ sites:
       regex: 'db\.session\.(add|delete)\('
 ```
 
-A commented-out branch or a condition inside a string is not a site in parsed Python.
+A commented-out branch or a condition inside a string is not a site in a parsed file.
 A mined file no finder can read is counted under `uninventoried` and warned once
 (`W_SITES_UNINVENTORIED`); a config pattern covering it brings it in. Every site
 carries its finder, so the totals say how much of the inventory is exact.
+
+**Grammars.** The six core grammars ship with ds2, so every install parses Java, C#,
+Go, JavaScript, TypeScript and Ruby. C, C++ and Kotlin are on demand: ds2 knows their
+node types but their grammar packages are not dependencies.
+
+```bash
+uv run ds2 sites parsers derived-specs/<system>          # each mined language: finder, grammar, installed?
+uv run ds2 sites parsers install derived-specs/<system>  # the missing pinned grammars, into ds2's interpreter
+```
+
+`parsers` writes nothing and warns `W_SITES_PARSER_MISSING` (exit 1) while an on-demand
+language the run mined has no grammar. `parsers install` installs only those pinned
+packages, with `uv pip install --python <ds2's interpreter> --no-deps` (or that
+interpreter's pip when `uv` is not on PATH): nothing else is installed, upgraded or
+removed. Its payload names the `interpreter` — a checkout's `.venv` (`uv run ds2`) and
+a `uv tool install` (`ds2`) are separate environments, so install with the one you
+build with. A later `uv sync` or `uv tool upgrade` drops an on-demand grammar; the next
+build warns and the install puts it back. A failed install
+(`W_SITES_PARSER_INSTALL_FAILED`, e.g. no network) or a grammar that will not load
+(`W_SITES_PARSER_UNUSABLE`) never stops a build: that language falls back to line
+patterns, or to no finder.
+
+A parse can hold regions the grammar could not read. The tree is kept and
+`W_SITES_PARSE_PARTIAL` names the file and line ranges; when more than half a file is
+unreadable it is treated as not parsing (line patterns if the language has them, else
+`uninventoried`). `sites.json` records each language's finder and grammar version
+(`parsers`); a rebuild whose record differs — after an upgrade, an install, or a lost
+grammar — warns `W_SITES_FINDER_CHANGED` with old and new, so moved counts have a
+reason.
 
 The build covers the files the run mined (a `--pattern` slice inventories its slice).
 It refuses a partial catalog (`E_EXTRACT_PARTIAL`) and a legacy tree whose fingerprint

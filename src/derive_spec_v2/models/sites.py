@@ -22,7 +22,7 @@ ANALYSIS_SUBDIR = "analysis"
 SITES_FILENAME = "sites.json"
 SITE_DISPOSITIONS_FILENAME = "site-dispositions.json"
 SITE_KINDS = ("branch", "raise", "route", "write")
-FINDERS = ("ast", "pattern", "config")
+FINDERS = ("ast", "tree-sitter", "pattern", "config")
 NOT_A_RULE = "not-a-rule"
 OPEN = "open"
 SITE_DISPOSITIONS = (NOT_A_RULE, OPEN)
@@ -34,8 +34,20 @@ class Site(BaseModel):
     file: str
     line: int
     kind: str
-    finder: str  # ast | pattern | config
+    finder: str  # ast | tree-sitter | pattern | config
     text: str = ""  # the source line, one line, at most 160 characters (untrusted: never in a prompt)
+
+
+class ParserRecord(BaseModel):
+    """Which finder a language's files used in one build, and the grammar behind it."""
+
+    finder: str  # ast | tree-sitter | pattern
+    package: str | None = None
+    version: str | None = None
+
+    def describe(self) -> str:
+        grammar = f" ({self.package} {self.version})" if self.package else ""
+        return f"{self.finder}{grammar}"
 
 
 class SitesFile(BaseModel):
@@ -46,6 +58,7 @@ class SitesFile(BaseModel):
     files: int = 0  # mined files a finder read
     uninventoried: list[str] = Field(default_factory=list)  # mined files no finder can read
     byFinder: dict[str, int] = Field(default_factory=dict)
+    parsers: dict[str, ParserRecord] | None = None  # per language; None in a file from before D7
     sites: list[Site] = Field(default_factory=list)
 
 

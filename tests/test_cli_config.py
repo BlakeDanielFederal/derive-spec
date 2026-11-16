@@ -72,8 +72,10 @@ def test_the_tree_is_the_one_the_design_counted() -> None:
     paths = [path for path, _command in commands()]
     # 27 configurable commands + version (add-config-for-every-cli-option),
     # + packet items, skills install, skills list (add-ds2-skills)
-    assert len(paths) == 31 and "version" in paths
+    # + sites parsers list, sites parsers install (add-tree-sitter-site-finders)
+    assert len(paths) == 33 and "version" in paths
     assert {"packet items", "skills install", "skills list"} <= set(paths)
+    assert {"sites parsers list", "sites parsers install"} <= set(paths)
 
 
 # ---------------------------------------------------------------------------

@@ -79,6 +79,10 @@ None: this skill is where the chain starts.
    example `uv tool install <ds2 checkout>`); say so if only `uv run ds2` works.
 8. Run `ds2 skills list --json`. Offer `ds2 skills install` when a skill is `absent` or
    `outdated`; an `edited` copy is the operator's and stays as it is.
+9. Tell the operator that decision sites in Java, C#, Go, JavaScript, TypeScript, Ruby
+   and Python are parsed with no extra install, and that `ds2-sites` may later offer to
+   add a grammar for C, C++ or Kotlin once a run shows those files. This skill installs
+   no grammar.
 
 ## Interpreting findings
 
