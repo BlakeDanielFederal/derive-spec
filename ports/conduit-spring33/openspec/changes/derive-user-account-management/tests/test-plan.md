@@ -6,9 +6,9 @@
 
 | Key | Requirement | Scenario | Test file | Test name | State | Proof |
 |---|---|---|---|---|---|---|
-| RULE-008 | User registration (RULE-008) | Registration fails validation |  |  | red |  |
-| RULE-008 | User registration (RULE-008) | Registration with permitted parameters |  |  | red |  |
-| RULE-029 | Update own account (RULE-029) | Update fails validation |  |  | red |  |
-| RULE-029 | Update own account (RULE-029) | Update succeeds |  |  | red |  |
-| RULE-033 | Deleting a user deletes their articles and comments (RULE-033) | User with content is deleted |  |  | red |  |
-| RULE-056 | User public representation limited to safe fields (RULE-056) | User is serialized |  |  | red |  |
+| RULE-008 | User registration (RULE-008) | Registration fails validation | `src/test/java/io/conduit/user/RegistrationTest.java` | registrationFailingValidationIs422WithErrorsAndSavesNothing | green | `./gradlew test --tests 'io.conduit.user.RegistrationTest.registrationFailingValidationIs422WithErrorsAndSavesNothing'` |
+| RULE-008 | User registration (RULE-008) | Registration with permitted parameters | `src/test/java/io/conduit/user/RegistrationTest.java` | registrationWithPermittedParametersCreatesTheAccount | green | `./gradlew test --tests 'io.conduit.user.RegistrationTest.registrationWithPermittedParametersCreatesTheAccount'` |
+| RULE-029 | Update own account (RULE-029) | Update fails validation | `src/test/java/io/conduit/user/UpdateOwnAccountTest.java` | updateFailingValidationIs422WithBareErrorsAndChangesNothing | green | `./gradlew test --tests 'io.conduit.user.UpdateOwnAccountTest.updateFailingValidationIs422WithBareErrorsAndChangesNothing'` |
+| RULE-029 | Update own account (RULE-029) | Update succeeds | `src/test/java/io/conduit/user/UpdateOwnAccountTest.java` | updateChangesOnlyTheAuthenticatedUsersOwnAccount | green | `./gradlew test --tests 'io.conduit.user.UpdateOwnAccountTest.updateChangesOnlyTheAuthenticatedUsersOwnAccount'` |
+| RULE-033 | Deleting a user deletes their articles and comments (RULE-033) | User with content is deleted | `src/test/java/io/conduit/user/UserDestroyTest.java` | destroyingAUserDestroysTheirArticlesAndComments | green | `./gradlew test --tests 'io.conduit.user.UserDestroyTest.destroyingAUserDestroysTheirArticlesAndComments'` |
+| RULE-056 | User public representation limited to safe fields (RULE-056) | User is serialized | `src/test/java/io/conduit/user/UserJsonTest.java` | serializedUserHasOnlyTheSafeFields | green | `./gradlew test --tests 'io.conduit.user.UserJsonTest.serializedUserHasOnlyTheSafeFields'` |

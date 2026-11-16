@@ -1,5 +1,6 @@
 package io.conduit.config;
 
+import io.conduit.auth.SkipAuthorization;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.Test;
@@ -26,7 +27,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Import(ApiOnlyPipelineTest.ProbeController.class)
 class ApiOnlyPipelineTest {
 
+    /** Public probe: the pipeline is under test here, not authorization (RULE-054 opt-out). */
     @RestController
+    @SkipAuthorization
     static class ProbeController {
 
         /** Tries to use flash and reports whether a session exists afterwards. */

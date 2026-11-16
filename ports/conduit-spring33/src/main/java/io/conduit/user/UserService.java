@@ -1,5 +1,9 @@
 package io.conduit.user;
 
+import io.conduit.article.Article;
+import io.conduit.article.ArticleRepository;
+import io.conduit.comment.Comment;
+import io.conduit.comment.CommentRepository;
 import io.conduit.common.RecordInvalidException;
 import io.conduit.common.RecordValidator;
 import io.conduit.common.ValidationErrors;
@@ -19,11 +23,46 @@ public class UserService {
     private final UserRepository users;
     private final RecordValidator validator;
     private final PasswordDigester digester;
+    private final ArticleRepository articles;
+    private final CommentRepository comments;
 
-    public UserService(UserRepository users, RecordValidator validator, PasswordDigester digester) {
+    public UserService(UserRepository users, RecordValidator validator, PasswordDigester digester,
+                       ArticleRepository articles, CommentRepository comments) {
         this.users = users;
         this.validator = validator;
         this.digester = digester;
+        this.articles = articles;
+        this.comments = comments;
+    }
+
+    /**
+     * Legacy {@code user.destroy} (RULE-033, design D4), in the legacy order, in one transaction:
+     * <ol>
+     *   <li>{@code has_many :articles, dependent: :destroy}: each article is destroyed through the
+     *       entity lifecycle, which removes its articles_tags and articles_users join rows (legacy
+     *       HABTM destroy). Article {@code has_many :comments} has no dependent option, so an
+     *       article that still has comments (anyone's, including this user's own) trips the
+     *       comments.article_id foreign key and the whole destroy rolls back, as in legacy.</li>
+     *   <li>{@code has_many :comments, dependent: :destroy}: each of the user's comments.</li>
+     *   <li>HABTM :following / :followers: the user's followers rows in both directions.</li>
+     * </ol>
+     * Favourites the user gave (articles_users rows naming the user) are not removed: legacy User
+     * declares no association for them (RULE-033 open question, kept as legacy).
+     */
+    @Transactional
+    public void destroy(Long id) {
+        User user = users.findById(id).orElseThrow(() -> new IllegalArgumentException("Couldn't find User with 'id'=" + id));
+        for (Article article : articles.findByUserOrderByIdAsc(user)) {
+            articles.delete(article);
+            articles.flush();
+        }
+        for (Comment comment : comments.findByUserOrderByIdAsc(user)) {
+            comments.delete(comment);
+        }
+        comments.flush();
+        users.deleteFollowerRowsOf(id);
+        users.delete(user);
+        users.flush();
     }
 
     @Transactional(readOnly = true)

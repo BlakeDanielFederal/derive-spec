@@ -6,17 +6,17 @@
 
 | Key | Requirement | Scenario | Test file | Test name | State | Proof |
 |---|---|---|---|---|---|---|
-| RULE-006 | Login rejects unknown email or wrong password (RULE-006) | Unknown email |  |  | red |  |
-| RULE-006 | Login rejects unknown email or wrong password (RULE-006) | Wrong password |  |  | red |  |
-| RULE-007 | Token signature and expiry verification (RULE-007) | Valid token |  |  | red |  |
-| RULE-007 | Token signature and expiry verification (RULE-007) | Tampered token |  |  | red |  |
-| RULE-007 | Token signature and expiry verification (RULE-007) | Expired token |  |  | red |  |
-| RULE-046 | Bearer token required for API access (RULE-046) | Missing header |  |  | red |  |
-| RULE-046 | Bearer token required for API access (RULE-046) | Invalid token |  |  | red |  |
-| RULE-046 | Bearer token required for API access (RULE-046) | Deleted user |  |  | red |  |
-| RULE-046 | Bearer token required for API access (RULE-046) | Any scheme prefix |  |  | red |  |
-| RULE-053 | Token expiry window (RULE-053) | Default expiry |  |  | red |  |
-| RULE-053 | Token expiry window (RULE-053) | Explicit expiry |  |  | red |  |
-| RULE-054 | Public endpoints exempt from authentication (RULE-054) | Tag listing without token |  |  | red |  |
-| RULE-054 | Public endpoints exempt from authentication (RULE-054) | Login, profile viewing and registration without token |  |  | red |  |
-| RULE-054 | Public endpoints exempt from authentication (RULE-054) | Article listing without token |  |  | red |  |
+| RULE-006 | Login rejects unknown email or wrong password (RULE-006) | Unknown email | `src/test/java/io/conduit/auth/LoginTest.java` | unknownEmailIsUnauthorized | green | `./gradlew test --tests 'io.conduit.auth.LoginTest.unknownEmailIsUnauthorized'` |
+| RULE-006 | Login rejects unknown email or wrong password (RULE-006) | Wrong password | `src/test/java/io/conduit/auth/LoginTest.java` | wrongPasswordIsUnauthorizedIdenticallyToUnknownEmail | green | `./gradlew test --tests 'io.conduit.auth.LoginTest.wrongPasswordIsUnauthorizedIdenticallyToUnknownEmail'` |
+| RULE-007 | Token signature and expiry verification (RULE-007) | Valid token | `src/test/java/io/conduit/auth/JsonWebTokenTest.java` | validTokenReturnsItsClaims | green | `./gradlew test --tests 'io.conduit.auth.JsonWebTokenTest.validTokenReturnsItsClaims'` |
+| RULE-007 | Token signature and expiry verification (RULE-007) | Tampered token | `src/test/java/io/conduit/auth/JsonWebTokenTest.java` | tamperedTokenIsRejected | green | `./gradlew test --tests 'io.conduit.auth.JsonWebTokenTest.tamperedTokenIsRejected'` |
+| RULE-007 | Token signature and expiry verification (RULE-007) | Expired token | `src/test/java/io/conduit/auth/JsonWebTokenTest.java` | expiredTokenIsRejected | green | `./gradlew test --tests 'io.conduit.auth.JsonWebTokenTest.expiredTokenIsRejected'` |
+| RULE-046 | Bearer token required for API access (RULE-046) | Missing header | `src/test/java/io/conduit/auth/BearerTokenTest.java` | missingHeaderIsUnauthorized | green | `./gradlew test --tests 'io.conduit.auth.BearerTokenTest.missingHeaderIsUnauthorized'` |
+| RULE-046 | Bearer token required for API access (RULE-046) | Invalid token | `src/test/java/io/conduit/auth/BearerTokenTest.java` | invalidTokenIsUnauthorized | green | `./gradlew test --tests 'io.conduit.auth.BearerTokenTest.invalidTokenIsUnauthorized'` |
+| RULE-046 | Bearer token required for API access (RULE-046) | Deleted user | `src/test/java/io/conduit/auth/BearerTokenTest.java` | deletedUserIsUnauthorized | green | `./gradlew test --tests 'io.conduit.auth.BearerTokenTest.deletedUserIsUnauthorized'` |
+| RULE-046 | Bearer token required for API access (RULE-046) | Any scheme prefix | `src/test/java/io/conduit/auth/BearerTokenTest.java` | anySchemePrefixIsAccepted | green | `./gradlew test --tests 'io.conduit.auth.BearerTokenTest.anySchemePrefixIsAccepted'` |
+| RULE-053 | Token expiry window (RULE-053) | Default expiry | `src/test/java/io/conduit/auth/JsonWebTokenTest.java` | defaultExpiryIs48HoursAsIntegerEpochSeconds | green | `./gradlew test --tests 'io.conduit.auth.JsonWebTokenTest.defaultExpiryIs48HoursAsIntegerEpochSeconds'` |
+| RULE-053 | Token expiry window (RULE-053) | Explicit expiry | `src/test/java/io/conduit/auth/JsonWebTokenTest.java` | explicitExpiryOverridesDefault | green | `./gradlew test --tests 'io.conduit.auth.JsonWebTokenTest.explicitExpiryOverridesDefault'` |
+| RULE-054 | Public endpoints exempt from authentication (RULE-054) | Tag listing without token | `src/test/java/io/conduit/auth/PublicEndpointsTest.java` | tagListingWithoutToken | green | `./gradlew test --tests 'io.conduit.auth.PublicEndpointsTest.tagListingWithoutToken'` |
+| RULE-054 | Public endpoints exempt from authentication (RULE-054) | Login, profile viewing and registration without token | `src/test/java/io/conduit/auth/PublicEndpointsTest.java` | loginProfileViewingAndRegistrationWithoutToken | green | `./gradlew test --tests 'io.conduit.auth.PublicEndpointsTest.loginProfileViewingAndRegistrationWithoutToken'` |
+| RULE-054 | Public endpoints exempt from authentication (RULE-054) | Article listing without token | `src/test/java/io/conduit/auth/PublicEndpointsTest.java` | articleListingWithoutTokenIsUnauthorized | green | `./gradlew test --tests 'io.conduit.auth.PublicEndpointsTest.articleListingWithoutTokenIsUnauthorized'` |
