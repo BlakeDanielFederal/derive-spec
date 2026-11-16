@@ -1,0 +1,73 @@
+{
+ "change": "derive-authentication-and-token-security",
+ "system": "ruby-on-rails-realworld-example-app",
+ "scenarios": [
+  {
+   "key": "RULE-006",
+   "given": "Email and password parameters",
+   "act": "User is not found or password authentication fails",
+   "expected": "401 {error:'Unauthorized'}",
+   "edgeCases": [
+    "Safe-navigation avoids error for unknown email; the same response for unknown email and wrong password"
+   ],
+   "citation": "app/controllers/authentication_controller.rb:4-13",
+   "anchor": "AuthenticationController.login",
+   "alsoCited": [],
+   "hash": "c8744a568abb89d6c4c7193104ba90cf647871dea0fc948b7d665a2d0b097cd3"
+  },
+  {
+   "key": "RULE-007",
+   "given": "A token string is presented for authentication",
+   "act": "decode is called",
+   "expected": "JWT.decode verifies the signature with the secret key and checks the exp claim by default, and the claims are returned as an indifferent-access hash",
+   "edgeCases": [
+    "Only the payload (first element of the decoded result) is returned; the header is discarded",
+    "Keys can be read as strings or symbols"
+   ],
+   "citation": "app/controllers/concerns/json_web_token.rb:13-16",
+   "anchor": "JsonWebToken.decode",
+   "alsoCited": [],
+   "hash": "bd636237cc7d81c86898ea5e9cdf740ad4637efaa0d57d3ae7d56e8007023cfe"
+  },
+  {
+   "key": "RULE-046",
+   "given": "A request to any controller that does not skip authorization",
+   "act": "The Authorization header token is missing/invalid (JWT::DecodeError) or the user id in it no longer exists",
+   "expected": "Respond 401 with {errors:'Unauthorized'}",
+   "edgeCases": [
+    "Missing header passes nil to decode; deleted user handled via RecordNotFound"
+   ],
+   "citation": "app/controllers/application_controller.rb:4-18",
+   "anchor": "ApplicationController.authorize_request",
+   "alsoCited": [],
+   "hash": "01db49a5f381a1c34c8c1643d753f0d493d36bcb724e171aac56f16e52f4b740"
+  },
+  {
+   "key": "RULE-053",
+   "given": "A payload is to be turned into an authentication token",
+   "act": "encode is called, with or without an explicit expiry",
+   "expected": "the payload's exp claim is set to the expiry time as integer epoch seconds (default now + 48 hours) and the payload is signed into a JWT",
+   "edgeCases": [
+    "A caller-supplied exp overrides the 48-hour default",
+    "The payload is mutated, so the caller's hash gains an exp key"
+   ],
+   "citation": "app/controllers/concerns/json_web_token.rb:8-11",
+   "anchor": "JsonWebToken.encode",
+   "alsoCited": [],
+   "hash": "484e493f0b4a0db11403a353c264b0a8f6d2c1e203279f948d9847a1b9310455"
+  },
+  {
+   "key": "RULE-054",
+   "given": "Requests to login, tags#index, profiles#show, users#create",
+   "act": "No token",
+   "expected": "Request is processed without authentication",
+   "edgeCases": [
+    "Articles index/show and comments index have no skip, so they require a token"
+   ],
+   "citation": "app/controllers/tags_controller.rb:2-2",
+   "anchor": "TagsController",
+   "alsoCited": [],
+   "hash": "d20bd9857d5a4a5fc1f8cd497a67604fc1462b6053f2c518bdf92558a112f4ec"
+  }
+ ]
+}

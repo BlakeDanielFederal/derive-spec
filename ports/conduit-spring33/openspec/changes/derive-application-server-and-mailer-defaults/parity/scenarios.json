@@ -1,0 +1,69 @@
+{
+ "change": "derive-application-server-and-mailer-defaults",
+ "system": "ruby-on-rails-realworld-example-app",
+ "scenarios": [
+  {
+   "key": "RULE-070",
+   "given": "A mailer class inherits from ApplicationMailer and does not set its own from address",
+   "act": "An email is built from that mailer",
+   "expected": "The From header is set to the placeholder address from@example.com",
+   "edgeCases": [
+    "A subclass or an individual mail call can override the default from address."
+   ],
+   "citation": "app/mailers/application_mailer.rb:2-2",
+   "anchor": "ApplicationMailer",
+   "alsoCited": [],
+   "hash": "ed6386a98a94a27dcc323a6e107721b2478a2e625817a06c9f03853339223bf3"
+  },
+  {
+   "key": "RULE-071",
+   "given": "A mailer inherits from ApplicationMailer",
+   "act": "The email body is rendered",
+   "expected": "The 'mailer' layout (in app/views/layouts) wraps the content",
+   "edgeCases": [],
+   "citation": "app/mailers/application_mailer.rb:3-3",
+   "anchor": "ApplicationMailer",
+   "alsoCited": [],
+   "hash": "e1ce3a0db36b44c8f2be40554bdf90322f220befe30f690e1230e89d697481a6"
+  },
+  {
+   "key": "RULE-082",
+   "given": "RAILS_ENV is development, or unset (which defaults to development)",
+   "act": "A worker is unresponsive",
+   "expected": "It is terminated after 3600 seconds",
+   "edgeCases": [
+    "Not applied in other environments, so Puma's default timeout applies there"
+   ],
+   "citation": "config/puma.rb:14-14",
+   "anchor": "",
+   "alsoCited": [],
+   "hash": "ab222d8a4a303e738f5218a093741680be31b0422137d506115735b2cd165209"
+  },
+  {
+   "key": "RULE-083",
+   "given": "PORT, RAILS_ENV and PIDFILE are unset",
+   "act": "Puma starts",
+   "expected": "It uses port 3000, environment development, and pidfile tmp/pids/server.pid",
+   "edgeCases": [
+    "A missing RAILS_ENV silently runs the server as development, which is risky in production deployments"
+   ],
+   "citation": "config/puma.rb:18-25",
+   "anchor": "",
+   "alsoCited": [],
+   "hash": "e7602a4ae2dd3a3c4c6bc0e842f6bd87ef2acb586a2da37f4d77729fd02458ec"
+  },
+  {
+   "key": "RULE-084",
+   "given": "Puma starts",
+   "act": "RAILS_MAX_THREADS or RAILS_MIN_THREADS is unset",
+   "expected": "Max threads is 5 and min threads equals max threads",
+   "edgeCases": [
+    "ENV values are strings and are not validated or range-checked"
+   ],
+   "citation": "config/puma.rb:7-9",
+   "anchor": "",
+   "alsoCited": [],
+   "hash": "5df4aaba61cc5877daa15f75f6e95cfebd882f512e41c83fce88184c023b139a"
+  }
+ ]
+}

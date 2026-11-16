@@ -1,0 +1,69 @@
+{
+ "change": "derive-article-discovery-and-presentation",
+ "system": "ruby-on-rails-realworld-example-app",
+ "scenarios": [
+  {
+   "key": "RULE-002",
+   "given": "An article and an optional viewing user",
+   "act": "The article is serialized",
+   "expected": "id and user_id are omitted. author = the article's user. favorited = users.include?(current_user). favoritesCount = users.count. tagList = tag names.",
+   "edgeCases": [
+    "With no current_user (nil), favorited is false"
+   ],
+   "citation": "app/models/article.rb:32-39",
+   "anchor": "Article#as_json",
+   "alsoCited": [],
+   "hash": "1034b3bd59dc0264006f99a422258ad6373dc37c8eb67bd3fa490c06baf06993"
+  },
+  {
+   "key": "RULE-050",
+   "given": "Authenticated user",
+   "act": "Feed requested",
+   "expected": "Articles where author is in @current_user.followers",
+   "edgeCases": [
+    "No pagination"
+   ],
+   "citation": "app/controllers/articles_controller.rb:15-19",
+   "anchor": "ArticlesController.feed",
+   "alsoCited": [],
+   "hash": "c44b16921d66d6cc5eabb9af6f53056d064effb87b4fd4aa1291ab17c8a7cb6d"
+  },
+  {
+   "key": "RULE-051",
+   "given": "Query params",
+   "act": "offset AND limit both present",
+   "expected": "Apply offset/limit; otherwise no paging (all articles)",
+   "edgeCases": [
+    "articlesCount is computed from the already paged relation"
+   ],
+   "citation": "app/controllers/articles_controller.rb:4-13",
+   "anchor": "ArticlesController.index",
+   "alsoCited": [],
+   "hash": "6571d8eeaac6ca5d0495016b731cd5a7087e0cc6460fcf97038180cbab7fa7cf"
+  },
+  {
+   "key": "RULE-055",
+   "given": "A filter value",
+   "act": "The matching scope is applied",
+   "expected": "Only articles with an exact match on tags.name, users.username (author) or users.username (favoriter) are returned",
+   "edgeCases": [
+    "Exact, case-sensitive matching depends on the database collation"
+   ],
+   "citation": "app/models/article.rb:12-14",
+   "anchor": "Article (scopes)",
+   "alsoCited": [],
+   "hash": "9fcae1cedae6f82dc9faf79f427157affcc5ac401d26eb7132eb09663a0e9b06"
+  },
+  {
+   "key": "RULE-069",
+   "given": "Any request",
+   "act": "Tags requested",
+   "expected": "Array of all tag names",
+   "edgeCases": [],
+   "citation": "app/controllers/tags_controller.rb:4-6",
+   "anchor": "TagsController.index",
+   "alsoCited": [],
+   "hash": "56542dacebe50c5d30cdf4b0da15ddde7042e53441d7a0272f717f1add55ac6b"
+  }
+ ]
+}
