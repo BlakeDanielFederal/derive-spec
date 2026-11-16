@@ -628,3 +628,17 @@ def test_grammar_installs_add_no_tool_permission() -> None:
     setup = " ".join(SHIPPED["ds2-setup"].split())
     assert "`ds2-sites` may later offer" in setup and "This skill installs no grammar." in setup
     assert "parsers install" not in setup
+
+
+def test_the_sites_skill_asks_before_a_grammar_install_and_builds_on_a_no() -> None:
+    """operator-skills: `Kotlin is missing` and `The operator declines` (text-level)."""
+    body = " ".join(SHIPPED["ds2-sites"].split())
+    parsers = body.index("`ds2 sites parsers <run> --json`")
+    ask = body.index("ask in one popup whether to install", parsers)
+    install = body.index("Only on a yes run `ds2 sites parsers install <run> --json`", ask)
+    build = body.index("`ds2 sites build <run> --json`", install)
+    assert parsers < ask < install < build
+    named = body[ask:install]
+    assert all(word in named for word in ("language", "file count", "package", "version", "`interpreter`"))
+    assert "On a no, or on `W_SITES_PARSER_INSTALL_FAILED`, go on" in body
+    assert "the languages that had no parser" in body

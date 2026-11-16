@@ -508,3 +508,14 @@ def test_parsers_take_the_run_directory_from_the_config(tmp_path: Path, sub: lis
     config.write_text(f"output_dir: {run}\n", encoding="utf-8")
     code, payload = cli("sites", "parsers", *sub, "--config", str(config))
     assert code == 0, payload
+
+
+def test_an_unloadable_c_grammar_leaves_c_files_uninventoried(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    unavailable(monkeypatch, c=UNUSABLE)
+    run = make_sites_run(tmp_path, {"billing/calc.c": CALC_C}, rules=[])
+    payload = built(run)
+    assert codes(payload) == ["W_SITES_UNINVENTORIED", "W_SITES_PARSER_UNUSABLE"]
+    assert "c (1 file(s))" in payload["findings"][1]["element"]
+    assert payload["uninventoried"] == ["billing/calc.c"] and sites_path(run).exists()
