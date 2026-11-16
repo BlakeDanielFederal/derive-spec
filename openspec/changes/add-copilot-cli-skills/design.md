@@ -160,7 +160,9 @@ said "popup". `ds2-setup`'s "the operator's Claude Code session" becomes "the
 operator's agent session". `ds2-handoff`'s apply note names openspec's apply skill
 without an agent. The `ANTHROPIC_API_KEY` note stays, because it is about the
 `claude` runner, and its "start Claude Code and ds2" becomes "start ds2". The lint
-fails on `popup` or `Claude Code` anywhere in a shipped file. `CONFIRM` keeps `popup`
+fails on `popup` anywhere in a shipped file, and on `Claude Code` in a sentence that
+does not also name Copilot CLI (setup's agent question names both, which assumes
+neither). `CONFIRM` keeps `popup`
 as an accepted word, so older edited copies still pass.
 
 ## Compatibility

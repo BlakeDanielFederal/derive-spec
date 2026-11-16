@@ -59,7 +59,7 @@ before the proposals are drafted.
    cost spent, and any coverage gaps.
 
 An existing run without `--resume` is refused. Starting over is `--force`, which moves
-the old run into `.derive-spec/previous/<runId>/`: ask first in a popup that names the
+the old run into `.derive-spec/previous/<runId>/`: ask first, naming the
 run directory and what moves, and never issue `--force` without that confirmation. A
 handed-off run refuses it (`E_HANDOFF_FROZEN`).
 
@@ -82,7 +82,7 @@ handed-off run refuses it (`E_HANDOFF_FROZEN`).
 
 - Before `ds2 extract` and `ds2 group`, a first run or a continuation: runner, model,
   the comparable cost, and a yes.
-- Before `--force`: a popup naming what moves aside.
+- Before `--force`: ask, naming what moves aside.
 
 ## Hand-off
 

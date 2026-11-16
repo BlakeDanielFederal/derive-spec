@@ -40,7 +40,7 @@ order to implement in, setup/scaffolding first.
    - none declared and the run has an acts store (`ds2 status <run> --json` has an
      `acts` block — `ds2 acts status` lists every rule even without one, so it cannot
      tell): ds2 picks `http`; pass no flag.
-   - none declared and no acts: ask in a popup — `state` (compare database state after
+   - none declared and no acts: ask — `state` (compare database state after
      each action) or `http` (compare HTTP responses, and state when read) — and pass
      `--interface <choice>`.
    Never pass an `--interface` that contradicts a declared one; ds2 refuses it with
@@ -74,7 +74,7 @@ order to implement in, setup/scaffolding first.
 
 ## Pause points
 
-- The interface choice, when nothing declares one: a popup.
+- The interface choice, when nothing declares one: ask.
 
 ## Hand-off
 

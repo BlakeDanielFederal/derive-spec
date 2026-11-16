@@ -34,7 +34,11 @@ Every Copilot copy SHALL pre-approve `shell(ds2:*)`, `shell(uv run ds2:*)` and `
 - **THEN** only `ds2-legacy-check` lists `harness.py` commands and only `ds2-adapters` lists a write under `.derive-spec/parity/adapters/`
 
 ### Requirement: Skill text names no single agent
-The body of every shipped skill SHALL name no particular agent: no "Claude Code" and no "popup". Each question SHALL be worded as asking the operator, at most four questions at a time. The runner `claude` and its `claude -p` calls MAY be named.
+The body of every shipped skill SHALL assume no particular agent: no "popup", and no "Claude Code" except in a sentence that also names Copilot CLI (as `ds2-setup`'s agent question does). Each question SHALL be worded as asking the operator, at most four questions at a time. The runner `claude` and its `claude -p` calls MAY be named.
+
+#### Scenario: Setup names both agents
+- **WHEN** `ds2-setup` asks "Claude Code, GitHub Copilot CLI, or both"
+- **THEN** the skills lint passes that sentence
 
 #### Scenario: A popup slips back in
 - **WHEN** a shipped skill's body says "confirm in a popup"

@@ -1,6 +1,6 @@
 ---
 name: ds2-review
-description: Answer the disposition packet for a ds2 run as popups — every rule that needs a person (suspected legacy bug, below-high confidence, an unjudged P0, carried answers from a prior run), shown with its legacy evidence, answered keep, change, skip or not-sure and recorded with ds2. Use when the user says "answer the packet", "review the flagged rules", "go through the disposition questions", or "carry the answers from the last run".
+description: Answer the disposition packet for a ds2 run question by question — every rule that needs a person (suspected legacy bug, below-high confidence, an unjudged P0, carried answers from a prior run), shown with its legacy evidence, answered keep, change, skip or not-sure and recorded with ds2. Use when the user says "answer the packet", "review the flagged rules", "go through the disposition questions", or "carry the answers from the last run".
 allowed-tools: Bash(ds2:*), Bash(uv run ds2:*), Read
 license: Apache-2.0
 compatibility: Requires the ds2 CLI (uv run ds2) and, for draft/prepare/handoff, openspec 1.15.0+.
@@ -50,7 +50,7 @@ open question, `keep` (the default for every unflagged rule) drafts it as extrac
    rules nobody flagged; they stay `keep` unless the operator asks otherwise. If `scope`
    is not `all groups` without a `--group` from you, `packet.group` in
    `derive-spec.yaml` narrows every read: say so.
-3. Ask, group by group, up to four items per popup. Each question shows the rule's name,
+3. Ask, group by group, up to four items at a time. Each question shows the rule's name,
    Given/When/Then, its labels, carried answers, and its evidence; the options are keep,
    change, skip and not-sure. An item the legacy check already answered shows that
    answer and is asked only to confirm it.
@@ -69,7 +69,7 @@ open question, `keep` (the default for every unflagged rule) drafts it as extrac
 
 | Code | Meaning | Do |
 |---|---|---|
-| `W_PACKET_OPEN` | flagged rules have no answer yet | the popups above; drafting asks before going on without them |
+| `W_PACKET_OPEN` | flagged rules have no answer yet | the questions above; drafting asks before going on without them |
 | `W_CARRY_UNMATCHED` | some prior answers matched no rule of this run | list them with their nearest rule; nothing is recorded for them |
 | `W_CARRY_TARGET_UNREAD` | the prior run's target could not be read | its judgments are missing; answers still carry |
 | `W_CARRY_AFTER_PROPOSE` | answers carried into an already drafted run | `ds2-draft` redrafts the named groups |
@@ -81,7 +81,7 @@ open question, `keep` (the default for every unflagged rule) drafts it as extrac
 
 ## Pause points
 
-- Every answer comes from the operator in a popup.
+- Every answer comes from the operator; ask, never answer on your own reading.
 - Carrying a prior run's answers: ask first.
 
 ## Hand-off

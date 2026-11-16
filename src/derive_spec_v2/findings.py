@@ -86,6 +86,10 @@ CODES: dict[str, str] = {
     "W_SITES_FINDER_CHANGED": "a language's finder or grammar version differs from the last inventory's, "
     "so its sites may differ for that reason alone",
     "W_SKILLS_KEPT": "an installed skill was edited after ds2 wrote it; install kept it as it is",
+    "W_SKILLS_AGENT_UNSET": "no skills.agent is set; the skills were targeted at the agents whose copies "
+    "the workspace's record already holds (set skills.agent to choose)",
+    "W_SKILLS_NOT_TARGETED": "copies for an agent that is not targeted are left as they are (never "
+    "deleted) and no longer upgraded",
     "W_SKILLS_RUN_DIR": "skills were installed into a run directory; they belong in the workspace "
     "that holds the runs",
     "W_ACT_MISSING": "a rule has no drafted act (the reply omitted it, the call exhausted its repairs, "

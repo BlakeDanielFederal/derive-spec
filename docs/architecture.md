@@ -223,6 +223,7 @@ flowchart LR
     DR --> CF["add-config-for-every-cli-option<br/>ARCHIVED 2026-11-11 (branch add-config-for-every-cli-option, verify fixes D10)<br/>cli-configuration (new main spec) · run-lifecycle (merged) · a derive-spec.yaml key for every behavior option · --config on every command · --json/--no-json · run directory from output_dir · unknown keys refused · completeness test"]
     CF --> SK["add-ds2-skills<br/>ARCHIVED 2026-11-15 (branch add-ds2-skills, verify fixes D17)<br/>operator-skills (new main spec) · disposition-packets (merged) · eleven SKILL.md as package data following the pipeline setup → handoff · ds2 skills install/list · ds2 packet items with legacy evidence · a contradicted rule needs a call"]
     SK --> TS["add-tree-sitter-site-finders<br/>ARCHIVED 2026-11-16 (branch claude/sharp-cray-5lp0zj)<br/>site-parsers (new main spec) · decision-site-inventory + operator-skills (deltas) · tree-sitter finders for Java, C#, Go, JS/TS, Ruby (core deps) · routes per language · C, C++, Kotlin on demand via ds2 sites parsers install · D1 supersedes D18 (1)(2)"]
+    TS --> CP["add-copilot-cli-skills<br/>APPLIED (branch claude/sharp-cray-5lp0zj)<br/>operator-skills (delta) · one agent-neutral text, the Copilot copy rendered with Copilot CLI's allowed-tools into .github/skills · skills.agent / --agent (default copilot; an existing Claude install stays Claude) · ds2-setup asks the agent · untargeted copies left and reported"]
 ```
 
 ### The skill chain (add-ds2-skills, archived)
@@ -255,6 +256,29 @@ flowchart LR
     PR -.-> AD
     ST["ds2-status<br/>state → next skill"] -.-> EX
     TK["ds2-tracker<br/>estate view · watch"]
+```
+
+### Skills for Claude Code and GitHub Copilot CLI (add-copilot-cli-skills, applied)
+
+The eleven skills ship once, as the Claude copy; `skills.render(name, agent)` derives
+the Copilot copy by replacing only its `allowed-tools` line with the same grants in
+Copilot CLI's `Kind(argument)` grammar (`shell(ds2:*)`, `read`, `write(PATH)`).
+`ds2 skills install` writes each targeted agent's copy where that agent reads skills —
+`.claude/skills/` or `.github/skills/` (Copilot CLI's first location, so it wins over
+a `.claude` copy) — into one hash record keyed by path. The text itself names no single
+agent ("ask", never "popup"), which the skills lint enforces.
+
+```mermaid
+flowchart TD
+    CMD["ds2 skills install / list"] --> F{"--agent?"}
+    F -- given --> T["targets"]
+    F -- no --> K{"skills.agent?"}
+    K -- set --> T
+    K -- no --> R{"record holds copies?"}
+    R -- "yes: those agents" --> W["W_SKILLS_AGENT_UNSET"] --> T
+    R -- no --> C["copilot"] --> T
+    T --> WR["render + write each targeted copy<br/>(keep-when-edited per path)"]
+    T --> NT["other agent's copies: left as they are<br/>W_SKILLS_NOT_TARGETED · list: not-targeted"]
 ```
 
 ### Tree-sitter site finders (add-tree-sitter-site-finders, archived)

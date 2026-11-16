@@ -147,10 +147,13 @@ handoff:
   # `ds2 handoff check`: report one port change id only  (--change)
   change: null
 
-# `ds2 skills install` / `ds2 skills list`: the workspace whose .claude/skills/ holds
-# the ds2 skills; null = the working directory  (--into)
+# `ds2 skills install` / `ds2 skills list`
 skills:
+  # the workspace that holds the skills; null = the working directory  (--into)
   into: null
+  # which agent runs them: claude (.claude/skills), copilot (.github/skills) or both;
+  # null = the agents whose copies the workspace already holds, else copilot  (--agent)
+  agent: null
 
 # The tracker commands' options; the estate's features stay in tracker.toml.
 tracker:

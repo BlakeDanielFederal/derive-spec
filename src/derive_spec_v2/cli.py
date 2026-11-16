@@ -167,6 +167,7 @@ CONFIG_KEYS: dict[tuple[str, str], str] = {
     ("handoff export", "tools"): "handoff.tools",
     ("handoff check", "change"): "handoff.change",
     **{(command, "into"): "skills.into" for command in ("skills install", "skills list")},
+    **{(command, "agent"): "skills.agent" for command in ("skills install", "skills list")},
     ("sites status", "file"): "sites.file",
     ("sites status", "show_all"): "sites.all",
     **{(f"tracker {name}", "home"): "tracker.home" for name in ("init", "build", "health", "watch")},
@@ -1526,56 +1527,86 @@ def packet_status_cli(
     _emit(status, findings, as_json=json_output)
 
 
-# -- the skills command group (Claude Code skills over this CLI; add-ds2-skills) --
+# -- the skills command group (operator skills over this CLI; add-ds2-skills, add-copilot-cli-skills) --
 
-skills_app = typer.Typer(help="Install and list the Claude Code skills that walk the pipeline.")
+skills_app = typer.Typer(
+    help="Install and list the operator skills that walk the pipeline (Claude Code, GitHub Copilot CLI)."
+)
 app.add_typer(skills_app, name="skills")
 
 IntoSkillsOpt = typer.Option(
     None,
     "--into",
-    help="the workspace whose .claude/skills/ holds the skills (default: skills.into, else the working dir)",
+    help="the workspace that holds the skills (default: skills.into, else the working dir)",
 )
+AgentSkillsOpt = typer.Option(
+    None,
+    "--agent",
+    help="which agent runs the skills: claude (.claude/skills), copilot (.github/skills) or both "
+    "(default: skills.agent, else the agents the workspace already holds copies for, else copilot)",
+)
+
+
+def _skills_targets(command: str, config: Path | None, json_output: bool | None, into, agent):  # noqa: ANN001, ANN202
+    """(json, workspace, targets, findings) for a skills command; exits 2 on a bad agent or
+    an unreadable record."""
+    from derive_spec_v2.skills import AGENT_CHOICES, UnreadableRecord, load_record, resolve_agent
+
+    _cfg, json_output, s = _invocation(command, config, json_output, into=into, agent=agent)
+    target = Path(s.into) if s.into is not None else Path.cwd()
+    if s.agent is not None and s.agent not in AGENT_CHOICES:
+        _setup_error(
+            "E_CONFIG", f"unknown agent '{s.agent}' (one of {'|'.join(AGENT_CHOICES)})", as_json=json_output
+        )
+    try:
+        record = load_record(target) if target.is_dir() else {}
+    except UnreadableRecord as exc:
+        _emit({"into": str(target)}, [exc.finding], as_json=json_output, exit_code=2)
+        raise typer.Exit(2) from None
+    targets, findings = resolve_agent(agent, s.agent, record)
+    return json_output, target, targets, findings
 
 
 @skills_app.command("install")
 def skills_install(
     into: Path | None = IntoSkillsOpt,
+    agent: str | None = AgentSkillsOpt,
     config: Path | None = ConfigOpt,
     json_output: bool | None = JsonOpt,
 ) -> None:
-    """Write the ds2 skills into <dir>/.claude/skills/; an edited copy is kept."""
-    from derive_spec_v2.skills import install
+    """Write the ds2 skills for the chosen agent (.claude/skills, .github/skills); an edited copy is kept."""
+    from derive_spec_v2.skills import LOCATIONS, install
 
-    _cfg, json_output, s = _invocation("skills install", config, json_output, into=into)
-    target = Path(s.into) if s.into is not None else Path.cwd()
-    outcome = install(target)
+    json_output, target, targets, chosen = _skills_targets("skills install", config, json_output, into, agent)
+    outcome = install(target, targets)
+    outcome.findings[:0] = chosen if target.is_dir() else []
+    code = outcome.exit_code
     if json_output:
-        _emit(outcome.payload(), outcome.findings, as_json=True, exit_code=outcome.exit_code)
+        _emit(outcome.payload(), outcome.findings, as_json=True, exit_code=code)
         return
-    lines = [f"skills in {target / '.claude' / 'skills'}:"]
+    lines = [f"skills in {', '.join(str(target / LOCATIONS[a]) for a in targets)}:"]
     lines += [f"  wrote     {rel}" for rel in outcome.written]
     lines += [f"  kept      {rel} (edited)" for rel in outcome.kept]
     lines += [f"  unchanged {rel}" for rel in outcome.unchanged]
     if outcome.findings:
         lines += ["", render_findings(outcome.findings)]
     typer.echo("\n".join(lines))
-    raise typer.Exit(outcome.exit_code)
+    raise typer.Exit(code)
 
 
 @skills_app.command("list")
 def skills_list(
     into: Path | None = IntoSkillsOpt,
+    agent: str | None = AgentSkillsOpt,
     config: Path | None = ConfigOpt,
     json_output: bool | None = JsonOpt,
 ) -> None:
-    """The shipped skills in pipeline order and, under a workspace, each one's state."""
-    from derive_spec_v2.skills import CHAIN, UnreadableRecord, descriptions, inventory
+    """The shipped skills in pipeline order and, under a workspace, each agent's copy and its state."""
+    from derive_spec_v2.skills import CHAIN, UnreadableRecord, choice_of, copies, descriptions
 
-    _cfg, json_output, s = _invocation("skills list", config, json_output, into=into)
-    target = Path(s.into) if s.into is not None else Path.cwd()
+    json_output, target, targets, findings = _skills_targets("skills list", config, json_output, into, agent)
     try:
-        states = inventory(target)
+        found = copies(target, targets)
     except UnreadableRecord as exc:
         _emit({"into": str(target)}, [exc.finding], as_json=json_output, exit_code=2)
         return
@@ -1584,20 +1615,26 @@ def skills_list(
         {
             "name": name,
             "role": "chain" if name in CHAIN else "companion",
-            "state": state,
+            # D7: the first targeted agent's copy, as before; every copy is in `copies`
+            "state": next((c["state"] for c in rows if c["agent"] in targets), None),
+            "copies": rows,
             "description": described[name],
         }
-        for name, state in states.items()
+        for name, rows in found.items()
     ]
-    payload = {"into": str(target), "skills": skills}
+    payload = {"into": str(target), "agent": choice_of(targets), "skills": skills}
+    code = 1 if findings else 0
     if json_output:
-        _emit(payload, [], as_json=True)
+        _emit(payload, findings, as_json=True, exit_code=code)
         return
-    lines = [f"ds2 skills ({target / '.claude' / 'skills'}):"]
+    lines = [f"ds2 skills in {target} (agent: {payload['agent']}):"]
     for skill in skills:
-        state = skill["state"] or "-"
-        lines.append(f"  {skill['name']:<18} {skill['role']:<9} {state}")
+        states = ", ".join(f"{c['agent']}: {c['state'] or '-'}" for c in skill["copies"]) or "-"
+        lines.append(f"  {skill['name']:<18} {skill['role']:<9} {states}")
+    if findings:
+        lines += ["", render_findings(findings)]
     typer.echo("\n".join(lines))
+    raise typer.Exit(code)
 
 
 # -- the tracker command group (deterministic; zero runner calls) ------------
