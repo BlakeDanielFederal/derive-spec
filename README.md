@@ -147,7 +147,7 @@ ds2 acts record|status <run|target>      evidence from running acts on legacy al
 ds2 parity prepare|record|status         acceptance evidence, recorded verdicts, the INDEX
 ds2 handoff export <run> --into <target> deliver a finished run into the target repo
 ds2 handoff check <run|target>           classify every edit in the target against the run
-ds2 skills install|list [--into <dir>]   the Claude Code skills that walk the pipeline (see below)
+ds2 skills install|list [--agent <a>]    the operator skills (Claude Code, Copilot CLI) that walk the pipeline
 ```
 
 Every command except `version` takes `--json` (`--no-json` turns off a config's
@@ -162,16 +162,47 @@ and under `--json` it is a JSON payload on stdout whose `findings` name it (`E_C
 nothing written) when a catalog extracted before merged duplicates were removed lists a
 rule as both folded and confirmed; re-derive for a clean catalog.
 
-## Claude Code skills
+## Operator skills (Claude Code, GitHub Copilot CLI)
 
-ds2 ships eleven Claude Code skills — `SKILL.md` workflows over this CLI, the way
+ds2 ships eleven operator skills — `SKILL.md` workflows over this CLI, the way
 `openspec init` installs openspec's — that walk an operator from an empty workspace to
-proposals handed off into the target, asking in popups wherever a person decides:
+proposals handed off into the target, asking wherever a person decides. One text serves
+both agents; each agent gets its own copy, in the folder it reads:
 
 ```bash
-uv run ds2 skills install            # writes .claude/skills/ds2-*/SKILL.md here (--into <dir>, or skills.into)
-uv run ds2 skills list               # each skill and its state: installed, outdated, edited, absent
+uv run ds2 skills install                 # GitHub Copilot CLI: .github/skills/ds2-*/SKILL.md (the default)
+uv run ds2 skills install --agent claude  # Claude Code: .claude/skills/ds2-*/SKILL.md
+uv run ds2 skills install --agent both    # both copies
+uv run ds2 skills list                    # each copy and its state: installed, outdated, edited, absent, not-targeted
 ```
+
+**Choosing the agent.** `--agent`, else `skills.agent` in `derive-spec.yaml` (`claude`,
+`copilot` or `both`), else the agents whose copies the workspace already holds (an
+existing Claude Code workspace keeps getting Claude copies, with `W_SKILLS_AGENT_UNSET`
+saying to set the key), else `copilot`. **A Claude Code user in a new workspace passes
+`--agent claude` (or sets `skills.agent: claude`)**: Claude Code never reads
+`.github/skills/`. Once installed, `ds2-setup` asks which agent runs the skills and
+writes the key. Copilot CLI loads `.github/skills/` before `.claude/skills/` ("first
+found wins"), so a workspace may hold both copies and each agent reads its own.
+
+**Pre-approved tools per agent.** The two copies differ only in their `allowed-tools`
+line, each in its agent's grammar:
+
+| Claude Code | GitHub Copilot CLI | Skills |
+|---|---|---|
+| `Bash(ds2:*)`, `Bash(uv run ds2:*)`, `Read` | `shell(ds2:*)`, `shell(uv run ds2:*)`, `read` | all eleven |
+| `Edit(**/derive-spec.yaml)` | `write(derive-spec.yaml)` | `ds2-setup`, `ds2-sites` |
+| `Bash(python[3] .derive-spec/parity/harness.py:*)` | `shell(python[3] .derive-spec/parity/harness.py:*)` | `ds2-legacy-check` |
+| `Edit(**/.derive-spec/parity/adapters/**)` | `write(.derive-spec/parity/adapters/*)` | `ds2-adapters` |
+
+Anything not listed is asked for by the agent as usual. Questions are asked with the
+agent's own question tool (Claude Code's question popup, Copilot CLI's `ask_user`), at
+most four at a time.
+
+**Changing agents.** Install writes only the targeted agent's folder. Copies for an
+agent no longer chosen are left in place, never deleted, and no longer upgraded:
+`ds2 skills list` shows them as `not-targeted` and install warns
+`W_SKILLS_NOT_TARGETED` once. Remove the folder yourself if you no longer want it.
 
 Eight skills form one chain; each ends by naming the next, and `ds2-status` names the
 one that continues any run. Every question comes before the proposals are drafted, so
@@ -179,14 +210,14 @@ the answers shape the first draft instead of costing a redraft:
 
 | Skill | Runs | Asks the operator |
 |---|---|---|
-| `ds2-setup` | `ds2 doctor`; writes `derive-spec.yaml` | source, runs directory, runner and model, target stack — only the keys answered are written |
-| `ds2-extract` | `ds2 extract`, then `ds2 group` (paid) | a yes, after the runner, model and a comparable run's cost; `--force` only after a popup |
+| `ds2-setup` | `ds2 doctor`; writes `derive-spec.yaml` | source, runs directory, runner and model, target stack, the skills' agent — only the keys answered are written |
+| `ds2-extract` | `ds2 extract`, then `ds2 group` (paid) | a yes, after the runner, model and a comparable run's cost; `--force` only after asking |
 | `ds2-sites` | `ds2 sites build/status/set` (free) | per file: not a rule (with a note), or a missed rule, reported as a gap |
 | `ds2-legacy-check` | `ds2 acts draft` (paid), the harness against running legacy, `ds2 acts record` | a yes naming the database the reset truncates; per contradiction: the act is wrong, the rule is wrong (`not-sure`), or legacy has a bug (`change`); coverage and mutants on offer |
-| `ds2-review` | `ds2 packet items`, `ds2 packet set` (free) | keep / change / skip / not-sure per flagged rule, up to four per popup, each shown with its legacy evidence |
+| `ds2-review` | `ds2 packet items`, `ds2 packet set` (free) | keep / change / skip / not-sure per flagged rule, up to four at a time, each shown with its legacy evidence |
 | `ds2-draft` | `ds2 propose` (paid); repairs a failed gate; redrafts a group whose answers changed | what is still unanswered, then a yes after the cost |
 | `ds2-prepare` | `ds2 parity prepare`, `ds2 parity status` (free) | `state` or `http`, when nothing declares an interface |
-| `ds2-handoff` | `ds2 handoff export`, `ds2 handoff check` | the target directory and tools, in a popup that says the run is frozen afterwards |
+| `ds2-handoff` | `ds2 handoff export`, `ds2 handoff check` | the target directory and tools, in a question that says the run is frozen afterwards |
 
 The companions: `ds2-adapters` fills the harness's adapter files with the operator (an
 act override, a reset, coverage tracing, the mutant reload), `ds2-status` says where a
@@ -198,16 +229,16 @@ Read, plus one table of extras: `ds2-setup` and `ds2-sites` may edit `derive-spe
 `.derive-spec/parity/harness.py`, and `ds2-adapters` may edit the operator-owned files
 under `.derive-spec/parity/adapters/` — never one `generated.json` lists. No skill reads,
 prints or writes a database URL; those come from `DS2_PARITY_LEGACY_DB` /
-`DS2_PARITY_MODERN_DB` in the shell that started Claude Code. The legacy check pipes the
+`DS2_PARITY_MODERN_DB` in the shell that started the agent. The legacy check pipes the
 harness into `ds2`, so put `ds2` on PATH (`uv tool install <this checkout>`).
 
-`ds2 skills install` keeps a record of what it wrote (`<dir>/.derive-spec/skills.json`):
-a later install replaces a copy that is still as ds2 wrote it, adds skills a newer ds2
+`ds2 skills install` keeps a record of what it wrote (`<dir>/.derive-spec/skills.json`,
+both agents' copies in one record): a later install replaces a copy that is still as ds2 wrote it, adds skills a newer ds2
 ships, and keeps a copy you edited (`W_SKILLS_KEPT`, exit 1). Installing into a run
 directory warns (`W_SKILLS_RUN_DIR`): skills belong in the workspace that holds the runs.
 A test lints every shipped skill against the real CLI — commands, flags and finding
 codes must exist, `--force`, `handoff export` and the harness need a confirmation
-beside them, and the chain must be unbroken.
+beside them, the text names no single agent (no "popup"), and the chain must be unbroken.
 
 ## Autonomy & failure behavior
 
@@ -1255,6 +1286,7 @@ default runner and spend money.
 | `--into`, `--tools` | handoff export | `handoff.into`, `handoff.tools` |
 | `--change` | handoff check | `handoff.change` |
 | `--into` | skills install, skills list | `skills.into` |
+| `--agent` | skills install, skills list | `skills.agent` |
 | `--file`, `--all` | sites status | `sites.file`, `sites.all` |
 | `--home` | tracker init, build, health, watch | `tracker.home` |
 | `--stall-minutes` | tracker build, health, watch | `tracker.stall_minutes` |

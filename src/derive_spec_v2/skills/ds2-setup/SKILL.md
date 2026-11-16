@@ -17,10 +17,11 @@ Nothing here spends tokens.
 
 ## When to use
 
-- Before the first run in a workspace (the directory the operator's Claude Code session
+- Before the first run in a workspace (the directory the operator's agent session
   runs in; runs land under it).
 - When any ds2 command exits 2 with `E_CONFIG`.
-- When the operator wants to change the runner, model, target stack or budgets.
+- When the operator wants to change the runner, model, target stack or budgets, or the
+  agent the skills are installed for.
 
 ## Rules
 
@@ -49,14 +50,14 @@ None: this skill is where the chain starts.
    `target_root` or `judge_priority_counts`, it is a derive-spec v1 config: ds2 refuses
    it. Ask the operator to rename it (both versions use the same filename), then
    continue as with no file.
-3. Ask, in one popup of up to four questions, only for what the file does not set:
+3. Ask, at most four questions at a time, only for what the file does not set:
    - the legacy repository: `source`
    - where runs go: `output_dir` (default `./derived-specs/<source-name>/`)
    - the runner and model: `runner.type` (claude | copilot | codex | gemini | custom)
      and `runner.model`
    - the target: `target.stack` (for example "Java 21, Spring Boot 3") and, optionally,
      a markdown file describing the target architecture: `target.architecture`
-   Offer a second popup only on request: `budgets.max_calls`, `budgets.max_cost_usd`,
+   Offer a second round of questions only on request: `budgets.max_calls`, `budgets.max_cost_usd`,
    and a slice of the estate, `extract.module_pattern`.
 4. Show the YAML — only the answered keys, under a comment pointing at
    `derive-spec.yaml.example` for the rest — and ask before writing it. Extend an
@@ -73,12 +74,23 @@ None: this skill is where the chain starts.
    operator and run the check again.
 6. Runner login. With `runner.type: claude`, ds2 calls `claude -p`, which uses the
    claude login. A shell `ANTHROPIC_API_KEY` that belongs to no workspace with credit
-   makes every call fail with a 400; if the operator sees that, they start Claude Code
-   and ds2 with it unset (`env -u ANTHROPIC_API_KEY …`). Do not inspect the variable.
+   makes every call fail with a 400; if the operator sees that, they start ds2
+   with it unset (`env -u ANTHROPIC_API_KEY …`). Do not inspect the variable.
 7. The legacy check pipes the harness into `ds2`, so `ds2` should be on PATH (for
    example `uv tool install <ds2 checkout>`); say so if only `uv run ds2` works.
-8. Run `ds2 skills list --json`. Offer `ds2 skills install` when a skill is `absent` or
-   `outdated`; an `edited` copy is the operator's and stays as it is.
+8. The skills' agent. When `derive-spec.yaml` sets no `skills.agent`, ask which agent
+   runs these skills: Claude Code (copies in `.claude/skills/`), GitHub Copilot CLI
+   (copies in `.github/skills/`), or both. Show the lines you would add, for example:
+
+   ```yaml
+   skills:
+     agent: copilot
+   ```
+
+   and add them (into an existing `skills:` section if there is one) only after a yes.
+   Then run `ds2 skills install --json` and `ds2 skills list --json`, and report each
+   copy's state. An `edited` copy is the operator's and stays as it is; a
+   `not-targeted` copy belongs to the agent no longer chosen and is left in place.
 9. Tell the operator that decision sites in Java, C#, Go, JavaScript, TypeScript, Ruby
    and Python are parsed with no extra install, and that `ds2-sites` may later offer to
    add a grammar for C, C++ or Kotlin once a run shows those files. This skill installs
@@ -93,10 +105,13 @@ None: this skill is where the chain starts.
 | `E_RUNNER_FAILED` | the selected runner's CLI is not installed | install it or pick another runner |
 | `W_RUNNER_ISOLATION` | the installed claude lacks a flag that keeps read-only calls away from the legacy repo's own CLAUDE.md, hooks and tools | update claude before a paid run |
 | `W_SKILLS_KEPT` | an installed skill was edited, so install kept it | nothing; the operator owns that copy |
+| `W_SKILLS_AGENT_UNSET` | no `skills.agent`; the copies already in the workspace decided the agent | ask which agent (step 8) and add the key |
+| `W_SKILLS_NOT_TARGETED` | copies for the other agent are left in place and no longer upgraded | say which folder holds them; nothing to do unless the operator wants them gone |
 
 ## Pause points
 
 - Before writing or extending `derive-spec.yaml`: show the text and ask.
+- Before adding `skills.agent`: show the lines and ask which agent.
 
 ## Hand-off
 

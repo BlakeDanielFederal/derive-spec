@@ -43,7 +43,7 @@ them.
 1. The target. Ask for the target repository's directory (or use `handoff.into` from
    `derive-spec.yaml`) and the openspec tool ids for its skills (`--tools`; the default
    follows the run's runner: claude, codex, gemini, github-copilot). One target per run.
-2. Confirm in a popup naming the run, the target directory, the tools, and the
+2. Confirm with the operator, naming the run, the target directory, the tools, and the
    gate-passed changes that will be exported; say that the run is frozen afterwards. Go
    on only on a yes.
 3. After that confirmation,
@@ -83,10 +83,10 @@ them.
 
 ## Pause points
 
-- Before `handoff export`: ask in a popup naming the target, the tools and the changes.
+- Before `handoff export`: ask, naming the target, the tools and the changes.
 
 ## Hand-off
 
-The chain ends here. In the target repository, openspec's apply flow takes over (for
-Claude Code, the `openspec-apply-change` skill installed by the export), guided by the
+The chain ends here. In the target repository, openspec's apply flow takes over (the
+`openspec-apply-change` skill the export installs for the chosen tools), guided by the
 legacy-port schema's per-key instructions.

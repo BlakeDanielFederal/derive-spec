@@ -42,7 +42,7 @@ business rule) or a rule the extraction missed. The operator says which, file by
    Java, C#, Go, JavaScript, TypeScript and Ruby are parsed by tree-sitter with no
    install; Python by its own syntax tree; COBOL by line patterns. When it reports
    `W_SITES_PARSER_MISSING` (C, C++ or Kotlin files without their grammar), ask in one
-   popup whether to install: name each language, its file count, the package and
+   question whether to install: name each language, its file count, the package and
    version, and the `interpreter` path from the payload (that environment is the one
    that changes). Only on a yes run `ds2 sites parsers install <run> --json`. On a no,
    or on `W_SITES_PARSER_INSTALL_FAILED`, go on: those files fall back to no finder,
@@ -53,13 +53,13 @@ business rule) or a rule the extraction missed. The operator says which, file by
 3. `ds2 sites status <run> --all --json`. Report `cited`, `open` and `not-a-rule`.
    Group `openSites` by file (`files` gives the open count per file). Read a file's open sites with Read when the text alone does
    not say what the decision is.
-4. One popup per file, up to four sites per question set:
+4. One round of questions per file, up to four sites at a time:
    - "not a rule" — plumbing, framework glue, logging, error formatting. A whole file
      of plumbing is one answer: `ds2 sites set <run> <file> not-a-rule --note "<why>"`.
      A range is `<file>:<first>-<last>`; one site is its id.
    - "a missed rule" — leave it open; collect it for the hand-off report.
    - "skip for now" — leave it open.
-   A note is required for `not-a-rule`; ask for it in the same popup flow.
+   A note is required for `not-a-rule`; ask for it in the same round.
 5. To withdraw an answer: `ds2 sites set <run> <selector> open`.
 6. `W_SITES_UNINVENTORIED` lists mined files no site finder covers (a language ds2 has
    no finder for). Offer `sites.patterns` entries — each a `kind` (branch | raise |
@@ -77,7 +77,7 @@ business rule) or a rule the extraction missed. The operator says which, file by
 | `W_SITES_OPEN` | sites neither cited nor marked not-a-rule | the triage above |
 | `W_SITES_STALE_SELECTOR` | a not-a-rule answer covers no site any more (the inventory changed) | show it; withdraw it with `open` if the operator agrees |
 | `W_SITES_UNINVENTORIED` | mined files with no site finder | offer `sites.patterns` (step 5) |
-| `W_SITES_PARSER_MISSING` | C, C++ or Kotlin files whose grammar is not installed | the install popup (step 1) |
+| `W_SITES_PARSER_MISSING` | C, C++ or Kotlin files whose grammar is not installed | the install question (step 1) |
 | `W_SITES_PARSER_INSTALL_FAILED` | the grammar package could not be installed (no network, no `uv` or pip) | report it; build anyway — those files have no finder |
 | `W_SITES_PARSER_UNUSABLE` | a grammar is installed but will not load | report it; that language's files fell back |
 | `W_SITES_PARSE_PARTIAL` | parsed files with regions the grammar could not read; past half a file, it fell back | name the files and line ranges; a `sites.patterns` entry can cover a fallen-back file |
@@ -90,7 +90,7 @@ business rule) or a rule the extraction missed. The operator says which, file by
 
 - Before `ds2 sites parsers install`: ask, naming the languages, packages and the
   interpreter it changes.
-- Every not-a-rule answer comes from the operator in a popup; never mark a site on
+- Every not-a-rule answer comes from the operator; ask, and never mark a site on
   your own reading.
 - Before editing `derive-spec.yaml`: show the lines and ask.
 

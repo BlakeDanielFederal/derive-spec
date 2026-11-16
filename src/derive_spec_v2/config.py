@@ -185,8 +185,14 @@ class HandoffConfig(_Strict):
     change: str | None = None  # `ds2 handoff check --change`
 
 
+SkillsAgent = Literal["claude", "copilot", "both"]
+
+
 class SkillsConfig(_Strict):
     into: Path | None = None  # `ds2 skills install|list --into`: the workspace (default: cwd)
+    # `ds2 skills install|list --agent`: which agent's copies; None = the agents the workspace's
+    # skills record already holds, else copilot (add-copilot-cli-skills D4)
+    agent: SkillsAgent | None = None
 
 
 class TrackerCommandsConfig(_Strict):

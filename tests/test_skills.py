@@ -4,6 +4,7 @@ and the lint every shipped skill passes."""
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -12,7 +13,7 @@ from typer.testing import CliRunner
 
 from derive_spec_v2 import skills
 from derive_spec_v2.cli import _ListByDefault, app
-from derive_spec_v2.skills import SKILL_NAMES, inventory, record_path, skill_rel
+from derive_spec_v2.skills import SKILL_NAMES, frontmatter, inventory, record_path, skill_rel
 
 # ---------------------------------------------------------------------------
 # install and list (D2, D3), over a stand-in bundle so the rule is tested apart from the texts
@@ -42,7 +43,7 @@ def recorded(ws: Path) -> dict[str, str]:
 def test_a_fresh_workspace_gets_every_skill_and_a_record(tmp_path: Path, shipped: dict[str, bytes]) -> None:
     ws = tmp_path / "ws"
     ws.mkdir()
-    code, payload = cli("skills", "install", "--into", str(ws))
+    code, payload = cli("skills", "install", "--into", str(ws), "--agent", "claude")
     assert code == 0, payload
     assert payload["written"] == [skill_rel(name) for name in SKILL_NAMES]
     assert payload["kept"] == [] and payload["unchanged"] == [] and payload["findings"] == []
@@ -54,9 +55,9 @@ def test_a_fresh_workspace_gets_every_skill_and_a_record(tmp_path: Path, shipped
 
 
 def test_a_second_install_changes_nothing(tmp_path: Path, shipped: dict[str, bytes]) -> None:
-    cli("skills", "install", "--into", str(tmp_path))
+    cli("skills", "install", "--into", str(tmp_path), "--agent", "claude")
     before = record_path(tmp_path).read_bytes()
-    code, payload = cli("skills", "install", "--into", str(tmp_path))
+    code, payload = cli("skills", "install", "--into", str(tmp_path), "--agent", "claude")
     assert code == 0 and payload["written"] == [] and len(payload["unchanged"]) == 11
     assert record_path(tmp_path).read_bytes() == before  # the record is not even re-stamped
 
@@ -64,14 +65,14 @@ def test_a_second_install_changes_nothing(tmp_path: Path, shipped: dict[str, byt
 def test_an_edited_skill_is_kept_and_an_untouched_one_upgraded(
     tmp_path: Path, shipped: dict[str, bytes]
 ) -> None:
-    cli("skills", "install", "--into", str(tmp_path))
+    cli("skills", "install", "--into", str(tmp_path), "--agent", "claude")
     review = tmp_path / skill_rel("ds2-review")
     review.write_text(review.read_text() + "my own step\n")
     old_review_hash = recorded(tmp_path)[skill_rel("ds2-review")]
     shipped["ds2-draft"] = fake_text("ds2-draft", 2)  # a newer ds2 ships a newer draft skill
     shipped["ds2-review"] = fake_text("ds2-review", 2)
 
-    code, payload = cli("skills", "install", "--into", str(tmp_path))
+    code, payload = cli("skills", "install", "--into", str(tmp_path), "--agent", "claude")
     assert code == 1
     assert payload["written"] == [skill_rel("ds2-draft")]
     assert payload["kept"] == [skill_rel("ds2-review")]
@@ -118,7 +119,7 @@ def test_list_shows_each_state_and_writes_nothing(tmp_path: Path, shipped: dict[
     shipped["ds2-prepare"] = fake_text("ds2-prepare", 2)  # the installed copy is now outdated
     before = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
 
-    code, payload = cli("skills", "list", "--into", str(tmp_path))
+    code, payload = cli("skills", "list", "--into", str(tmp_path), "--agent", "claude")
     assert code == 0
     states = {skill["name"]: skill["state"] for skill in payload["skills"]}
     assert states["ds2-review"] == "edited"
@@ -133,7 +134,7 @@ def test_list_shows_each_state_and_writes_nothing(tmp_path: Path, shipped: dict[
 
 def test_list_without_installed_skills_shows_no_state(tmp_path: Path, shipped: dict[str, bytes]) -> None:
     assert inventory(tmp_path) == dict.fromkeys(SKILL_NAMES)
-    code, payload = cli("skills", "list", "--into", str(tmp_path))
+    code, payload = cli("skills", "list", "--into", str(tmp_path), "--agent", "claude")
     assert code == 0 and all(skill["state"] is None for skill in payload["skills"])
     assert payload["skills"][0]["description"] == "stand-in ds2-setup"
 
@@ -141,7 +142,7 @@ def test_list_without_installed_skills_shows_no_state(tmp_path: Path, shipped: d
 def test_installing_into_a_run_directory_warns(tmp_path: Path, shipped: dict[str, bytes]) -> None:
     (tmp_path / ".derive-spec").mkdir()
     (tmp_path / ".derive-spec" / "state.json").write_text("{}")
-    code, payload = cli("skills", "install", "--into", str(tmp_path))
+    code, payload = cli("skills", "install", "--into", str(tmp_path), "--agent", "claude")
     assert code == 1 and [f["code"] for f in payload["findings"]] == ["W_SKILLS_RUN_DIR"]
     assert len(payload["written"]) == 11  # an explicit directory is still obeyed
 
@@ -151,7 +152,7 @@ def test_the_directory_comes_from_the_config_file(
 ) -> None:
     conf = tmp_path / "conf"
     conf.mkdir()
-    (conf / "derive-spec.yaml").write_text("skills:\n  into: ../ws\n")
+    (conf / "derive-spec.yaml").write_text("skills:\n  into: ../ws\n  agent: claude\n")
     (tmp_path / "ws").mkdir()
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
@@ -168,8 +169,8 @@ def test_the_default_directory_is_the_working_directory(
     monkeypatch.chdir(tmp_path)
     result = CliRunner().invoke(app, ["skills", "install"])
     assert result.exit_code == 0, result.output
-    assert "wrote     .claude/skills/ds2-setup/SKILL.md" in result.output
-    assert (tmp_path / skill_rel("ds2-handoff")).is_file()
+    assert "wrote     .github/skills/ds2-setup/SKILL.md" in result.output  # copilot by default (D4)
+    assert (tmp_path / skill_rel("ds2-handoff", "copilot")).is_file()
 
 
 def test_a_missing_directory_is_refused_not_created(tmp_path: Path, shipped: dict[str, bytes]) -> None:
@@ -184,7 +185,7 @@ def test_a_file_that_cannot_be_written_is_reported_and_the_rest_installed(
     (tmp_path / skill_rel("ds2-review")).mkdir(parents=True)  # a directory where SKILL.md goes
     (tmp_path / ".claude" / "skills" / "ds2-draft").parent.mkdir(parents=True, exist_ok=True)
     (tmp_path / ".claude" / "skills" / "ds2-draft").write_text("a file where the skill directory goes")
-    code, payload = cli("skills", "install", "--into", str(tmp_path))
+    code, payload = cli("skills", "install", "--into", str(tmp_path), "--agent", "claude")
     assert code == 2
     errors = {(f["code"], f["element"]) for f in payload["findings"]}
     assert errors == {("E_CONFIG", "ds2-review"), ("E_CONFIG", "ds2-draft")}
@@ -203,12 +204,172 @@ def test_an_unreadable_record_is_reported_and_nothing_is_written(
     record_path(tmp_path).write_text("{not json")
     shipped["ds2-draft"] = fake_text("ds2-draft", 2)
     before = (tmp_path / skill_rel("ds2-draft")).read_bytes()
-    code, payload = cli("skills", "install", "--into", str(tmp_path))
+    code, payload = cli("skills", "install", "--into", str(tmp_path), "--agent", "claude")
     assert code == 2 and [f["code"] for f in payload["findings"]] == ["E_CONFIG"]
     assert "skills record" in payload["findings"][0]["message"]
     assert (tmp_path / skill_rel("ds2-draft")).read_bytes() == before  # no false "edited", no write
-    code, payload = cli("skills", "list", "--into", str(tmp_path))
+    code, payload = cli("skills", "list", "--into", str(tmp_path), "--agent", "claude")
     assert code == 2 and payload["findings"][0]["code"] == "E_CONFIG"
+
+
+# -- which agent (add-copilot-cli-skills D4, D6) ---------------------------------------------
+
+CLAUDE_KEY = ".claude/skills/ds2-setup/SKILL.md"
+COPILOT_KEY = ".github/skills/ds2-setup/SKILL.md"
+
+
+@pytest.mark.parametrize(
+    ("flag", "key", "record", "targets", "warned"),
+    [
+        (None, None, {}, ("copilot",), None),
+        (None, None, {CLAUDE_KEY: "x"}, ("claude",), "claude"),
+        (None, None, {CLAUDE_KEY: "x", COPILOT_KEY: "y"}, ("copilot", "claude"), "both"),
+        (None, None, {COPILOT_KEY: "y"}, ("copilot",), "copilot"),
+        (None, "copilot", {CLAUDE_KEY: "x"}, ("copilot",), None),
+        ("claude", "copilot", {}, ("claude",), None),
+        ("both", None, {}, ("copilot", "claude"), None),
+    ],
+)
+def test_the_agent_comes_from_flag_key_record_then_copilot(
+    flag: str | None, key: str | None, record: dict, targets: tuple, warned: str | None
+) -> None:
+    got, findings = skills.resolve_agent(flag, key, record)
+    assert got == targets
+    assert [(f.code, f.element) for f in findings] == ([("W_SKILLS_AGENT_UNSET", warned)] if warned else [])
+
+
+def test_a_copilot_install_writes_github_skills_only(tmp_path: Path, shipped: dict[str, bytes]) -> None:
+    outcome = skills.install(tmp_path, ("copilot",))
+    assert outcome.findings == [] and len(outcome.written) == 11
+    assert outcome.payload()["agent"] == "copilot"
+    for name in SKILL_NAMES:
+        assert (tmp_path / skill_rel(name, "copilot")).read_bytes() == skills.render(name, "copilot")
+    assert not (tmp_path / ".claude").exists()
+    assert set(recorded(tmp_path)) == {skill_rel(name, "copilot") for name in SKILL_NAMES}
+
+
+def test_both_agents_get_their_copies(tmp_path: Path, shipped: dict[str, bytes]) -> None:
+    outcome = skills.install(tmp_path, ("copilot", "claude"))
+    assert outcome.payload()["agent"] == "both" and len(outcome.written) == 22
+    assert len(recorded(tmp_path)) == 22
+
+
+def test_moving_to_copilot_leaves_the_claude_copies(tmp_path: Path, shipped: dict[str, bytes]) -> None:
+    skills.install(tmp_path, ("claude",))
+    before = {name: (tmp_path / skill_rel(name)).read_bytes() for name in SKILL_NAMES}
+    outcome = skills.install(tmp_path, ("copilot",))
+    assert [(f.code, f.element) for f in outcome.findings] == [("W_SKILLS_NOT_TARGETED", "claude")]
+    assert {name: (tmp_path / skill_rel(name)).read_bytes() for name in SKILL_NAMES} == before
+    assert len(recorded(tmp_path)) == 22  # the Claude entries are kept
+    states = skills.copies(tmp_path, ("copilot",))["ds2-review"]
+    assert states == [
+        {"agent": "copilot", "path": skill_rel("ds2-review", "copilot"), "state": "installed"},
+        {"agent": "claude", "path": skill_rel("ds2-review"), "state": "not-targeted"},
+    ]
+
+
+def test_copilot_copies_follow_the_keep_when_edited_rule(tmp_path: Path, shipped: dict[str, bytes]) -> None:
+    skills.install(tmp_path, ("copilot",))
+    review = tmp_path / skill_rel("ds2-review", "copilot")
+    review.write_text(review.read_text() + "mine\n")
+    shipped["ds2-review"] = fake_text("ds2-review", 2)
+    shipped["ds2-draft"] = fake_text("ds2-draft", 2)
+    outcome = skills.install(tmp_path, ("copilot",))
+    assert outcome.kept == [skill_rel("ds2-review", "copilot")]
+    assert outcome.written == [skill_rel("ds2-draft", "copilot")]
+    assert (tmp_path / skill_rel("ds2-draft", "copilot")).read_bytes() == skills.render(
+        "ds2-draft", "copilot"
+    )
+    assert skills.inventory(tmp_path, "copilot")["ds2-review"] == "edited"
+
+
+def test_inventory_per_agent_and_absent_locations(tmp_path: Path, shipped: dict[str, bytes]) -> None:
+    skills.install(tmp_path, ("claude",))
+    assert inventory(tmp_path, "copilot") == dict.fromkeys(SKILL_NAMES)  # no .github/skills at all
+    assert set(inventory(tmp_path, "claude").values()) == {"installed"}
+    found = skills.copies(tmp_path, ("copilot",))
+    assert all(entry["state"] is None for entry in [rows[0] for rows in found.values()])
+    assert all(rows[1]["state"] == "not-targeted" for rows in found.values())
+
+
+# -- the CLI picks the agent (add-copilot-cli-skills D4, D7) -----------------------------------
+
+
+def test_a_fresh_workspace_defaults_to_copilot(tmp_path: Path, shipped: dict[str, bytes]) -> None:
+    code, payload = cli("skills", "install", "--into", str(tmp_path))
+    assert code == 0 and payload["findings"] == [] and payload["agent"] == "copilot"
+    assert len(payload["written"]) == 11 and all(r.startswith(".github/skills/") for r in payload["written"])
+    assert not (tmp_path / ".claude").exists()
+
+
+def test_an_existing_claude_workspace_stays_claude_and_is_told_why(
+    tmp_path: Path, shipped: dict[str, bytes]
+) -> None:
+    skills.install(tmp_path, ("claude",))
+    shipped["ds2-draft"] = fake_text("ds2-draft", 2)
+    code, payload = cli("skills", "install", "--into", str(tmp_path))
+    assert code == 1 and payload["agent"] == "claude"
+    assert [(f["code"], f["element"]) for f in payload["findings"]] == [("W_SKILLS_AGENT_UNSET", "claude")]
+    assert "skills.agent" in payload["findings"][0]["message"]
+    assert payload["written"] == [skill_rel("ds2-draft")]
+    assert not (tmp_path / ".github").exists()
+
+
+def test_both_from_the_flag(tmp_path: Path, shipped: dict[str, bytes]) -> None:
+    code, payload = cli("skills", "install", "--into", str(tmp_path), "--agent", "both")
+    assert code == 0 and payload["agent"] == "both" and len(payload["written"]) == 22
+    assert len(recorded(tmp_path)) == 22
+
+
+def test_an_unknown_agent_is_refused_and_nothing_written(tmp_path: Path, shipped: dict[str, bytes]) -> None:
+    for command in ("install", "list"):
+        code, payload = cli("skills", command, "--into", str(tmp_path), "--agent", "vscode")
+        assert code == 2 and [f["code"] for f in payload["findings"]] == ["E_CONFIG"]
+        assert "vscode" in payload["findings"][0]["message"]
+    assert list(tmp_path.iterdir()) == []
+    (tmp_path / "derive-spec.yaml").write_text("skills:\n  agent: vscode\n")
+    code, payload = cli(
+        "skills", "install", "--into", str(tmp_path), "--config", str(tmp_path / "derive-spec.yaml")
+    )
+    assert code == 2 and payload["findings"][0]["code"] == "E_CONFIG"
+    assert not (tmp_path / ".github").exists()
+
+
+def test_the_agent_from_the_config_beside_the_directory(
+    tmp_path: Path, shipped: dict[str, bytes], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "ws").mkdir()
+    (tmp_path / "derive-spec.yaml").write_text("skills:\n  into: ws\n  agent: both\n")
+    monkeypatch.chdir(tmp_path)
+    code, payload = cli("skills", "install")
+    assert code == 0 and payload["agent"] == "both"
+    assert (tmp_path / "ws" / skill_rel("ds2-setup")).is_file()
+    assert (tmp_path / "ws" / skill_rel("ds2-setup", "copilot")).is_file()
+
+
+def test_list_reports_every_copy_and_keeps_state(tmp_path: Path, shipped: dict[str, bytes]) -> None:
+    skills.install(tmp_path, ("claude",))
+    skills.install(tmp_path, ("copilot",))
+    (tmp_path / skill_rel("ds2-review", "copilot")).write_text("edited\n")
+    code, payload = cli("skills", "list", "--into", str(tmp_path), "--agent", "copilot")
+    assert code == 0 and payload["agent"] == "copilot" and payload["findings"] == []
+    review = next(skill for skill in payload["skills"] if skill["name"] == "ds2-review")
+    assert review["state"] == "edited"
+    assert review["copies"] == [
+        {"agent": "copilot", "path": skill_rel("ds2-review", "copilot"), "state": "edited"},
+        {"agent": "claude", "path": skill_rel("ds2-review"), "state": "not-targeted"},
+    ]
+    result = CliRunner().invoke(
+        app, ["skills", "list", "--into", str(tmp_path), "--agent", "copilot", "--no-json"]
+    )
+    assert "copilot: edited, claude: not-targeted" in result.output
+
+
+def test_list_warns_like_install_when_the_record_decides(tmp_path: Path, shipped: dict[str, bytes]) -> None:
+    skills.install(tmp_path, ("claude",))
+    code, payload = cli("skills", "list", "--into", str(tmp_path))
+    assert code == 1 and payload["agent"] == "claude"
+    assert [f["code"] for f in payload["findings"]] == ["W_SKILLS_AGENT_UNSET"]
 
 
 def test_the_allowed_tools_table_widens_only_four_skills() -> None:
@@ -219,6 +380,72 @@ def test_the_allowed_tools_table_widens_only_four_skills() -> None:
     assert harness == {"ds2-legacy-check"} and adapters == {"ds2-adapters"}
 
 
+COPILOT_TABLE = {
+    "ds2-setup": ("write(derive-spec.yaml)",),
+    "ds2-sites": ("write(derive-spec.yaml)",),
+    "ds2-legacy-check": (
+        "shell(python .derive-spec/parity/harness.py:*)",
+        "shell(python3 .derive-spec/parity/harness.py:*)",
+    ),
+    "ds2-adapters": ("write(.derive-spec/parity/adapters/*)",),
+}
+
+
+def test_the_copilot_tools_table_is_the_d2_table() -> None:
+    base = ("shell(ds2:*)", "shell(uv run ds2:*)", "read")
+    for name in SKILL_NAMES:
+        assert skills.allowed_tools(name, "copilot") == base + COPILOT_TABLE.get(name, ()), name
+    harness = {n for n in SKILL_NAMES if any("harness.py" in t for t in skills.allowed_tools(n, "copilot"))}
+    adapters = {n for n in SKILL_NAMES if any("adapters" in t for t in skills.allowed_tools(n, "copilot"))}
+    assert harness == {"ds2-legacy-check"} and adapters == {"ds2-adapters"}
+
+
+_KINDS = {"Bash": "shell", "Read": "read", "Edit": "write"}
+_PATTERN = re.compile(r"^(\w+)(?:\((.*)\))?$")
+
+
+def _grants(tools: tuple[str, ...], claude: bool) -> set[tuple[str, str]]:
+    """(kind, stem) per entry: Claude kinds mapped to Copilot's, `**/` and `:*`/`/**` dropped."""
+    found = set()
+    for tool in tools:
+        match = _PATTERN.match(tool)
+        assert match, tool
+        kind, argument = match.group(1), match.group(2) or ""
+        kind = _KINDS[kind] if claude else kind
+        stem = argument.removeprefix("**/").removesuffix(":*").removesuffix("/**").removesuffix("/*")
+        found.add((kind, stem))
+    return found
+
+
+def test_both_tables_grant_the_same_kinds_of_action_per_skill() -> None:
+    for name in SKILL_NAMES:
+        assert _grants(skills.allowed_tools(name), True) == _grants(
+            skills.allowed_tools(name, "copilot"), False
+        ), name
+
+
+def test_the_pairing_check_catches_an_entry_in_one_table_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(skills.COPILOT_EXTRA_TOOLS, "ds2-review", ("write(DISPOSITION_PACKET.md)",))
+    review = "ds2-review"
+    assert _grants(skills.allowed_tools(review), True) != _grants(
+        skills.allowed_tools(review, "copilot"), False
+    )
+
+
+@pytest.mark.parametrize("name", SKILL_NAMES)
+def test_the_copilot_copy_differs_only_in_its_tools_line(name: str) -> None:
+    claude = skills.render(name, "claude").decode().splitlines()
+    copilot = skills.render(name, "copilot").decode().splitlines()
+    assert len(claude) == len(copilot)
+    differing = [(a, b) for a, b in zip(claude, copilot, strict=True) if a != b]
+    assert len(differing) == 1 and differing[0][1].startswith("allowed-tools: ")
+    meta_claude = frontmatter(skills.render(name, "claude").decode())
+    meta_copilot = frontmatter(skills.render(name, "copilot").decode())
+    for key in ("name", "description", "license", "compatibility", "metadata"):
+        assert meta_copilot[key] == meta_claude[key], (name, key)
+    assert tuple(meta_copilot["allowed-tools"].split(", ")) == skills.allowed_tools(name, "copilot")
+
+
 # ---------------------------------------------------------------------------
 # the lint every shipped skill passes (D8)
 
@@ -227,7 +454,7 @@ import re  # noqa: E402
 import typer  # noqa: E402
 
 from derive_spec_v2.findings import CODES  # noqa: E402
-from derive_spec_v2.skills import CHAIN, allowed_tools, frontmatter  # noqa: E402
+from derive_spec_v2.skills import CHAIN, allowed_tools  # noqa: E402
 
 SECTIONS = (
     "## When to use",
@@ -240,6 +467,21 @@ SECTIONS = (
 CONFIRM = re.compile(
     r"\b(confirm|confirms|confirmed|confirmation|ask|asks|asking|popup|popups)\b", re.IGNORECASE
 )
+AGENT_WORDS = re.compile(r"\b(popups?|Claude Code)\b", re.IGNORECASE)
+
+
+def _single_agent_words(text: str) -> list[str]:
+    """`popup` anywhere, and `Claude Code` in a sentence that does not also name Copilot CLI
+    (naming both agents together, as setup's agent question does, assumes neither)."""
+    found = []
+    for sentence in re.split(r"(?<=[.:;!?])\s+", " ".join(text.split())):
+        for word in AGENT_WORDS.findall(sentence):
+            if word.lower() == "claude code" and "Copilot CLI" in sentence:
+                continue
+            found.append(word)
+    return found
+
+
 GUARDED = ("--force", "handoff export", "harness.py", "parsers install")
 SPAN = re.compile(r"`([^`\n]+)`")
 FENCE = re.compile(r"^```[^\n]*\n(.*?)^```", re.MULTILINE | re.DOTALL)
@@ -343,6 +585,8 @@ def lint(name: str, text: str) -> list[str]:
         problems.append(f"allowed-tools {tools} is not {list(allowed_tools(name))}")
     if meta.get("license") != "Apache-2.0":
         problems.append("the license is not Apache-2.0")
+    for word in _single_agent_words(text):  # one text serves every agent (add-copilot-cli-skills D8)
+        problems.append(f"names one agent: {word}")
 
     body = _body(text)
     positions = [body.find(heading + "\n") for heading in SECTIONS]
@@ -451,7 +695,7 @@ def _broken(**changes: str) -> str:
         ("`ds2 report <run>`", "`ds2 reports <run>`", "names no command"),
         ("| `W_GROUP_FALLBACK` |", "| `W_GROUP_FALLBAK` |", "unknown finding code W_GROUP_FALLBAK"),
         (
-            "- Before `--force`: a popup naming what moves aside.",
+            "- Before `--force`: ask, naming what moves aside.",
             "- Run `ds2 extract <source> --force` to start over.",
             "no confirmation word",
         ),
@@ -501,6 +745,20 @@ def _planted(extra: str, name: str = "ds2-extract") -> list[str]:
 )
 def test_the_lint_closes_the_loopholes_verify_found(extra: str, problem: str) -> None:
     assert any(problem in p for p in _planted(extra)), _planted(extra)
+
+
+@pytest.mark.parametrize(
+    ("extra", "word"),
+    [("Confirm in a popup naming the target.", "popup"), ("Open Claude Code and run it.", "Claude Code")],
+)
+def test_the_lint_fails_text_that_names_one_agent(extra: str, word: str) -> None:
+    assert f"names one agent: {word}" in _planted(extra)
+
+
+def test_no_shipped_skill_names_one_agent() -> None:
+    for name, text in SHIPPED.items():
+        assert _single_agent_words(text) == [], name
+    assert _single_agent_words("Ask: Claude Code, GitHub Copilot CLI, or both.") == []
 
 
 def test_a_grammar_install_after_a_confirmation_passes_the_lint() -> None:
@@ -578,7 +836,7 @@ def test_a_first_legacy_only_run_names_the_database_and_the_acts() -> None:
         "`python .derive-spec/parity/harness.py analysis/legacy-check --legacy-only"
         " | ds2 acts record --stdin .`"
     )
-    assert _before(steps, "Ask in a popup that names the declared legacy database", pipe)
+    assert _before(steps, "Ask, naming the declared legacy database", pipe)
     assert _before(steps, "the number of acts", pipe)
 
 
@@ -600,7 +858,7 @@ def test_a_v1_config_is_named_and_a_v2_file_offered() -> None:
 
 def test_two_flagged_rules_are_one_popup() -> None:
     steps = _steps("ds2-review")
-    assert "up to four items per popup" in steps
+    assert "up to four items at a time" in steps
     assert '`ds2 packet set <run> <key> <disposition> --note "<note>"`' in steps
 
 
@@ -634,7 +892,7 @@ def test_the_sites_skill_asks_before_a_grammar_install_and_builds_on_a_no() -> N
     """operator-skills: `Kotlin is missing` and `The operator declines` (text-level)."""
     body = " ".join(SHIPPED["ds2-sites"].split())
     parsers = body.index("`ds2 sites parsers <run> --json`")
-    ask = body.index("ask in one popup whether to install", parsers)
+    ask = body.index("ask in one question whether to install", parsers)
     install = body.index("Only on a yes run `ds2 sites parsers install <run> --json`", ask)
     build = body.index("`ds2 sites build <run> --json`", install)
     assert parsers < ask < install < build
@@ -642,3 +900,15 @@ def test_the_sites_skill_asks_before_a_grammar_install_and_builds_on_a_no() -> N
     assert all(word in named for word in ("language", "file count", "package", "version", "`interpreter`"))
     assert "On a no, or on `W_SITES_PARSER_INSTALL_FAILED`, go on" in body
     assert "the languages that had no parser" in body
+
+
+def test_setup_asks_which_agent_then_installs() -> None:
+    """operator-skills: `A Copilot operator` (text-level)."""
+    body = " ".join(SHIPPED["ds2-setup"].split())
+    ask = body.index("ask which agent runs these skills")
+    shown = body.index("skills: agent: copilot", ask)
+    after_yes = body.index("only after a yes", shown)
+    install = body.index("`ds2 skills install --json`", after_yes)
+    assert ask < shown < after_yes < install
+    assert all(word in body[ask:shown] for word in ("Claude Code", "GitHub Copilot CLI", "or both"))
+    assert "W_SKILLS_AGENT_UNSET" in body and "W_SKILLS_NOT_TARGETED" in body

@@ -31,8 +31,7 @@ drafting unchecked.
   continue, 1 show the findings and ask, 2 stop and report the setup error.
 - Evidence is recorded only through `ds2 acts record`, answers only through
   `ds2 packet set`. Adapter code is written by `ds2-adapters`, never by this skill.
-- The harness takes three environment variables from the shell that started Claude
-  Code, where the operator sets them: `DS2_PARITY_LEGACY_URL` (the running legacy app),
+- The harness takes three environment variables from the shell that started the agent, where the operator sets them: `DS2_PARITY_LEGACY_URL` (the running legacy app),
   `DS2_PARITY_LEGACY_DB` (the database URL the reset uses) and, for mutants,
   `DS2_PARITY_LEGACY_SRC` (a copy of the legacy source the app serves). Never read,
   print or write their values; when the harness reports one missing, name the variable
@@ -41,7 +40,7 @@ drafting unchecked.
 ## Preconditions
 
 - `ds2 status --json`: `extract` and `group` done.
-- The legacy app is running; the operator confirms it in the first popup.
+- The legacy app is running; the operator confirms it in the first question.
 
 ## Steps
 
@@ -58,7 +57,7 @@ drafting unchecked.
      to `ds2-adapters`, which writes a `perform` override in `act.py`.
    - `W_RESET_MISSING` or `W_RESET_UNDECLARED`: no generated reset; `ds2-adapters`
      helps write `align.py`, or the operator resets the database by hand between runs.
-5. The harness run. Ask in a popup that names the declared legacy database — the reset
+5. The harness run. Ask, naming the declared legacy database — the reset
    truncates and re-seeds it before every act — and the number of acts; go on only on a
    yes. Then, from the run directory (`cd <run>`):
    `python .derive-spec/parity/harness.py analysis/legacy-check --legacy-only | ds2 acts record --stdin .`
@@ -71,7 +70,7 @@ drafting unchecked.
    lists every contradicted rule as an item, labelled "legacy contradicts this rule",
    with its Given/When/Then; if its `scope` is not `all groups`, `packet.group` in
    `derive-spec.yaml` narrows it — say so), its act (`analysis/acts.json`) and the
-   harness's reason, then ask, up to four rules per popup:
+   harness's reason, then ask, up to four rules at a time:
    - "the act is wrong" — `ds2-adapters` writes an override for that key; run the
      harness again (step 5, with its confirmation) and record.
    - "the rule is wrong; legacy is right" —
@@ -82,7 +81,7 @@ drafting unchecked.
      `ds2 packet set <run> <key> change --note "<what the port does instead>"`.
    A `broken` result (a capture found no value) is always the act's fault: treat it as
    "the act is wrong". `unchecked` means the act has no expectation to check; mention it.
-8. Offer the two guards, each in a popup and each a separate harness run with the same
+8. Offer the two guards, each in its own question and each a separate harness run with the same
    confirmation as step 5:
    - `--coverage` (needs `trace.py` from `ds2-adapters`): did the act execute its rule's
      cited lines?
@@ -116,9 +115,9 @@ drafting unchecked.
 ## Pause points
 
 - Before `ds2 acts draft`: runner, model, cost, and a yes.
-- Before every run of `harness.py`: a popup naming the database it truncates and the
+- Before every run of `harness.py`: ask, naming the database it truncates and the
   number of acts.
-- Every contradiction is answered by the operator in a popup.
+- Every contradiction is answered by the operator; ask, never decide it yourself.
 
 ## Hand-off
 
