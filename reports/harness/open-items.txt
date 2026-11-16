@@ -1,0 +1,40 @@
+RULE-009 P0 Medium | User requires username, email and password | possible legacy bug: keep or fix / confirm as described
+RULE-010 P0 Medium | Email and username unique on registration | possible legacy bug: keep or fix / confirm as described
+RULE-012 P0 Medium | Article must belong to an author | confirm as described
+RULE-015 P1 Medium | Article title unique on creation | possible legacy bug: keep or fix / confirm as described
+RULE-017 P1 Medium | Comment belongs to a user and an article | confirm as described
+RULE-021 P1 Medium | Comment must belong to an article and an author | confirm as described
+RULE-022 P1 Medium | Article, tag and favourite join rows require both ids | possible legacy bug: keep or fix / confirm as described
+RULE-038 P1 Medium | Follow relationship record | possible legacy bug: keep or fix / confirm as described
+RULE-039 P1 Medium | Article-tag association | possible legacy bug: keep or fix / confirm as described
+RULE-040 P1 Low | Article favorites association | confirm as described
+RULE-045 P2 High | Seed demo users | possible legacy bug: keep or fix
+RULE-048 P0 Medium | Password stored as digest | confirm as described
+RULE-047 P0 Medium | Signing secret source | possible legacy bug: keep or fix / confirm as described
+RULE-007 P0 Medium | Token signature and expiry verification | possible legacy bug: keep or fix / confirm as described
+RULE-053 P1 Medium | Token expiry window | confirm as described
+RULE-054 P1 Medium | Public endpoints exempt from authentication | confirm as described
+RULE-033 P1 Medium | Deleting a user deletes their articles and comments | possible legacy bug: keep or fix / confirm as described
+RULE-001 P1 Medium | Slug derived from title on every save | possible legacy bug: keep or fix / confirm as described
+RULE-005 P0 Medium | Only the author may edit an article | possible legacy bug: keep or fix / confirm as described
+RULE-013 P1 High | Article lookup by slug without not-found handling | possible legacy bug: keep or fix
+RULE-030 P1 Medium | Tag sync by name with find-or-create | possible legacy bug: keep or fix / confirm as described
+RULE-067 P1 Medium | Article slug lookup (non-unique) | possible legacy bug: keep or fix / confirm as described
+RULE-044 P2 Medium | Record timestamps | confirm as described
+RULE-002 P2 Medium | Article representation with favorites and tags | possible legacy bug: keep or fix / confirm as described
+RULE-050 P1 Low | Feed of followed users' articles | possible legacy bug: keep or fix / confirm as described
+RULE-051 P1 Medium | Article listing newest first with optional filters | possible legacy bug: keep or fix / confirm as described
+RULE-055 P1 Medium | Article filters by tag, author, favoriter | possible legacy bug: keep or fix / confirm as described
+RULE-026 P1 Medium | Favorite / unfavorite article | confirm as described
+RULE-036 P1 Medium | Article favorite/unfavorite toggling | confirm as described
+RULE-003 P2 Medium | Comment representation with author following flag | possible legacy bug: keep or fix / confirm as described
+RULE-024 P0 Medium | Users delete only their own comments | confirm as described
+RULE-052 P1 High | Comment list returns all comments | possible legacy bug: keep or fix
+RULE-028 P1 Medium | Profile follow/unfollow | possible legacy bug: keep or fix / confirm as described
+RULE-034 P1 Medium | Follow and unfollow users | possible legacy bug: keep or fix / confirm as described
+RULE-037 P1 Medium | Follow/unfollow profile lifecycle | confirm as described
+RULE-068 P2 High | Public profile always shows not following | possible legacy bug: keep or fix
+RULE-065 P1 Medium | Unprefixed duplicate resources (comments, tags, articles) | possible legacy bug: keep or fix / confirm as described
+RULE-066 P1 Medium | Public API route surface for auth, users and profiles | confirm as described
+RULE-060 P1 Medium | Uploaded files stored on local disk in every environment | confirm as described
+RULE-070 P2 Medium | Default sender address for outgoing email | possible legacy bug: keep or fix / confirm as described
