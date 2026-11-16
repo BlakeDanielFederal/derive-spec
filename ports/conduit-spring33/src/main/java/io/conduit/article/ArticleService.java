@@ -5,6 +5,7 @@ import io.conduit.common.RecordValidator;
 import io.conduit.common.ValidationErrors;
 import io.conduit.tag.Tag;
 import io.conduit.tag.TagRepository;
+import io.conduit.user.User;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -56,6 +57,23 @@ public class ArticleService {
     public void destroy(Article article) {
         articles.delete(articles.findById(article.getId()).orElseThrow());
         articles.flush();
+    }
+
+    /**
+     * Legacy {@code Article#favorite} (RULE-031): {@code users << user unless users.include? user}.
+     * The check and the insert are separate statements, as in legacy (no unique index).
+     */
+    @Transactional
+    public void favorite(Article article, User user) {
+        if (!articles.isFavoritedBy(article.getId(), user.getId())) {
+            articles.insertFavorite(article.getId(), user.getId());
+        }
+    }
+
+    /** Legacy {@code Article#unfavorite} (RULE-032): {@code users.delete user}, a no-op for a non-member. */
+    @Transactional
+    public void unfavorite(Article article, User user) {
+        articles.deleteFavorite(article.getId(), user.getId());
     }
 
     /** Legacy Article#save on a new record. */

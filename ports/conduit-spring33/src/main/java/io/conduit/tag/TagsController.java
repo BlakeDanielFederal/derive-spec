@@ -8,7 +8,9 @@ import java.util.Map;
 
 /**
  * Legacy TagsController (skips authorization for the whole controller, RULE-054):
- * GET /api/tags answers {@code {"tags": Tag.pluck(:name)}}, in id order.
+ * GET /api/tags answers {@code {"tags": Tag.pluck(:name)}} (RULE-069). Legacy SQLite reads
+ * {@code SELECT name FROM tags} from the unique index on name, so the names come in byte order
+ * (BINARY collation), which {@link TagRepository#allNames()} reproduces.
  */
 @RestController
 @SkipAuthorization
@@ -20,8 +22,8 @@ public class TagsController {
         this.tags = tags;
     }
 
-    @GetMapping("/api/tags")
+    @GetMapping({"/api/tags", "/api/tags.{format:[^.]+}"})
     public Map<String, Object> index() {
-        return Map.of("tags", tags.findAll(org.springframework.data.domain.Sort.by("id")).stream().map(Tag::getName).toList());
+        return Map.of("tags", tags.allNames());
     }
 }

@@ -6,22 +6,22 @@
 
 | Key | Requirement | Scenario | Test file | Test name | State | Proof |
 |---|---|---|---|---|---|---|
-| RULE-051 | Article listing newest first with optional paging (RULE-051) | Listing without paging parameters |  |  | red |  |
-| RULE-051 | Article listing newest first with optional paging (RULE-051) | Listing with offset and limit |  |  | red |  |
-| RULE-051 | Article listing newest first with optional paging (RULE-051) | Only one paging parameter supplied |  |  | red |  |
-| RULE-055 | Article filters by tag, author and favoriter (RULE-055, RULE-051) | Filter by tag |  |  | red |  |
-| RULE-055 | Article filters by tag, author and favoriter (RULE-055, RULE-051) | Filter by author |  |  | red |  |
-| RULE-055 | Article filters by tag, author and favoriter (RULE-055, RULE-051) | Filter by favoriter |  |  | red |  |
-| RULE-055 | Article filters by tag, author and favoriter (RULE-055, RULE-051) | No match |  |  | red |  |
-| RULE-051 | Article filters by tag, author and favoriter (RULE-055, RULE-051) | Filter by tag |  |  | red |  |
-| RULE-051 | Article filters by tag, author and favoriter (RULE-055, RULE-051) | Filter by author |  |  | red |  |
-| RULE-051 | Article filters by tag, author and favoriter (RULE-055, RULE-051) | Filter by favoriter |  |  | red |  |
-| RULE-051 | Article filters by tag, author and favoriter (RULE-055, RULE-051) | No match |  |  | red |  |
-| RULE-050 | Feed of followed users' articles (RULE-050) | Authenticated user requests feed |  |  | red |  |
-| RULE-050 | Feed of followed users' articles (RULE-050) | Article by an unrelated author |  |  | red |  |
-| RULE-002 | Article representation with favorites and tags (RULE-002) | Viewer has favorited the article |  |  | red |  |
-| RULE-002 | Article representation with favorites and tags (RULE-002) | Viewer has not favorited the article |  |  | red |  |
-| RULE-002 | Article representation with favorites and tags (RULE-002) | No viewing user |  |  | red |  |
-| RULE-002 | Article representation with favorites and tags (RULE-002) | Internal identifiers omitted |  |  | red |  |
-| RULE-069 | Tag listing (RULE-069) | Tags requested |  |  | red |  |
-| RULE-069 | Tag listing (RULE-069) | Unauthenticated request |  |  | red |  |
+| RULE-051 | Article listing newest first with optional paging (RULE-051) | Listing without paging parameters | `src/test/java/io/conduit/article/ArticleListingTest.java` | listingWithoutPagingParameters | green | `./gradlew test --tests 'io.conduit.article.ArticleListingTest.listingWithoutPagingParameters'` |
+| RULE-051 | Article listing newest first with optional paging (RULE-051) | Listing with offset and limit | `src/test/java/io/conduit/article/ArticleListingTest.java` | listingWithOffsetAndLimit | green | `./gradlew test --tests 'io.conduit.article.ArticleListingTest.listingWithOffsetAndLimit'` |
+| RULE-051 | Article listing newest first with optional paging (RULE-051) | Only one paging parameter supplied | `src/test/java/io/conduit/article/ArticleListingTest.java` | onlyOnePagingParameterSupplied | green | `./gradlew test --tests 'io.conduit.article.ArticleListingTest.onlyOnePagingParameterSupplied'` |
+| RULE-055 | Article filters by tag, author and favoriter (RULE-055, RULE-051) | Filter by tag | `src/test/java/io/conduit/article/ArticleListingTest.java` | filterByTag | green | `./gradlew test --tests 'io.conduit.article.ArticleListingTest.filterByTag'` |
+| RULE-055 | Article filters by tag, author and favoriter (RULE-055, RULE-051) | Filter by author | `src/test/java/io/conduit/article/ArticleListingTest.java` | filterByAuthor | green | `./gradlew test --tests 'io.conduit.article.ArticleListingTest.filterByAuthor'` |
+| RULE-055 | Article filters by tag, author and favoriter (RULE-055, RULE-051) | Filter by favoriter | `src/test/java/io/conduit/article/ArticleListingTest.java` | filterByFavoriter | green | `./gradlew test --tests 'io.conduit.article.ArticleListingTest.filterByFavoriter'` |
+| RULE-055 | Article filters by tag, author and favoriter (RULE-055, RULE-051) | No match | `src/test/java/io/conduit/article/ArticleListingTest.java` | noMatch; collation note: target DB collation C.UTF-8, `=` is byte-exact and case-sensitive like legacy SQLite BINARY (filterCollationIsCaseSensitive) | green | `./gradlew test --tests 'io.conduit.article.ArticleListingTest.noMatch'` |
+| RULE-051 | Article filters by tag, author and favoriter (RULE-055, RULE-051) | Filter by tag | `src/test/java/io/conduit/article/ArticleListingTest.java` | filterByTag | green | `./gradlew test --tests 'io.conduit.article.ArticleListingTest.filterByTag'` |
+| RULE-051 | Article filters by tag, author and favoriter (RULE-055, RULE-051) | Filter by author | `src/test/java/io/conduit/article/ArticleListingTest.java` | filterByAuthor | green | `./gradlew test --tests 'io.conduit.article.ArticleListingTest.filterByAuthor'` |
+| RULE-051 | Article filters by tag, author and favoriter (RULE-055, RULE-051) | Filter by favoriter | `src/test/java/io/conduit/article/ArticleListingTest.java` | filterByFavoriter | green | `./gradlew test --tests 'io.conduit.article.ArticleListingTest.filterByFavoriter'` |
+| RULE-051 | Article filters by tag, author and favoriter (RULE-055, RULE-051) | No match | `src/test/java/io/conduit/article/ArticleListingTest.java` | noMatch | green | `./gradlew test --tests 'io.conduit.article.ArticleListingTest.noMatch'` |
+| RULE-050 | Feed of followed users' articles (RULE-050) | Authenticated user requests feed | `src/test/java/io/conduit/article/ArticleFeedTest.java` | authenticatedUserRequestsFeed | green | `./gradlew test --tests 'io.conduit.article.ArticleFeedTest.authenticatedUserRequestsFeed'` |
+| RULE-050 | Feed of followed users' articles (RULE-050) | Article by an unrelated author | `src/test/java/io/conduit/article/ArticleFeedTest.java` | articleByAnUnrelatedAuthor | green | `./gradlew test --tests 'io.conduit.article.ArticleFeedTest.articleByAnUnrelatedAuthor'` |
+| RULE-002 | Article representation with favorites and tags (RULE-002) | Viewer has favorited the article | `src/test/java/io/conduit/article/ArticleRepresentationTest.java` | viewerHasFavoritedTheArticle | green | `./gradlew test --tests 'io.conduit.article.ArticleRepresentationTest.viewerHasFavoritedTheArticle'` |
+| RULE-002 | Article representation with favorites and tags (RULE-002) | Viewer has not favorited the article | `src/test/java/io/conduit/article/ArticleRepresentationTest.java` | viewerHasNotFavoritedTheArticle | green | `./gradlew test --tests 'io.conduit.article.ArticleRepresentationTest.viewerHasNotFavoritedTheArticle'` |
+| RULE-002 | Article representation with favorites and tags (RULE-002) | No viewing user | `src/test/java/io/conduit/article/ArticleRepresentationTest.java` | noViewingUser | green | `./gradlew test --tests 'io.conduit.article.ArticleRepresentationTest.noViewingUser'` |
+| RULE-002 | Article representation with favorites and tags (RULE-002) | Internal identifiers omitted | `src/test/java/io/conduit/article/ArticleRepresentationTest.java` | internalIdentifiersOmitted | green | `./gradlew test --tests 'io.conduit.article.ArticleRepresentationTest.internalIdentifiersOmitted'` |
+| RULE-069 | Tag listing (RULE-069) | Tags requested | `src/test/java/io/conduit/tag/TagListingTest.java` | tagsRequested | green | `./gradlew test --tests 'io.conduit.tag.TagListingTest.tagsRequested'` |
+| RULE-069 | Tag listing (RULE-069) | Unauthenticated request | `src/test/java/io/conduit/tag/TagListingTest.java` | unauthenticatedRequest | green | `./gradlew test --tests 'io.conduit.tag.TagListingTest.unauthenticatedRequest'` |

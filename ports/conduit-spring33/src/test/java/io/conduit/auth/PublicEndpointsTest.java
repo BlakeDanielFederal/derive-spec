@@ -57,7 +57,7 @@ class PublicEndpointsTest extends ApiTest {
         tags.save(new Tag("angular"));
         MvcResult result = perform(get("/api/tags"));
         assertThat(result.getResponse().getStatus()).isEqualTo(200);
-        assertThat(result.getResponse().getContentAsString()).isEqualTo("{\"tags\":[\"dragons\",\"angular\"]}");
+        assertThat(result.getResponse().getContentAsString()).isEqualTo("{\"tags\":[\"angular\",\"dragons\"]}");
         // a token that would be rejected elsewhere is ignored here
         assertThat(perform(get("/api/tags").header("Authorization", "Token garbage")).getResponse().getStatus())
                 .isEqualTo(200);

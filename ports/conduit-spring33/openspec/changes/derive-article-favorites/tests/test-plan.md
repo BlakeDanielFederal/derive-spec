@@ -6,11 +6,11 @@
 
 | Key | Requirement | Scenario | Test file | Test name | State | Proof |
 |---|---|---|---|---|---|---|
-| RULE-026 | Favorite or unfavorite an article by slug (RULE-026) | Favorite an article by slug |  |  | red |  |
-| RULE-026 | Favorite or unfavorite an article by slug (RULE-026) | Unfavorite an article by slug |  |  | red |  |
-| RULE-031 | Favoriting is idempotent (RULE-031) | First favorite |  |  | red |  |
-| RULE-031 | Favoriting is idempotent (RULE-031) | Duplicate favorite ignored |  |  | red |  |
-| RULE-032 | Unfavorite removes the user from favoriting users (RULE-032) | Unfavorite an existing favorite |  |  | red |  |
-| RULE-032 | Unfavorite removes the user from favoriting users (RULE-032) | Unfavorite without a prior favorite |  |  | red |  |
-| RULE-036 | Favorite and unfavorite operations on the article favorite endpoint (RULE-036) | POST creates a favorite |  |  | red |  |
-| RULE-036 | Favorite and unfavorite operations on the article favorite endpoint (RULE-036) | DELETE retires a favorite |  |  | red |  |
+| RULE-026 | Favorite or unfavorite an article by slug (RULE-026) | Favorite an article by slug | `src/test/java/io/conduit/article/ArticleFavoritesTest.java` | favoriteAnArticleBySlug | green | `./gradlew test --tests 'io.conduit.article.ArticleFavoritesTest.favoriteAnArticleBySlug'` |
+| RULE-026 | Favorite or unfavorite an article by slug (RULE-026) | Unfavorite an article by slug | `src/test/java/io/conduit/article/ArticleFavoritesTest.java` | unfavoriteAnArticleBySlug | green | `./gradlew test --tests 'io.conduit.article.ArticleFavoritesTest.unfavoriteAnArticleBySlug'` |
+| RULE-031 | Favoriting is idempotent (RULE-031) | First favorite | `src/test/java/io/conduit/article/ArticleFavoritesTest.java` | firstFavorite | green | `./gradlew test --tests 'io.conduit.article.ArticleFavoritesTest.firstFavorite'` |
+| RULE-031 | Favoriting is idempotent (RULE-031) | Duplicate favorite ignored | `src/test/java/io/conduit/article/ArticleFavoritesTest.java` | duplicateFavoriteIgnored | green | `./gradlew test --tests 'io.conduit.article.ArticleFavoritesTest.duplicateFavoriteIgnored'` |
+| RULE-032 | Unfavorite removes the user from favoriting users (RULE-032) | Unfavorite an existing favorite | `src/test/java/io/conduit/article/ArticleFavoritesTest.java` | unfavoriteAnExistingFavorite | green | `./gradlew test --tests 'io.conduit.article.ArticleFavoritesTest.unfavoriteAnExistingFavorite'` |
+| RULE-032 | Unfavorite removes the user from favoriting users (RULE-032) | Unfavorite without a prior favorite | `src/test/java/io/conduit/article/ArticleFavoritesTest.java` | unfavoriteWithoutAPriorFavorite | green | `./gradlew test --tests 'io.conduit.article.ArticleFavoritesTest.unfavoriteWithoutAPriorFavorite'` |
+| RULE-036 | Favorite and unfavorite operations on the article favorite endpoint (RULE-036) | POST creates a favorite | `src/test/java/io/conduit/article/ArticleFavoritesTest.java` | postCreatesAFavorite | green | `./gradlew test --tests 'io.conduit.article.ArticleFavoritesTest.postCreatesAFavorite'` |
+| RULE-036 | Favorite and unfavorite operations on the article favorite endpoint (RULE-036) | DELETE retires a favorite | `src/test/java/io/conduit/article/ArticleFavoritesTest.java` | deleteRetiresAFavorite | green | `./gradlew test --tests 'io.conduit.article.ArticleFavoritesTest.deleteRetiresAFavorite'` |

@@ -6,7 +6,9 @@ import io.conduit.auth.CurrentUser;
 import io.conduit.auth.Ownership;
 import io.conduit.common.LegacyServerError;
 import io.conduit.common.RecordInvalidException;
+import io.conduit.common.RubyInteger;
 import io.conduit.user.User;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -24,9 +26,9 @@ import java.util.Map;
 
 /**
  * Legacy ArticlesController (app/controllers/articles_controller.rb), authoring actions:
- * create, show, update and destroy on {@code resources :articles, param: :slug} under /api.
- * Every action requires a token (no opt-out in legacy). Index, feed and favorite belong to
- * other changes.
+ * index, feed, create, show, update and destroy on {@code resources :articles, param: :slug}
+ * under /api, plus favorite/unfavorite on {@code /api/articles/:slug/favorite}. Every action
+ * requires a token (no opt-out in legacy), so even the anonymous listing answers 401.
  *
  * <p>Legacy quirks kept (keep-by-default; design open questions unanswered):
  * <ul>
@@ -46,10 +48,60 @@ public class ArticlesController {
 
     private final ArticleService articles;
     private final ArticleJson json;
+    private final ArticleListing listing;
 
-    public ArticlesController(ArticleService articles, ArticleJson json) {
+    public ArticlesController(ArticleService articles, ArticleJson json, ArticleListing listing) {
         this.articles = articles;
         this.json = json;
+        this.listing = listing;
+    }
+
+    /**
+     * GET /api/articles (articles#index), RULE-051/RULE-055. Offset and limit apply only when both
+     * are present ({@code present?}: not blank). The offset is cast like {@code String#to_i}; the
+     * limit goes through {@code Kernel#Integer}, so a non-integer limit raises (500). A filter is
+     * applied when its value is present.
+     */
+    @GetMapping({"/api/articles", "/api/articles.{format:[^.]+}"})
+    public Map<String, Object> index(HttpServletRequest request) {
+        String offset = lastValue(request, "offset");
+        String limit = lastValue(request, "limit");
+        boolean limitIsArray = limit == null && request.getParameterMap().containsKey("limit[]");
+        ArticleListing.Page page = null;
+        if (present(offset) && (present(limit) || limitIsArray)) {
+            if (limitIsArray) {
+                throw new LegacyServerError("can't convert Array into Integer");
+            }
+            long cast = RubyInteger.toI(offset)
+                    .orElseThrow(() -> new LegacyServerError(offset + " is out of range for ActiveModel::Type::Integer"));
+            Long max = RubyInteger.strict(limit)
+                    .orElseThrow(() -> new LegacyServerError("invalid value for Integer(): \"" + limit + "\""));
+            page = new ArticleListing.Page(cast, max);
+        }
+        return json.listed(listing.index(filter(request, "tag"), filter(request, "author"),
+                filter(request, "favorited"), page));
+    }
+
+    /** GET /api/articles/feed (articles#feed), RULE-050: articles of the current user's followers, unpaged. */
+    @GetMapping({"/api/articles/feed", "/api/articles/feed.{format:[^.]+}"})
+    public Map<String, Object> feed(@CurrentUser User currentUser) {
+        return json.listed(listing.feed(currentUser));
+    }
+
+    /** POST /api/articles/:slug/favorite (articles#favorite), RULE-026/RULE-031/RULE-036. */
+    @PostMapping({ARTICLE + "/favorite", ARTICLE + "/favorite.{format:[^.]+}"})
+    public Map<String, Object> favorite(@CurrentUser User currentUser, @PathVariable String slug) {
+        Article article = articles.findBySlug(slug).orElseThrow(() -> LegacyServerError.nilReceiver("favorite"));
+        articles.favorite(article, currentUser);
+        return json.rooted(article.getId(), currentUser, List.of());
+    }
+
+    /** DELETE /api/articles/:slug/favorite (articles#unfavorite), RULE-026/RULE-032/RULE-036. */
+    @DeleteMapping({ARTICLE + "/favorite", ARTICLE + "/favorite.{format:[^.]+}"})
+    public Map<String, Object> unfavorite(@CurrentUser User currentUser, @PathVariable String slug) {
+        Article article = articles.findBySlug(slug).orElseThrow(() -> LegacyServerError.nilReceiver("unfavorite"));
+        articles.unfavorite(article, currentUser);
+        return json.rooted(article.getId(), currentUser, List.of());
     }
 
     /** POST /api/articles (articles#create), RULE-025. */
@@ -113,6 +165,22 @@ public class ArticlesController {
         }
         articles.destroy(article);
         return ResponseEntity.noContent().build();
+    }
+
+    /** Rails {@code params[name]}: the last value of a repeated query parameter. */
+    private static String lastValue(HttpServletRequest request, String name) {
+        String[] values = request.getParameterValues(name);
+        return values == null || values.length == 0 ? null : values[values.length - 1];
+    }
+
+    /** {@code params[name] if params[name].present?}. */
+    private static String filter(HttpServletRequest request, String name) {
+        String value = lastValue(request, name);
+        return present(value) ? value : null;
+    }
+
+    private static boolean present(String value) {
+        return value != null && !value.isBlank();
     }
 
     /** {@code set_article!} then {@code owner?(@article)}: a nil article raises (500). */

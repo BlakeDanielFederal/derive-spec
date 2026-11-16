@@ -2,9 +2,13 @@ package io.conduit.comment;
 
 import io.conduit.common.RecordInvalidException;
 import io.conduit.common.RecordValidator;
+import io.conduit.common.RubyInteger;
 import io.conduit.common.ValidationErrors;
+import io.conduit.user.User;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Optional;
 
 /**
  * Saves comments with the legacy Comment model's validations (app/models/comment.rb). A failed
@@ -19,6 +23,19 @@ public class CommentService {
     public CommentService(CommentRepository comments, RecordValidator validator) {
         this.comments = comments;
         this.validator = validator;
+    }
+
+    /**
+     * Legacy {@code @current_user.comments.destroy(params[:id])} (RULE-024): the id (cast like an
+     * ActiveRecord integer, {@code "7abc"} is 7) is looked up among the user's own comments only.
+     * False when it is not there (legacy RecordNotFound); nothing is deleted then.
+     */
+    @Transactional
+    public boolean destroyOwn(User user, String id) {
+        Optional<Comment> own = RubyInteger.toI(id).flatMap(n -> comments.findByIdAndUser(n, user));
+        own.ifPresent(comments::delete);
+        comments.flush();
+        return own.isPresent();
     }
 
     /** Legacy Comment#save on a new record. */

@@ -40,4 +40,14 @@ public interface ArticleRepository extends JpaRepository<Article, Long> {
     @Query(value = "SELECT EXISTS (SELECT 1 FROM articles_users WHERE article_id = :article AND user_id = :user)",
             nativeQuery = true)
     boolean isFavoritedBy(@Param("article") Long article, @Param("user") Long user);
+
+    /** Legacy {@code users << user} on an article: one articles_users row. */
+    @Modifying(flushAutomatically = true)
+    @Query(value = "INSERT INTO articles_users (article_id, user_id) VALUES (:article, :user)", nativeQuery = true)
+    int insertFavorite(@Param("article") Long article, @Param("user") Long user);
+
+    /** Legacy {@code users.delete user}: every articles_users row of the pair. */
+    @Modifying(flushAutomatically = true)
+    @Query(value = "DELETE FROM articles_users WHERE article_id = :article AND user_id = :user", nativeQuery = true)
+    int deleteFavorite(@Param("article") Long article, @Param("user") Long user);
 }

@@ -7,6 +7,7 @@ import jakarta.persistence.EntityManager;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -49,6 +50,25 @@ public class ArticleJson {
     public Map<String, Object> rooted(Long id, User viewer, List<String> writtenFirst) {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("article", of(articles.findById(id).orElseThrow(), viewer, writtenFirst));
+        return out;
+    }
+
+    /**
+     * Legacy {@code render json: { articles: @articles, articlesCount: @articles.count }} for the
+     * article ids in listing order (duplicates included). Each element is serialized by the JSON
+     * encoder as {@code article.as_json(options)}, so with no viewer: favorited is always false.
+     * {@code @articles.count} counts the same (paged, de-duplicated when eager-loaded) relation,
+     * which is always the number of listed elements.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Object> listed(List<Long> ids) {
+        List<Map<String, Object>> rendered = new ArrayList<>();
+        for (Long id : ids) {
+            rendered.add(of(articles.findById(id).orElseThrow(), null));
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("articles", rendered);
+        out.put("articlesCount", rendered.size());
         return out;
     }
 
