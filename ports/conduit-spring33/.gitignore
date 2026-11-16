@@ -2,3 +2,6 @@
 build/
 *.log
 .derive-spec/run.json
+log/
+tmp/
+storage/

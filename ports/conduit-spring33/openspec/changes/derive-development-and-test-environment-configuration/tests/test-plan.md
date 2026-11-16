@@ -6,21 +6,21 @@
 
 | Key | Requirement | Scenario | Test file | Test name | State | Proof |
 |---|---|---|---|---|---|---|
-| RULE-041 | Development reloads code and does not eager load (RULE-041) | Code changes while running |  |  | red |  |
-| RULE-041 | Development reloads code and does not eager load (RULE-041) | Application boots in development |  |  | red |  |
-| RULE-073 | Development shows full errors and server timing (RULE-073) | Request handled in development |  |  | red |  |
-| RULE-073 | Development shows full errors and server timing (RULE-073) | Request fails in development |  |  | red |  |
-| RULE-018 | Development fails loudly on pending migrations (RULE-018) | Page loaded with pending migrations |  |  | red |  |
-| RULE-018 | Development fails loudly on pending migrations (RULE-018) | Migrations applied |  |  | red |  |
-| RULE-074 | Development caching is toggled by a marker file (RULE-074) | Marker file present at boot |  |  | red |  |
-| RULE-074 | Development caching is toggled by a marker file (RULE-074) | Marker file created after boot |  |  | red |  |
-| RULE-075 | Development ignores mail errors and logs deprecations (RULE-075) | Mail delivery fails |  |  | red |  |
-| RULE-075 | Development ignores mail errors and logs deprecations (RULE-075) | Deprecation fires |  |  | red |  |
-| RULE-062 | Test environment raises exceptions and disables CSRF and caching (RULE-062) | Exception during a test request |  |  | red |  |
-| RULE-062 | Test environment raises exceptions and disables CSRF and caching (RULE-062) | Request without forgery token |  |  | red |  |
-| RULE-062 | Test environment raises exceptions and disables CSRF and caching (RULE-062) | Cache write in tests |  |  | red |  |
-| RULE-063 | Test emails are captured and not delivered (RULE-063) | Mail sent in tests |  |  | red |  |
-| RULE-004 | Test static file serving has a 1-hour cache header (RULE-004) | Static file requested in tests |  |  | red |  |
-| RULE-080 | Test eager loading only in CI (RULE-080) | CI variable set |  |  | red |  |
-| RULE-080 | Test eager loading only in CI (RULE-080) | CI variable absent or blank |  |  | red |  |
-| RULE-081 | Test deprecations go to stderr (RULE-081) | Deprecation fires in tests |  |  | red |  |
+| RULE-041 | Development reloads code and does not eager load (RULE-041) | Code changes while running | src/test/java/io/conduit/config/DevelopmentProfileTest.java | WithoutCachingMarker.codeIsReloadedOnChange | green | `./gradlew test --tests 'io.conduit.config.DevelopmentProfileTest'` |
+| RULE-041 | Development reloads code and does not eager load (RULE-041) | Application boots in development | src/test/java/io/conduit/config/DevelopmentProfileTest.java | WithoutCachingMarker.codeIsNotEagerlyLoaded | green | `./gradlew test --tests 'io.conduit.config.DevelopmentProfileTest'` |
+| RULE-073 | Development shows full errors and server timing (RULE-073) | Request handled in development | src/test/java/io/conduit/config/DevelopmentProfileTest.java | WithoutCachingMarker.serverTimingHeader | green | `./gradlew test --tests 'io.conduit.config.DevelopmentProfileTest'` |
+| RULE-073 | Development shows full errors and server timing (RULE-073) | Request fails in development | src/test/java/io/conduit/config/DevelopmentProfileTest.java | WithoutCachingMarker.detailedErrorPage | green | `./gradlew test --tests 'io.conduit.config.DevelopmentProfileTest'` |
+| RULE-018 | Development fails loudly on pending migrations (RULE-018) | Page loaded with pending migrations | src/test/java/io/conduit/web/PendingMigrationGuardTest.java | pendingMigrationRejectsTheRequest | green | `./gradlew test --tests 'io.conduit.web.PendingMigrationGuardTest'` |
+| RULE-018 | Development fails loudly on pending migrations (RULE-018) | Migrations applied | src/test/java/io/conduit/web/PendingMigrationGuardTest.java; src/test/java/io/conduit/config/DevelopmentProfileTest.java | appliedMigrationsServeTheRequest; WithoutCachingMarker.migratedDatabaseServesPages | green | `./gradlew test --tests 'io.conduit.web.PendingMigrationGuardTest' --tests io.conduit.config.DevelopmentProfileTest` |
+| RULE-074 | Development caching is toggled by a marker file (RULE-074) | Marker file present at boot | src/test/java/io/conduit/config/DevelopmentProfileTest.java; src/test/java/io/conduit/config/RuntimeTogglesTest.java | WithCachingMarker.memoryStoreAndTwoDayStaticCacheHeader; devCachingMarker | green | `./gradlew test --tests 'io.conduit.config.DevelopmentProfileTest' --tests io.conduit.config.RuntimeTogglesTest` |
+| RULE-074 | Development caching is toggled by a marker file (RULE-074) | Marker file created after boot | src/test/java/io/conduit/config/DevelopmentProfileTest.java | WithoutCachingMarker.markerCreatedAfterBootChangesNothing | green | `./gradlew test --tests 'io.conduit.config.DevelopmentProfileTest'` |
+| RULE-075 | Development ignores mail errors and logs deprecations (RULE-075) | Mail delivery fails | src/test/java/io/conduit/config/DevelopmentProfileTest.java; src/test/java/io/conduit/mail/MailDeliveryTest.java | WithoutCachingMarker.mailDeliveryErrorsIgnored; failureIgnoredWhenNotRaising | green | `./gradlew test --tests 'io.conduit.config.DevelopmentProfileTest' --tests io.conduit.mail.MailDeliveryTest` |
+| RULE-075 | Development ignores mail errors and logs deprecations (RULE-075) | Deprecation fires | src/test/java/io/conduit/config/DevelopmentProfileTest.java | WithoutCachingMarker.deprecationLogged | green | `./gradlew test --tests 'io.conduit.config.DevelopmentProfileTest'` |
+| RULE-062 | Test environment raises exceptions and disables CSRF and caching (RULE-062) | Exception during a test request | src/test/java/io/conduit/config/TestProfileTest.java | exceptionIsRaisedRatherThanRendered | green | `./gradlew test --tests 'io.conduit.config.TestProfileTest'` |
+| RULE-062 | Test environment raises exceptions and disables CSRF and caching (RULE-062) | Request without forgery token | src/test/java/io/conduit/config/TestProfileTest.java | noForgeryProtection | green | `./gradlew test --tests 'io.conduit.config.TestProfileTest'` |
+| RULE-062 | Test environment raises exceptions and disables CSRF and caching (RULE-062) | Cache write in tests | src/test/java/io/conduit/config/TestProfileTest.java | nullCacheStore | green | `./gradlew test --tests 'io.conduit.config.TestProfileTest'` |
+| RULE-063 | Test emails are captured and not delivered (RULE-063) | Mail sent in tests | src/test/java/io/conduit/config/TestProfileTest.java | mailIsCapturedNotDelivered | green | `./gradlew test --tests 'io.conduit.config.TestProfileTest'` |
+| RULE-004 | Test static file serving has a 1-hour cache header (RULE-004) | Static file requested in tests | src/test/java/io/conduit/config/TestProfileTest.java | staticFileHasOneHourPublicCacheHeader | green | `./gradlew test --tests 'io.conduit.config.TestProfileTest'` |
+| RULE-080 | Test eager loading only in CI (RULE-080) | CI variable set | src/test/java/io/conduit/config/CiEagerLoadingTest.java; src/test/java/io/conduit/config/RuntimeTogglesTest.java | CiSet.eagerLoadingEnabled; ciToggle | green | `./gradlew test --tests 'io.conduit.config.CiEagerLoadingTest' --tests io.conduit.config.RuntimeTogglesTest` |
+| RULE-080 | Test eager loading only in CI (RULE-080) | CI variable absent or blank | src/test/java/io/conduit/config/CiEagerLoadingTest.java; src/test/java/io/conduit/config/RuntimeTogglesTest.java | CiBlank.eagerLoadingNotEnabled; ciToggle | green | `./gradlew test --tests 'io.conduit.config.CiEagerLoadingTest' --tests io.conduit.config.RuntimeTogglesTest` |
+| RULE-081 | Test deprecations go to stderr (RULE-081) | Deprecation fires in tests | src/test/java/io/conduit/config/TestProfileTest.java | deprecationGoesToStderr | green | `./gradlew test --tests 'io.conduit.config.TestProfileTest'` |

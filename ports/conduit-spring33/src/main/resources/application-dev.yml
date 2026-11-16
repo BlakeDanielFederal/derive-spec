@@ -1,5 +1,42 @@
 # Development profile: NOT for production. Provides a non-production signing secret
 # when CONDUIT_SECRET_KEY_BASE is not set, and enables the demo seed (RULE-045).
+# Development environment policy (change derive-development-and-test-environment-configuration).
+spring:
+  main:
+    # RULE-041: nothing is loaded up front (eager_load = false) ...
+    lazy-initialization: true
+  devtools:
+    restart:
+      # ... and code is reloaded on change (cache_classes = false): devtools restarts the
+      # application when the bootRun classpath changes.
+      enabled: true
+  web:
+    resources:
+      # public_file_server.enabled defaults to true outside production. Cache-Control on static
+      # files and the cache store come from the tmp/caching-dev.txt marker (RULE-074, RuntimeToggles).
+      add-mappings: true
+
+logging:
+  file:
+    name: ""
+  threshold:
+    console: TRACE
+
 conduit:
   security:
     secret-key-base: ${CONDUIT_SECRET_KEY_BASE:dev-only-secret-key-base-not-for-production}
+  errors:
+    # RULE-073: consider_all_requests_local = true -> detailed error reports.
+    detailed: true
+  web:
+    # RULE-073: server_timing = true.
+    server-timing: true
+  dev:
+    # RULE-018: active_record.migration_error = :page_load.
+    reject-requests-with-pending-migrations: true
+  deprecation:
+    # RULE-075: deprecation = :log; disallowed list empty, so :raise never fires.
+    behavior: log
+  mailer:
+    # RULE-075: raise_delivery_errors = false.
+    raise-delivery-errors: false
