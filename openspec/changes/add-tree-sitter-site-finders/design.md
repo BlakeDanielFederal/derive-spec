@@ -149,7 +149,7 @@ operator with two ds2 environments sees which one changes). `ds2-setup` adds a s
 only; setup runs before any run exists, so the mined language set is unknown there. The
 skills lint's `GUARDED` phrases gain `parsers install`; no `allowed-tools` changes.
 
-### D10 — Mapping details (proposed defaults)
+### D10 — Mapping details (settled at review)
 
 - `catch` (Java, C#, JS/TS, C++, Kotlin) and Ruby `rescue` are `branch`: error paths are
   where rejection rules live.

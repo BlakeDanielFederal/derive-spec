@@ -45,10 +45,11 @@ compiler involved, which removes the build pain D18 rejected tree-sitter for.
   No `allowed-tools` entry is added: the install runs through `ds2`. The skills lint's
   confirmation rule gains `parsers install`.
 
-**Proposed defaults** carried from exploration, open to revision at review: the
-on-demand first batch (C, C++, Kotlin; `branch` and `raise` only); Ruby `rescue` counts
-as a `branch` and `&&`/`||` are not sites; the half-file threshold; `W_SITES_FINDER_CHANGED`
-as a warning rather than a refusal.
+**Settled with the user at review** (2026-11-16): the on-demand first batch (C, C++,
+Kotlin; `branch` and `raise` only); the half-file threshold; `W_SITES_FINDER_CHANGED` as a
+warning rather than a refusal; `catch`/`rescue` as `branch` in every core language and
+`&&`/`||` not sites; Go `errors.New`/`fmt.Errorf` no longer `raise` sites (`panic` is);
+C `raise` = `abort`/`exit` calls (D10).
 
 ### Out of scope
 
