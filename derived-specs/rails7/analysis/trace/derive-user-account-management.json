@@ -1,0 +1,38 @@
+[
+ {
+  "ruleId": "RULE-008",
+  "name": "User registration",
+  "requirement": "User registration",
+  "citation": "app/controllers/users_controller.rb:8-16",
+  "capability": "identity-access/user-accounts",
+  "artifact": "specs/identity-access/user-accounts/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-029",
+  "name": "Update own account",
+  "requirement": "Update own account",
+  "citation": "app/controllers/users_controller.rb:18-24",
+  "capability": "identity-access/user-accounts",
+  "artifact": "specs/identity-access/user-accounts/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-033",
+  "name": "Deleting a user deletes their articles and comments",
+  "requirement": "Deleting a user deletes their articles and comments",
+  "citation": "app/models/user.rb:22-23",
+  "capability": "identity-access/user-accounts",
+  "artifact": "specs/identity-access/user-accounts/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-056",
+  "name": "User public representation limited to safe fields",
+  "requirement": "User public representation limited to safe fields",
+  "citation": "app/models/user.rb:37-39",
+  "capability": "identity-access/user-accounts",
+  "artifact": "specs/identity-access/user-accounts/spec.md",
+  "disposition": ""
+ }
+]

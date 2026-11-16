@@ -1,0 +1,38 @@
+[
+ {
+  "ruleId": "RULE-003",
+  "name": "Comment representation with author following flag",
+  "requirement": "Comment representation with author following flag",
+  "citation": "app/models/comment.rb:7-12",
+  "capability": "engagement/comments",
+  "artifact": "specs/engagement/comments/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-024",
+  "name": "Users delete only their own comments",
+  "requirement": "Users delete only their own comments",
+  "citation": "app/controllers/comments_controller.rb:18-20",
+  "capability": "engagement/comments",
+  "artifact": "specs/engagement/comments/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-027",
+  "name": "Comment creation attributed to current user",
+  "requirement": "Comment creation attributed to current user",
+  "citation": "app/controllers/comments_controller.rb:8-16",
+  "capability": "engagement/comments",
+  "artifact": "specs/engagement/comments/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-052",
+  "name": "Comment list returns all comments",
+  "requirement": "Comment list returns all comments",
+  "citation": "app/controllers/comments_controller.rb:4-6",
+  "capability": "engagement/comments",
+  "artifact": "specs/engagement/comments/spec.md",
+  "disposition": ""
+ }
+]

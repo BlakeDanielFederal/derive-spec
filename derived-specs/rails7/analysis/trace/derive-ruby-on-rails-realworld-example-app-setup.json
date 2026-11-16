@@ -1,0 +1,200 @@
+[
+ {
+  "ruleId": "RULE-009",
+  "name": "User requires username, email and password",
+  "requirement": "User requires username, email and password",
+  "citation": "app/models/user.rb:6-7",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-010",
+  "name": "Email and username unique on registration",
+  "requirement": "Email and username unique on registration",
+  "citation": "app/models/user.rb:8-8",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-011",
+  "name": "Unique email",
+  "requirement": "Unique email",
+  "citation": "db/migrate/20221220075745_create_users.rb:14-14",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-012",
+  "name": "Article must belong to an author",
+  "requirement": "Article must belong to an author",
+  "citation": "db/migrate/20230104113934_create_articles.rb:8-8",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-014",
+  "name": "Article requires title, description and body",
+  "requirement": "Article requires title, description and body",
+  "citation": "app/models/article.rb:4-4",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-015",
+  "name": "Article title unique on creation",
+  "requirement": "Article title unique on creation",
+  "citation": "app/models/article.rb:5-5",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-016",
+  "name": "Comment body required on creation",
+  "requirement": "Comment body required on creation",
+  "citation": "app/models/comment.rb:2-2",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-017",
+  "name": "Comment belongs to a user and an article",
+  "requirement": "Comment belongs to a user and an article",
+  "citation": "app/models/comment.rb:4-5",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-019",
+  "name": "Unique username",
+  "requirement": "Unique username",
+  "citation": "db/migrate/20221220075745_create_users.rb:13-13",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-020",
+  "name": "Unique tag name",
+  "requirement": "Unique tag name",
+  "citation": "db/migrate/20230105013511_create_tags.rb:9-9",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-021",
+  "name": "Comment must belong to an article and an author",
+  "requirement": "Comment must belong to an article and an author",
+  "citation": "db/migrate/20230106035813_create_comments.rb:5-6",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-022",
+  "name": "Article, tag and favourite join rows require both ids",
+  "requirement": "Article, tag and favourite join rows require both ids",
+  "citation": "db/schema.rb:26-36",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-038",
+  "name": "Follow relationship record",
+  "requirement": "Follow relationship record",
+  "citation": "db/migrate/20230103085447_create_join_table_followers.rb:3-11",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-039",
+  "name": "Article-tag association",
+  "requirement": "Article-tag association",
+  "citation": "db/migrate/20230105020019_create_join_table_articles_tags.rb:3-5",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-040",
+  "name": "Article favorites association",
+  "requirement": "Article favorites association",
+  "citation": "db/migrate/20230105054435_create_join_table_articles_users.rb:3-5",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-042",
+  "name": "Created/updated timestamps",
+  "requirement": "Created/updated timestamps",
+  "citation": "db/migrate/20221220075745_create_users.rb:10-10",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-045",
+  "name": "Seed demo users",
+  "requirement": "Seed demo users",
+  "citation": "db/seeds.rb:1-5",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-048",
+  "name": "Password stored as digest",
+  "requirement": "Password stored as digest",
+  "citation": "db/migrate/20221220075745_create_users.rb:6-6",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-085",
+  "name": "Optional profile image and bio",
+  "requirement": "Optional profile image and bio",
+  "citation": "db/migrate/20221220075745_create_users.rb:15-16",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-072",
+  "name": "Rails 7.0 framework defaults",
+  "requirement": "Rails 7.0 framework defaults",
+  "citation": "config/application.rb:12-12",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-057",
+  "name": "API-only request pipeline",
+  "requirement": "API-only request pipeline",
+  "citation": "config/application.rb:25-25",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-047",
+  "name": "Signing secret source",
+  "requirement": "Signing secret source",
+  "citation": "app/controllers/concerns/json_web_token.rb:6-6",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ }
+]

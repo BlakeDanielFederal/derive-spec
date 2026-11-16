@@ -1,0 +1,136 @@
+{
+ "change": "derive-development-and-test-environment-configuration",
+ "system": "ruby-on-rails-realworld-example-app",
+ "scenarios": [
+  {
+   "key": "RULE-004",
+   "given": "Test environment",
+   "act": "A static file is requested",
+   "expected": "Cache-Control is public, max-age=3600",
+   "edgeCases": [
+    "None."
+   ],
+   "citation": "config/environments/test.rb:20-23",
+   "anchor": "",
+   "alsoCited": [],
+   "hash": "2c5ecbc1d047924fe04f7898021e7d8e921c20faee6b9565e65a2ccb913e2dc3"
+  },
+  {
+   "key": "RULE-018",
+   "given": "Development with unapplied migrations",
+   "act": "A page is loaded",
+   "expected": "An error is raised, so the request is rejected until migrations are run",
+   "edgeCases": [
+    "None."
+   ],
+   "citation": "config/environments/development.rb:51-51",
+   "anchor": "",
+   "alsoCited": [],
+   "hash": "813adda6c9ab15cc16aafa122e1d7cd4ecb8c15f5871d6b208c892c78f5c7e7d"
+  },
+  {
+   "key": "RULE-041",
+   "given": "Development",
+   "act": "Code changes or the app boots",
+   "expected": "Code is reloaded on change and is not eager loaded at boot",
+   "edgeCases": [
+    "None."
+   ],
+   "citation": "config/environments/development.rb:9-12",
+   "anchor": "",
+   "alsoCited": [],
+   "hash": "907854ac6e03b0756c303c96e2fe51814830224193f4e37efd30c174c543decc"
+  },
+  {
+   "key": "RULE-062",
+   "given": "Test environment",
+   "act": "Requests are made in tests",
+   "expected": "Exceptions are raised rather than rendered, CSRF checks are skipped, and the null cache store is used",
+   "edgeCases": [
+    "None."
+   ],
+   "citation": "config/environments/test.rb:26-34",
+   "anchor": "",
+   "alsoCited": [],
+   "hash": "a2522e3ec6967dd7d7a8c857860b2dc64864dd8179311cad984454fe9f1a891d"
+  },
+  {
+   "key": "RULE-063",
+   "given": "Test environment",
+   "act": "A mail is sent",
+   "expected": "It is added to ActionMailer::Base.deliveries and is not sent",
+   "edgeCases": [
+    "None."
+   ],
+   "citation": "config/environments/test.rb:44-44",
+   "anchor": "",
+   "alsoCited": [],
+   "hash": "61ef5d72fe37c4a95a0494afae8940a2f88405361400ef169b88eba9b8470651"
+  },
+  {
+   "key": "RULE-073",
+   "given": "Development",
+   "act": "A request is handled",
+   "expected": "Detailed error pages and Server-Timing headers are shown",
+   "edgeCases": [
+    "None."
+   ],
+   "citation": "config/environments/development.rb:15-18",
+   "anchor": "",
+   "alsoCited": [],
+   "hash": "148853b094c2612c3cf19039d2ea4b087c3cbbeae9789ac3cbd62865b86bf894"
+  },
+  {
+   "key": "RULE-074",
+   "given": "Development",
+   "act": "tmp/caching-dev.txt exists",
+   "expected": "A memory store cache is used, and static files are served with Cache-Control public, max-age=2 days (2*86400 = 172800 s)",
+   "edgeCases": [
+    "The marker file is checked once, at boot."
+   ],
+   "citation": "config/environments/development.rb:22-31",
+   "anchor": "",
+   "alsoCited": [],
+   "hash": "9886f9bda3a485d36e7f1d4f807770dec4e7c6a69b1ccf214e74045b2e74131c"
+  },
+  {
+   "key": "RULE-075",
+   "given": "Development",
+   "act": "A mail delivery fails or a deprecation fires",
+   "expected": "No error is raised for mail, and the deprecation is logged",
+   "edgeCases": [
+    "With an empty disallowed list, the :raise setting has no effect."
+   ],
+   "citation": "config/environments/development.rb:37-48",
+   "anchor": "",
+   "alsoCited": [],
+   "hash": "a732e474ce7ff3179f64d5bd4211f4d8df4cb162bc1408175aac591f1c8b577b"
+  },
+  {
+   "key": "RULE-080",
+   "given": "Test environment",
+   "act": "ENV CI is non-blank",
+   "expected": "eager_load is true",
+   "edgeCases": [
+    "None."
+   ],
+   "citation": "config/environments/test.rb:17-17",
+   "anchor": "",
+   "alsoCited": [],
+   "hash": "d7108db3f6d9907a8d59833a63bc6762f7a57873e6e0f278ce4dbca1893dc785"
+  },
+  {
+   "key": "RULE-081",
+   "given": "Test environment",
+   "act": "A deprecation fires",
+   "expected": "It is printed to stderr and is not raised",
+   "edgeCases": [
+    "With an empty disallowed list, the :raise setting has no effect."
+   ],
+   "citation": "config/environments/test.rb:47-53",
+   "anchor": "",
+   "alsoCited": [],
+   "hash": "7d5ab987d8267c8bbe3e87075216f5cc3868c0614941d486f50bd477bcca76ea"
+  }
+ ]
+}

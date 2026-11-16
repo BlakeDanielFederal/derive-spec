@@ -1,0 +1,203 @@
+{
+ "groups": [
+  {
+   "name": "Initial setup and scaffolding",
+   "slug": "ruby-on-rails-realworld-example-app-setup",
+   "rationale": "Selected rules define the core tables (users, articles, comments, tags, join tables), their required fields, foreign keys, uniqueness constraints, and timestamps, plus the seed data, password digest storage, and the minimal framework/startup configuration (API-only, Rails defaults, signing secret) needed before any feature works.",
+   "capability": "platform/foundation",
+   "ruleIds": [
+    "RULE-009",
+    "RULE-010",
+    "RULE-011",
+    "RULE-012",
+    "RULE-014",
+    "RULE-015",
+    "RULE-016",
+    "RULE-017",
+    "RULE-019",
+    "RULE-020",
+    "RULE-021",
+    "RULE-022",
+    "RULE-038",
+    "RULE-039",
+    "RULE-040",
+    "RULE-042",
+    "RULE-045",
+    "RULE-048",
+    "RULE-085",
+    "RULE-072",
+    "RULE-057",
+    "RULE-047"
+   ],
+   "bootstrap": true
+  },
+  {
+   "name": "Authentication and token security",
+   "slug": "authentication-and-token-security",
+   "rationale": "Login, token issuance/verification, expiry and bearer-token enforcement form the API access-control capability.",
+   "capability": "identity-access/authentication",
+   "ruleIds": [
+    "RULE-006",
+    "RULE-007",
+    "RULE-046",
+    "RULE-053",
+    "RULE-054"
+   ],
+   "bootstrap": false
+  },
+  {
+   "name": "User account management",
+   "slug": "user-account-management",
+   "rationale": "Registration, self-update, deletion cascade and safe public representation define the user account lifecycle.",
+   "capability": "identity-access/user-accounts",
+   "ruleIds": [
+    "RULE-008",
+    "RULE-029",
+    "RULE-033",
+    "RULE-056"
+   ],
+   "bootstrap": false
+  },
+  {
+   "name": "Article authoring and ownership",
+   "slug": "article-authoring-and-ownership",
+   "rationale": "Creating, editing, deleting and looking up articles with author-only authorization, slugs and tag sync belong together.",
+   "capability": "content/article-authoring",
+   "ruleIds": [
+    "RULE-001",
+    "RULE-005",
+    "RULE-013",
+    "RULE-023",
+    "RULE-025",
+    "RULE-030",
+    "RULE-049",
+    "RULE-067",
+    "RULE-043",
+    "RULE-044"
+   ],
+   "bootstrap": false
+  },
+  {
+   "name": "Article discovery and presentation",
+   "slug": "article-discovery-and-presentation",
+   "rationale": "Listing, filtering, feed, tags and article representation are how readers find and view articles.",
+   "capability": "content/article-discovery",
+   "ruleIds": [
+    "RULE-002",
+    "RULE-050",
+    "RULE-051",
+    "RULE-055",
+    "RULE-069"
+   ],
+   "bootstrap": false
+  },
+  {
+   "name": "Article favorites",
+   "slug": "article-favorites",
+   "rationale": "Favoriting and unfavoriting articles across controller, model and routes is one engagement capability.",
+   "capability": "engagement/favorites",
+   "ruleIds": [
+    "RULE-026",
+    "RULE-031",
+    "RULE-032",
+    "RULE-036"
+   ],
+   "bootstrap": false
+  },
+  {
+   "name": "Comments",
+   "slug": "comments",
+   "rationale": "Comment creation, listing, deletion and representation form the commenting capability.",
+   "capability": "engagement/comments",
+   "ruleIds": [
+    "RULE-003",
+    "RULE-024",
+    "RULE-027",
+    "RULE-052"
+   ],
+   "bootstrap": false
+  },
+  {
+   "name": "Profiles and following",
+   "slug": "profiles-and-following",
+   "rationale": "Public profiles and follow/unfollow behavior across controller, model and routes are the social graph capability.",
+   "capability": "engagement/following",
+   "ruleIds": [
+    "RULE-028",
+    "RULE-034",
+    "RULE-037",
+    "RULE-068"
+   ],
+   "bootstrap": false
+  },
+  {
+   "name": "API routing surface",
+   "slug": "api-routing-surface",
+   "rationale": "Route definitions expose the public API, including duplicate unprefixed resources.",
+   "capability": "platform/api-routing",
+   "ruleIds": [
+    "RULE-065",
+    "RULE-066"
+   ],
+   "bootstrap": false
+  },
+  {
+   "name": "Production runtime configuration",
+   "slug": "production-runtime-configuration",
+   "rationale": "Production environment settings for loading, errors, logging, static files, storage and caching are operational policy.",
+   "capability": "platform/production-config",
+   "ruleIds": [
+    "RULE-035",
+    "RULE-058",
+    "RULE-059",
+    "RULE-060",
+    "RULE-061",
+    "RULE-064",
+    "RULE-076",
+    "RULE-077",
+    "RULE-078",
+    "RULE-079"
+   ],
+   "bootstrap": false
+  },
+  {
+   "name": "Development and test environment configuration",
+   "slug": "development-and-test-environment-configuration",
+   "rationale": "Development and test environment settings govern developer workflow and test behavior.",
+   "capability": "platform/dev-test-config",
+   "ruleIds": [
+    "RULE-004",
+    "RULE-018",
+    "RULE-041",
+    "RULE-062",
+    "RULE-063",
+    "RULE-073",
+    "RULE-074",
+    "RULE-075",
+    "RULE-080",
+    "RULE-081"
+   ],
+   "bootstrap": false
+  },
+  {
+   "name": "Application server and mailer defaults",
+   "slug": "application-server-and-mailer-defaults",
+   "rationale": "Puma server settings and mailer defaults are shared infrastructure defaults.",
+   "capability": "platform/server-and-mailer",
+   "ruleIds": [
+    "RULE-070",
+    "RULE-071",
+    "RULE-082",
+    "RULE-083",
+    "RULE-084"
+   ],
+   "bootstrap": false
+  }
+ ],
+ "verification": {
+  "ok": true,
+  "violations": [],
+  "attempts": 0,
+  "fallbackApplied": false
+ }
+}

@@ -1,0 +1,47 @@
+[
+ {
+  "ruleId": "RULE-070",
+  "name": "Default sender address for outgoing email",
+  "requirement": "Default sender address for outgoing email",
+  "citation": "app/mailers/application_mailer.rb:2-2",
+  "capability": "platform/server-and-mailer",
+  "artifact": "specs/platform/server-and-mailer/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-071",
+  "name": "Shared mailer layout",
+  "requirement": "Shared mailer layout",
+  "citation": "app/mailers/application_mailer.rb:3-3",
+  "capability": "platform/server-and-mailer",
+  "artifact": "specs/platform/server-and-mailer/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-082",
+  "name": "Development worker timeout",
+  "requirement": "Development worker timeout",
+  "citation": "config/puma.rb:14-14",
+  "capability": "platform/server-and-mailer",
+  "artifact": "specs/platform/server-and-mailer/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-083",
+  "name": "Listening port, environment and pidfile defaults",
+  "requirement": "Listening port, environment and pidfile defaults",
+  "citation": "config/puma.rb:18-25",
+  "capability": "platform/server-and-mailer",
+  "artifact": "specs/platform/server-and-mailer/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-084",
+  "name": "Server concurrency limits",
+  "requirement": "Server concurrency limits",
+  "citation": "config/puma.rb:7-9",
+  "capability": "platform/server-and-mailer",
+  "artifact": "specs/platform/server-and-mailer/spec.md",
+  "disposition": ""
+ }
+]

@@ -1,0 +1,135 @@
+{
+ "change": "derive-article-authoring-and-ownership",
+ "system": "ruby-on-rails-realworld-example-app",
+ "scenarios": [
+  {
+   "key": "RULE-001",
+   "given": "An article being saved (before_save callback)",
+   "act": "The save happens, on create or update",
+   "expected": "slug is set to title.parameterize (lowercased, URL-safe, hyphen-separated)",
+   "edgeCases": [
+    "Renaming an article changes its slug, so old URLs stop resolving",
+    "A title made only of symbols could parameterize to an empty slug"
+   ],
+   "citation": "app/models/article.rb:43-45",
+   "anchor": "Article#generate_slug",
+   "alsoCited": [],
+   "hash": "4ac0f819406bb76f499132b654efe081a8a3bafd7c7d3189a26b02de5d2e907d"
+  },
+  {
+   "key": "RULE-005",
+   "given": "An article found by slug",
+   "act": "Current user is not owner",
+   "expected": "401 Unauthorized",
+   "edgeCases": [
+    "tagList is passed to update un-excepted (article_params includes tagList), unlike create; tags are not synced on update"
+   ],
+   "citation": "app/controllers/articles_controller.rb:37-47",
+   "anchor": "ArticlesController.update",
+   "alsoCited": [],
+   "hash": "015b66c3fee201c1738a7f5b639f28cd9a5a29e6a1b9b2a06492031c376d1107"
+  },
+  {
+   "key": "RULE-013",
+   "given": "Slug",
+   "act": "No article matches",
+   "expected": "@article is nil, causing NoMethodError (500)",
+   "edgeCases": [],
+   "citation": "app/controllers/articles_controller.rb:71-73",
+   "anchor": "ArticlesController.set_article!",
+   "alsoCited": [],
+   "hash": "80cdf57e7ba401f7f7f790ecb3c6c2a0285174b5bb8c35cb00547b4d4c97b794"
+  },
+  {
+   "key": "RULE-023",
+   "given": "An article found by slug",
+   "act": "Current user is owner",
+   "expected": "Article is destroyed (hard delete)",
+   "edgeCases": [
+    "Dependent cleanup of comments/favorites depends on model (not in scope)"
+   ],
+   "citation": "app/controllers/articles_controller.rb:49-55",
+   "anchor": "ArticlesController.destroy",
+   "alsoCited": [],
+   "hash": "fc3afa5d650ec630d5a219715bce1a33f25dbc5b1f0270857596e0d91aeb43eb"
+  },
+  {
+   "key": "RULE-025",
+   "given": "Article params title, description, body, tagList",
+   "act": "Save succeeds",
+   "expected": "Tags are synchronized and the article is returned",
+   "edgeCases": [
+    "Missing :article key raises ParameterMissing"
+   ],
+   "citation": "app/controllers/articles_controller.rb:25-35",
+   "anchor": "ArticlesController.create",
+   "alsoCited": [],
+   "hash": "cc60f8fe0ef406d4c0e9a350c10017cf77912c5d7e0edf03cbe48a74deea1043"
+  },
+  {
+   "key": "RULE-030",
+   "given": "A list of tag names",
+   "act": "sync_tags is called",
+   "expected": "Each name is found or created as a Tag and appended to the article's tags",
+   "edgeCases": [
+    "Creates tags that don't exist yet"
+   ],
+   "citation": "app/models/article.rb:16-22",
+   "anchor": "Article#sync_tags",
+   "alsoCited": [],
+   "hash": "4cb2a4fde902f92f8b8d9605ed962f28c15501d701f9bb3ed5151ac754007344"
+  },
+  {
+   "key": "RULE-049",
+   "given": "A record with user_id",
+   "act": "Ownership is checked",
+   "expected": "True only if user_id equals current user id",
+   "edgeCases": [],
+   "citation": "app/controllers/application_controller.rb:20-22",
+   "anchor": "ApplicationController.owner?",
+   "alsoCited": [],
+   "hash": "2dd13bd73697e4a2ef317157288d149477694addb81e0d1d36ade6235fcb8a77"
+  },
+  {
+   "key": "RULE-067",
+   "given": "two articles with the same slug",
+   "act": "they are saved",
+   "expected": "the database accepts both",
+   "edgeCases": [
+    "title, slug, description and body are all nullable."
+   ],
+   "citation": "db/migrate/20230104113934_create_articles.rb:13-13",
+   "anchor": "CreateArticles.change",
+   "alsoCited": [
+    "db/schema.rb:22-22"
+   ],
+   "hash": "1bb5066e4c8ce4979c4bc92f21189acaeff660d9b4254ce1eb3d3a675a9feaf6"
+  },
+  {
+   "key": "RULE-043",
+   "given": "the full schema",
+   "act": "it is inspected",
+   "expected": "there is no published, draft or soft-delete field, so deletion is a hard delete",
+   "edgeCases": [
+    "Foreign keys prevent deleting parents that still have children."
+   ],
+   "citation": "db/schema.rb:13-77",
+   "anchor": "",
+   "alsoCited": [],
+   "hash": "881c3df7e3246fe2c68c8d6d43093c28698672f0ec89e298b329e22e90f1c44a"
+  },
+  {
+   "key": "RULE-044",
+   "given": "a record is created or updated",
+   "act": "it is saved",
+   "expected": "created_at and updated_at must be present",
+   "edgeCases": [
+    "Followers and the join tables have no timestamps."
+   ],
+   "citation": "db/schema.rb:20-69",
+   "anchor": "create_table articles / comments / tags / users",
+   "alsoCited": [],
+   "hash": "39931c16592a17e9af36ca7f903e085aaccd12a01f1f29c93c920f1089c1d443"
+  }
+ ]
+}

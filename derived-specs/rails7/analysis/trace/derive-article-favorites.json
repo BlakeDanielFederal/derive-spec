@@ -1,0 +1,38 @@
+[
+ {
+  "ruleId": "RULE-026",
+  "name": "Favorite / unfavorite article",
+  "requirement": "Favorite / unfavorite article",
+  "citation": "app/controllers/articles_controller.rb:57-67",
+  "capability": "engagement/favorites",
+  "artifact": "specs/engagement/favorites/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-031",
+  "name": "Favorite an article (idempotent)",
+  "requirement": "Favorite an article (idempotent)",
+  "citation": "app/models/article.rb:24-26",
+  "capability": "engagement/favorites",
+  "artifact": "specs/engagement/favorites/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-032",
+  "name": "Unfavorite an article",
+  "requirement": "Unfavorite an article",
+  "citation": "app/models/article.rb:28-30",
+  "capability": "engagement/favorites",
+  "artifact": "specs/engagement/favorites/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-036",
+  "name": "Article favorite/unfavorite toggling",
+  "requirement": "Article favorite/unfavorite toggling",
+  "citation": "config/routes.rb:11-12",
+  "capability": "engagement/favorites",
+  "artifact": "specs/engagement/favorites/spec.md",
+  "disposition": ""
+ }
+]
