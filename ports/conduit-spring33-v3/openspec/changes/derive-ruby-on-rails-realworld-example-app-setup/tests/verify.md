@@ -72,3 +72,18 @@ Choices made to keep the contract, or where the tasks were bent:
 Task 17.1 stays unticked. The harness cannot report "no status-code differences" until the later changes add the endpoints the acts call.
 
 DECISION: FAIL
+
+## Re-run after derive-authentication-and-session-tokens and derive-user-accounts-and-profiles
+
+`scripts/parity.sh openspec/changes/derive-ruby-on-rails-realworld-example-app-setup` ran against the port on :8083 (default profile, secret from the environment). Its worst exit was 1.
+
+| Key | Verdict | Now blocked by |
+|---|---|---|
+| RULE-006, RULE-014, RULE-029 | meets | none (registration and login now exist) |
+| RULE-002, RULE-009, RULE-010, RULE-015 | failed | `POST/PUT /api/articles` gives 404 (derive-article-publishing-and-access-control) |
+| RULE-012, RULE-017 | failed | the article endpoints, then `GET /api/tags` (derive-tags) |
+| RULE-023 | failed | article create, then favorite (derive-article-favorites) |
+| RULE-024 | failed | `POST/DELETE /api/profiles/:username/follow` (derive-follow-relationships-and-profiles) |
+| RULE-025 | failed | article create, then comments (derive-article-comments) |
+
+Login now succeeds in every act. Each remaining failure is the first request to an endpoint that a later change owns.

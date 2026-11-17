@@ -18,4 +18,9 @@ class FollowRepositoryAdapter implements FollowRepository {
   public Follow save(Follow follow) {
     return jpa.save(follow);
   }
+
+  @Override
+  public void deleteAllInvolving(Long userId) {
+    jpa.deleteByFollowerIdOrFollowingId(userId, userId);
+  }
 }

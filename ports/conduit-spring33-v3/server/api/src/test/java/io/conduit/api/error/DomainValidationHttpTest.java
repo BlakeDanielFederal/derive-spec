@@ -17,7 +17,6 @@ import io.conduit.core.service.UserService;
 import io.conduit.core.testing.InMemoryArticleRepository;
 import io.conduit.core.testing.InMemoryTagRepository;
 import io.conduit.core.testing.InMemoryUserRepository;
-import io.conduit.core.testing.PlainTextPasswordEncoder;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,16 +47,6 @@ class DomainValidationHttpTest {
 
   @TestConfiguration
   static class Services {
-    @Bean
-    InMemoryUserRepository userRepository() {
-      return new InMemoryUserRepository();
-    }
-
-    @Bean
-    UserService userService(InMemoryUserRepository users) {
-      return new UserService(users, new PlainTextPasswordEncoder());
-    }
-
     @Bean
     InMemoryArticleRepository articleRepository() {
       return new InMemoryArticleRepository();

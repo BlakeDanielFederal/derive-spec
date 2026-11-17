@@ -48,6 +48,17 @@ public class InMemoryUserRepository implements UserRepository {
     return findByUsername(username).isPresent();
   }
 
+  @Override
+  public void delete(User user) {
+    rows.remove(user);
+  }
+
+  /** Forgets every user and restarts the id sequence (a shared Spring test context reuses it). */
+  public void clear() {
+    rows.clear();
+    sequence.set(0);
+  }
+
   public List<User> all() {
     return List.copyOf(rows);
   }

@@ -1,8 +1,10 @@
 package io.conduit.persistence.adapter;
 
 import io.conduit.core.model.Article;
+import io.conduit.core.model.User;
 import io.conduit.core.repository.ArticleRepository;
 import io.conduit.persistence.jpa.ArticleJpaRepository;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Repository;
 
@@ -28,5 +30,20 @@ class ArticleRepositoryAdapter implements ArticleRepository {
   @Override
   public boolean existsByTitle(String title) {
     return jpa.existsByTitle(title);
+  }
+
+  @Override
+  public List<Article> findAllByAuthor(User author) {
+    return jpa.findByAuthor(author);
+  }
+
+  @Override
+  public List<Article> findAllFavoritedBy(User user) {
+    return jpa.findByFavoritedBy(user);
+  }
+
+  @Override
+  public void delete(Article article) {
+    jpa.delete(article);
   }
 }

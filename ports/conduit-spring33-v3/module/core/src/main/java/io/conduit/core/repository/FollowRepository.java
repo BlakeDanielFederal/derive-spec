@@ -6,4 +6,7 @@ import io.conduit.core.model.Follow;
 public interface FollowRepository {
 
   Follow save(Follow follow);
+
+  /** Deletes every follow record in which this user follows or is followed. */
+  void deleteAllInvolving(Long userId);
 }

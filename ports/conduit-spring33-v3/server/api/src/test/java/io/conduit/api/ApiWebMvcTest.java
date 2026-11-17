@@ -1,5 +1,6 @@
 package io.conduit.api;
 
+import io.conduit.api.security.JwtConfiguration;
 import io.conduit.api.security.SecurityConfiguration;
 import java.lang.annotation.Documented;
 import java.lang.annotation.ElementType;
@@ -11,13 +12,16 @@ import org.springframework.context.annotation.Import;
 import org.springframework.core.annotation.AliasFor;
 import org.springframework.test.context.ActiveProfiles;
 
-/** A @WebMvcTest slice with the application's own security filter chain and test profile. */
+/**
+ * A @WebMvcTest slice with the application's own security filter chain, the JWT encoder and
+ * decoder, the in-memory user service ({@link WebTestUsers}) and the test profile.
+ */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
 @Documented
 @WebMvcTest
 @ActiveProfiles("test")
-@Import(SecurityConfiguration.class)
+@Import({SecurityConfiguration.class, JwtConfiguration.class, WebTestUsers.class})
 public @interface ApiWebMvcTest {
 
   @AliasFor(annotation = WebMvcTest.class, attribute = "controllers")

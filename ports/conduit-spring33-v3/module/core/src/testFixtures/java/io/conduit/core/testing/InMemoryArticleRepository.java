@@ -1,6 +1,7 @@
 package io.conduit.core.testing;
 
 import io.conduit.core.model.Article;
+import io.conduit.core.model.User;
 import io.conduit.core.repository.ArticleRepository;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,6 +34,21 @@ public class InMemoryArticleRepository implements ArticleRepository {
   @Override
   public boolean existsByTitle(String title) {
     return rows.stream().anyMatch(a -> Objects.equals(a.getTitle(), title));
+  }
+
+  @Override
+  public List<Article> findAllByAuthor(User author) {
+    return rows.stream().filter(a -> a.getAuthor().equals(author)).toList();
+  }
+
+  @Override
+  public List<Article> findAllFavoritedBy(User user) {
+    return rows.stream().filter(a -> a.getFavoritedBy().contains(user)).toList();
+  }
+
+  @Override
+  public void delete(Article article) {
+    rows.remove(article);
   }
 
   public List<Article> all() {

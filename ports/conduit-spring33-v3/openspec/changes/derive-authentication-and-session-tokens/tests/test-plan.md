@@ -6,17 +6,17 @@
 
 | Key | Requirement | Scenario | Test file | Test name | State | Proof |
 |---|---|---|---|---|---|---|
-| RULE-001 | Session token lifetime and signing (RULE-001) | Token issued at login |  |  | red |  |
-| RULE-001 | Session token lifetime and signing (RULE-001) | Expired token presented |  |  | red |  |
-| RULE-004 | Bearer token required on protected endpoints (RULE-004) | Valid token |  |  | red |  |
-| RULE-004 | Bearer token required on protected endpoints (RULE-004) | Missing token |  |  | red |  |
-| RULE-004 | Bearer token required on protected endpoints (RULE-004) | Malformed or badly signed token |  |  | red |  |
-| RULE-004 | Bearer token required on protected endpoints (RULE-004) | Expired token |  |  | red |  |
-| RULE-004 | Bearer token required on protected endpoints (RULE-004) | User no longer exists |  |  | red |  |
-| RULE-005 | Login with email and password (RULE-005) | Successful login |  |  | red |  |
-| RULE-005 | Login with email and password (RULE-005) | Wrong password |  |  | red |  |
-| RULE-005 | Login with email and password (RULE-005) | Unknown email |  |  | red |  |
-| RULE-005 | Login with email and password (RULE-005) | Email differing in case |  |  | red |  |
-| RULE-041 | API route surface (RULE-041) | Matching route |  |  | red |  |
-| RULE-041 | API route surface (RULE-041) | User update not routable |  |  | red |  |
-| RULE-041 | API route surface (RULE-041) | Comment edit not routable |  |  | red |  |
+| RULE-001 | Session token lifetime and signing (RULE-001) | Token issued at login | server/api/src/test/java/io/conduit/api/security/TokenServiceTest.java | tokenIssuedAtLogin_carriesUserIdAndExpiry48HoursLater_signedHs256; expiryIsEpochSecondsExactly48HoursAfterIssuance | green | `./gradlew :server:api:test --tests 'io.conduit.api.security.TokenServiceTest' --rerun` |
+| RULE-001 | Session token lifetime and signing (RULE-001) | Expired token presented | server/api/src/test/java/io/conduit/api/security/TokenServiceTest.java | expiredTokenPresented_isRejectedAsInvalid; tokenSignedWithAnotherSecret_isRejected | green | `./gradlew :server:api:test --tests 'io.conduit.api.security.TokenServiceTest' --rerun` |
+| RULE-004 | Bearer token required on protected endpoints (RULE-004) | Valid token | server/api/src/test/java/io/conduit/api/security/BearerTokenAuthenticationTest.java | validToken_anySchemePrefix_proceedsAsThatUser | green | `./gradlew :server:api:test --tests 'io.conduit.api.security.BearerTokenAuthenticationTest' --rerun` |
+| RULE-004 | Bearer token required on protected endpoints (RULE-004) | Missing token | server/api/src/test/java/io/conduit/api/security/BearerTokenAuthenticationTest.java | missingAuthorizationHeader_is401NotAServerError | green | `./gradlew :server:api:test --tests 'io.conduit.api.security.BearerTokenAuthenticationTest' --rerun` |
+| RULE-004 | Bearer token required on protected endpoints (RULE-004) | Malformed or badly signed token | server/api/src/test/java/io/conduit/api/security/BearerTokenAuthenticationTest.java | emptyOrMalformedToken_is401; badlySignedToken_is401; tokenWithoutUserId_is401 | green | `./gradlew :server:api:test --tests 'io.conduit.api.security.BearerTokenAuthenticationTest' --rerun` |
+| RULE-004 | Bearer token required on protected endpoints (RULE-004) | Expired token | server/api/src/test/java/io/conduit/api/security/BearerTokenAuthenticationTest.java | expiredToken_is401 | green | `./gradlew :server:api:test --tests 'io.conduit.api.security.BearerTokenAuthenticationTest' --rerun` |
+| RULE-004 | Bearer token required on protected endpoints (RULE-004) | User no longer exists | server/api/src/test/java/io/conduit/api/security/BearerTokenAuthenticationTest.java | userNoLongerExists_is401 | green | `./gradlew :server:api:test --tests 'io.conduit.api.security.BearerTokenAuthenticationTest' --rerun` |
+| RULE-005 | Login with email and password (RULE-005) | Successful login | server/api/src/test/java/io/conduit/api/controller/AuthenticationControllerTest.java | successfulLogin_is200WithUserFieldsAndAToken_unwrapped; loginNeedsNoToken_andTheIssuedTokenAuthenticates | green | `./gradlew :server:api:test --tests 'io.conduit.api.controller.AuthenticationControllerTest' --rerun` |
+| RULE-005 | Login with email and password (RULE-005) | Wrong password | server/api/src/test/java/io/conduit/api/controller/AuthenticationControllerTest.java | anyFailure_isTheSame401 [wrong password]; UserLoginTest.anyMismatch_isTheSameInvalidCredentialsFailure | green | `./gradlew :server:api:test --tests 'io.conduit.api.controller.AuthenticationControllerTest' --rerun` |
+| RULE-005 | Login with email and password (RULE-005) | Unknown email | server/api/src/test/java/io/conduit/api/controller/AuthenticationControllerTest.java | anyFailure_isTheSame401 [unknown email] | green | `./gradlew :server:api:test --tests 'io.conduit.api.controller.AuthenticationControllerTest' --rerun` |
+| RULE-005 | Login with email and password (RULE-005) | Email differing in case | server/api/src/test/java/io/conduit/api/controller/AuthenticationControllerTest.java | anyFailure_isTheSame401 [email differing in case] | green | `./gradlew :server:api:test --tests 'io.conduit.api.controller.AuthenticationControllerTest' --rerun` |
+| RULE-041 | API route surface (RULE-041) | Matching route | server/api/src/test/java/io/conduit/api/controller/RouteSurfaceTest.java | matchingRoutes_areDispatched; loginOnlyAcceptsPost | green | `./gradlew :server:api:test --tests 'io.conduit.api.controller.RouteSurfaceTest' --rerun` |
+| RULE-041 | API route surface (RULE-041) | User update not routable | server/api/src/test/java/io/conduit/api/controller/RouteSurfaceTest.java | userUpdateOrDeleteById_isNotRoutable; userShow_isNotServed | green | `./gradlew :server:api:test --tests 'io.conduit.api.controller.RouteSurfaceTest' --rerun` |
+| RULE-041 | API route surface (RULE-041) | Comment edit not routable | server/api/src/test/java/io/conduit/api/controller/RouteSurfaceTest.java | commentEdit_isNotRoutable | green | `./gradlew :server:api:test --tests 'io.conduit.api.controller.RouteSurfaceTest' --rerun` |

@@ -30,8 +30,34 @@ public class User extends BaseEntity {
   protected User() {}
 
   public User(String username, String email, String passwordDigest) {
+    this(username, email, passwordDigest, null, null);
+  }
+
+  public User(String username, String email, String passwordDigest, String image, String bio) {
     this.username = username;
     this.email = email;
+    this.passwordDigest = passwordDigest;
+    this.image = image;
+    this.bio = bio;
+  }
+
+  public void changeUsername(String username) {
+    this.username = username;
+  }
+
+  public void changeEmail(String email) {
+    this.email = email;
+  }
+
+  public void changeImage(String image) {
+    this.image = image;
+  }
+
+  public void changeBio(String bio) {
+    this.bio = bio;
+  }
+
+  public void changePasswordDigest(String passwordDigest) {
     this.passwordDigest = passwordDigest;
   }
 

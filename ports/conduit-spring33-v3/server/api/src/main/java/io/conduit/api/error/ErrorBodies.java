@@ -18,6 +18,13 @@ public final class ErrorBodies {
     return Map.of("errors", "Unauthorized");
   }
 
+  /**
+   * Legacy failed-login body: {@code {"error":"Unauthorized"}} (singular key, unlike the guard).
+   */
+  public static Map<String, Object> loginFailed() {
+    return Map.of("error", "Unauthorized");
+  }
+
   public static String unauthorizedJson() {
     return "{\"errors\":\"Unauthorized\"}";
   }

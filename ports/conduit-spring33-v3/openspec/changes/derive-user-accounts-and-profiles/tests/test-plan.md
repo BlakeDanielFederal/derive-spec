@@ -6,13 +6,13 @@
 
 | Key | Requirement | Scenario | Test file | Test name | State | Proof |
 |---|---|---|---|---|---|---|
-| RULE-038 | Unauthenticated sign-up (RULE-038) | Successful sign-up |  |  | red |  |
-| RULE-038 | Unauthenticated sign-up (RULE-038) | Validation failure |  |  | red |  |
-| RULE-038 | Unauthenticated sign-up (RULE-038) | Missing user payload |  |  | red |  |
-| RULE-043 | Current user view (RULE-043) | Valid token |  |  | red |  |
-| RULE-016 | Update own profile (RULE-016) | Successful update |  |  | red |  |
-| RULE-016 | Update own profile (RULE-016) | Validation failure on update |  |  | red |  |
-| RULE-016 | Update own profile (RULE-016) | Only the current user is updated |  |  | red |  |
-| RULE-039 | Public user serialization (RULE-039) | User serialized to JSON |  |  | red |  |
-| RULE-020 | Cascade deletion of user content (RULE-020) | User destroyed |  |  | red |  |
-| RULE-020 | Cascade deletion of user content (RULE-020) | Follower relationships removed |  |  | red |  |
+| RULE-038 | Unauthenticated sign-up (RULE-038) | Successful sign-up | server/api/src/test/java/io/conduit/api/controller/UsersControllerTest.java | successfulSignUp_is201WithPublicFieldsAndALocation_andNoToken | green | `./gradlew :server:api:test --tests 'io.conduit.api.controller.UsersControllerTest' --rerun` |
+| RULE-038 | Unauthenticated sign-up (RULE-038) | Validation failure | server/api/src/test/java/io/conduit/api/controller/UsersControllerTest.java | validationFailure_is422WithTheErrorsEnvelope | green | `./gradlew :server:api:test --tests 'io.conduit.api.controller.UsersControllerTest' --rerun` |
+| RULE-038 | Unauthenticated sign-up (RULE-038) | Missing user payload | server/api/src/test/java/io/conduit/api/controller/UsersControllerTest.java | missingUserPayload_is400; noBody_is400 | green | `./gradlew :server:api:test --tests 'io.conduit.api.controller.UsersControllerTest' --rerun` |
+| RULE-043 | Current user view (RULE-043) | Valid token | server/api/src/test/java/io/conduit/api/controller/CurrentUserControllerTest.java | currentUser_withValidToken_returnsOnlyTheCallersPublicFields | green | `./gradlew :server:api:test --tests 'io.conduit.api.controller.CurrentUserControllerTest' --rerun` |
+| RULE-016 | Update own profile (RULE-016) | Successful update | server/api/src/test/java/io/conduit/api/controller/CurrentUserControllerTest.java | successfulUpdate_is200WithTheUpdatedUser; nullImageAndBio_clearThem | green | `./gradlew :server:api:test --tests 'io.conduit.api.controller.CurrentUserControllerTest' --rerun` |
+| RULE-016 | Update own profile (RULE-016) | Validation failure on update | server/api/src/test/java/io/conduit/api/controller/CurrentUserControllerTest.java | updateWithoutPassword_is422WithUnwrappedErrors; validationFailureOnUpdate_is422WithTheFieldErrors | green | `./gradlew :server:api:test --tests 'io.conduit.api.controller.CurrentUserControllerTest' --rerun` |
+| RULE-016 | Update own profile (RULE-016) | Only the current user is updated | server/api/src/test/java/io/conduit/api/controller/CurrentUserControllerTest.java | onlyTheCurrentUserIsUpdated_anIdInTheBodyIsIgnored | green | `./gradlew :server:api:test --tests 'io.conduit.api.controller.CurrentUserControllerTest' --rerun` |
+| RULE-039 | Public user serialization (RULE-039) | User serialized to JSON | server/api/src/test/java/io/conduit/api/controller/UsersControllerTest.java | userSerializedToJson_hasOnlyThePublicFields_includingNulls | green | `./gradlew :server:api:test --tests 'io.conduit.api.controller.UsersControllerTest' --rerun` |
+| RULE-020 | Cascade deletion of user content (RULE-020) | User destroyed | module/persistence/src/test/java/io/conduit/persistence/UserRemovalTest.java | userDestroyed_articlesAndCommentsDestroyed | green | `./gradlew :module:persistence:test --tests 'io.conduit.persistence.UserRemovalTest' --rerun` |
+| RULE-020 | Cascade deletion of user content (RULE-020) | Follower relationships removed | module/persistence/src/test/java/io/conduit/persistence/UserRemovalTest.java | userDestroyed_followerRowsRemoved | green | `./gradlew :module:persistence:test --tests 'io.conduit.persistence.UserRemovalTest' --rerun` |

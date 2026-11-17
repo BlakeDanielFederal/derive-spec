@@ -1,6 +1,7 @@
 package io.conduit.persistence.adapter;
 
 import io.conduit.core.model.Comment;
+import io.conduit.core.model.User;
 import io.conduit.core.repository.CommentRepository;
 import io.conduit.persistence.jpa.CommentJpaRepository;
 import java.util.Optional;
@@ -23,5 +24,15 @@ class CommentRepositoryAdapter implements CommentRepository {
   @Override
   public Optional<Comment> findById(Long id) {
     return jpa.findById(id);
+  }
+
+  @Override
+  public void deleteAllByAuthor(User author) {
+    jpa.deleteByAuthor(author);
+  }
+
+  @Override
+  public void deleteAllOnArticlesBy(User author) {
+    jpa.deleteByArticleAuthor(author);
   }
 }

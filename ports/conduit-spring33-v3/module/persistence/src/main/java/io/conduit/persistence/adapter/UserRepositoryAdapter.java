@@ -44,4 +44,9 @@ class UserRepositoryAdapter implements UserRepository {
   public boolean existsByUsername(String username) {
     return jpa.existsByUsername(username);
   }
+
+  @Override
+  public void delete(User user) {
+    jpa.delete(user);
+  }
 }

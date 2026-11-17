@@ -1,6 +1,7 @@
 package io.conduit.api.security;
 
 import io.conduit.api.config.ConduitProperties;
+import io.conduit.core.service.UserService;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -9,6 +10,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -19,10 +21,11 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
  * The single security filter chain: stateless, no CSRF / form login / HTTP basic, CORS from
  * configuration, deny by default.
  *
- * <p>The changes that add routes legacy leaves open (registration, login, profile show, tags) list
- * them with {@code permitAll()} ahead of the final {@code anyRequest().authenticated()}.
- * Bearer-token authentication (the oauth2 resource server with HS256) is added by the
- * authentication change.
+ * <p>Requests authenticate with an HS256 bearer token through the OAuth2 resource server
+ * (RULE-004): {@link LegacyBearerTokenResolver} reads the legacy header forms, {@link
+ * TokenUserConverter} loads the token's user as the principal, and {@link
+ * LegacyAuthenticationEntryPoint} writes the legacy 401 (or 404 for an unknown route). The routes
+ * legacy leaves open are {@link PublicEndpoints}.
  */
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(ConduitProperties.class)
@@ -30,7 +33,11 @@ public class SecurityConfiguration {
 
   @Bean
   SecurityFilterChain securityFilterChain(
-      HttpSecurity http, LegacyAuthenticationEntryPoint entryPoint) throws Exception {
+      HttpSecurity http,
+      LegacyAuthenticationEntryPoint entryPoint,
+      JwtDecoder jwtDecoder,
+      UserService users)
+      throws Exception {
     http.csrf(AbstractHttpConfigurer::disable)
         .formLogin(AbstractHttpConfigurer::disable)
         .httpBasic(AbstractHttpConfigurer::disable)
@@ -38,8 +45,23 @@ public class SecurityConfiguration {
         .requestCache(AbstractHttpConfigurer::disable)
         .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .cors(cors -> {})
-        .authorizeHttpRequests(auth -> auth.requestMatchers("/error").permitAll())
-        .authorizeHttpRequests(auth -> auth.anyRequest().authenticated())
+        .authorizeHttpRequests(
+            auth ->
+                auth.requestMatchers("/error")
+                    .permitAll()
+                    .requestMatchers(PublicEndpoints.matcher())
+                    .permitAll()
+                    .anyRequest()
+                    .authenticated())
+        .oauth2ResourceServer(
+            oauth2 ->
+                oauth2
+                    .bearerTokenResolver(new LegacyBearerTokenResolver(PublicEndpoints.matcher()))
+                    .authenticationEntryPoint(entryPoint)
+                    .jwt(
+                        jwt ->
+                            jwt.decoder(jwtDecoder)
+                                .jwtAuthenticationConverter(new TokenUserConverter(users))))
         .exceptionHandling(e -> e.authenticationEntryPoint(entryPoint));
     return http.build();
   }

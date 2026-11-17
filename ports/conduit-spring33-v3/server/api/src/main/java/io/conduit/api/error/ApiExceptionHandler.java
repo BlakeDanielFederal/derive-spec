@@ -1,5 +1,6 @@
 package io.conduit.api.error;
 
+import io.conduit.core.error.InvalidCredentialsException;
 import io.conduit.core.error.ValidationException;
 import java.util.List;
 import java.util.Map;
@@ -17,7 +18,10 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
  * The single mapping from exceptions to the legacy status codes and JSON shapes.
  *
  * <ul>
- *   <li>domain validation failure: 422 with a field to messages map;
+ *   <li>domain validation failure: 422 with a field to messages map (registration wraps it in
+ *       {@code errors}, see {@code UsersController});
+ *   <li>failed login: 401 {@code {"error":"Unauthorized"}};
+ *   <li>a request body without the required envelope ({@code @Valid} failure): 400;
  *   <li>unknown route or unknown method on a known route: 404 (legacy's router answers both);
  *   <li>unreadable request body: 400;
  *   <li>any other framework error keeps its own status;
@@ -34,6 +38,11 @@ public class ApiExceptionHandler {
   @ExceptionHandler(ValidationException.class)
   ResponseEntity<Map<String, List<String>>> validation(ValidationException e) {
     return ResponseEntity.unprocessableEntity().body(e.errors());
+  }
+
+  @ExceptionHandler(InvalidCredentialsException.class)
+  ResponseEntity<Map<String, Object>> loginFailed(InvalidCredentialsException e) {
+    return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ErrorBodies.loginFailed());
   }
 
   @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
