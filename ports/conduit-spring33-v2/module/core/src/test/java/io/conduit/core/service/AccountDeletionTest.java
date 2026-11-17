@@ -4,7 +4,6 @@ import static io.conduit.core.service.UserValidationTest.FAKE_ENCODER;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.conduit.core.model.User;
-import io.conduit.core.repository.CommentRepository;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -21,7 +20,8 @@ class AccountDeletionTest {
     List<String> calls = new ArrayList<>();
     InMemoryArticleRepository articles = new InMemoryArticleRepository();
     articles.onDeleteAllByAuthor = id -> calls.add("articles of " + id);
-    CommentRepository comments = id -> calls.add("comments of " + id);
+    InMemoryCommentRepository comments = new InMemoryCommentRepository();
+    comments.onDeleteAllByAuthor = id -> calls.add("comments of " + id);
     long id = alice.getId();
 
     new AccountDeletionService(users, articles, comments).delete(id);
@@ -36,7 +36,9 @@ class AccountDeletionTest {
     List<String> calls = new ArrayList<>();
     InMemoryArticleRepository articles = new InMemoryArticleRepository();
     articles.onDeleteAllByAuthor = id -> calls.add("a");
-    new AccountDeletionService(users, articles, id -> calls.add("c")).delete(42L);
+    InMemoryCommentRepository comments = new InMemoryCommentRepository();
+    comments.onDeleteAllByAuthor = id -> calls.add("c");
+    new AccountDeletionService(users, articles, comments).delete(42L);
     assertThat(calls).isEmpty();
   }
 }

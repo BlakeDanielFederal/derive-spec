@@ -42,3 +42,7 @@
 - A shared slug resolves to the lowest id (`findFirstBySlugOrderByIdAsc`), legacy's observable choice.
 - An explicit `null` field in an update leaves the field unchanged (records cannot tell absent from null); legacy would fail with 422.
 - Timestamps render as UTC ISO-8601 with milliseconds (`@JsonFormat`), the legacy format.
+
+## Parity re-run after derive-article-discovery, -favorites and -comments (2026-11-17)
+
+`scripts/parity.sh` was re-run on this change with the list, feed, favorite and comment routes in place. RULE-056: `same` (the act's closing `GET /api/articles?author=` now lists both same-slug articles as legacy does). Every other key is unchanged: `same`, RULE-057 `meets`. PATCH /api/articles/:slug is now routed to update as well (legacy's resources route accepts it; it answered 404 before).

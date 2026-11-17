@@ -47,7 +47,7 @@
 
 - [x] 8.1 Write schema-level tests for the RULE-039 rows: deleting a user or article at the database level while dependent articles or comments exist is blocked by the foreign keys; join rows in articles_tags, articles_users and followers remain after deletion; there is no status or deleted_at column on users or articles. Run them and verify they fail (red).
 - [x] 8.2 Implement the schema with foreign keys on articles and comments, with no cascade. Leave the join tables unconstrained and add no soft-delete columns (D7). Verify the schema tests pass.
-- [ ] 8.3 Re-run the RULE-039 tests, record each row `green` with the exact command that passed, and run `python .derive-spec/parity/harness.py openspec/changes/derive-user-accounts`. Verify the tests and the harness both pass.
+- [x] 8.3 Re-run the RULE-039 tests, record each row `green` with the exact command that passed, and run `python .derive-spec/parity/harness.py openspec/changes/derive-user-accounts`. Verify the tests and the harness both pass.
 
 ## 9. Integration check
 

@@ -8,7 +8,9 @@ import io.conduit.core.model.Article;
 import io.conduit.core.model.Owned;
 import io.conduit.core.model.Tag;
 import io.conduit.core.model.User;
+import io.conduit.core.repository.ArticleFilter;
 import io.conduit.core.repository.ArticleRepository;
+import io.conduit.core.repository.OffsetLimit;
 import io.conduit.core.repository.TagRepository;
 import jakarta.transaction.Transactional;
 import java.util.ArrayList;
@@ -19,10 +21,12 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Article authoring (RULE-001, 004, 012, 013, 014, 019, 021, 028, 057). Articles are found by slug;
- * title, description and body are required on every save; the title is unique on create only; the
- * slug is re-derived from the title on every save; tags are found or created by name and attached
- * after the article is saved; only the author may update or delete.
+ * Article authoring (RULE-001, 004, 012, 013, 014, 019, 021, 028, 057), discovery (RULE-044, 045,
+ * 058) and favorites (RULE-022, 029, 030). Articles are found by slug; title, description and body
+ * are required on every save; the title is unique on create only; the slug is re-derived from the
+ * title on every save; tags are found or created by name and attached after the article is saved;
+ * only the author may update or delete. Lists render without a viewer, as legacy does, so their
+ * {@code favorited} is always false.
  */
 public class ArticleService {
 
@@ -92,6 +96,48 @@ public class ArticleService {
     article.setDescription(description);
     article.setBody(body);
     return details(articles.save(article), current);
+  }
+
+  /**
+   * The article list (RULE-045): newest first, narrowed by the filters that are given; offset and
+   * limit page the list only when both are given (one alone is ignored), and there is no default
+   * limit.
+   */
+  @Transactional
+  public List<ArticleDetails> list(ArticleFilter filter, Integer offset, Integer limit) {
+    OffsetLimit page = offset != null && limit != null ? new OffsetLimit(offset, limit) : null;
+    if (page != null && page.limit() == 0) {
+      return List.of();
+    }
+    return details(articles.findAll(filter, page), null);
+  }
+
+  /**
+   * The feed (RULE-044), unpaged and newest first: the articles whose author follows {@code
+   * current}. That is the legacy direction (its {@code followers} association), kept as the
+   * contract while the question is open (design.md D5).
+   */
+  @Transactional
+  public List<ArticleDetails> feed(User current) {
+    return details(articles.findByAuthorFollowing(current.getId()), null);
+  }
+
+  /** Favorites the article (RULE-022, idempotent per RULE-029) and shows it to {@code user}. */
+  @Transactional
+  public ArticleDetails favorite(String slug, User user) {
+    Article article = find(slug);
+    if (articles.favoritedBy(user.getId(), List.of(article.getId())).isEmpty()) {
+      articles.addFavorite(article, user);
+    }
+    return details(article, user);
+  }
+
+  /** Removes the user's favorite, if any (RULE-030), and shows the article to {@code user}. */
+  @Transactional
+  public ArticleDetails unfavorite(String slug, User user) {
+    Article article = find(slug);
+    articles.removeFavorite(article, user);
+    return details(article, user);
   }
 
   /** Deletes an article its author owns (RULE-019). */

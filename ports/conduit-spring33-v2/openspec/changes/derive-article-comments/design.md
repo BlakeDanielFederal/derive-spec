@@ -80,3 +80,9 @@ The serialized comment leaves out `id` and `user_id` and adds a `following` flag
 - **RULE-031 (Medium confidence):** Required ownership relies on the Rails `belongs_to` default. SME question: is `belongs_to_required_by_default` enabled in this app's configuration?
 - **RULE-046 (High confidence, suspected defect):** Listing is not scoped to the article, so comments leak across articles. Should the rebuild scope listing to the requested article?
 - **RULE-015 (High confidence, edge case):** An update may blank the body. Is this intended, or should the body be required on every save?
+
+## Recorded decisions (implementation)
+
+The tasks build the legacy behavior; the Open Questions stay open. Observed and kept: the index returns every comment in the system, oldest first, with `following` false (rendered without a viewer); create reads only the top-level `body` (a `{"comment": {...}}` envelope is ignored, so it answers 422), answers 201 with the bare comment and a Location of `/comments/<id>`; delete looks the comment up among the current user's comments only, whatever the slug (another user's comment, or a non-numeric id, answers 404 and keeps the row; success answers 204); an unknown article answers 404 on all three routes; every route needs a token (401 first).
+
+- **RULE-031 enforcement in the target:** the `comments.user_id` and `comments.article_id` columns are NOT NULL with foreign keys (Flyway V1, mirroring db/schema.rb), and the `Comment` entity maps both with `optional = false`. Over HTTP the author is always the current user and the article the slug's, so a missing one never reaches storage. `CommentRequiresTest` fails if either constraint is removed.

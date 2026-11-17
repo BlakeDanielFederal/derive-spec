@@ -48,7 +48,7 @@ Every group follows the same order. First write the tests from tests/test-plan.m
 
 - [x] 7.1 Write tests for the RULE-049 rows: a tag list request without an Authorization header returns all tag names; login, user registration and profile show requests without an Authorization header are not rejected for lack of authentication. Add a test that an unlisted endpoint without a token still gives 401. Run them and verify they fail (red).
 - [x] 7.2 Implement the exemptions for login, registration, profile show and tag listing, with tag listing returning all tag names. Verify with the 7.1 tests, which now pass, including the unlisted-endpoint check.
-- [ ] 7.3 Record the RULE-049 rows `green` with the exact passing command, then run the parity harness for this change. Verify there is no RULE-049 mismatch.
+- [x] 7.3 Record the RULE-049 rows `green` with the exact passing command, then run the parity harness for this change. Verify there is no RULE-049 mismatch.
 
 ## Workflow follow-up
 

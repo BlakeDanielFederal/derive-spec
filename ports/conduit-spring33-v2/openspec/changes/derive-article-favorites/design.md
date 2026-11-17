@@ -55,3 +55,11 @@ Constraints: authentication mechanics and slug lookup are specified elsewhere. T
 - **Suspected defect (RULE-022, Medium confidence):** An unknown slug yields nil and then a NoMethodError, which gives a 500 instead of a not-found response. Should the target return 404? Needs a human decision.
 - **RULE-022 (Medium confidence) SME question:** Is favoriting idempotent, with a unique constraint in the model? Legacy idempotency is confirmed at the operation level (RULE-029). It is unconfirmed whether the data layer also guarantees uniqueness.
 - **RULE-034 (Medium confidence) SME question:** Does the controller require authentication for favorite and unfavorite? The proposal assumes an authenticated user, but this is not confirmed from the cited lines.
+
+## Recorded decisions (implementation)
+
+No SME answer exists; the operator's brief pre-approves keeping the legacy contract for unanswered questions.
+
+- **0.1 unknown slug (RULE-022):** kept: 500, as legacy (the port's `NotFoundException` is mapped to 500 on the article routes).
+- **0.2 authentication (RULE-034):** kept: favorite and unfavorite need a token (401 without), as legacy.
+- **0.3 data-layer uniqueness:** not added. Legacy's `articles_users` has no unique index and the port's schema mirrors it; idempotency lives in the domain service (RULE-029). Task 2.3 is skipped.

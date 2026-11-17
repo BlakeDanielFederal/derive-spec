@@ -59,3 +59,7 @@ UserAccountsEndToEndTest).
 | RULE-016, 026, 027, 050 | same |
 | RULE-054, 055 | meets |
 | RULE-039 | failed (deferred): the act's comment step (`POST /api/articles/:slug/comments`) answers 404 until `derive-article-comments`, so no comment blocks the delete and the port answers 204 where legacy answers 500. |
+
+## Parity re-run after derive-article-discovery, -favorites and -comments (2026-11-17)
+
+`scripts/parity.sh` was re-run on this change with the list, feed, favorite and comment routes in place. RULE-039: `meets` (the comment now blocks the article delete with a 500 on both sides; 500 bodies are compared by status only). RULE-054, RULE-055 `meets`, the rest `same`. RULE-020 has no HTTP action (unchanged).

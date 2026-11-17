@@ -54,25 +54,25 @@
 
 - [x] 9.1 Write the persistence tests from the RULE-036 rows in `tests/test-plan.md`: recording a follow stores a row with `follower_id` and `following_id`, and the table has no timestamp columns. Run `./gradlew :module:persistence:test --tests '*Followers*'` and verify they fail (red).
 - [x] 9.2 Add the `followers` table to `V1` with nullable integer `follower_id` and `following_id`, a non-unique index on each, no foreign keys and no timestamps. Map the follow relationship in `module:core`. Verify with the stored-row test passing and the schema inspection showing no timestamp columns.
-- [ ] 9.3 Re-run the RULE-036 tests and verify they pass. Record each row `green` with the passing command. Run `python .derive-spec/parity/harness.py openspec/changes/derive-ruby-on-rails-realworld-example-app-setup` and verify it reports no mismatch.
+- [x] 9.3 Re-run the RULE-036 tests and verify they pass. Record each row `green` with the passing command. Run `python .derive-spec/parity/harness.py openspec/changes/derive-ruby-on-rails-realworld-example-app-setup` and verify it reports no mismatch.
 
 ## 10. Article-tag association (RULE-037)
 
 - [x] 10.1 Write the persistence tests from the RULE-037 rows in `tests/test-plan.md`: tagging an article stores a row with `article_id` and `tag_id`, and a NULL in either column is rejected. Run `./gradlew :module:persistence:test --tests '*ArticlesTags*'` and verify they fail (red).
 - [x] 10.2 Add the `articles_tags` table to `V1` with both columns NOT NULL, no primary key, no timestamps, and a plain non-unique composite index on `(article_id, tag_id)`, as set in the design. Map the association in `module:core`. Verify with the stored-row test passing.
-- [ ] 10.3 Re-run the RULE-037 tests and verify they pass. Record each row `green` with the passing command. Run `python .derive-spec/parity/harness.py openspec/changes/derive-ruby-on-rails-realworld-example-app-setup` and verify it reports no mismatch.
+- [x] 10.3 Re-run the RULE-037 tests and verify they pass. Record each row `green` with the passing command. Run `python .derive-spec/parity/harness.py openspec/changes/derive-ruby-on-rails-realworld-example-app-setup` and verify it reports no mismatch.
 
 ## 11. Article favorites association (RULE-038)
 
 - [x] 11.1 Write the persistence tests from the RULE-038 rows in `tests/test-plan.md`: linking a user to an article stores a row with `article_id` and `user_id`, and a NULL in either column is rejected. Run `./gradlew :module:persistence:test --tests '*ArticlesUsers*'` and verify they fail (red).
 - [x] 11.2 Add the `articles_users` table to `V1` with both columns NOT NULL, a non-unique composite index, no foreign keys and no timestamps. Map the association in `module:core`. Verify with the stored-row test passing.
-- [ ] 11.3 Re-run the RULE-038 tests and verify they pass. Record each row `green` with the passing command. Run `python .derive-spec/parity/harness.py openspec/changes/derive-ruby-on-rails-realworld-example-app-setup` and verify it reports no mismatch.
+- [x] 11.3 Re-run the RULE-038 tests and verify they pass. Record each row `green` with the passing command. Run `python .derive-spec/parity/harness.py openspec/changes/derive-ruby-on-rails-realworld-example-app-setup` and verify it reports no mismatch.
 
 ## 12. Record creation and update timestamps (RULE-040)
 
 - [x] 12.1 Write the persistence tests from the RULE-040 rows in `tests/test-plan.md`: `created_at` and `updated_at` are set on create and update for users, articles, comments and tags, and the three association tables have no timestamp columns. Run `./gradlew :module:persistence:test --tests '*Timestamps*'` and verify they fail (red).
 - [x] 12.2 Add `created_at` and `updated_at` NOT NULL columns to the four main tables in `V1`. Apply `@CreatedDate` and `@LastModifiedDate` through an auditing base class in UTC. Verify with the timestamp tests passing and the join tables staying without timestamps.
-- [ ] 12.3 Re-run the RULE-040 tests and verify they pass. Record each row `green` with the passing command. Run `python .derive-spec/parity/harness.py openspec/changes/derive-ruby-on-rails-realworld-example-app-setup` and verify it reports no mismatch.
+- [x] 12.3 Re-run the RULE-040 tests and verify they pass. Record each row `green` with the passing command. Run `python .derive-spec/parity/harness.py openspec/changes/derive-ruby-on-rails-realworld-example-app-setup` and verify it reports no mismatch.
 
 ## 13. Seed demo users (RULE-041)
 

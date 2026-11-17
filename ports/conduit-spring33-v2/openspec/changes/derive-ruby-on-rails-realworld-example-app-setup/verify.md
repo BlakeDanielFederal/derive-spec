@@ -72,3 +72,7 @@ Port on :8080 with the default profile (`CONDUIT_SECRET` from the environment),
 |---|---|
 | RULE-007, 008, 009, 036, 037, 040, 043, 061 | same |
 | RULE-038 | failed (deferred): `POST /api/articles/:slug/favorite` answers 404 (`derive-article-favorites`). |
+
+## Parity re-run after derive-article-discovery, -favorites and -comments (2026-11-17)
+
+`scripts/parity.sh` was re-run on this change with the list, feed, favorite and comment routes in place. RULE-036, RULE-037, RULE-038, RULE-040: `same` (and RULE-007, 008, 009, 043, 061 `same`). The earlier 'deferred' rows above are superseded. RULE-010, 011, 017, 018, 041 still have no HTTP action and stay proven by their persistence/config tests.

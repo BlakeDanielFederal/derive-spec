@@ -2,6 +2,7 @@ package io.conduit.api.response;
 
 import io.conduit.core.model.Article;
 import io.conduit.core.service.ArticleDetails;
+import java.util.List;
 
 /**
  * Builds article response records from {@link ArticleDetails}, which the domain service loads in a
@@ -24,6 +25,10 @@ public final class ArticleAssembler {
         details.favorited(),
         details.favoritesCount(),
         details.tagList());
+  }
+
+  public static MultipleArticlesResponse multiple(List<ArticleDetails> list) {
+    return MultipleArticlesResponse.of(list.stream().map(ArticleAssembler::view).toList());
   }
 
   public static SingleArticleResponse single(ArticleDetails details) {

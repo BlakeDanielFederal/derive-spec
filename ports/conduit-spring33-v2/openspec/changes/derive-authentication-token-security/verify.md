@@ -63,3 +63,7 @@ Error-key unification (`error` vs `errors`), RULE-053 priority, missing-secret b
 | Key | Verdict |
 |---|---|
 | RULE-005, 006, 042, 047, 049, 053 | same |
+
+## Parity re-run after derive-article-discovery, -favorites and -comments (2026-11-17)
+
+`scripts/parity.sh` was re-run on this change with the list, feed, favorite and comment routes in place. RULE-049: `same`. All HTTP-observable keys are `same`; RULE-048 has no HTTP action (unchanged).

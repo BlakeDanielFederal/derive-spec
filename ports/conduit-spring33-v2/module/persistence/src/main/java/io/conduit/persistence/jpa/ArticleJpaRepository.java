@@ -5,6 +5,10 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
@@ -18,6 +22,16 @@ public interface ArticleJpaRepository
   /** The oldest article with this slug, its author fetched in the same query. */
   @EntityGraph(attributePaths = "author")
   Optional<Article> findFirstBySlugOrderByIdAsc(String slug);
+
+  /** A filtered list, the authors fetched in the same query. */
+  @Override
+  @EntityGraph(attributePaths = "author")
+  List<Article> findAll(Specification<Article> spec, Sort sort);
+
+  /** A page of a filtered list, the authors fetched in the same query. */
+  @Override
+  @EntityGraph(attributePaths = "author")
+  Page<Article> findAll(Specification<Article> spec, Pageable pageable);
 
   boolean existsByTitle(String title);
 

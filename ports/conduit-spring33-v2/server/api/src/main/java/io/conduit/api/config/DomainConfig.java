@@ -7,6 +7,7 @@ import io.conduit.core.repository.TagRepository;
 import io.conduit.core.repository.UserRepository;
 import io.conduit.core.service.AccountDeletionService;
 import io.conduit.core.service.ArticleService;
+import io.conduit.core.service.CommentService;
 import io.conduit.core.service.PasswordEncoder;
 import io.conduit.core.service.ProfileService;
 import io.conduit.core.service.TagService;
@@ -42,5 +43,11 @@ public class DomainConfig {
   @Bean
   ArticleService articleService(ArticleRepository articles, TagRepository tags) {
     return new ArticleService(articles, tags);
+  }
+
+  @Bean
+  CommentService commentService(
+      ArticleRepository articles, CommentRepository comments, FollowRepository follows) {
+    return new CommentService(articles, comments, follows);
   }
 }

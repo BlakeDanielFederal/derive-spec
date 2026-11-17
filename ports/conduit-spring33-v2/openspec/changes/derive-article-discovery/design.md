@@ -77,3 +77,16 @@ RULE-058 notes the scope is spelled `fitler_by_tag`, and RULE-045 calls it by th
 - **RULE-045 (Medium): `articlesCount` semantics.** The count is for the paged relation, not the total. Should it be the total before paging? Suspected defect.
 - **RULE-052 (Medium): root-level routes.** Are the root-level `/comments`, `/tags` and `/articles` routes intentionally public, or scaffold leftovers to remove? They expose destroy, update and create for tags and comments without the `/api` prefix. Suspected defect.
 - **RULE-058 (High) note:** the `fitler_by_tag` misspelling is a suspected defect. Callers must use the misspelled name in legacy. The rebuild spelling is decided in D9.
+
+## Recorded decisions (implementation)
+
+No SME answer exists for the open questions; the operator's brief pre-approves keeping the legacy contract for every unanswered question, and the RULE-044 disposition is `not-sure` with "Rails API contract kept".
+
+- **RULE-044 feed direction:** kept as legacy. The feed lists articles whose author FOLLOWS the current user (a `followers` row with `follower_id` = author, `following_id` = current user). Spec text and test-plan rows already state "related through the follow relationship"; no change needed.
+- **RULE-045 (a) listing authentication:** kept. GET /api/articles needs a token (401 without), as legacy.
+- **RULE-045 (b) `articlesCount`:** kept. It is the number of articles returned, after paging.
+- **RULE-045 (c) tag filter:** it works in legacy (the scope and its caller share the misspelling `fitler_by_tag`); the port filters by exact tag name (D9).
+- **RULE-052 root-level routes:** kept as legacy observes them: GET /tags (public), GET and POST /articles (same as /api/articles), GET/PUT/PATCH/DELETE /articles/:id (no slug there, so no article: 500, 401 without a token), GET/POST /comments and DELETE /comments/:id (no article: 404, 401 without a token). Legacy's other root actions do not exist and answer 404, as the port does.
+- **Odd paging values (not in the spec):** legacy parses offset/limit with Ruby's `to_i` (offset `abc` = 0, `2abc` = 2) and passes negatives to SQLite. The port does not reproduce Ruby number parsing: offset and limit, when given, must be non-negative integers, else 400. A blank value counts as absent, as in legacy.
+- **Duplicates (not in the spec):** legacy lists an article once per matching join row when no author filter is given (an article tagged `["x","x"]` appears twice under `?tag=x`), and with both author and favorited it applies both usernames to the author (ActiveRecord table aliasing). These are ActiveRecord SQL side effects (architecture s.1); the port lists each matching article once, with the filters ANDed on their own meaning.
+- **`favorited` in lists:** legacy renders lists without a current user, so `favorited` is always false in the list and the feed; the port keeps that.
