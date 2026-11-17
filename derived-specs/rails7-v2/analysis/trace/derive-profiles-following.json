@@ -1,0 +1,47 @@
+[
+ {
+  "ruleId": "RULE-025",
+  "name": "Profile view, follow and unfollow",
+  "requirement": "Profile view, follow and unfollow",
+  "citation": "app/controllers/profiles_controller.rb:5-19",
+  "capability": "social/profiles-following",
+  "artifact": "specs/social/profiles-following/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-032",
+  "name": "Follow user idempotent",
+  "requirement": "Follow user idempotent",
+  "citation": "app/models/user.rb:29-31",
+  "capability": "social/profiles-following",
+  "artifact": "specs/social/profiles-following/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-033",
+  "name": "Unfollow user",
+  "requirement": "Unfollow user",
+  "citation": "app/models/user.rb:33-35",
+  "capability": "social/profiles-following",
+  "artifact": "specs/social/profiles-following/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-035",
+  "name": "Profile view and follow/unfollow",
+  "requirement": "Profile view and follow/unfollow",
+  "citation": "config/routes.rb:19-23",
+  "capability": "social/profiles-following",
+  "artifact": "specs/social/profiles-following/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-059",
+  "name": "Follow check",
+  "requirement": "Follow check",
+  "citation": "app/models/user.rb:25-27",
+  "capability": "social/profiles-following",
+  "artifact": "specs/social/profiles-following/spec.md",
+  "disposition": ""
+ }
+]

@@ -1,0 +1,67 @@
+[
+ {
+  "name": "app/controllers:small-1",
+  "domain": "app/controllers",
+  "files": [
+   "app/controllers/application_controller.rb",
+   "app/controllers/articles_controller.rb",
+   "app/controllers/authentication_controller.rb",
+   "app/controllers/comments_controller.rb",
+   "app/controllers/profiles_controller.rb",
+   "app/controllers/tags_controller.rb",
+   "app/controllers/users_controller.rb"
+  ],
+  "loc": 233
+ },
+ {
+  "name": "app/controllers/concerns:small-1",
+  "domain": "app/controllers/concerns",
+  "files": [
+   "app/controllers/concerns/json_web_token.rb"
+  ],
+  "loc": 17
+ },
+ {
+  "name": "app/models:small-1",
+  "domain": "app/models",
+  "files": [
+   "app/models/application_record.rb",
+   "app/models/article.rb",
+   "app/models/comment.rb",
+   "app/models/tag.rb",
+   "app/models/user.rb"
+  ],
+  "loc": 104
+ },
+ {
+  "name": "config/routes:small-1",
+  "domain": "config/routes",
+  "files": [
+   "config/routes.rb"
+  ],
+  "loc": 27
+ },
+ {
+  "name": "db:small-1",
+  "domain": "db",
+  "files": [
+   "db/schema.rb",
+   "db/seeds.rb"
+  ],
+  "loc": 82
+ },
+ {
+  "name": "db/migrate:small-1",
+  "domain": "db/migrate",
+  "files": [
+   "db/migrate/20221220075745_create_users.rb",
+   "db/migrate/20230103085447_create_join_table_followers.rb",
+   "db/migrate/20230104113934_create_articles.rb",
+   "db/migrate/20230105013511_create_tags.rb",
+   "db/migrate/20230105020019_create_join_table_articles_tags.rb",
+   "db/migrate/20230105054435_create_join_table_articles_users.rb",
+   "db/migrate/20230106035813_create_comments.rb"
+  ],
+  "loc": 82
+ }
+]

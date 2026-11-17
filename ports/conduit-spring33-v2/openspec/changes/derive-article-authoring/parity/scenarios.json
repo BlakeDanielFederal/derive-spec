@@ -1,0 +1,132 @@
+{
+ "change": "derive-article-authoring",
+ "system": "ruby-on-rails-realworld-example-app",
+ "scenarios": [
+  {
+   "key": "RULE-001",
+   "given": "An article is about to be saved (create or update)",
+   "act": "before_save runs",
+   "expected": "slug = title.parameterize (lowercase, non-alphanumerics replaced by hyphens)",
+   "edgeCases": [],
+   "citation": "app/models/article.rb:43-45",
+   "anchor": "Article#generate_slug",
+   "alsoCited": [],
+   "hash": "e8265b4b5436949958b3024f9013a4bdbdd8f1fceaf29e4a508799c3573a0005"
+  },
+  {
+   "key": "RULE-004",
+   "given": "An existing article",
+   "act": "A user updates it",
+   "expected": "A non-owner gets 401 Unauthorized. An owner's update is saved and the article is returned. A failed validation returns 422 with the errors.",
+   "edgeCases": [
+    ""
+   ],
+   "citation": "app/controllers/articles_controller.rb:37-47",
+   "anchor": "ArticlesController.update",
+   "alsoCited": [],
+   "hash": "0c29298800e9e601db80db3b3d623a052ada15a18d1ff9acf3f61d138c433e69"
+  },
+  {
+   "key": "RULE-012",
+   "given": "A model with a user_id",
+   "act": "owner? is called",
+   "expected": "It returns true only if model.user_id equals the current user's id.",
+   "edgeCases": [
+    ""
+   ],
+   "citation": "app/controllers/application_controller.rb:20-22",
+   "anchor": "ApplicationController.owner?",
+   "alsoCited": [],
+   "hash": "a284bb7f9edd7dd4b8d915283f83a6a46e2f16ddb419d8ed80cc9bde5c5c9c24"
+  },
+  {
+   "key": "RULE-013",
+   "given": "An article is being saved",
+   "act": "title, description or body is blank",
+   "expected": "Validation fails and the record is not saved (errors on the blank field)",
+   "edgeCases": [],
+   "citation": "app/models/article.rb:4-4",
+   "anchor": "Article",
+   "alsoCited": [],
+   "hash": "48f480046d01d621b6caba604757e4628fe2d8a077bc494ef690b39adb4127c2"
+  },
+  {
+   "key": "RULE-014",
+   "given": "A new article",
+   "act": "its title equals another article's title",
+   "expected": "Create fails validation",
+   "edgeCases": [
+    "Uniqueness is not re-checked on update, so a title can be changed to a duplicate."
+   ],
+   "citation": "app/models/article.rb:5-5",
+   "anchor": "Article",
+   "alsoCited": [],
+   "hash": "1b523408bc93162cc665c4266820c7cc5fabc23bfb88603b13327affe2a07750"
+  },
+  {
+   "key": "RULE-019",
+   "given": "An existing article",
+   "act": "A user deletes it",
+   "expected": "A non-owner gets 401. An owner's article is destroyed.",
+   "edgeCases": [
+    "The action renders no explicit body, so Rails returns 204 for API controllers. Cascading deletion of comments depends on the model."
+   ],
+   "citation": "app/controllers/articles_controller.rb:49-55",
+   "anchor": "ArticlesController.destroy",
+   "alsoCited": [],
+   "hash": "ca4a8ce36fa59b997f2deff204293e5e615012cc756c21b189f82e338229e544"
+  },
+  {
+   "key": "RULE-021",
+   "given": "An authenticated user and an article payload with title, description, body and tagList",
+   "act": "They create an article",
+   "expected": "The article is built under the current user. If it saves, tags are synced and the article is returned. If not, the response is 422 with the errors.",
+   "edgeCases": [
+    "Tags are synced only after a successful save. The validation rules themselves are in the model, which is out of scope."
+   ],
+   "citation": "app/controllers/articles_controller.rb:25-35",
+   "anchor": "ArticlesController.create",
+   "alsoCited": [],
+   "hash": "be049a49f25bfb7e5202a0be992ab4a9314e0f2da37a19efb661df2ab556a15d"
+  },
+  {
+   "key": "RULE-028",
+   "given": "A list of tag names",
+   "act": "sync_tags is called",
+   "expected": "Each tag is found or created by name and appended to the article's tags",
+   "edgeCases": [
+    "New tags are created on demand."
+   ],
+   "citation": "app/models/article.rb:16-22",
+   "anchor": "Article#sync_tags",
+   "alsoCited": [],
+   "hash": "590ed478c477cc2008f8f53845c5c814e3365bff774ee33a50fb93725f0212a3"
+  },
+  {
+   "key": "RULE-056",
+   "given": "Two articles have the same slug",
+   "act": "They are saved",
+   "expected": "The database accepts both, because the slug index is non-unique",
+   "edgeCases": [
+    "Title, slug, description and body are all nullable. No length limits apply except the database defaults."
+   ],
+   "citation": "db/migrate/20230104113934_create_articles.rb:13-13",
+   "anchor": "CreateArticles.change",
+   "alsoCited": [],
+   "hash": "a49955ffb7e58905ef2f065bcaa4f84d9ce746224dc2b010e473a94e8f6700e2"
+  },
+  {
+   "key": "RULE-057",
+   "given": "A slug param",
+   "act": "A single-article action runs",
+   "expected": "The article is found by slug, or nil is returned.",
+   "edgeCases": [
+    ""
+   ],
+   "citation": "app/controllers/articles_controller.rb:71-73",
+   "anchor": "ArticlesController.set_article!",
+   "alsoCited": [],
+   "hash": "c0e0aa2c6631bd3f0aa3d26d8a1a8cdf7bee69696e2e2707355c857e71d09a7e"
+  }
+ ]
+}

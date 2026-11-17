@@ -1,0 +1,104 @@
+{
+ "change": "derive-user-accounts",
+ "system": "ruby-on-rails-realworld-example-app",
+ "scenarios": [
+  {
+   "key": "RULE-016",
+   "given": "A new user",
+   "act": "the email or username already exists",
+   "expected": "Create fails validation",
+   "edgeCases": [],
+   "citation": "app/models/user.rb:8-8",
+   "anchor": "User",
+   "alsoCited": [],
+   "hash": "806a07bdbb9a9155a9437171fccedcbc17db8450c4bb35782e4c806307b64d0a"
+  },
+  {
+   "key": "RULE-020",
+   "given": "A user is destroyed",
+   "act": "destroy runs",
+   "expected": "Their articles and comments are destroyed too",
+   "edgeCases": [],
+   "citation": "app/models/user.rb:22-23",
+   "anchor": "User",
+   "alsoCited": [],
+   "hash": "72f4bb314e6b6a93e136f03e20fc8fd9e2655f596f306eb889896dcfaf144058"
+  },
+  {
+   "key": "RULE-026",
+   "given": "An authenticated user",
+   "act": "They view or update their account",
+   "expected": "The user is returned. An update that passes validation is saved. A failed update returns 422 with the errors.",
+   "edgeCases": [
+    "The update targets @current_user only, so no other user can be edited."
+   ],
+   "citation": "app/controllers/users_controller.rb:4-24",
+   "anchor": "UsersController.current/custom_update",
+   "alsoCited": [],
+   "hash": "aee9ae8fac1be28918280d66853b8938989a646b86810f83a2293f837fff537a"
+  },
+  {
+   "key": "RULE-027",
+   "given": "User details",
+   "act": "Registration is posted",
+   "expected": "The user is saved and returned with 201. If validation fails, the response is 422 {errors}.",
+   "edgeCases": [
+    "Validation rules such as uniqueness and password strength live in the model, which is out of scope."
+   ],
+   "citation": "app/controllers/users_controller.rb:8-16",
+   "anchor": "UsersController.create",
+   "alsoCited": [],
+   "hash": "c856159137853a93b6308d8d35f01bcb12ad658328cef22298dff3b2c2742129"
+  },
+  {
+   "key": "RULE-039",
+   "given": "A user or article is retired",
+   "act": "Deletion is attempted",
+   "expected": "Deletion is blocked by the foreign keys if dependent articles or comments exist. The join rows in articles_tags, articles_users and followers have no constraints, so they are left behind.",
+   "edgeCases": [
+    "Application-level dependent: :destroy may handle this, but it is outside this module."
+   ],
+   "citation": "db/schema.rb:74-76",
+   "anchor": "module level",
+   "alsoCited": [],
+   "hash": "553f1dee22350da3f2d26df591cdc943a4ba62d338781b2a9186c206efc34cc0"
+  },
+  {
+   "key": "RULE-050",
+   "given": "A user",
+   "act": "serialized",
+   "expected": "Only email, username, bio and image are included",
+   "edgeCases": [],
+   "citation": "app/models/user.rb:37-39",
+   "anchor": "User#as_json",
+   "alsoCited": [],
+   "hash": "e55204487d22810911e60410212a3ded7b5476d9a4f18d457987700a2e1fa858"
+  },
+  {
+   "key": "RULE-054",
+   "given": "A request to /api/users",
+   "act": "POST /api/users or GET /api/users/:id",
+   "expected": "users#create or users#show runs",
+   "edgeCases": [
+    "Other actions on this resource are not routed."
+   ],
+   "citation": "config/routes.rb:7-7",
+   "anchor": "scope :api",
+   "alsoCited": [],
+   "hash": "3fc114c1e77335cee43056b4fbe2dd277ea7972b343395555cb8e87fb6915a93"
+  },
+  {
+   "key": "RULE-055",
+   "given": "An authenticated client",
+   "act": "GET or PUT /api/user",
+   "expected": "users#current or users#custom_update runs",
+   "edgeCases": [
+    "PATCH isn't routed for update. Only PUT is."
+   ],
+   "citation": "config/routes.rb:8-9",
+   "anchor": "scope :api",
+   "alsoCited": [],
+   "hash": "12dea45174e0884adbaf4f8bafb02fc04b699f149690450c15634b25e7da1fdc"
+  }
+ ]
+}

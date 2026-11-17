@@ -1,0 +1,10 @@
+# derive-spec v2 settings for the v2 (idiomatic Spring) Conduit run.
+# Every other key and its default: see derive-spec.yaml.example
+source: /home/user/refs/alexeymezenin/ruby-on-rails-realworld-example-app
+output_dir: ./derived-specs/rails7-v2
+runner:
+  type: claude
+  model: claude-sonnet-5-5
+target:
+  stack: "Java 21, Spring Boot 3.3"
+  architecture: docs/target-architecture-spring.md

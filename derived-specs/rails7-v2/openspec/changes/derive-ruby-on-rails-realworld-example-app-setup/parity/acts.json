@@ -1,0 +1,672 @@
+{
+ "runId": "run-20261117-023154",
+ "interface": "http",
+ "acts": {
+  "RULE-007": {
+   "key": "RULE-007",
+   "steps": [
+    {
+     "id": "register",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "{{username}}",
+       "email": "{{email}}",
+       "password": "{{password}}"
+      }
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "register.status",
+     "op": "equals",
+     "value": 422
+    },
+    {
+     "at": "register.body.errors",
+     "op": "exists",
+     "value": null
+    }
+   ],
+   "params": {
+    "username": "",
+    "email": "r001@example.com",
+    "password": "r001pass"
+   },
+   "cases": [
+    {
+     "id": "blank_email",
+     "why": "blank email is rejected",
+     "params": {
+      "username": "r001b",
+      "email": "",
+      "password": "r001pass"
+     },
+     "expect": [
+      {
+       "at": "register.status",
+       "op": "equals",
+       "value": 422
+      }
+     ]
+    },
+    {
+     "id": "blank_password",
+     "why": "blank password is rejected",
+     "params": {
+      "username": "r001c",
+      "email": "r001c@example.com",
+      "password": ""
+     },
+     "expect": [
+      {
+       "at": "register.status",
+       "op": "equals",
+       "value": 422
+      }
+     ]
+    },
+    {
+     "id": "all_present",
+     "why": "with all three fields present the user is created",
+     "params": {
+      "username": "r001d",
+      "email": "r001d@example.com",
+      "password": "r001pass"
+     },
+     "expect": [
+      {
+       "at": "register.status",
+       "op": "equals",
+       "value": 201
+      },
+      {
+       "at": "register.body.user.username",
+       "op": "equals",
+       "value": "r001d"
+      }
+     ]
+    }
+   ],
+   "mutation": {
+    "file": "app/models/user.rb",
+    "line": 7,
+    "before": ":username, :email, :password, presence: true",
+    "after": ":email, :password, presence: true"
+   }
+  },
+  "RULE-008": {
+   "key": "RULE-008",
+   "steps": [
+    {
+     "id": "first",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r002",
+       "email": "r002a@example.com",
+       "password": "r002pass"
+      }
+     }
+    },
+    {
+     "id": "second",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r002",
+       "email": "r002b@example.com",
+       "password": "r002pass"
+      }
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "first.status",
+     "op": "equals",
+     "value": 201
+    },
+    {
+     "at": "second.status",
+     "op": "equals",
+     "value": 422
+    },
+    {
+     "at": "second.body.errors.username",
+     "op": "exists",
+     "value": null
+    }
+   ],
+   "mutation": {
+    "file": "db/migrate/20221220075745_create_users.rb",
+    "line": 13,
+    "before": "unique: true",
+    "after": "unique: false"
+   }
+  },
+  "RULE-009": {
+   "key": "RULE-009",
+   "steps": [
+    {
+     "id": "first",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r003a",
+       "email": "r003@example.com",
+       "password": "r003pass"
+      }
+     }
+    },
+    {
+     "id": "second",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r003b",
+       "email": "r003@example.com",
+       "password": "r003pass"
+      }
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "first.status",
+     "op": "equals",
+     "value": 201
+    },
+    {
+     "at": "second.status",
+     "op": "equals",
+     "value": 422
+    },
+    {
+     "at": "second.body.errors.email",
+     "op": "exists",
+     "value": null
+    }
+   ],
+   "mutation": {
+    "file": "db/migrate/20221220075745_create_users.rb",
+    "line": 14,
+    "before": "unique: true",
+    "after": "unique: false"
+   }
+  },
+  "RULE-010": {
+   "key": "RULE-010",
+   "hand": "The API always sets user_id from the authenticated user, so HTTP can't send a NULL or nonexistent user_id. There's also no user-delete route, so the foreign-key behavior can't be triggered."
+  },
+  "RULE-011": {
+   "key": "RULE-011",
+   "hand": "The foreign-key violations need a direct database write or delete of users or articles. The API has no route for that, and it sets the foreign keys itself."
+  },
+  "RULE-017": {
+   "key": "RULE-017",
+   "hand": "The unique index on tags.name only rejects a direct duplicate insert, and the API never makes one (tags go through find_or_create_by)."
+  },
+  "RULE-018": {
+   "key": "RULE-018",
+   "hand": "The API resolves the article by slug (404 if it is missing) and takes the user from the token, so it cannot send a NULL or dangling article_id or user_id. Testing it needs a direct database insert."
+  },
+  "RULE-036": {
+   "key": "RULE-036",
+   "steps": [
+    {
+     "id": "regA",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r006_a",
+       "email": "r006_a@example.com",
+       "password": "pw-r006-secret"
+      }
+     }
+    },
+    {
+     "id": "regB",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r006_b",
+       "email": "r006_b@example.com",
+       "password": "pw-r006-secret"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r006_a@example.com",
+      "password": "pw-r006-secret"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "follow",
+     "method": "POST",
+     "path": "/api/profiles/r006_b/follow",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "follow.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "follow.body.profile.username",
+     "op": "equals",
+     "value": "r006_b"
+    },
+    {
+     "at": "follow.body.profile.following",
+     "op": "equals",
+     "value": true
+    }
+   ],
+   "noMutationReason": "The cited lines are a schema migration. A follow is recorded as a row, but HTTP only shows it through the following flag. Mutating the migration would break table creation, not change the rule's behavior."
+  },
+  "RULE-037": {
+   "key": "RULE-037",
+   "steps": [
+    {
+     "id": "register",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r_tag_user",
+       "email": "r_tag_user@example.com",
+       "password": "pw-r-tag"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r_tag_user@example.com",
+      "password": "pw-r-tag"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "create",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r tag article",
+       "description": "d",
+       "body": "b",
+       "tagList": [
+        "r-tag-one"
+       ]
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "capture": {
+      "slug": "body.article.slug"
+     },
+     "compare": true
+    },
+    {
+     "id": "show",
+     "method": "GET",
+     "path": "/api/articles/{{slug}}",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "tags",
+     "method": "GET",
+     "path": "/api/tags",
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "create.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "show.body.article.tagList",
+     "op": "contains",
+     "value": "r-tag-one"
+    },
+    {
+     "at": "tags.body.tags",
+     "op": "contains",
+     "value": "r-tag-one"
+    }
+   ],
+   "noMutationReason": "The cited lines are a migration that only defines the join table and index. They hold no runtime condition that a text replacement could reverse, and the test database is already built."
+  },
+  "RULE-038": {
+   "key": "RULE-038",
+   "steps": [
+    {
+     "id": "register",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r_fav_user",
+       "email": "r_fav_user@example.com",
+       "password": "pw-r-fav"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r_fav_user@example.com",
+      "password": "pw-r-fav"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "create",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r fav article",
+       "description": "d",
+       "body": "b",
+       "tagList": []
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "capture": {
+      "slug": "body.article.slug"
+     }
+    },
+    {
+     "id": "fav1",
+     "method": "POST",
+     "path": "/api/articles/{{slug}}/favorite",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "fav2",
+     "method": "POST",
+     "path": "/api/articles/{{slug}}/favorite",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "fav1.body.article.favorited",
+     "op": "equals",
+     "value": true
+    },
+    {
+     "at": "fav1.body.article.favoritesCount",
+     "op": "equals",
+     "value": 1
+    },
+    {
+     "at": "fav2.body.article.favorited",
+     "op": "equals",
+     "value": true
+    },
+    {
+     "at": "fav2.body.article.favoritesCount",
+     "op": "equals",
+     "value": 1
+    }
+   ],
+   "noMutationReason": "The cited lines are a migration that only defines the join table and index. They hold no runtime condition to reverse. The duplicate check is in the Article model, which is not cited."
+  },
+  "RULE-040": {
+   "key": "RULE-040",
+   "steps": [
+    {
+     "id": "register",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r_ts_user",
+       "email": "r_ts_user@example.com",
+       "password": "pw-r-ts"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r_ts_user@example.com",
+      "password": "pw-r-ts"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "create",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r ts article",
+       "description": "d",
+       "body": "b",
+       "tagList": []
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "capture": {
+      "slug": "body.article.slug"
+     },
+     "compare": true
+    },
+    {
+     "id": "update",
+     "method": "PUT",
+     "path": "/api/articles/{{slug}}",
+     "json": {
+      "article": {
+       "description": "d2"
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "create.body.article.created_at",
+     "op": "exists",
+     "value": null
+    },
+    {
+     "at": "create.body.article.updated_at",
+     "op": "exists",
+     "value": null
+    },
+    {
+     "at": "update.body.article.created_at",
+     "op": "exists",
+     "value": null
+    },
+    {
+     "at": "update.body.article.updated_at",
+     "op": "exists",
+     "value": null
+    }
+   ],
+   "noMutationReason": "Changing null: false to null: true on a schema line would not change HTTP behavior, because Rails sets the timestamps itself. The test database also does not reload schema.rb."
+  },
+  "RULE-041": {
+   "key": "RULE-041",
+   "hand": "The seed runs through the db:seed task, not over HTTP. The act would also depend on whether the seed had been run beforehand."
+  },
+  "RULE-043": {
+   "key": "RULE-043",
+   "steps": [
+    {
+     "id": "register",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r_pwd_digest",
+       "email": "r_pwd_digest@example.com",
+       "password": "r_pwd_secret_1"
+      }
+     },
+     "compare": true
+    },
+    {
+     "id": "login_ok",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r_pwd_digest@example.com",
+      "password": "r_pwd_secret_1"
+     },
+     "compare": true
+    },
+    {
+     "id": "login_bad",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r_pwd_digest@example.com",
+      "password": "r_pwd_secret_1_wrong"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "register.status",
+     "op": "equals",
+     "value": 201
+    },
+    {
+     "at": "register.body.user.password_digest",
+     "op": "absent",
+     "value": null
+    },
+    {
+     "at": "register.body.user.password",
+     "op": "absent",
+     "value": null
+    },
+    {
+     "at": "login_ok.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "login_ok.body.password_digest",
+     "op": "absent",
+     "value": null
+    },
+    {
+     "at": "login_bad.status",
+     "op": "equals",
+     "value": 401
+    }
+   ],
+   "noMutationReason": "The cited line is a schema migration column definition. It has no condition to reverse, and changing it would not change request behavior on a running system. The digest is only observable indirectly: no password or digest in responses, and login checks the password."
+  },
+  "RULE-061": {
+   "key": "RULE-061",
+   "steps": [
+    {
+     "id": "register_no_profile",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r_optprofile",
+       "email": "r_optprofile@example.com",
+       "password": "password123"
+      }
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "register_no_profile.status",
+     "op": "equals",
+     "value": 201
+    },
+    {
+     "at": "register_no_profile.body.user.username",
+     "op": "equals",
+     "value": "r_optprofile"
+    },
+    {
+     "at": "register_no_profile.body.user.bio",
+     "op": "equals",
+     "value": null
+    },
+    {
+     "at": "register_no_profile.body.user.image",
+     "op": "equals",
+     "value": null
+    }
+   ],
+   "mutation": {
+    "file": "db/migrate/20221220075745_create_users.rb",
+    "line": 16,
+    "before": "change_column_null :users, :bio, true",
+    "after": "change_column_null :users, :bio, false"
+   }
+  }
+ }
+}

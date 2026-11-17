@@ -1,0 +1,128 @@
+[
+ {
+  "ruleId": "RULE-007",
+  "name": "User required fields",
+  "requirement": "User required fields",
+  "citation": "app/models/user.rb:6-7",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-008",
+  "name": "Unique username",
+  "requirement": "Unique username",
+  "citation": "db/migrate/20221220075745_create_users.rb:13-13",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-009",
+  "name": "Unique email",
+  "requirement": "Unique email",
+  "citation": "db/migrate/20221220075745_create_users.rb:14-14",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-010",
+  "name": "Article belongs to a required author",
+  "requirement": "Article belongs to a required author",
+  "citation": "db/migrate/20230104113934_create_articles.rb:8-8",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-011",
+  "name": "Referential integrity for articles and comments",
+  "requirement": "Referential integrity for articles and comments",
+  "citation": "db/schema.rb:74-76",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-017",
+  "name": "Unique tag name",
+  "requirement": "Unique tag name",
+  "citation": "db/migrate/20230105013511_create_tags.rb:9-9",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-018",
+  "name": "Comment requires an article and an author",
+  "requirement": "Comment requires an article and an author",
+  "citation": "db/migrate/20230106035813_create_comments.rb:5-6",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-036",
+  "name": "Follow relationship record",
+  "requirement": "Follow relationship record",
+  "citation": "db/migrate/20230103085447_create_join_table_followers.rb:3-11",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-037",
+  "name": "Article-tag association",
+  "requirement": "Article-tag association",
+  "citation": "db/migrate/20230105020019_create_join_table_articles_tags.rb:3-5",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-038",
+  "name": "Article favorites (article-user association)",
+  "requirement": "Article favorites (article-user association)",
+  "citation": "db/migrate/20230105054435_create_join_table_articles_users.rb:3-5",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-040",
+  "name": "Record creation and update timestamps",
+  "requirement": "Record creation and update timestamps",
+  "citation": "db/schema.rb:20-21",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-041",
+  "name": "Seed demo users",
+  "requirement": "Seed demo users",
+  "citation": "db/seeds.rb:1-5",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-043",
+  "name": "Password stored as a digest",
+  "requirement": "Password stored as a digest",
+  "citation": "db/migrate/20221220075745_create_users.rb:6-6",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-061",
+  "name": "Optional profile image and bio",
+  "requirement": "Optional profile image and bio",
+  "citation": "db/migrate/20221220075745_create_users.rb:15-16",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ }
+]

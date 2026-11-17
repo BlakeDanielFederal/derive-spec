@@ -1,0 +1,56 @@
+[
+ {
+  "ruleId": "RULE-003",
+  "name": "Comment JSON with author following flag",
+  "requirement": "Comment JSON with author following flag",
+  "citation": "app/models/comment.rb:7-12",
+  "capability": "engagement/comments",
+  "artifact": "specs/engagement/comments/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-015",
+  "name": "Comment body required on create",
+  "requirement": "Comment body required on create",
+  "citation": "app/models/comment.rb:2-2",
+  "capability": "engagement/comments",
+  "artifact": "specs/engagement/comments/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-023",
+  "name": "Comment deletion limited to own comments",
+  "requirement": "Comment deletion limited to own comments",
+  "citation": "app/controllers/comments_controller.rb:18-20",
+  "capability": "engagement/comments",
+  "artifact": "specs/engagement/comments/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-024",
+  "name": "Comment creation attributed to current user",
+  "requirement": "Comment creation attributed to current user",
+  "citation": "app/controllers/comments_controller.rb:8-16",
+  "capability": "engagement/comments",
+  "artifact": "specs/engagement/comments/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-031",
+  "name": "Comment belongs to user and article",
+  "requirement": "Comment belongs to user and article",
+  "citation": "app/models/comment.rb:4-5",
+  "capability": "engagement/comments",
+  "artifact": "specs/engagement/comments/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-046",
+  "name": "Comment listing returns all comments",
+  "requirement": "Comment listing returns all comments",
+  "citation": "app/controllers/comments_controller.rb:4-6",
+  "capability": "engagement/comments",
+  "artifact": "specs/engagement/comments/spec.md",
+  "disposition": ""
+ }
+]

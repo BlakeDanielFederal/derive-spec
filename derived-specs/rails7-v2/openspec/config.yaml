@@ -1,0 +1,35 @@
+schema: spec-driven
+context: 'Specifications derived from a legacy codebase by derive-spec: every requirement traces to a
+  cited file:line range in the legacy source and was verified by a second reader. Treat requirements as
+  behavior contracts; suspected defects and open questions live in design.md, never in SHALL text.'
+rules:
+  proposal:
+  - State what is out of scope (plumbing, infrastructure, UI chrome) explicitly
+  - Every capability listed under Capabilities gets a delta spec
+  - Cite the derived rule ids (RULE-NNN) the change implements
+  specs:
+  - 'One Requirement per business rule; every requirement name ENDS with its rule keys in parentheses:
+    (RULE-017), or (RULE-017, RULE-039) when one requirement covers several'
+  - Requirements use SHALL or MUST and describe one behavior
+  - Every requirement has at least one Scenario with WHEN/THEN bullets
+  - Suspected defects and open questions never appear in requirement text
+  design:
+  - Include a Rule Details section mapping each RULE-NNN to its requirement and citation
+  - Suspected defects and below-High-confidence questions go under Open Questions
+  tasks:
+  - Numbered task groups with checkbox items (- [ ] N.M)
+  - 'One group per rule key, tests first: write the key''s tests from tests/test-plan.md and see them
+    fail, implement, then record the rows green with the command that passed and run the parity harness'
+  - Every task states its verification inline
+
+parity:
+  harness: .derive-spec/parity/harness.py
+  run: python .derive-spec/parity/harness.py openspec/changes/<change-id>
+  profiles: env-referenced connection profiles (never secrets in files)
+  selection: your change's own parity/ directory (scenarios.json, seed.sql)
+  verdicts: 'feed the harness output to: ds2 parity record --stdin <run-output>'
+  interface: http
+  legacyUrl: DS2_PARITY_LEGACY_URL
+  modernUrl: DS2_PARITY_MODERN_URL
+  modernDatabase: conduit_v2
+  modernDb: DS2_PARITY_MODERN_DB

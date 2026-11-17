@@ -1,0 +1,633 @@
+{
+ "runId": "run-20261117-023154",
+ "interface": "http",
+ "acts": {
+  "RULE-016": {
+   "key": "RULE-016",
+   "steps": [
+    {
+     "id": "first",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r4_user_uniq",
+       "email": "r4_user_uniq@example.com",
+       "password": "pw-r4-usr"
+      }
+     }
+    },
+    {
+     "id": "second",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "{{username2}}",
+       "email": "{{email2}}",
+       "password": "pw-r4-usr"
+      }
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "first.status",
+     "op": "equals",
+     "value": 201
+    },
+    {
+     "at": "second.status",
+     "op": "equals",
+     "value": 422
+    },
+    {
+     "at": "second.body.errors",
+     "op": "exists",
+     "value": null
+    }
+   ],
+   "params": {
+    "username2": "r4_user_uniq",
+    "email2": "r4_user_uniq@example.com"
+   },
+   "cases": [
+    {
+     "id": "same_email_only",
+     "why": "duplicate email alone is refused",
+     "params": {
+      "username2": "r4_user_other",
+      "email2": "r4_user_uniq@example.com"
+     },
+     "expect": [
+      {
+       "at": "second.status",
+       "op": "equals",
+       "value": 422
+      },
+      {
+       "at": "second.body.errors.email",
+       "op": "exists",
+       "value": null
+      }
+     ]
+    },
+    {
+     "id": "same_username_only",
+     "why": "duplicate username alone is refused",
+     "params": {
+      "username2": "r4_user_uniq",
+      "email2": "r4_user_other2@example.com"
+     },
+     "expect": [
+      {
+       "at": "second.status",
+       "op": "equals",
+       "value": 422
+      },
+      {
+       "at": "second.body.errors.username",
+       "op": "exists",
+       "value": null
+      }
+     ]
+    },
+    {
+     "id": "both_new",
+     "why": "distinct email and username are accepted",
+     "params": {
+      "username2": "r4_user_new",
+      "email2": "r4_user_new@example.com"
+     },
+     "expect": [
+      {
+       "at": "second.status",
+       "op": "equals",
+       "value": 201
+      }
+     ]
+    }
+   ],
+   "mutation": {
+    "file": "app/models/user.rb",
+    "line": 8,
+    "before": "uniqueness: true",
+    "after": "uniqueness: false"
+   }
+  },
+  "RULE-020": {
+   "key": "RULE-020",
+   "hand": "No HTTP route destroys a user (users routes are only show and create), so the dependent: :destroy cascade cannot be triggered through requests."
+  },
+  "RULE-026": {
+   "key": "RULE-026",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r002",
+       "email": "r002@example.com",
+       "password": "pw-r002"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r002@example.com",
+      "password": "pw-r002"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "current",
+     "method": "GET",
+     "path": "/api/user",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "update",
+     "method": "PUT",
+     "path": "/api/user",
+     "json": {
+      "user": {
+       "username": "{{newUsername}}",
+       "bio": "r002 new bio"
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "current.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "current.body.user.username",
+     "op": "equals",
+     "value": "r002"
+    },
+    {
+     "at": "update.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "update.body.user.bio",
+     "op": "equals",
+     "value": "r002 new bio"
+    },
+    {
+     "at": "update.body.user.username",
+     "op": "equals",
+     "value": "r002_renamed"
+    }
+   ],
+   "params": {
+    "newUsername": "r002_renamed"
+   },
+   "cases": [
+    {
+     "id": "blank_username",
+     "why": "failed validation returns 422 with errors",
+     "params": {
+      "newUsername": ""
+     },
+     "expect": [
+      {
+       "at": "update.status",
+       "op": "equals",
+       "value": 422
+      },
+      {
+       "at": "update.body.username",
+       "op": "exists",
+       "value": null
+      }
+     ]
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/users_controller.rb",
+    "line": 19,
+    "before": "if @current_user.update",
+    "after": "if !@current_user.update"
+   }
+  },
+  "RULE-027": {
+   "key": "RULE-027",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r003",
+       "email": "r003@example.com",
+       "password": "pw-r003",
+       "bio": "r003 bio"
+      }
+     },
+     "compare": true
+    },
+    {
+     "id": "dup",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r003",
+       "email": "r003@example.com",
+       "password": "pw-r003"
+      }
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "reg.status",
+     "op": "equals",
+     "value": 201
+    },
+    {
+     "at": "reg.body.user.username",
+     "op": "equals",
+     "value": "r003"
+    },
+    {
+     "at": "reg.body.user.email",
+     "op": "equals",
+     "value": "r003@example.com"
+    },
+    {
+     "at": "dup.status",
+     "op": "equals",
+     "value": 422
+    },
+    {
+     "at": "dup.body.errors",
+     "op": "exists",
+     "value": null
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/users_controller.rb",
+    "line": 11,
+    "before": "if @user.save",
+    "after": "if !@user.save"
+   }
+  },
+  "RULE-039": {
+   "key": "RULE-039",
+   "steps": [
+    {
+     "id": "register",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r_del_user",
+       "email": "r_del_user@example.com",
+       "password": "pw-r-del"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r_del_user@example.com",
+      "password": "pw-r-del"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "create",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r del article",
+       "description": "d",
+       "body": "b",
+       "tagList": []
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "capture": {
+      "slug": "body.article.slug"
+     }
+    },
+    {
+     "id": "comment",
+     "method": "POST",
+     "path": "/api/articles/{{slug}}/comments",
+     "json": {
+      "body": "r del comment"
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     }
+    },
+    {
+     "id": "delete",
+     "method": "DELETE",
+     "path": "/api/articles/{{slug}}",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "after",
+     "method": "GET",
+     "path": "/api/articles/{{slug}}",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "comment.status",
+     "op": "equals",
+     "value": 201
+    },
+    {
+     "at": "delete.status",
+     "op": "equals",
+     "value": 500
+    },
+    {
+     "at": "after.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "after.body.article.title",
+     "op": "equals",
+     "value": "r del article"
+    }
+   ],
+   "mutation": {
+    "file": "db/schema.rb",
+    "line": 75,
+    "before": "add_foreign_key \"comments\", \"articles\"",
+    "after": "# add_foreign_key \"comments\", \"articles\""
+   }
+  },
+  "RULE-050": {
+   "key": "RULE-050",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r002",
+       "email": "r002@example.com",
+       "password": "pw-r002",
+       "bio": "bio r002"
+      }
+     },
+     "compare": true
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r002@example.com",
+      "password": "pw-r002"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "reg.status",
+     "op": "equals",
+     "value": 201
+    },
+    {
+     "at": "reg.body.user.username",
+     "op": "equals",
+     "value": "r002"
+    },
+    {
+     "at": "reg.body.user.email",
+     "op": "equals",
+     "value": "r002@example.com"
+    },
+    {
+     "at": "reg.body.user.password_digest",
+     "op": "absent",
+     "value": null
+    },
+    {
+     "at": "reg.body.user.id",
+     "op": "absent",
+     "value": null
+    },
+    {
+     "at": "login.body.password_digest",
+     "op": "absent",
+     "value": null
+    }
+   ],
+   "mutation": {
+    "file": "app/models/user.rb",
+    "line": 38,
+    "before": "only: [:email, :username, :bio, :image]",
+    "after": "except: []"
+   }
+  },
+  "RULE-054": {
+   "key": "RULE-054",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r006",
+       "email": "r006@example.com",
+       "password": "pw-r006"
+      }
+     },
+     "compare": true
+    },
+    {
+     "id": "list",
+     "method": "GET",
+     "path": "/api/users",
+     "compare": true
+    },
+    {
+     "id": "del",
+     "method": "DELETE",
+     "path": "/api/users/1",
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "reg.status",
+     "op": "equals",
+     "value": 201
+    },
+    {
+     "at": "reg.body.user.username",
+     "op": "equals",
+     "value": "r006"
+    },
+    {
+     "at": "list.status",
+     "op": "equals",
+     "value": 404
+    },
+    {
+     "at": "del.status",
+     "op": "equals",
+     "value": 404
+    }
+   ],
+   "mutation": {
+    "file": "config/routes.rb",
+    "line": 7,
+    "before": "only: [:show, :create]",
+    "after": "only: [:show]"
+   }
+  },
+  "RULE-055": {
+   "key": "RULE-055",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r001",
+       "email": "r001@example.test",
+       "password": "r001pass"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r001@example.test",
+      "password": "r001pass"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "get_user",
+     "method": "GET",
+     "path": "/api/user",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "put_user",
+     "method": "PUT",
+     "path": "/api/user",
+     "json": {
+      "user": {
+       "bio": "r001 bio",
+       "password": "r001pass"
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "patch_user",
+     "method": "PATCH",
+     "path": "/api/user",
+     "json": {
+      "user": {
+       "bio": "r001 patched",
+       "password": "r001pass"
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "get_user.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "get_user.body.user.username",
+     "op": "equals",
+     "value": "r001"
+    },
+    {
+     "at": "put_user.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "put_user.body.user.bio",
+     "op": "equals",
+     "value": "r001 bio"
+    },
+    {
+     "at": "patch_user.status",
+     "op": "in",
+     "value": [
+      404,
+      405
+     ]
+    }
+   ],
+   "mutation": {
+    "file": "config/routes.rb",
+    "line": 9,
+    "before": "get 'user', to: 'users#current'",
+    "after": "get 'user', to: 'users#custom_update'"
+   }
+  }
+ }
+}

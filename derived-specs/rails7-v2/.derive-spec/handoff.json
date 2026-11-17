@@ -1,0 +1,189 @@
+{
+ "runId": "run-20261117-023154",
+ "target": "/home/user/derive-spec/ports/conduit-spring33-v2",
+ "schemaName": "legacy-port",
+ "schemaVersion": 2,
+ "openspecVersion": "2.0.0",
+ "tools": "claude",
+ "at": "2026-11-17T02:58:21+00:00",
+ "exports": [
+  {
+   "changeId": "derive-ruby-on-rails-realworld-example-app-setup",
+   "at": "2026-11-17T02:58:21+00:00",
+   "files": {
+    ".openspec.yaml": "04a21ca9e95154d09e36bd4d9b160f9ff251f3b6e4d2b1284a40d7fadce21a28",
+    "design.md": "d8aa677ac56bf9e8911c4af5890421982971f5b527109f955ff52e9fd3167a25",
+    "parity/acts.json": "ec0f618bdbe5c534d61aab552106b342d38b2a2faaff5d656b67a73f43c18723",
+    "parity/scenarios.json": "5de8c53630443da49401bc17f22163c365256f73b3e040bc0bb4b6b216d5fad7",
+    "parity/seed.sql": "7bbbc0cdee36b99882951e3c53941955a08077ad2e207d07933d9ba7bb3b5a6c",
+    "proposal.md": "23074e68051e18149c4cf6c06d0d8fbf3d4b7e86e6967e64fd1c33edd94b0325",
+    "specs/platform/foundation/spec.md": "f2a6f82cdcbed18a557a57e3aadf00d8014f5fedb9c1c13e6bb088649fc00a9a",
+    "tasks.md": "4ba9ce96659eef514788493e0107a12f613f1f860e6a3c8251cc947c5349f5d2",
+    "tests/acceptance.md": "f56b39bacc4baed979a78ae1b05720865e679e3f65feb6d18fb8b908d5375761",
+    "tests/test-plan.md": "b98b9df8bd64c81c73ba46d36df4480d14e8fd09b1e4c590e7486db0f489eff7"
+   },
+   "adopted": false
+  },
+  {
+   "changeId": "derive-authentication-token-security",
+   "at": "2026-11-17T02:58:21+00:00",
+   "files": {
+    ".openspec.yaml": "04a21ca9e95154d09e36bd4d9b160f9ff251f3b6e4d2b1284a40d7fadce21a28",
+    "design.md": "42d83ad5875072e84933fc9de55cfb8e44db514e28eaa31db83fc42c0a227e95",
+    "parity/acts.json": "38c2aec4163ab10580ca530c2fda7f82e7ad02afd37846b55fee26d3d0e35ca7",
+    "parity/scenarios.json": "08dc1123c8650bc8779fd54336fd2b631ff679b0044afae939f432501145fc24",
+    "parity/seed.sql": "0ff4100077e9279ca7f9dc05632dbc6a7bdfc9a3ac8e516dac76dc7862dd2111",
+    "proposal.md": "33ab3124dcf92328e47ae5dc159c7b8819049a1146a673ebe484a288a4abda1c",
+    "specs/identity-access/authentication/spec.md": "1162f79528ab6f5bb3a697c110617c898ae9d266c83bc52ea8c0ba0eab14fbf8",
+    "tasks.md": "a8df985bb8208a8974189934e7840100cf0ee233ad0b6dd89820e11310b5de17",
+    "tests/acceptance.md": "ec1c753dc60ae336a8e0c47cb07e5ec45271c9f5f9dd090b98246e1a92e78216",
+    "tests/test-plan.md": "6778487fd2046a3a24645b932961ce8ecb7bb76916cec02503be6ee3467a4e0d"
+   },
+   "adopted": false
+  },
+  {
+   "changeId": "derive-user-accounts",
+   "at": "2026-11-17T02:58:21+00:00",
+   "files": {
+    ".openspec.yaml": "04a21ca9e95154d09e36bd4d9b160f9ff251f3b6e4d2b1284a40d7fadce21a28",
+    "design.md": "467a5577e05f83615c1cb2c45477d69938a7bdaacd6912106df0d39b6f54b537",
+    "parity/acts.json": "dc4fee1c9594f8a390ab3c4dc3111d118bc3c10fb4ca44210160026ee9eb5035",
+    "parity/scenarios.json": "0eb81fb8729b3f0ce34bb141f7fd782df3d1bc69028cd4af9bbd1af2a5c56b14",
+    "parity/seed.sql": "d9bf4da4065c6ca14b0280a4cb22235fcd6582a1e49da74b684792c2023a312e",
+    "proposal.md": "027584bf249662c36f609346217431c5fe19e0d7cd492f776ef8057cab7eb52e",
+    "specs/identity-access/user-accounts/spec.md": "906b8a736c2b9b4e41b16c98bfe386651cbf82157ace586275eec8a44ccd95eb",
+    "tasks.md": "a86440a214fcf5b3e2147697ee265b68b585d6f57c4b263b1b7e5d0674dca38a",
+    "tests/acceptance.md": "df51338fd34a30d7c370df3bdcc2e04c558b9bdf6d1110159961a39c636351f8",
+    "tests/test-plan.md": "69a64ee452a864235c33d6d93c6734ff276f154e3cd441b28dc80a05ab2b108f"
+   },
+   "adopted": false
+  },
+  {
+   "changeId": "derive-profiles-following",
+   "at": "2026-11-17T02:58:21+00:00",
+   "files": {
+    ".openspec.yaml": "04a21ca9e95154d09e36bd4d9b160f9ff251f3b6e4d2b1284a40d7fadce21a28",
+    "design.md": "a0e7d1518b4d259278d6f25a3c9dbd413e7f8234c5ec15134e225030ede42ca9",
+    "parity/acts.json": "b45e36e270cd3855f92394c39c2302ca92a2b1afe4e226f436b8c42da3d1602e",
+    "parity/scenarios.json": "1d20c6484a419b4b4a758c41a3802b5ae8386943545c5d97770d9074ea8da34a",
+    "parity/seed.sql": "2d1aa8534e442bb1b66b86f0d30367004e6f300ff70ac9eba9c6c53833c7c6ab",
+    "proposal.md": "2ac1494323e599d39ca328199ffb5c7017aee3fbc79004b7d64f49f7763530a5",
+    "specs/social/profiles-following/spec.md": "d9baa904994b087672e7923d3534cfaaf1bf33c224eae573fa3583457ad3c3d5",
+    "tasks.md": "e955b9a64603e03cae7e3d7fdc26262bc2c7b33753f14b75d7c9fa04025ead84",
+    "tests/acceptance.md": "624f7b91928e833a5a9412b797727e187390948a23d11d91cc0503f2576bfb47",
+    "tests/test-plan.md": "cc8d8a2f7d56382f3b0221b82d945d3fe4c26a944d2f26bfd5499d4f19920270"
+   },
+   "adopted": false
+  },
+  {
+   "changeId": "derive-article-authoring",
+   "at": "2026-11-17T02:58:21+00:00",
+   "files": {
+    ".openspec.yaml": "04a21ca9e95154d09e36bd4d9b160f9ff251f3b6e4d2b1284a40d7fadce21a28",
+    "design.md": "13946f6008c500a4337cad214ed94723a2f47baca6ad2f9a3d4e6a28f40d1704",
+    "parity/acts.json": "cc735bf4797eeffc5733ee03d3ead64ba0ff01c316fe83e9d0adb5068a004dbe",
+    "parity/scenarios.json": "6af6a2573087775f53418f6b9aa594c5320d1b38752927942800ea8a3f7e0318",
+    "parity/seed.sql": "35d1764757aa307dd2cbfc7385f184ff240d19a11147efd4ef544d1b03f60667",
+    "proposal.md": "e9723406f0ce62066450385d6d73371286ea1d5a4d59b226229f451a2b7ca9eb",
+    "specs/content/article-authoring/spec.md": "46f2af199084768659f7f42956ad25137d2b61ae9b7377846276cbdc93e0c17b",
+    "tasks.md": "604d6a941c34c98892d7536c738214d89fc613144a6aa3be4c915766e0a0bc68",
+    "tests/acceptance.md": "943e4e0bbb6287b3b63898b970bdbb2c223ae81177275df6cf969525598b859f",
+    "tests/test-plan.md": "c82eff00c61d9c2d125cfc3798265c1b2a2c285526042a8c7d5b616500a2fc63"
+   },
+   "adopted": false
+  },
+  {
+   "changeId": "derive-article-discovery",
+   "at": "2026-11-17T02:58:21+00:00",
+   "files": {
+    ".openspec.yaml": "04a21ca9e95154d09e36bd4d9b160f9ff251f3b6e4d2b1284a40d7fadce21a28",
+    "design.md": "46576de5dac78664ebb25ab3a623266512b0a87ff8dc184e7a8a719e1daa3be4",
+    "parity/acts.json": "4da35ac84f2495725e4c201ecac76e4030024c835a4ab33604f63855767f9042",
+    "parity/scenarios.json": "bf208d6e42b4641ae2a4dbc6f7ff72012c2e44bda2cccfb1e2c32d8f2f6e2ca4",
+    "parity/seed.sql": "ed68dd1f06c1a5596edfb13d200237efcbacd182cc90ee94bddbd1e7a19dc123",
+    "proposal.md": "7ebf2d234079f3e8b2e6c9bd2347f00ad36f7ea22ab771eb8731f92d30afb852",
+    "specs/content/article-discovery/spec.md": "fc80d87261c07a88ea03b46f18349fbb0f17827bc67d5021182e51999d87c30d",
+    "tasks.md": "6d3df0de5cafe96b1fa105e921eaf96523fc4cead306c2668707423bbd7de793",
+    "tests/acceptance.md": "7fe8dda6550990416cd7023e283131bc381fb9503174a00ac168af093c91e305",
+    "tests/test-plan.md": "03d56a1dc85a9606fb5029d49bceaf5627537f9cc83161b9a0d73d20e90bd982"
+   },
+   "adopted": false
+  },
+  {
+   "changeId": "derive-article-favorites",
+   "at": "2026-11-17T02:58:21+00:00",
+   "files": {
+    ".openspec.yaml": "04a21ca9e95154d09e36bd4d9b160f9ff251f3b6e4d2b1284a40d7fadce21a28",
+    "design.md": "a4317a5a7ba877d3032fbc4974248a27a0fd0f1dffc8104eaeebffa427dd54be",
+    "parity/acts.json": "10ca0bc8908ae868146342828e5ea107870eb9f7732530be363f6353967787a3",
+    "parity/scenarios.json": "ab78113e73d08885cba40d880bbe964b3e95f64e33f795f329baf61357beddd9",
+    "parity/seed.sql": "0e934e2135ccd74eddf428e79758f2d1ecc4b891f7393f573011d7418c3684c5",
+    "proposal.md": "da10114a5cd58f950ba8d21e6174c9a8d1140d4f66f0b4f9b603fe5f4f48ee7e",
+    "specs/engagement/favorites/spec.md": "7c789edfe899526491dd07a08946c3147ca63216674eb8d2d76cf68a7bc09e83",
+    "tasks.md": "2c7073d7fa5ede0c3513e1f9851538817180462a7a9b08eb7f1e183a8c1e175d",
+    "tests/acceptance.md": "6e6d60cccb73886151a8628687e2bb4a56068aecbbc4601ccd7612b774bbb84b",
+    "tests/test-plan.md": "74e55ab6dfc3a6ad2d8a4e9ad5cff4564ed9f9d4d83bd0562726c206fa14f889"
+   },
+   "adopted": false
+  },
+  {
+   "changeId": "derive-article-comments",
+   "at": "2026-11-17T02:58:21+00:00",
+   "files": {
+    ".openspec.yaml": "04a21ca9e95154d09e36bd4d9b160f9ff251f3b6e4d2b1284a40d7fadce21a28",
+    "design.md": "cac5ac26cf9900a85ba599fbcef16c42c22314f6d9e9e2c19e3c04e4c04e0d76",
+    "parity/acts.json": "59d4a386c2dde9e68cf56e37bb47e432e1d946bc239f78762d30b261fa9332d0",
+    "parity/scenarios.json": "3458fea55e46cc02bd43945a77ebeafad680b1446f926aff62732f1472471fe1",
+    "parity/seed.sql": "e09ceaba146cff1889afbce728a218c812c631edac31ec589b908655b31d0983",
+    "proposal.md": "401e6a9373839d39a836137bd63b13f71bcf6d30056be57d590601f9b62e7f8e",
+    "specs/engagement/comments/spec.md": "6ca62079d1e604aae201d2995ca0d224aa0d7a6f01e8c4f62cdeb7397934fee5",
+    "tasks.md": "57f781090b51aec2cf65173ad23214c5e424dc3df4d092024c873ef02285fb47",
+    "tests/acceptance.md": "bc7e9a539aa0fd79fd75a4f7cfc0906ff24170e7f3f5b5296285de630e1db2c7",
+    "tests/test-plan.md": "bab1a256bf439eb3e09a735699dc1bd6fc3c35dd906b1fd55cdd729065679fd5"
+   },
+   "adopted": false
+  }
+ ],
+ "files": {
+  "openspec/schemas/legacy-port/schema.yaml": "630efa54df3dd4558491f9a790f05b5661b89fcadc5b1aebd758cd9a36b9ec18",
+  "openspec/schemas/legacy-port/templates/acceptance.md": "e93903cd6335f46da6af1d7fabb699bf5c4c19ddf45fcd6674f2e2ebe96e8a5d",
+  "openspec/schemas/legacy-port/templates/design.md": "6ccc87f5017fb190e69e8759dd4e20d5ac3320cc4dabf152708bf8f2aa5205f8",
+  "openspec/schemas/legacy-port/templates/proposal.md": "0dd70e35db5c696ba8ac3cc3a53e2d6561865c1e4e7d49db5a1eaa3e4a6ad86e",
+  "openspec/schemas/legacy-port/templates/spec.md": "0b344a5c13ca06f2b6960787f3f2415d312c1e7284057709afe5a4607f2c7223",
+  "openspec/schemas/legacy-port/templates/tasks.md": "fa67d99fb4a93b12d702f89ea83e1838219d1cad1c90a4192c402278001cd30e",
+  "openspec/schemas/legacy-port/templates/test-plan.md": "f93a83f1a7073ca5ee8bcefad6c2734494dbf03497799495169006c87fbb0e64",
+  "openspec/schemas/legacy-port/templates/verify.md": "22fe767a08219b3649ba9037fa02c02d198b37a1539ef364ef2cff6037cec149",
+  "openspec/INDEX.md": "3488c2d832be6277133090b5ac7b4b36a2f835d80c08b562ed90b47debc1d415",
+  "openspec/target-architecture.md": "f364cb8ceae20e5457e2b70a7f1339d638834b715f290a2b010c726248be8e2b",
+  ".derive-spec/parity/harness.py": "7532c9e2728bd31f9da188f1bfa5fae777f0d18c8db164d13a2da3446c1339e5",
+  ".derive-spec/parity/adapters/act.py": "a819a0aaea041ad2475661ac1d1d774732c916342f7f71719922969eae82364c",
+  ".derive-spec/parity/adapters/align.py": "7b986870662d3865b7d0ebe7738515d675eb44cfad5697aad448b69000b37293",
+  ".derive-spec/parity/adapters/read_db.py": "6de197174ff37ff75dcbe04bf87e622d44f2f8d60819eaa45dd35c0d74e118e4",
+  ".derive-spec/parity/adapters/checks.py": "a8ce8b035002a431a53d92a05f65c38e37b3181b0f2eeda0fd8a6a7e41036227",
+  ".derive-spec/parity/adapters/deliberate.py": "812bd354b94f924299b7c00eb3869dcd1cea7666bc3c632be6ad3d23a0c1d97a",
+  ".derive-spec/parity/adapters/normalize.py": "2197bff037c46b966f94c98e424807e3dd7f0ce9c1e1221510114c2e40d4c8d3",
+  ".derive-spec/parity/adapters/trace.py": "18cc44eb87b51d823e7be64522f2f80a66ee40bdfd6699dedc9f85994c3246a4",
+  ".derive-spec/parity/adapters/mutate.py": "f486afd09333d6180a8284af9dc0be1150829130ae83cefb4a73b8d2970b69ea",
+  ".derive-spec/parity/adapters/_db.py": "798f66d1cf93c6da2fbf3114970f7848378270f05c8fd9ea76d486ca09219e5b"
+ },
+ "history": [
+  {
+   "at": "2026-11-17T02:58:21+00:00",
+   "exported": [
+    "derive-ruby-on-rails-realworld-example-app-setup",
+    "derive-authentication-token-security",
+    "derive-user-accounts",
+    "derive-profiles-following",
+    "derive-article-authoring",
+    "derive-article-discovery",
+    "derive-article-favorites",
+    "derive-article-comments"
+   ],
+   "adopted": [],
+   "kept": [],
+   "unexported": [],
+   "tools": "claude",
+   "openspecVersion": "2.0.0"
+  }
+ ]
+}

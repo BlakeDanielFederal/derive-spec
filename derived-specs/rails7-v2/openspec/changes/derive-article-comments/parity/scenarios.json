@@ -1,0 +1,80 @@
+{
+ "change": "derive-article-comments",
+ "system": "ruby-on-rails-realworld-example-app",
+ "scenarios": [
+  {
+   "key": "RULE-003",
+   "given": "A comment and a current user",
+   "act": "it is serialized",
+   "expected": "following = user.following.include?(current_user); id and user_id are excluded",
+   "edgeCases": [],
+   "citation": "app/models/comment.rb:7-12",
+   "anchor": "Comment#as_json",
+   "alsoCited": [],
+   "hash": "6aa8ce2593adc51b275851f31514a205cf248b59e3ffc8f74e6af1af1352fbbb"
+  },
+  {
+   "key": "RULE-015",
+   "given": "A new comment",
+   "act": "body is blank",
+   "expected": "Validation fails",
+   "edgeCases": [
+    "An update may blank the body."
+   ],
+   "citation": "app/models/comment.rb:2-2",
+   "anchor": "Comment",
+   "alsoCited": [],
+   "hash": "67f44665ae61cef9918d1de7505777e0d000670d50728bc9e50c2df678d11c0c"
+  },
+  {
+   "key": "RULE-023",
+   "given": "A comment id",
+   "act": "A user deletes it",
+   "expected": "The comment is destroyed through the current user's comments association.",
+   "edgeCases": [
+    "The comment is looked up through the user's own comments, so another user's comment is not found. The error path is not handled explicitly."
+   ],
+   "citation": "app/controllers/comments_controller.rb:18-20",
+   "anchor": "CommentsController.destroy",
+   "alsoCited": [],
+   "hash": "6cced854f9956a81c9192fecec64194f278c7be5b890f2bc5236e73fc3972d21"
+  },
+  {
+   "key": "RULE-024",
+   "given": "An existing article slug and a comment body",
+   "act": "A comment is posted",
+   "expected": "The comment is created with the current user as author and 201 is returned. If validation fails, the response is 422 with the errors.",
+   "edgeCases": [
+    "An unknown article slug raises RecordNotFound, which Rails turns into 404."
+   ],
+   "citation": "app/controllers/comments_controller.rb:8-16",
+   "anchor": "CommentsController.create",
+   "alsoCited": [],
+   "hash": "c6f9a9d94309f358dca19f332f33627bc96dc04f76276e1476c00f00ef0df313"
+  },
+  {
+   "key": "RULE-031",
+   "given": "A comment",
+   "act": "it is saved without a user or article",
+   "expected": "Validation fails (belongs_to required by default, assuming the Rails default config)",
+   "edgeCases": [],
+   "citation": "app/models/comment.rb:4-5",
+   "anchor": "Comment",
+   "alsoCited": [],
+   "hash": "b6ce18a03f9f1328335903a4e3b3343178cfe23334f15e5e0a9a2513fbf57c76"
+  },
+  {
+   "key": "RULE-046",
+   "given": "An article slug",
+   "act": "Comments are listed",
+   "expected": "Comment.all is returned.",
+   "edgeCases": [
+    ""
+   ],
+   "citation": "app/controllers/comments_controller.rb:4-6",
+   "anchor": "CommentsController.index",
+   "alsoCited": [],
+   "hash": "54daed8cef2ab1d3fd971353d2cbbe06e4067ab1474a3eff7ad0c21a81f5e261"
+  }
+ ]
+}

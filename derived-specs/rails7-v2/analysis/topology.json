@@ -1,0 +1,212 @@
+{
+ "root": {
+  "kind": "system",
+  "id": "conduit-rails7",
+  "name": "conduit-rails7",
+  "children": [
+   {
+    "kind": "domain",
+    "id": "app/controllers",
+    "name": "app/controllers",
+    "children": [
+     {
+      "kind": "module",
+      "id": "app/controllers/application_controller.rb",
+      "name": "app/controllers/application_controller.rb",
+      "file": "app/controllers/application_controller.rb",
+      "loc": 27
+     },
+     {
+      "kind": "module",
+      "id": "app/controllers/articles_controller.rb",
+      "name": "app/controllers/articles_controller.rb",
+      "file": "app/controllers/articles_controller.rb",
+      "loc": 86
+     },
+     {
+      "kind": "module",
+      "id": "app/controllers/authentication_controller.rb",
+      "name": "app/controllers/authentication_controller.rb",
+      "file": "app/controllers/authentication_controller.rb",
+      "loc": 14
+     },
+     {
+      "kind": "module",
+      "id": "app/controllers/comments_controller.rb",
+      "name": "app/controllers/comments_controller.rb",
+      "file": "app/controllers/comments_controller.rb",
+      "loc": 31
+     },
+     {
+      "kind": "module",
+      "id": "app/controllers/profiles_controller.rb",
+      "name": "app/controllers/profiles_controller.rb",
+      "file": "app/controllers/profiles_controller.rb",
+      "loc": 37
+     },
+     {
+      "kind": "module",
+      "id": "app/controllers/tags_controller.rb",
+      "name": "app/controllers/tags_controller.rb",
+      "file": "app/controllers/tags_controller.rb",
+      "loc": 7
+     },
+     {
+      "kind": "module",
+      "id": "app/controllers/users_controller.rb",
+      "name": "app/controllers/users_controller.rb",
+      "file": "app/controllers/users_controller.rb",
+      "loc": 31
+     }
+    ]
+   },
+   {
+    "kind": "domain",
+    "id": "app/controllers/concerns",
+    "name": "app/controllers/concerns",
+    "children": [
+     {
+      "kind": "module",
+      "id": "app/controllers/concerns/json_web_token.rb",
+      "name": "app/controllers/concerns/json_web_token.rb",
+      "file": "app/controllers/concerns/json_web_token.rb",
+      "loc": 17
+     }
+    ]
+   },
+   {
+    "kind": "domain",
+    "id": "app/models",
+    "name": "app/models",
+    "children": [
+     {
+      "kind": "module",
+      "id": "app/models/application_record.rb",
+      "name": "app/models/application_record.rb",
+      "file": "app/models/application_record.rb",
+      "loc": 3
+     },
+     {
+      "kind": "module",
+      "id": "app/models/article.rb",
+      "name": "app/models/article.rb",
+      "file": "app/models/article.rb",
+      "loc": 46
+     },
+     {
+      "kind": "module",
+      "id": "app/models/comment.rb",
+      "name": "app/models/comment.rb",
+      "file": "app/models/comment.rb",
+      "loc": 13
+     },
+     {
+      "kind": "module",
+      "id": "app/models/tag.rb",
+      "name": "app/models/tag.rb",
+      "file": "app/models/tag.rb",
+      "loc": 2
+     },
+     {
+      "kind": "module",
+      "id": "app/models/user.rb",
+      "name": "app/models/user.rb",
+      "file": "app/models/user.rb",
+      "loc": 40
+     }
+    ]
+   },
+   {
+    "kind": "domain",
+    "id": "config/routes",
+    "name": "config/routes",
+    "children": [
+     {
+      "kind": "module",
+      "id": "config/routes.rb",
+      "name": "config/routes.rb",
+      "file": "config/routes.rb",
+      "loc": 27
+     }
+    ]
+   },
+   {
+    "kind": "domain",
+    "id": "db",
+    "name": "db",
+    "children": [
+     {
+      "kind": "module",
+      "id": "db/schema.rb",
+      "name": "db/schema.rb",
+      "file": "db/schema.rb",
+      "loc": 77
+     },
+     {
+      "kind": "module",
+      "id": "db/seeds.rb",
+      "name": "db/seeds.rb",
+      "file": "db/seeds.rb",
+      "loc": 5
+     }
+    ]
+   },
+   {
+    "kind": "domain",
+    "id": "db/migrate",
+    "name": "db/migrate",
+    "children": [
+     {
+      "kind": "module",
+      "id": "db/migrate/20221220075745_create_users.rb",
+      "name": "db/migrate/20221220075745_create_users.rb",
+      "file": "db/migrate/20221220075745_create_users.rb",
+      "loc": 18
+     },
+     {
+      "kind": "module",
+      "id": "db/migrate/20230103085447_create_join_table_followers.rb",
+      "name": "db/migrate/20230103085447_create_join_table_followers.rb",
+      "file": "db/migrate/20230103085447_create_join_table_followers.rb",
+      "loc": 13
+     },
+     {
+      "kind": "module",
+      "id": "db/migrate/20230104113934_create_articles.rb",
+      "name": "db/migrate/20230104113934_create_articles.rb",
+      "file": "db/migrate/20230104113934_create_articles.rb",
+      "loc": 15
+     },
+     {
+      "kind": "module",
+      "id": "db/migrate/20230105013511_create_tags.rb",
+      "name": "db/migrate/20230105013511_create_tags.rb",
+      "file": "db/migrate/20230105013511_create_tags.rb",
+      "loc": 11
+     },
+     {
+      "kind": "module",
+      "id": "db/migrate/20230105020019_create_join_table_articles_tags.rb",
+      "name": "db/migrate/20230105020019_create_join_table_articles_tags.rb",
+      "file": "db/migrate/20230105020019_create_join_table_articles_tags.rb",
+      "loc": 7
+     },
+     {
+      "kind": "module",
+      "id": "db/migrate/20230105054435_create_join_table_articles_users.rb",
+      "name": "db/migrate/20230105054435_create_join_table_articles_users.rb",
+      "file": "db/migrate/20230105054435_create_join_table_articles_users.rb",
+      "loc": 7
+     },
+     {
+      "kind": "module",
+      "id": "db/migrate/20230106035813_create_comments.rb",
+      "name": "db/migrate/20230106035813_create_comments.rb",
+      "file": "db/migrate/20230106035813_create_comments.rb",
+      "loc": 11
+     }
+    ]
+   }
+  ]
+ }
+}

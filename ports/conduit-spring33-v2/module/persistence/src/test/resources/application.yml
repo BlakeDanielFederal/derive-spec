@@ -1,0 +1,6 @@
+# Persistence tests run against the local PostgreSQL test database (no Docker daemon here).
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/conduit_v2_test
+    username: conduit
+    password: conduit
