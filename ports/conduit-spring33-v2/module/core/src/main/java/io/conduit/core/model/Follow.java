@@ -8,9 +8,9 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 /**
- * One row of the legacy {@code followers} table: {@code follower_id} follows {@code
- * following_id}. Legacy declares no foreign keys, no uniqueness and no timestamps here, so the ids
- * are plain values; duplicate prevention belongs to the follow service.
+ * One row of the legacy {@code followers} table: {@code follower_id} follows {@code following_id}.
+ * Legacy declares no foreign keys, no uniqueness and no timestamps here, so the ids are plain
+ * values; duplicate prevention belongs to the follow service.
  */
 @Entity
 @Table(name = "followers")

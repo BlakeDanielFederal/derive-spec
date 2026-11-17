@@ -46,7 +46,9 @@ class TimestampsTest {
     for (String table : List.of("users", "articles", "comments", "tags")) {
       assertThat(
               jdbc.queryForObject(
-                  "SELECT count(*) FROM " + table + " WHERE created_at IS NULL OR updated_at IS NULL",
+                  "SELECT count(*) FROM "
+                      + table
+                      + " WHERE created_at IS NULL OR updated_at IS NULL",
                   Long.class))
           .as(table)
           .isZero();
@@ -58,11 +60,12 @@ class TimestampsTest {
     User user = users.saveAndFlush(new User("ts_utc", "ts_utc@example.com", "digest"));
     Instant stored =
         jdbc.queryForObject(
-            "SELECT created_at AT TIME ZONE 'UTC' FROM users WHERE id = ?",
-            java.sql.Timestamp.class,
-            user.getId())
+                "SELECT created_at AT TIME ZONE 'UTC' FROM users WHERE id = ?",
+                java.sql.Timestamp.class,
+                user.getId())
             .toInstant();
-    assertThat(Duration.between(user.getCreatedAt(), stored).abs()).isLessThan(Duration.ofSeconds(1));
+    assertThat(Duration.between(user.getCreatedAt(), stored).abs())
+        .isLessThan(Duration.ofSeconds(1));
   }
 
   @Test

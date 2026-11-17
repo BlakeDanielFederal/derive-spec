@@ -32,8 +32,8 @@ public class SecurityConfig {
         .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .cors(Customizer.withDefaults())
         .exceptionHandling(e -> e.authenticationEntryPoint(entryPoint))
-        .authorizeHttpRequests(auth -> auth.requestMatchers("/error").permitAll()
-            .anyRequest().authenticated())
+        .authorizeHttpRequests(
+            auth -> auth.requestMatchers("/error").permitAll().anyRequest().authenticated())
         .build();
   }
 

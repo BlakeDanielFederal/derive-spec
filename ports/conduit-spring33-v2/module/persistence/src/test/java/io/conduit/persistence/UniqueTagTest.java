@@ -38,6 +38,9 @@ class UniqueTagTest {
   void distinctNamesAreAccepted() {
     Rows.tag(jdbc, "alpha");
     Rows.tag(jdbc, "Alpha");
-    assertThat(jdbc.queryForObject("SELECT count(*) FROM tags", Long.class)).isEqualTo(2);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM tags WHERE lower(name) = 'alpha'", Long.class))
+        .isEqualTo(2);
   }
 }

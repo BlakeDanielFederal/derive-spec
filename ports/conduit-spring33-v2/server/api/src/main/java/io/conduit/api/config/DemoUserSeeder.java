@@ -12,9 +12,9 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 /**
- * Loads the legacy demo users (John, Steve, Jenna) in the dev and test profiles only. Idempotent:
- * a user whose username or email already exists is skipped. The shared password comes from
- * {@code conduit.seed.password} in the dev/test configuration.
+ * Loads the legacy demo users (John, Steve, Jenna) in the dev and test profiles only. Idempotent: a
+ * user whose username or email already exists is skipped. The shared password comes from {@code
+ * conduit.seed.password} in the dev/test configuration.
  */
 @Component
 @Profile({"dev", "test"})
@@ -33,7 +33,8 @@ public class DemoUserSeeder implements ApplicationRunner {
   private final UserRepository users;
   private final ConduitProperties properties;
 
-  public DemoUserSeeder(UserService userService, UserRepository users, ConduitProperties properties) {
+  public DemoUserSeeder(
+      UserService userService, UserRepository users, ConduitProperties properties) {
     this.userService = userService;
     this.users = users;
     this.properties = properties;

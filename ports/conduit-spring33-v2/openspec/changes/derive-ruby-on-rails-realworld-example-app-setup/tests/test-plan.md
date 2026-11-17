@@ -6,23 +6,23 @@
 
 | Key | Requirement | Scenario | Test file | Test name | State | Proof |
 |---|---|---|---|---|---|---|
-| RULE-007 | User required fields (RULE-007) | Blank required field |  |  | red |  |
-| RULE-007 | User required fields (RULE-007) | Mismatched password confirmation |  |  | red |  |
-| RULE-007 | User required fields (RULE-007) | Valid user |  |  | red |  |
-| RULE-008 | Unique username (RULE-008) | Duplicate username |  |  | red |  |
-| RULE-009 | Unique email (RULE-009) | Duplicate email |  |  | red |  |
-| RULE-010 | Article belongs to a required author (RULE-010) | Missing author |  |  | red |  |
-| RULE-010 | Article belongs to a required author (RULE-010) | Nonexistent author |  |  | red |  |
-| RULE-011 | Referential integrity for articles and comments (RULE-011) | Reference to a missing row |  |  | red |  |
-| RULE-011 | Referential integrity for articles and comments (RULE-011) | Delete of a referenced row |  |  | red |  |
-| RULE-017 | Unique tag name (RULE-017) | Duplicate tag name |  |  | red |  |
-| RULE-018 | Comment requires an article and an author (RULE-018) | Missing article or author |  |  | red |  |
-| RULE-018 | Comment requires an article and an author (RULE-018) | Reference to a missing row |  |  | red |  |
-| RULE-036 | Follow relationship record (RULE-036) | Recording a follow |  |  | red |  |
-| RULE-037 | Article-tag association (RULE-037) | Tagging an article |  |  | red |  |
-| RULE-038 | Article favorites association (RULE-038) | Linking a user to an article |  |  | red |  |
-| RULE-040 | Record creation and update timestamps (RULE-040) | Saving a record |  |  | red |  |
-| RULE-040 | Record creation and update timestamps (RULE-040) | Association record |  |  | red |  |
-| RULE-041 | Seed demo users (RULE-041) | Running the seed task |  |  | red |  |
-| RULE-043 | Password stored as a digest (RULE-043) | Persisting a registered user |  |  | red |  |
-| RULE-061 | Optional profile image and bio (RULE-061) | User created without image or bio |  |  | red |  |
+| RULE-007 | User required fields (RULE-007) | Blank required field | module/core/src/test/java/io/conduit/core/service/UserValidationTest.java | blankRequiredFieldIsRejected, nullRequiredFieldsAreAllReported | green | `./gradlew :module:core:test --tests '*UserValidation*'` |
+| RULE-007 | User required fields (RULE-007) | Mismatched password confirmation | module/core/src/test/java/io/conduit/core/service/UserValidationTest.java | mismatchedPasswordConfirmationIsRejected, matchingConfirmationIsAccepted | green | `./gradlew :module:core:test --tests '*UserValidation*'` |
+| RULE-007 | User required fields (RULE-007) | Valid user | module/core/src/test/java/io/conduit/core/service/UserValidationTest.java | validUserIsSavedWithHashedPasswordOnly | green | `./gradlew :module:core:test --tests '*UserValidation*'` |
+| RULE-008 | Unique username (RULE-008) | Duplicate username | module/persistence/src/test/java/io/conduit/persistence/UniqueUsernameTest.java | duplicateUsernameIsRejectedByTheUniqueIndex, matchingIsExact | green | `./gradlew :module:persistence:test --tests '*UniqueUsername*'` |
+| RULE-009 | Unique email (RULE-009) | Duplicate email | module/persistence/src/test/java/io/conduit/persistence/UniqueEmailTest.java | duplicateEmailIsRejectedByTheUniqueIndex | green | `./gradlew :module:persistence:test --tests '*UniqueEmail*'` |
+| RULE-010 | Article belongs to a required author (RULE-010) | Missing author | module/persistence/src/test/java/io/conduit/persistence/ArticleAuthorTest.java | missingAuthorIsRejected | green | `./gradlew :module:persistence:test --tests '*ArticleAuthor*'` |
+| RULE-010 | Article belongs to a required author (RULE-010) | Nonexistent author | module/persistence/src/test/java/io/conduit/persistence/ArticleAuthorTest.java | nonexistentAuthorIsRejectedByTheForeignKey | green | `./gradlew :module:persistence:test --tests '*ArticleAuthor*'` |
+| RULE-011 | Referential integrity for articles and comments (RULE-011) | Reference to a missing row | module/persistence/src/test/java/io/conduit/persistence/ReferentialIntegrityTest.java | commentReferencingMissingArticleIsRejected, commentReferencingMissingUserIsRejected | green | `./gradlew :module:persistence:test --tests '*ReferentialIntegrity*'` |
+| RULE-011 | Referential integrity for articles and comments (RULE-011) | Delete of a referenced row | module/persistence/src/test/java/io/conduit/persistence/ReferentialIntegrityTest.java | deletingAUserWhoStillHasArticlesIsRejected, deletingAnArticleThatStillHasCommentsIsRejected, deletingAUserWhoStillHasCommentsIsRejected, foreignKeysHaveNoDeleteActionAndJoinTablesHaveNone | green | `./gradlew :module:persistence:test --tests '*ReferentialIntegrity*'` |
+| RULE-017 | Unique tag name (RULE-017) | Duplicate tag name | module/persistence/src/test/java/io/conduit/persistence/UniqueTagTest.java | duplicateTagNameIsRejected, duplicateTagThroughJpaIsRejected | green | `./gradlew :module:persistence:test --tests '*UniqueTag*'` |
+| RULE-018 | Comment requires an article and an author (RULE-018) | Missing article or author | module/persistence/src/test/java/io/conduit/persistence/CommentRequiresTest.java | nullArticleIsRejected, nullAuthorIsRejected | green | `./gradlew :module:persistence:test --tests '*CommentRequires*'` |
+| RULE-018 | Comment requires an article and an author (RULE-018) | Reference to a missing row | module/persistence/src/test/java/io/conduit/persistence/CommentRequiresTest.java | missingArticleOrAuthorIsRejectedByTheForeignKeys | green | `./gradlew :module:persistence:test --tests '*CommentRequires*'` |
+| RULE-036 | Follow relationship record (RULE-036) | Recording a follow | module/persistence/src/test/java/io/conduit/persistence/FollowersTest.java | recordingAFollowStoresTheRow, followersTableHasNoTimestampsAndIndexesBothIds | green | `./gradlew :module:persistence:test --tests '*Followers*'` |
+| RULE-037 | Article-tag association (RULE-037) | Tagging an article | module/persistence/src/test/java/io/conduit/persistence/ArticlesTagsTest.java | taggingAnArticleStoresTheLink, nullArticleOrTagIsRejected, nullTagIsRejected | green | `./gradlew :module:persistence:test --tests '*ArticlesTags*'` |
+| RULE-038 | Article favorites association (RULE-038) | Linking a user to an article | module/persistence/src/test/java/io/conduit/persistence/ArticlesUsersTest.java | linkingAUserToAnArticleStoresTheRow, nullArticleIsRejected, nullUserIsRejected | green | `./gradlew :module:persistence:test --tests '*ArticlesUsers*'` |
+| RULE-040 | Record creation and update timestamps (RULE-040) | Saving a record | module/persistence/src/test/java/io/conduit/persistence/TimestampsTest.java | createSetsBothTimestampsOnEveryMainTable, updateRefreshesUpdatedAtOnly, storedValuesAreUtc, mainTimestampColumnsAreNotNull | green | `./gradlew :module:persistence:test --tests '*Timestamps*'` |
+| RULE-040 | Record creation and update timestamps (RULE-040) | Association record | module/persistence/src/test/java/io/conduit/persistence/TimestampsTest.java | associationTablesCarryNoTimestamps | green | `./gradlew :module:persistence:test --tests '*Timestamps*'` |
+| RULE-041 | Seed demo users (RULE-041) | Running the seed task | server/api/src/test/java/io/conduit/api/config/SeedUsersTest.java | seedCreatesTheThreeDemoUsersWithHashedPasswords, secondRunCreatesNoDuplicates (+ SeedProfileGateTest) | green | `./gradlew :server:api:test --tests '*SeedUsers*' --tests '*SeedProfileGate*'` |
+| RULE-043 | Password stored as a digest (RULE-043) | Persisting a registered user | module/persistence/src/test/java/io/conduit/persistence/PasswordDigestTest.java | onlyTheDigestIsStored | green | `./gradlew :module:persistence:test --tests '*PasswordDigest*'` |
+| RULE-061 | Optional profile image and bio (RULE-061) | User created without image or bio | module/persistence/src/test/java/io/conduit/persistence/ProfileFieldsTest.java | userWithoutImageOrBioStoresNulls, longBioIsStoredIntact | green | `./gradlew :module:persistence:test --tests '*ProfileFields*'` |

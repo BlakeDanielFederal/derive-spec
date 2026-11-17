@@ -11,8 +11,8 @@ import java.util.Map;
 
 /**
  * User rules of the foundation: username, email and password are required, a supplied password
- * confirmation must match, username and email are unique, and only a one-way digest of the
- * password is stored.
+ * confirmation must match, username and email are unique, and only a one-way digest of the password
+ * is stored.
  */
 public class UserService {
 

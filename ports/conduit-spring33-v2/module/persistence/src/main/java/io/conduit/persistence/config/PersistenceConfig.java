@@ -13,8 +13,8 @@ import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 
 /**
- * Wires the persistence module: entity scan over the core model, the Spring Data repositories,
- * the repository adapters, and JPA auditing in UTC. Defaults (Hibernate {@code validate}, UTC
+ * Wires the persistence module: entity scan over the core model, the Spring Data repositories, the
+ * repository adapters, and JPA auditing in UTC. Defaults (Hibernate {@code validate}, UTC
  * timestamps) come from {@code persistence-defaults.properties} and can be overridden.
  */
 @Configuration(proxyBeanMethods = false)

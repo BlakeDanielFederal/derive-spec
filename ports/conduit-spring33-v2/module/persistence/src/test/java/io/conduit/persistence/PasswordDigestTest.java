@@ -42,8 +42,7 @@ class PasswordDigestTest {
     userRepository.findById(user.getId()); // flush through the adapter's repository
     jdbc.execute("SELECT 1");
 
-    Map<String, Object> row =
-        jdbc.queryForMap("SELECT * FROM users WHERE username = ?", "pd_user");
+    Map<String, Object> row = jdbc.queryForMap("SELECT * FROM users WHERE username = ?", "pd_user");
     String digest = (String) row.get("password_digest");
     assertThat(digest).startsWith("$2").isNotEqualTo("plain-secret-123");
     assertThat(bcrypt.matches("plain-secret-123", digest)).isTrue();

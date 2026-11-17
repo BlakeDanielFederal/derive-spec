@@ -99,7 +99,8 @@ class UserValidationTest {
             () -> service.register(new UserRegistration("alice", "b@example.com", "secret")))
         .isInstanceOfSatisfying(
             ValidationException.class, e -> assertThat(e.getErrors()).containsKey("username"));
-    assertThatThrownBy(() -> service.register(new UserRegistration("bob", "a@example.com", "secret")))
+    assertThatThrownBy(
+            () -> service.register(new UserRegistration("bob", "a@example.com", "secret")))
         .isInstanceOfSatisfying(
             ValidationException.class, e -> assertThat(e.getErrors()).containsKey("email"));
   }

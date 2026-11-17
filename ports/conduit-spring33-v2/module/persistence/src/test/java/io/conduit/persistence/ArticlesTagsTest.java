@@ -32,7 +32,10 @@ class ArticlesTagsTest {
     article.getTags().add(tag);
     articles.saveAndFlush(article);
 
-    assertThat(jdbc.queryForList("SELECT article_id, tag_id FROM articles_tags"))
+    assertThat(
+            jdbc.queryForList(
+                "SELECT article_id, tag_id FROM articles_tags WHERE article_id = ?",
+                article.getId()))
         .containsExactly(Map.of("article_id", article.getId(), "tag_id", tag.getId()));
   }
 

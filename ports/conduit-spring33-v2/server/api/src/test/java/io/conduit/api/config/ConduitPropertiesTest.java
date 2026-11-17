@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.autoconfigure.validation.ValidationAutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.autoconfigure.validation.ValidationAutoConfiguration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
@@ -38,10 +38,7 @@ class ConduitPropertiesTest {
         .withPropertyValues("conduit.secret=" + "x".repeat(31))
         .run(
             ctx ->
-                assertThat(ctx)
-                    .getFailure()
-                    .rootCause()
-                    .hasMessageContaining("at least 256 bits"));
+                assertThat(ctx).getFailure().rootCause().hasMessageContaining("at least 256 bits"));
   }
 
   @Test

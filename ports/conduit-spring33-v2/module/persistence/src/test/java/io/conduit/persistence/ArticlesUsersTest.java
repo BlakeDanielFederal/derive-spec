@@ -30,7 +30,10 @@ class ArticlesUsersTest {
     article.getFavoritedBy().add(fan);
     articles.saveAndFlush(article);
 
-    assertThat(jdbc.queryForList("SELECT article_id, user_id FROM articles_users"))
+    assertThat(
+            jdbc.queryForList(
+                "SELECT article_id, user_id FROM articles_users WHERE article_id = ?",
+                article.getId()))
         .containsExactly(Map.of("article_id", article.getId(), "user_id", fan.getId()));
   }
 

@@ -28,6 +28,9 @@ class UniqueUsernameTest {
     Rows.user(jdbc, "CaseName", "case1@example.com");
     Rows.user(jdbc, "casename", "case2@example.com");
 
-    assertThat(jdbc.queryForObject("SELECT count(*) FROM users", Long.class)).isEqualTo(2);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM users WHERE lower(username) = 'casename'", Long.class))
+        .isEqualTo(2);
   }
 }

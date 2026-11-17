@@ -37,8 +37,7 @@ class ArticleAuthorTest {
   @Test
   void articleWithAnExistingAuthorIsStored() {
     User author = users.saveAndFlush(new User("author1", "author1@example.com", "digest"));
-    Article saved =
-        articles.saveAndFlush(new Article(author, "Title", "title", "desc", "body"));
+    Article saved = articles.saveAndFlush(new Article(author, "Title", "title", "desc", "body"));
 
     assertThat(
             jdbc.queryForObject(
