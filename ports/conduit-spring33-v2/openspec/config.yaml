@@ -1,0 +1,56 @@
+schema: spec-driven
+
+# Project context (optional)
+# Add only constraints that should guide OpenSpec artifacts and workflows.
+# Include constraints an agent cannot infer by reading the code.
+# Keep general project documentation and discoverable codebase facts out.
+# Example:
+#   context: |
+#     Designs and tasks must cover Windows, macOS, and Linux
+#     Write all artifacts in Spanish
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing
+
+context: |
+  Port of the legacy system ruby-on-rails-realworld-example-app to a modern stack, handed off by derive-spec (ds2) from run run-20261117-023154.
+  Target stack: Java 21, Spring Boot 3.3.
+  Target architecture: openspec/target-architecture.md.
+  Port changes use the legacy-port schema: every requirement name ends with its evidence key, (RULE-NNN) for a behavior ds2 derived or (<change-id>/h<N>) for one added by hand, matching one entry in the change's tests/acceptance.md, which records what the legacy system does. Work with no legacy counterpart uses the default spec-driven schema.
+  The legacy source root is recorded as legacyRoot in .derive-spec/run.json (machine-local, gitignored); citations are path:start-end ranges relative to it. Read legacy code; never modify it.
+  A port change closes on parity, not on ticked tasks: every key needs a verdict of same, meets, or expected_diff (expected_diff only with a recorded change disposition), and ds2 parity status . reports what is still missing.
+
+operations:
+  apply:
+    guidance:
+    - 'Work port changes in openspec/INDEX.md order: start a change only when the changes it depends on are complete.'
+    - 'For a legacy-port change, run the parity harness from the repository root: python .derive-spec/parity/harness.py openspec/changes/<change-id>'
+    - Pipe the harness output to ds2 parity record --stdin . and fix every rejected or failed verdict before moving on.
+    - 'Before running the harness, fill in .derive-spec/parity/adapters/: an action in act.py for every key, align.py and read_db.py to seed and read each system, deliberate.py for each key with a change disposition, checks.py for each accepted difference. Never edit harness.py.'
+    - 'Under parity.interface: http, set DS2_PARITY_LEGACY_URL and DS2_PARITY_MODERN_URL first. Harness exit 2 is a setup error with no verdicts: fix what it names, then run it again.'
+    - For each key of a legacy-port change, before writing implementation code, write the tests its tests/test-plan.md rows name and run them red; after implementing, record each row green with the exact command that passed. A row counts only as green or n/a with a proof command.
+    - 'A key with a drafted act in the parity/acts.json of its change needs no action in act.py: the harness performs the drafted steps itself. To act by hand for such a key, list it in OVERRIDES in act.py. Correct a wrong drafted act in parity/acts.json, then run the harness again.'
+    - 'For a change with drafted acts, before implementing a key, run python .derive-spec/parity/harness.py openspec/changes/<change-id> --legacy-only and pipe its output to ds2 acts record --stdin . On contradicts, do not implement to the rule: correct the acceptance entry and the requirement to what the legacy system does, or record a not-sure disposition with ds2 packet set. On broken or missed, correct the act first.'
+  archive:
+    guidance:
+    - Archive a legacy-port change only when ds2 parity status . reports no missing verdict for it.
+    - 'A legacy-port change also needs every tests/test-plan.md row proven: archive only when ds2 parity status . reports closed: true for it (no missing verdict and no open row).'

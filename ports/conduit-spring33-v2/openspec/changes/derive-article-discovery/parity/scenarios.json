@@ -1,0 +1,82 @@
+{
+ "change": "derive-article-discovery",
+ "system": "ruby-on-rails-realworld-example-app",
+ "scenarios": [
+  {
+   "key": "RULE-044",
+   "given": "An authenticated user",
+   "act": "They request the feed",
+   "expected": "Articles whose author is in @current_user.followers are returned in created_at descending order.",
+   "edgeCases": [
+    "Offset and limit are not applied to the feed."
+   ],
+   "citation": "app/controllers/articles_controller.rb:15-19",
+   "anchor": "ArticlesController.feed",
+   "alsoCited": [],
+   "hash": "098039f9d0c6ce8fda572cb30997b21c2fb022ec838a802cd1078ddc1698a668"
+  },
+  {
+   "key": "RULE-045",
+   "given": "A request to list articles",
+   "act": "Filter or paging params are present",
+   "expected": "Articles are ordered by created_at descending. Offset and limit are applied only when BOTH are present. Tag, author and favorited filters are applied when present. The response is {articles, articlesCount}.",
+   "edgeCases": [
+    "If only offset or only limit is given, paging is ignored and all articles are returned. articlesCount is computed on the relation after offset and limit."
+   ],
+   "citation": "app/controllers/articles_controller.rb:4-13",
+   "anchor": "ArticlesController#index",
+   "alsoCited": [],
+   "hash": "fef06bb9002e5656718e9a188e34a36df68b20c251b51d45e90b5887473cc524"
+  },
+  {
+   "key": "RULE-051",
+   "given": "An article slug",
+   "act": "Any request to /api/articles/:slug/comments or GET /api/articles/feed",
+   "expected": "comments#index, create or destroy runs, or articles#feed runs",
+   "edgeCases": [
+    "Comments can't be updated or shown individually. The feed route is a collection route, so it doesn't collide with :slug."
+   ],
+   "citation": "config/routes.rb:14-17",
+   "anchor": "scope :api",
+   "alsoCited": [],
+   "hash": "63f5e681e66e8a0435b61da7128c808db566fe63d17c193ecf173655c11ea04c"
+  },
+  {
+   "key": "RULE-052",
+   "given": "A request to a root-level path such as /articles, /tags or /comments",
+   "act": "The router matches a standard REST verb and path",
+   "expected": "The request is dispatched to the matching controller action, with no route-level restriction on actions",
+   "edgeCases": [
+    "Articles are keyed by :id here. The /api version below is keyed by :slug."
+   ],
+   "citation": "config/routes.rb:2-4",
+   "anchor": "",
+   "alsoCited": [],
+   "hash": "cc850c97b97406a5f3c5446d0019a29d06c3c04cf2781dd05d6307482f9356c0"
+  },
+  {
+   "key": "RULE-058",
+   "given": "A filter value",
+   "act": "the scope is applied",
+   "expected": "The query joins the related table and matches the name or username exactly",
+   "edgeCases": [],
+   "citation": "app/models/article.rb:12-14",
+   "anchor": "Article scopes",
+   "alsoCited": [],
+   "hash": "f0b2157295184589f8369e71617f92108481d8d83cc7946a2f35316a5f8ab826"
+  },
+  {
+   "key": "RULE-060",
+   "given": "A client",
+   "act": "GET /api/tags",
+   "expected": "tags#index runs",
+   "edgeCases": [
+    ""
+   ],
+   "citation": "config/routes.rb:25-25",
+   "anchor": "scope :api",
+   "alsoCited": [],
+   "hash": "abc5437515089780e6b2cbe5e2f2b5dbfc9e55619cdb6ee31f45ec3d407b5878"
+  }
+ ]
+}

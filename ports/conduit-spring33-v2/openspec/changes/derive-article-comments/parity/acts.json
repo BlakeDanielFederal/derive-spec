@@ -1,0 +1,526 @@
+{
+ "runId": "run-20261117-023154",
+ "interface": "http",
+ "acts": {
+  "RULE-003": {
+   "key": "RULE-003",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r003",
+       "email": "r003@example.com",
+       "password": "pw-r003"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r003@example.com",
+      "password": "pw-r003"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "art",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "R003 Article",
+       "description": "d",
+       "body": "b",
+       "tagList": []
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "capture": {
+      "slug": "body.article.slug"
+     }
+    },
+    {
+     "id": "c1",
+     "method": "POST",
+     "path": "/api/articles/{{slug}}/comments",
+     "json": {
+      "body": "first"
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "selfFollow",
+     "method": "POST",
+     "path": "/api/profiles/r003/follow",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     }
+    },
+    {
+     "id": "c2",
+     "method": "POST",
+     "path": "/api/articles/{{slug}}/comments",
+     "json": {
+      "body": "second"
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "c1.status",
+     "op": "equals",
+     "value": 201
+    },
+    {
+     "at": "c1.body.following",
+     "op": "equals",
+     "value": false
+    },
+    {
+     "at": "c1.body.author.username",
+     "op": "equals",
+     "value": "r003"
+    },
+    {
+     "at": "c1.body.id",
+     "op": "absent",
+     "value": null
+    },
+    {
+     "at": "c1.body.user_id",
+     "op": "absent",
+     "value": null
+    },
+    {
+     "at": "c2.body.following",
+     "op": "equals",
+     "value": true
+    }
+   ],
+   "mutation": {
+    "file": "app/models/comment.rb",
+    "line": 10,
+    "before": "(user.following.include? current_user)",
+    "after": "(!user.following.include? current_user)"
+   }
+  },
+  "RULE-015": {
+   "key": "RULE-015",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r3_comment_body",
+       "email": "r3_comment_body@example.com",
+       "password": "pw-r3-com"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r3_comment_body@example.com",
+      "password": "pw-r3-com"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "art",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r3 comment article",
+       "description": "d",
+       "body": "b",
+       "tagList": []
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     }
+    },
+    {
+     "id": "comment",
+     "method": "POST",
+     "path": "/api/articles/r3-comment-article/comments",
+     "json": {
+      "body": "{{body}}"
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "comment.status",
+     "op": "equals",
+     "value": 422
+    },
+    {
+     "at": "comment.body.body",
+     "op": "exists",
+     "value": null
+    }
+   ],
+   "params": {
+    "body": ""
+   },
+   "cases": [
+    {
+     "id": "with_body",
+     "why": "a non-blank body is accepted",
+     "params": {
+      "body": "r3 a real comment"
+     },
+     "expect": [
+      {
+       "at": "comment.status",
+       "op": "equals",
+       "value": 201
+      }
+     ]
+    }
+   ],
+   "mutation": {
+    "file": "app/models/comment.rb",
+    "line": 2,
+    "before": "presence: true",
+    "after": "presence: false"
+   }
+  },
+  "RULE-023": {
+   "key": "RULE-023",
+   "hand": "Comment JSON omits the id (as_json excludes :id) and the create Location header is a full URL that cannot be split into a path id, so a real comment id cannot be captured and used in DELETE through HTTP alone."
+  },
+  "RULE-024": {
+   "key": "RULE-024",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r006_user",
+       "email": "r006_user@example.com",
+       "password": "pw-r006"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r006_user@example.com",
+      "password": "pw-r006"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "create_article",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r006 article",
+       "description": "d",
+       "body": "b",
+       "tagList": []
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     }
+    },
+    {
+     "id": "comment",
+     "method": "POST",
+     "path": "/api/articles/{{slug}}/comments",
+     "json": {
+      "body": "r006 comment"
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "comment.status",
+     "op": "equals",
+     "value": 201
+    },
+    {
+     "at": "comment.body.body",
+     "op": "equals",
+     "value": "r006 comment"
+    },
+    {
+     "at": "comment.body.author.username",
+     "op": "equals",
+     "value": "r006_user"
+    }
+   ],
+   "params": {
+    "slug": "r006-article"
+   },
+   "cases": [
+    {
+     "id": "unknown_slug",
+     "why": "unknown article raises RecordNotFound, giving 404",
+     "params": {
+      "slug": "r006-no-such-article"
+     },
+     "expect": [
+      {
+       "at": "comment.status",
+       "op": "equals",
+       "value": 404
+      }
+     ]
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/comments_controller.rb",
+    "line": 9,
+    "before": "user_id: @current_user.id",
+    "after": "user_id: 0"
+   }
+  },
+  "RULE-031": {
+   "key": "RULE-031",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r001_commenter",
+       "email": "r001_commenter@example.com",
+       "password": "pw-r001-secret"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r001_commenter@example.com",
+      "password": "pw-r001-secret"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "art",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "R001 comment article",
+       "description": "d",
+       "body": "b",
+       "tagList": []
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "capture": {
+      "slug": "body.article.slug"
+     }
+    },
+    {
+     "id": "comment_ok",
+     "method": "POST",
+     "path": "/api/articles/{{slug}}/comments",
+     "json": {
+      "body": "r001 comment"
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "comment_no_article",
+     "method": "POST",
+     "path": "/api/articles/r001-no-such-article/comments",
+     "json": {
+      "body": "orphan comment"
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "comment_ok.status",
+     "op": "equals",
+     "value": 201
+    },
+    {
+     "at": "comment_ok.body.author.username",
+     "op": "equals",
+     "value": "r001_commenter"
+    },
+    {
+     "at": "comment_no_article.status",
+     "op": "equals",
+     "value": 404
+    }
+   ],
+   "noMutationReason": "A comment's user is always set from the authenticated user and its article from the slug lookup. Over HTTP, a missing user or article can't reach the model validation. A missing article is rejected earlier by find_by_slug!, so removing the belongs_to requirement changes nothing observable."
+  },
+  "RULE-046": {
+   "key": "RULE-046",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r_cmt_user",
+       "email": "r_cmt_user@example.com",
+       "password": "r_cmt_pw"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r_cmt_user@example.com",
+      "password": "r_cmt_pw"
+     },
+     "capture": {
+      "t": "body.token"
+     }
+    },
+    {
+     "id": "art1",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r-cmt-one",
+       "description": "d",
+       "body": "b",
+       "tagList": []
+      }
+     },
+     "headers": {
+      "Authorization": "Token {{t}}"
+     }
+    },
+    {
+     "id": "art2",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r-cmt-two",
+       "description": "d",
+       "body": "b",
+       "tagList": []
+      }
+     },
+     "headers": {
+      "Authorization": "Token {{t}}"
+     }
+    },
+    {
+     "id": "cmt1",
+     "method": "POST",
+     "path": "/api/articles/r-cmt-one/comments",
+     "json": {
+      "body": "r comment on one"
+     },
+     "headers": {
+      "Authorization": "Token {{t}}"
+     }
+    },
+    {
+     "id": "cmt2",
+     "method": "POST",
+     "path": "/api/articles/r-cmt-two/comments",
+     "json": {
+      "body": "r comment on two"
+     },
+     "headers": {
+      "Authorization": "Token {{t}}"
+     }
+    },
+    {
+     "id": "list_one",
+     "method": "GET",
+     "path": "/api/articles/r-cmt-one/comments",
+     "headers": {
+      "Authorization": "Token {{t}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "list_one.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "list_one.body.comments[0]",
+     "op": "exists",
+     "value": null
+    },
+    {
+     "at": "list_one.body.comments[1]",
+     "op": "exists",
+     "value": null
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/comments_controller.rb",
+    "line": 5,
+    "before": "Comment.all",
+    "after": "@article.comments"
+   }
+  }
+ }
+}

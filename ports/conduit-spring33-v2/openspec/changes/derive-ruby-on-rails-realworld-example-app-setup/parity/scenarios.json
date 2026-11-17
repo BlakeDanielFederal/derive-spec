@@ -1,0 +1,204 @@
+{
+ "change": "derive-ruby-on-rails-realworld-example-app-setup",
+ "system": "ruby-on-rails-realworld-example-app",
+ "scenarios": [
+  {
+   "key": "RULE-007",
+   "given": "A user is being saved",
+   "act": "username, email or password is blank",
+   "expected": "Validation fails; has_secure_password hashes the password and adds its own checks, including a password confirmation match when one is supplied",
+   "edgeCases": [],
+   "citation": "app/models/user.rb:6-7",
+   "anchor": "User",
+   "alsoCited": [],
+   "hash": "2d48e99236cac1171b22d66243d256f747b310f6142061364e7b23f00873aec5"
+  },
+  {
+   "key": "RULE-008",
+   "given": "A user with a given username already exists",
+   "act": "Another user is inserted with the same username",
+   "expected": "The database rejects the insert with a unique-index violation",
+   "edgeCases": [
+    "None handled in this file. NULL usernames are allowed because the column has no NOT NULL constraint."
+   ],
+   "citation": "db/migrate/20221220075745_create_users.rb:13-13",
+   "anchor": "CreateUsers.change",
+   "alsoCited": [
+    "db/schema.rb:71-71"
+   ],
+   "hash": "af475706ca35f41d89e1743e7d1da819bf2ce8d4e46eea12a2822c95c24b8d0c"
+  },
+  {
+   "key": "RULE-009",
+   "given": "A user with a given email already exists",
+   "act": "Another user is inserted with the same email",
+   "expected": "The database rejects the insert with a unique-index violation",
+   "edgeCases": [
+    "NULL emails are not blocked by the schema."
+   ],
+   "citation": "db/migrate/20221220075745_create_users.rb:14-14",
+   "anchor": "CreateUsers.change",
+   "alsoCited": [
+    "db/schema.rb:70-70"
+   ],
+   "hash": "b958dfe535dfe86564e4d747ce252fa988dbfdedda3abbeaef3884e9919f0ba4"
+  },
+  {
+   "key": "RULE-010",
+   "given": "An article is created",
+   "act": "user_id is NULL or refers to a user that does not exist",
+   "expected": "The database rejects the insert with a NOT NULL or foreign-key violation",
+   "edgeCases": [
+    "A user who still has articles cannot be deleted, because the foreign key has no cascade."
+   ],
+   "citation": "db/migrate/20230104113934_create_articles.rb:8-8",
+   "anchor": "CreateArticles.change",
+   "alsoCited": [
+    "db/schema.rb:19-19"
+   ],
+   "hash": "661aa26c671bec3a77352a859d7c5cd5f81f13d8929ed834673168ce09212cce"
+  },
+  {
+   "key": "RULE-011",
+   "given": "An article or comment references a user or article",
+   "act": "The referenced row does not exist, or it is deleted while still referenced",
+   "expected": "The database rejects the write or the delete with a foreign key violation",
+   "edgeCases": [
+    "Nothing is declared for articles_tags, articles_users or followers, so orphan rows are possible there. Deleting an article or user that has comments is blocked unless application code deletes the dependents first."
+   ],
+   "citation": "db/schema.rb:74-76",
+   "anchor": "module level",
+   "alsoCited": [],
+   "hash": "874a964e91bc54ff21af769fc56b4bb8797c887269f0e55d1574219b779ff474"
+  },
+  {
+   "key": "RULE-017",
+   "given": "A tag with a given name exists",
+   "act": "Another tag with the same name is inserted",
+   "expected": "The database rejects the insert",
+   "edgeCases": [
+    "A NULL name is allowed. Matching is case-sensitive, depending on the collation."
+   ],
+   "citation": "db/migrate/20230105013511_create_tags.rb:9-9",
+   "anchor": "CreateTags.change",
+   "alsoCited": [
+    "db/schema.rb:59-59"
+   ],
+   "hash": "b1b9689a1b9123cbc52a66ecf220cb08a11a501ab48c06e4a49bedbe9671931f"
+  },
+  {
+   "key": "RULE-018",
+   "given": "A comment is created",
+   "act": "article_id or user_id is NULL or refers to a missing row",
+   "expected": "The database rejects the insert",
+   "edgeCases": [
+    "An article or user that has comments cannot be deleted unless the application removes the comments first, because there is no cascade."
+   ],
+   "citation": "db/migrate/20230106035813_create_comments.rb:5-6",
+   "anchor": "CreateComments.change",
+   "alsoCited": [
+    "db/schema.rb:40-41"
+   ],
+   "hash": "f8cb4664032947ff443e377ef0a5f2e23d31202de2516e2eb94416c30acfa4bd"
+  },
+  {
+   "key": "RULE-036",
+   "given": "User A follows user B",
+   "act": "The follow is recorded",
+   "expected": "A followers row is stored with follower_id and following_id",
+   "edgeCases": [
+    "None handled. The schema does not prevent duplicate follows, self-follows, orphaned ids or NULL ids."
+   ],
+   "citation": "db/migrate/20230103085447_create_join_table_followers.rb:3-11",
+   "anchor": "CreateJoinTableFollowers.change",
+   "alsoCited": [
+    "db/schema.rb:48-53"
+   ],
+   "hash": "a2b7bbf0b44bf1dd0041e749ae71ad7daad6eeaa0ad1c540b22354f79f999b3e"
+  },
+  {
+   "key": "RULE-037",
+   "given": "An article is tagged",
+   "act": "The tag link is saved",
+   "expected": "A row is added to the articles_tags join table",
+   "edgeCases": [
+    "None."
+   ],
+   "citation": "db/migrate/20230105020019_create_join_table_articles_tags.rb:3-5",
+   "anchor": "CreateJoinTableArticlesTags.change",
+   "alsoCited": [
+    "db/schema.rb:26-30"
+   ],
+   "hash": "2b6d2756007a919bc8c0037232fe1574c587ed85c201281708562f1fc172e400"
+  },
+  {
+   "key": "RULE-038",
+   "given": "A user is linked to an article",
+   "act": "The link is saved",
+   "expected": "A row is added to articles_users with article_id and user_id",
+   "edgeCases": [
+    "None. Duplicate pairs are allowed."
+   ],
+   "citation": "db/migrate/20230105054435_create_join_table_articles_users.rb:3-5",
+   "anchor": "CreateJoinTableArticlesUsers.change",
+   "alsoCited": [
+    "db/schema.rb:32-36"
+   ],
+   "hash": "240d43ae6468648eace0879cb8027c794d9c399008673d3a2ee809d23e9dccb3"
+  },
+  {
+   "key": "RULE-040",
+   "given": "A record is created or updated",
+   "act": "It is saved",
+   "expected": "created_at and updated_at must be set",
+   "edgeCases": [
+    "Join tables and followers have no timestamps, so there is no record of when a favorite, tag link or follow happened."
+   ],
+   "citation": "db/schema.rb:20-21",
+   "anchor": "create_table articles",
+   "alsoCited": [],
+   "hash": "37e631516036ecd8691da6df226eed6f07af161c52f7d3b1f38191f60028c02b"
+  },
+  {
+   "key": "RULE-041",
+   "given": "The seed task is run",
+   "act": "db:seed executes",
+   "expected": "Three users are created. Their passwords are set through the password attribute.",
+   "edgeCases": [
+    "User.create with an array does not raise on validation failure. If the data is already seeded, the uniqueness validations or indexes fail silently and no duplicates are created. The seed is not idempotent in any explicit way."
+   ],
+   "citation": "db/seeds.rb:1-5",
+   "anchor": "",
+   "alsoCited": [],
+   "hash": "aa2b8b968a048da5524a9aedfa6ec64b5a51979f7b2a4ccf59409287e488a2a9"
+  },
+  {
+   "key": "RULE-043",
+   "given": "A user is registered",
+   "act": "The record is persisted",
+   "expected": "Only a password_digest string is stored",
+   "edgeCases": [
+    "None."
+   ],
+   "citation": "db/migrate/20221220075745_create_users.rb:6-6",
+   "anchor": "CreateUsers.change",
+   "alsoCited": [
+    "db/schema.rb:65-65"
+   ],
+   "hash": "6427a1c1cd0e254241e959dc33528b0f1ef1fd60cae8e3c5b390344e2cab48ad"
+  },
+  {
+   "key": "RULE-061",
+   "given": "A user is created",
+   "act": "No image or bio is supplied",
+   "expected": "The record is stored with NULL in those columns",
+   "edgeCases": [
+    "These calls only restate the default, because columns are nullable by default."
+   ],
+   "citation": "db/migrate/20221220075745_create_users.rb:15-16",
+   "anchor": "CreateUsers.change",
+   "alsoCited": [],
+   "hash": "93ca64313fd9d9833b64d70fdbf098d726885fde3bb5dfbec2582328a49bbfe2"
+  }
+ ]
+}

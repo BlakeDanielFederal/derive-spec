@@ -1,0 +1,100 @@
+{
+ "change": "derive-authentication-token-security",
+ "system": "ruby-on-rails-realworld-example-app",
+ "scenarios": [
+  {
+   "key": "RULE-005",
+   "given": "An email and password",
+   "act": "Login is called",
+   "expected": "If the user exists and the password authenticates, a JWT for the user id is returned with 200 along with the user JSON. Otherwise 401 {error:'Unauthorized'}.",
+   "edgeCases": [
+    "Unknown email and wrong password return the same 401 response. The safe-navigation operator handles a nil user."
+   ],
+   "citation": "app/controllers/authentication_controller.rb:4-13",
+   "anchor": "AuthenticationController.login",
+   "alsoCited": [],
+   "hash": "215fec1120af1c3eb5aeac1c54a631ba126c1644e9837d42917cc03b8661eaa7"
+  },
+  {
+   "key": "RULE-006",
+   "given": "A token string presented by a client",
+   "act": "decode is called",
+   "expected": "JWT.decode checks the signature against SECRET_KEY and checks the exp claim. If both pass, the claims are returned as an indifferent-access hash.",
+   "edgeCases": [
+    "Claims can be read by string or symbol key",
+    "No rescue in this module. Rejection depends on the callers, which are not in the files read."
+   ],
+   "citation": "app/controllers/concerns/json_web_token.rb:13-16",
+   "anchor": "JsonWebToken.decode",
+   "alsoCited": [],
+   "hash": "3cab9f3705da902b92db2a84853c9bf7b8ffef4563b9ea856f332b683a7c451e"
+  },
+  {
+   "key": "RULE-042",
+   "given": "A request to any endpoint not exempted from authorization",
+   "act": "The Authorization header is decoded and the user_id in it is looked up",
+   "expected": "The user becomes the current user. If the token fails to decode or the user does not exist, the response is 401 {errors:'Unauthorized'}.",
+   "edgeCases": [
+    "Missing header: nil is passed to decode, and the outcome depends on JsonWebToken.decode, which is outside this module. Deleted user: RecordNotFound gives 401. Malformed or expired token: JWT::DecodeError gives 401."
+   ],
+   "citation": "app/controllers/application_controller.rb:4-18",
+   "anchor": "ApplicationController#authorize_request",
+   "alsoCited": [],
+   "hash": "ee43fbe88957038345949dece302bf57c830519a145416c5e2155620ff9c3707"
+  },
+  {
+   "key": "RULE-047",
+   "given": "A payload",
+   "act": "A token is encoded",
+   "expected": "The token is signed with the secret key base, using the JWT library's default algorithm (the code names none)",
+   "edgeCases": [
+    "A nil secret becomes an empty string through to_s. Tokens would then be signed with an empty key and nothing would raise an error."
+   ],
+   "citation": "app/controllers/concerns/json_web_token.rb:6-10",
+   "anchor": "JsonWebToken.encode",
+   "alsoCited": [],
+   "hash": "a1de2d23762188663a3d622fc6d1ef61d5845db7797445039b21f0deb84fba3e"
+  },
+  {
+   "key": "RULE-048",
+   "given": "A payload is to be turned into a token",
+   "act": "No explicit expiry is passed to encode",
+   "expected": "The expiry is set to 48 hours from now, stored as integer epoch seconds in the payload's exp claim",
+   "edgeCases": [
+    "A caller-supplied expiry overrides the default",
+    "Any exp already in the payload is overwritten",
+    "The caller's payload hash is modified in place"
+   ],
+   "citation": "app/controllers/concerns/json_web_token.rb:8-9",
+   "anchor": "JsonWebToken.encode",
+   "alsoCited": [],
+   "hash": "dbb622320993c244179eace58eb0094bb2368e73266298e0eeb5ebb124271f6d"
+  },
+  {
+   "key": "RULE-049",
+   "given": "Any request",
+   "act": "Tags are requested",
+   "expected": "All tag names are returned.",
+   "edgeCases": [
+    ""
+   ],
+   "citation": "app/controllers/tags_controller.rb:2-6",
+   "anchor": "TagsController.index",
+   "alsoCited": [],
+   "hash": "39bb86f3367a894f86f2b258520a279e45f2c8fa91851c872f13965d42ecea38"
+  },
+  {
+   "key": "RULE-053",
+   "given": "A client with credentials",
+   "act": "POST /api/auth/login",
+   "expected": "authentication#login handles it",
+   "edgeCases": [
+    ""
+   ],
+   "citation": "config/routes.rb:6-6",
+   "anchor": "scope :api",
+   "alsoCited": [],
+   "hash": "394cdb359e3c8a6a7a6ec5fa5ff6b24f59603f4f77dbd495927e3b64d6f2a6b6"
+  }
+ ]
+}
