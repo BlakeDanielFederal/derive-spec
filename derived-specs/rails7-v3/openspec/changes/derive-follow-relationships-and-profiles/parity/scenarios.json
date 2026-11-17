@@ -1,0 +1,58 @@
+{
+ "change": "derive-follow-relationships-and-profiles",
+ "system": "ruby-on-rails-realworld-example-app",
+ "scenarios": [
+  {
+   "key": "RULE-021",
+   "given": "Current user and target user",
+   "act": "Follow is called",
+   "expected": "Add the target to following unless already present; the response shows following status",
+   "edgeCases": [
+    "Idempotent. There is no guard against following oneself. The DB has no unique index on the pair and both columns are nullable."
+   ],
+   "citation": "app/models/user.rb:29-31",
+   "anchor": "User#follow",
+   "alsoCited": [],
+   "hash": "c8c745c041e99ffa94364cf967f3df137c5eec542f72fc7c8e49078e3e3b6a50"
+  },
+  {
+   "key": "RULE-022",
+   "given": "Current user and target user",
+   "act": "Unfollow is called",
+   "expected": "Remove the follow link; no error if it did not exist",
+   "edgeCases": [
+    "Idempotent"
+   ],
+   "citation": "app/models/user.rb:33-35",
+   "anchor": "User#unfollow",
+   "alsoCited": [],
+   "hash": "a29d8373f68dc25e1fc933093c36baa0429cb7d6b85edef5dac4d154eeac198e"
+  },
+  {
+   "key": "RULE-037",
+   "given": "A username in the URL",
+   "act": "show, follow or unfollow is called",
+   "expected": "Return username, bio, image and following. show always returns following=false, even for an authenticated follower. follow and unfollow return the actual state after the change.",
+   "edgeCases": [
+    "The profile show endpoint skips authentication, so there is no current user to compute follow status."
+   ],
+   "citation": "app/controllers/profiles_controller.rb:2-19",
+   "anchor": "ProfilesController",
+   "alsoCited": [],
+   "hash": "3483e1d2cd4ea6357d6abff7f3453019d13a18f47c71bd470494dd073f7dd0bd"
+  },
+  {
+   "key": "RULE-031",
+   "given": "An authenticated user",
+   "act": "they request the feed",
+   "expected": "Articles whose user is in @current_user.followers are returned, newest first",
+   "edgeCases": [
+    "No pagination"
+   ],
+   "citation": "app/controllers/articles_controller.rb:15-19",
+   "anchor": "ArticlesController#feed",
+   "alsoCited": [],
+   "hash": "2b0b5538c263e67b55d9351cc17f479ef75d251254b515a23aa804dacd92a510"
+  }
+ ]
+}

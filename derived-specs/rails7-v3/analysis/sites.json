@@ -1,0 +1,282 @@
+{
+ "runId": "run-20261117-133415",
+ "at": "2026-11-17T13:47:42+00:00",
+ "files": 23,
+ "uninventoried": [],
+ "byFinder": {
+  "tree-sitter": 33
+ },
+ "parsers": {
+  "ruby": {
+   "finder": "tree-sitter",
+   "package": "tree-sitter-ruby",
+   "version": "0.23.1"
+  }
+ },
+ "sites": [
+  {
+   "id": "app/controllers/application_controller.rb:8:branch",
+   "file": "app/controllers/application_controller.rb",
+   "line": 8,
+   "kind": "branch",
+   "finder": "tree-sitter",
+   "text": "header = header.split(' ').last if header"
+  },
+  {
+   "id": "app/controllers/application_controller.rb:13:branch",
+   "file": "app/controllers/application_controller.rb",
+   "line": 13,
+   "kind": "branch",
+   "finder": "tree-sitter",
+   "text": "rescue ActiveRecord::RecordNotFound"
+  },
+  {
+   "id": "app/controllers/application_controller.rb:15:branch",
+   "file": "app/controllers/application_controller.rb",
+   "line": 15,
+   "kind": "branch",
+   "finder": "tree-sitter",
+   "text": "rescue JWT::DecodeError"
+  },
+  {
+   "id": "app/controllers/articles_controller.rb:7:branch",
+   "file": "app/controllers/articles_controller.rb",
+   "line": 7,
+   "kind": "branch",
+   "finder": "tree-sitter",
+   "text": "@articles = @articles.offset(params[:offset]).limit(params[:limit]) if params[:offset].present? and params[:limit].present?"
+  },
+  {
+   "id": "app/controllers/articles_controller.rb:8:branch",
+   "file": "app/controllers/articles_controller.rb",
+   "line": 8,
+   "kind": "branch",
+   "finder": "tree-sitter",
+   "text": "@articles = @articles.fitler_by_tag(params[:tag]) if params[:tag].present?"
+  },
+  {
+   "id": "app/controllers/articles_controller.rb:9:branch",
+   "file": "app/controllers/articles_controller.rb",
+   "line": 9,
+   "kind": "branch",
+   "finder": "tree-sitter",
+   "text": "@articles = @articles.filter_by_author(params[:author]) if params[:author].present?"
+  },
+  {
+   "id": "app/controllers/articles_controller.rb:10:branch",
+   "file": "app/controllers/articles_controller.rb",
+   "line": 10,
+   "kind": "branch",
+   "finder": "tree-sitter",
+   "text": "@articles = @articles.filter_by_favorited(params[:favorited]) if params[:favorited].present?"
+  },
+  {
+   "id": "app/controllers/articles_controller.rb:28:branch",
+   "file": "app/controllers/articles_controller.rb",
+   "line": 28,
+   "kind": "branch",
+   "finder": "tree-sitter",
+   "text": "if @article.save"
+  },
+  {
+   "id": "app/controllers/articles_controller.rb:38:branch",
+   "file": "app/controllers/articles_controller.rb",
+   "line": 38,
+   "kind": "branch",
+   "finder": "tree-sitter",
+   "text": "unless owner?(@article)"
+  },
+  {
+   "id": "app/controllers/articles_controller.rb:42:branch",
+   "file": "app/controllers/articles_controller.rb",
+   "line": 42,
+   "kind": "branch",
+   "finder": "tree-sitter",
+   "text": "if @article.update(article_params)"
+  },
+  {
+   "id": "app/controllers/articles_controller.rb:50:branch",
+   "file": "app/controllers/articles_controller.rb",
+   "line": 50,
+   "kind": "branch",
+   "finder": "tree-sitter",
+   "text": "unless owner?(@article)"
+  },
+  {
+   "id": "app/controllers/authentication_controller.rb:7:branch",
+   "file": "app/controllers/authentication_controller.rb",
+   "line": 7,
+   "kind": "branch",
+   "finder": "tree-sitter",
+   "text": "if @user&.authenticate(params[:password])"
+  },
+  {
+   "id": "app/controllers/comments_controller.rb:11:branch",
+   "file": "app/controllers/comments_controller.rb",
+   "line": 11,
+   "kind": "branch",
+   "finder": "tree-sitter",
+   "text": "if comment.save"
+  },
+  {
+   "id": "app/controllers/users_controller.rb:11:branch",
+   "file": "app/controllers/users_controller.rb",
+   "line": 11,
+   "kind": "branch",
+   "finder": "tree-sitter",
+   "text": "if @user.save"
+  },
+  {
+   "id": "app/controllers/users_controller.rb:19:branch",
+   "file": "app/controllers/users_controller.rb",
+   "line": 19,
+   "kind": "branch",
+   "finder": "tree-sitter",
+   "text": "if @current_user.update(user_params)"
+  },
+  {
+   "id": "app/models/article.rb:25:branch",
+   "file": "app/models/article.rb",
+   "line": 25,
+   "kind": "branch",
+   "finder": "tree-sitter",
+   "text": "users << user unless users.include? user"
+  },
+  {
+   "id": "app/models/user.rb:30:branch",
+   "file": "app/models/user.rb",
+   "line": 30,
+   "kind": "branch",
+   "finder": "tree-sitter",
+   "text": "following << user unless following.include? user"
+  },
+  {
+   "id": "config/routes.rb:2:route",
+   "file": "config/routes.rb",
+   "line": 2,
+   "kind": "route",
+   "finder": "tree-sitter",
+   "text": "resources :comments"
+  },
+  {
+   "id": "config/routes.rb:3:route",
+   "file": "config/routes.rb",
+   "line": 3,
+   "kind": "route",
+   "finder": "tree-sitter",
+   "text": "resources :tags"
+  },
+  {
+   "id": "config/routes.rb:4:route",
+   "file": "config/routes.rb",
+   "line": 4,
+   "kind": "route",
+   "finder": "tree-sitter",
+   "text": "resources :articles"
+  },
+  {
+   "id": "config/routes.rb:6:route",
+   "file": "config/routes.rb",
+   "line": 6,
+   "kind": "route",
+   "finder": "tree-sitter",
+   "text": "post 'auth/login', to: 'authentication#login'"
+  },
+  {
+   "id": "config/routes.rb:7:route",
+   "file": "config/routes.rb",
+   "line": 7,
+   "kind": "route",
+   "finder": "tree-sitter",
+   "text": "resources :users, only: [:show, :create]"
+  },
+  {
+   "id": "config/routes.rb:8:route",
+   "file": "config/routes.rb",
+   "line": 8,
+   "kind": "route",
+   "finder": "tree-sitter",
+   "text": "put 'user', to: 'users#custom_update'"
+  },
+  {
+   "id": "config/routes.rb:9:route",
+   "file": "config/routes.rb",
+   "line": 9,
+   "kind": "route",
+   "finder": "tree-sitter",
+   "text": "get 'user', to: 'users#current'"
+  },
+  {
+   "id": "config/routes.rb:11:route",
+   "file": "config/routes.rb",
+   "line": 11,
+   "kind": "route",
+   "finder": "tree-sitter",
+   "text": "post 'articles/:slug/favorite', to: 'articles#favorite'"
+  },
+  {
+   "id": "config/routes.rb:12:route",
+   "file": "config/routes.rb",
+   "line": 12,
+   "kind": "route",
+   "finder": "tree-sitter",
+   "text": "delete 'articles/:slug/favorite', to: 'articles#unfavorite'"
+  },
+  {
+   "id": "config/routes.rb:14:route",
+   "file": "config/routes.rb",
+   "line": 14,
+   "kind": "route",
+   "finder": "tree-sitter",
+   "text": "resources :articles, param: :slug do"
+  },
+  {
+   "id": "config/routes.rb:15:route",
+   "file": "config/routes.rb",
+   "line": 15,
+   "kind": "route",
+   "finder": "tree-sitter",
+   "text": "resources :comments, only: [:index, :create, :destroy]"
+  },
+  {
+   "id": "config/routes.rb:16:route",
+   "file": "config/routes.rb",
+   "line": 16,
+   "kind": "route",
+   "finder": "tree-sitter",
+   "text": "get :feed, on: :collection"
+  },
+  {
+   "id": "config/routes.rb:20:route",
+   "file": "config/routes.rb",
+   "line": 20,
+   "kind": "route",
+   "finder": "tree-sitter",
+   "text": "get ':username', to: 'profiles#show'"
+  },
+  {
+   "id": "config/routes.rb:21:route",
+   "file": "config/routes.rb",
+   "line": 21,
+   "kind": "route",
+   "finder": "tree-sitter",
+   "text": "post ':username/follow', to: 'profiles#follow'"
+  },
+  {
+   "id": "config/routes.rb:22:route",
+   "file": "config/routes.rb",
+   "line": 22,
+   "kind": "route",
+   "finder": "tree-sitter",
+   "text": "delete ':username/follow', to: 'profiles#unfollow'"
+  },
+  {
+   "id": "config/routes.rb:25:route",
+   "file": "config/routes.rb",
+   "line": 25,
+   "kind": "route",
+   "finder": "tree-sitter",
+   "text": "resources :tags, only: :index"
+  }
+ ]
+}

@@ -1,0 +1,21 @@
+# Local development: the conduit_v3 database, a development-only signing secret and the
+# demo seed users.
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/conduit_v3
+    username: conduit
+    password: conduit
+
+conduit:
+  jwt:
+    secret: dev-only-signing-secret-change-me-0123456789abcdef
+  cors:
+    allowed-origins:
+      - http://localhost:4200
+      - http://localhost:3000
+  seed:
+    password: secret
+
+logging:
+  level:
+    io.conduit: debug

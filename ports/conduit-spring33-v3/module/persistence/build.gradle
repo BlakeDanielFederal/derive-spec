@@ -1,0 +1,17 @@
+// Persistence adapters: Spring Data JPA repositories, adapters implementing the core
+// repository interfaces, Specifications and the Flyway migrations.
+apply plugin: 'java-test-fixtures'
+
+dependencies {
+    api project(':module:core')
+    implementation libs.spring.boot.starter.data.jpa
+    implementation libs.flyway.core
+    runtimeOnly libs.flyway.postgresql
+    runtimeOnly libs.postgresql
+
+    testFixturesImplementation platform(libs.spring.boot.bom)
+    testFixturesImplementation libs.spring.boot.starter.test
+    testFixturesImplementation libs.testcontainers.postgresql
+
+    testImplementation libs.flyway.postgresql
+}

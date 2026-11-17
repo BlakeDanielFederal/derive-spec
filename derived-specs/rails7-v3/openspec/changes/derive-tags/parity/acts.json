@@ -1,0 +1,100 @@
+{
+ "runId": "run-20261117-133415",
+ "interface": "http",
+ "acts": {
+  "RULE-042": {
+   "key": "RULE-042",
+   "steps": [
+    {
+     "id": "list_tags",
+     "method": "GET",
+     "path": "/api/tags",
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "list_tags.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "list_tags.body.tags",
+     "op": "exists",
+     "value": null
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/tags_controller.rb",
+    "line": 2,
+    "before": "skip_before_action :authorize_request, raise: false",
+    "after": ""
+   }
+  },
+  "RULE-046": {
+   "key": "RULE-046",
+   "steps": [
+    {
+     "id": "register",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r004",
+       "email": "r004@example.com",
+       "password": "pw-r004"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r004@example.com",
+      "password": "pw-r004"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "article",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r004 duplicate tags",
+       "description": "d",
+       "body": "b",
+       "tagList": [
+        "r004tag",
+        "r004tag"
+       ]
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "article.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "article.body.article.tagList",
+     "op": "equals",
+     "value": [
+      "r004tag",
+      "r004tag"
+     ]
+    }
+   ],
+   "noMutationReason": "The cited lines are schema declarations with no runtime condition to reverse; the index definition is not a line-level toggle of request behavior."
+  }
+ }
+}

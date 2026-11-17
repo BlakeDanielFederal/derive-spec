@@ -1,0 +1,38 @@
+[
+ {
+  "ruleId": "RULE-021",
+  "name": "Follow a user",
+  "requirement": "Follow a user",
+  "citation": "app/models/user.rb:29-31",
+  "capability": "social/following",
+  "artifact": "specs/social/following/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-022",
+  "name": "Unfollow a user",
+  "requirement": "Unfollow a user",
+  "citation": "app/models/user.rb:33-35",
+  "capability": "social/following",
+  "artifact": "specs/social/following/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-037",
+  "name": "Profile lookup and follow endpoints",
+  "requirement": "Profile lookup and follow endpoints",
+  "citation": "app/controllers/profiles_controller.rb:2-19",
+  "capability": "social/following",
+  "artifact": "specs/social/following/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-031",
+  "name": "Feed of followed users' articles",
+  "requirement": "Feed of followed users' articles",
+  "citation": "app/controllers/articles_controller.rb:15-19",
+  "capability": "social/following",
+  "artifact": "specs/social/following/spec.md",
+  "disposition": ""
+ }
+]

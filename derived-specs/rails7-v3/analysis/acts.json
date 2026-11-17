@@ -1,0 +1,4093 @@
+{
+ "runId": "run-20261117-133415",
+ "interface": "http",
+ "acts": {
+  "RULE-001": {
+   "key": "RULE-001",
+   "hand": "The 48-hour exp lives inside the signed token payload and the API never returns it. Showing it needs decoding the token with the secret or a clock past 48 hours, and HTTP requests alone can't do either."
+  },
+  "RULE-002": {
+   "key": "RULE-002",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r002",
+       "email": "r002@example.com",
+       "password": "pw-r002"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r002@example.com",
+      "password": "pw-r002"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "create",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "{{title}}",
+       "description": "d",
+       "body": "b",
+       "tagList": []
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "create.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "create.body.article.slug",
+     "op": "equals",
+     "value": "hello-world-r002"
+    }
+   ],
+   "params": {
+    "title": "Hello, World R002!"
+   },
+   "cases": [
+    {
+     "id": "punct_case",
+     "why": "Punctuation and case are stripped by parameterize",
+     "params": {
+      "title": "Hello, World R002!"
+     },
+     "expect": [
+      {
+       "at": "create.body.article.slug",
+       "op": "equals",
+       "value": "hello-world-r002"
+      }
+     ]
+    },
+    {
+     "id": "plain",
+     "why": "A lowercase hyphen-ready title gives the same slug shape",
+     "params": {
+      "title": "Another Title R002"
+     },
+     "expect": [
+      {
+       "at": "create.body.article.slug",
+       "op": "equals",
+       "value": "another-title-r002"
+      }
+     ]
+    }
+   ],
+   "mutation": {
+    "file": "app/models/article.rb",
+    "line": 44,
+    "before": "title.parameterize",
+    "after": "title"
+   }
+  },
+  "RULE-003": {
+   "key": "RULE-003",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r003",
+       "email": "r003@example.com",
+       "password": "pw-r003"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r003@example.com",
+      "password": "pw-r003"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "create",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "Favorite R003",
+       "description": "d",
+       "body": "b",
+       "tagList": [
+        "t003"
+       ]
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "fav",
+     "method": "POST",
+     "path": "/api/articles/favorite-r003/favorite",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "create.body.article.favorited",
+     "op": "equals",
+     "value": false
+    },
+    {
+     "at": "create.body.article.favoritesCount",
+     "op": "equals",
+     "value": 0
+    },
+    {
+     "at": "fav.body.article.favorited",
+     "op": "equals",
+     "value": true
+    },
+    {
+     "at": "fav.body.article.favoritesCount",
+     "op": "equals",
+     "value": 1
+    },
+    {
+     "at": "fav.body.article.tagList",
+     "op": "contains",
+     "value": "t003"
+    },
+    {
+     "at": "fav.body.article.id",
+     "op": "absent",
+     "value": null
+    },
+    {
+     "at": "fav.body.article.user_id",
+     "op": "absent",
+     "value": null
+    }
+   ],
+   "mutation": {
+    "file": "app/models/article.rb",
+    "line": 36,
+    "before": "users.count",
+    "after": "0"
+   }
+  },
+  "RULE-004": {
+   "key": "RULE-004",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r004",
+       "email": "r004@example.com",
+       "password": "pw-r004"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r004@example.com",
+      "password": "pw-r004"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "valid",
+     "method": "GET",
+     "path": "/api/user",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "missing",
+     "method": "GET",
+     "path": "/api/user",
+     "compare": true
+    },
+    {
+     "id": "garbage",
+     "method": "GET",
+     "path": "/api/user",
+     "headers": {
+      "Authorization": "Bearer not.a.token"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "valid.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "missing.status",
+     "op": "equals",
+     "value": 401
+    },
+    {
+     "at": "missing.body.errors",
+     "op": "equals",
+     "value": "Unauthorized"
+    },
+    {
+     "at": "garbage.status",
+     "op": "equals",
+     "value": 401
+    },
+    {
+     "at": "garbage.body.errors",
+     "op": "equals",
+     "value": "Unauthorized"
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/application_controller.rb",
+    "line": 15,
+    "before": "JWT::DecodeError",
+    "after": "ZeroDivisionError"
+   }
+  },
+  "RULE-005": {
+   "key": "RULE-005",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r005",
+       "email": "r005@example.com",
+       "password": "pw-r005"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "{{email}}",
+      "password": "{{password}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "login.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "login.body.token",
+     "op": "exists",
+     "value": null
+    },
+    {
+     "at": "login.body.email",
+     "op": "equals",
+     "value": "r005@example.com"
+    }
+   ],
+   "params": {
+    "email": "r005@example.com",
+    "password": "pw-r005"
+   },
+   "cases": [
+    {
+     "id": "ok",
+     "why": "Correct credentials",
+     "params": {
+      "email": "r005@example.com",
+      "password": "pw-r005"
+     },
+     "expect": [
+      {
+       "at": "login.status",
+       "op": "equals",
+       "value": 200
+      },
+      {
+       "at": "login.body.token",
+       "op": "exists",
+       "value": null
+      },
+      {
+       "at": "login.body.username",
+       "op": "equals",
+       "value": "r005"
+      }
+     ]
+    },
+    {
+     "id": "wrong_password",
+     "why": "Wrong password is refused",
+     "params": {
+      "email": "r005@example.com",
+      "password": "wrong"
+     },
+     "expect": [
+      {
+       "at": "login.status",
+       "op": "equals",
+       "value": 401
+      },
+      {
+       "at": "login.body.error",
+       "op": "equals",
+       "value": "Unauthorized"
+      }
+     ]
+    },
+    {
+     "id": "unknown_email",
+     "why": "Unknown email gives the same 401",
+     "params": {
+      "email": "nobody-r005@example.com",
+      "password": "pw-r005"
+     },
+     "expect": [
+      {
+       "at": "login.status",
+       "op": "equals",
+       "value": 401
+      },
+      {
+       "at": "login.body.error",
+       "op": "equals",
+       "value": "Unauthorized"
+      }
+     ]
+    },
+    {
+     "id": "case_email",
+     "why": "Email lookup is case-sensitive",
+     "params": {
+      "email": "R005@example.com",
+      "password": "pw-r005"
+     },
+     "expect": [
+      {
+       "at": "login.status",
+       "op": "equals",
+       "value": 401
+      }
+     ]
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/authentication_controller.rb",
+    "line": 7,
+    "before": "if @user&.authenticate",
+    "after": "unless @user&.authenticate"
+   }
+  },
+  "RULE-006": {
+   "key": "RULE-006",
+   "steps": [
+    {
+     "id": "first",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r006",
+       "email": "r006@example.com",
+       "password": "pw-r006"
+      }
+     },
+     "compare": true
+    },
+    {
+     "id": "second",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "{{username}}",
+       "email": "{{email}}",
+       "password": "{{password}}"
+      }
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "first.status",
+     "op": "equals",
+     "value": 201
+    },
+    {
+     "at": "second.status",
+     "op": "equals",
+     "value": 422
+    },
+    {
+     "at": "second.body.errors",
+     "op": "exists",
+     "value": null
+    }
+   ],
+   "params": {
+    "username": "r006",
+    "email": "r006@example.com",
+    "password": "pw-r006"
+   },
+   "cases": [
+    {
+     "id": "dup_both",
+     "why": "Same username and email as an existing user",
+     "params": {
+      "username": "r006",
+      "email": "r006@example.com",
+      "password": "pw-r006"
+     },
+     "expect": [
+      {
+       "at": "second.status",
+       "op": "equals",
+       "value": 422
+      }
+     ]
+    },
+    {
+     "id": "dup_username",
+     "why": "Username already taken",
+     "params": {
+      "username": "r006",
+      "email": "r006b@example.com",
+      "password": "pw-r006"
+     },
+     "expect": [
+      {
+       "at": "second.status",
+       "op": "equals",
+       "value": 422
+      }
+     ]
+    },
+    {
+     "id": "dup_email",
+     "why": "Email already taken",
+     "params": {
+      "username": "r006c",
+      "email": "r006@example.com",
+      "password": "pw-r006"
+     },
+     "expect": [
+      {
+       "at": "second.status",
+       "op": "equals",
+       "value": 422
+      }
+     ]
+    },
+    {
+     "id": "blank_password",
+     "why": "Password is required",
+     "params": {
+      "username": "r006d",
+      "email": "r006d@example.com",
+      "password": ""
+     },
+     "expect": [
+      {
+       "at": "second.status",
+       "op": "equals",
+       "value": 422
+      },
+      {
+       "at": "second.body.errors.password",
+       "op": "exists",
+       "value": null
+      }
+     ]
+    },
+    {
+     "id": "fresh",
+     "why": "A distinct valid user is accepted",
+     "params": {
+      "username": "r006e",
+      "email": "r006e@example.com",
+      "password": "pw-r006"
+     },
+     "expect": [
+      {
+       "at": "second.status",
+       "op": "equals",
+       "value": 201
+      }
+     ]
+    }
+   ],
+   "mutation": {
+    "file": "app/models/user.rb",
+    "line": 8,
+    "before": "uniqueness: true",
+    "after": "uniqueness: false"
+   }
+  },
+  "RULE-007": {
+   "key": "RULE-007",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r011",
+       "email": "r011@example.com",
+       "password": "pw-r011"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r011@example.com",
+      "password": "pw-r011"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "art",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "R011 article",
+       "description": "d",
+       "body": "b",
+       "tagList": []
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     }
+    },
+    {
+     "id": "comment",
+     "method": "POST",
+     "path": "/api/articles/r011-article/comments",
+     "json": {
+      "body": "{{commentBody}}"
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "comment.status",
+     "op": "equals",
+     "value": 201
+    },
+    {
+     "at": "comment.body.body",
+     "op": "equals",
+     "value": "r011 hello"
+    },
+    {
+     "at": "comment.body.author.username",
+     "op": "equals",
+     "value": "r011"
+    }
+   ],
+   "params": {
+    "commentBody": "r011 hello"
+   },
+   "cases": [
+    {
+     "id": "blank_body",
+     "why": "Invalid comment (blank body) is refused with validation errors",
+     "params": {
+      "commentBody": ""
+     },
+     "expect": [
+      {
+       "at": "comment.status",
+       "op": "equals",
+       "value": 422
+      },
+      {
+       "at": "comment.body.body",
+       "op": "exists",
+       "value": null
+      }
+     ]
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/comments_controller.rb",
+    "line": 11,
+    "before": "if comment.save",
+    "after": "unless comment.save"
+   }
+  },
+  "RULE-008": {
+   "key": "RULE-008",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r024",
+       "email": "r024@example.com",
+       "password": "pw-r024"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r024@example.com",
+      "password": "pw-r024"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "list_missing",
+     "method": "GET",
+     "path": "/api/articles/r024-no-such-article/comments",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "create_missing",
+     "method": "POST",
+     "path": "/api/articles/r024-no-such-article/comments",
+     "json": {
+      "body": "r024 comment"
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "list_missing.status",
+     "op": "equals",
+     "value": 404
+    },
+    {
+     "at": "create_missing.status",
+     "op": "equals",
+     "value": 404
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/comments_controller.rb",
+    "line": 25,
+    "before": "find_by_slug!",
+    "after": "find_by_slug"
+   }
+  },
+  "RULE-009": {
+   "key": "RULE-009",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r004",
+       "email": "r004@example.com",
+       "password": "pw-r004"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r004@example.com",
+      "password": "pw-r004"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "create_bad",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "R004 blank description",
+       "description": "{{desc}}",
+       "body": "b",
+       "tagList": []
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "create_ok",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "R004 valid article",
+       "description": "d",
+       "body": "b",
+       "tagList": []
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     }
+    },
+    {
+     "id": "update_bad",
+     "method": "PUT",
+     "path": "/api/articles/r004-valid-article",
+     "json": {
+      "article": {
+       "body": ""
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "create_bad.status",
+     "op": "equals",
+     "value": 422
+    },
+    {
+     "at": "create_bad.body.description",
+     "op": "exists",
+     "value": null
+    },
+    {
+     "at": "update_bad.status",
+     "op": "equals",
+     "value": 422
+    },
+    {
+     "at": "update_bad.body.body",
+     "op": "exists",
+     "value": null
+    }
+   ],
+   "params": {
+    "desc": ""
+   },
+   "mutation": {
+    "file": "app/models/article.rb",
+    "line": 4,
+    "before": ":title, :description, :body, presence: true",
+    "after": ":title, :body, presence: true"
+   }
+  },
+  "RULE-010": {
+   "key": "RULE-010",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r005",
+       "email": "r005@example.com",
+       "password": "pw-r005"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r005@example.com",
+      "password": "pw-r005"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "first",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "R005 Dup Title",
+       "description": "d",
+       "body": "b",
+       "tagList": []
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     }
+    },
+    {
+     "id": "second",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "R005 Dup Title",
+       "description": "d2",
+       "body": "b2",
+       "tagList": []
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "first.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "second.status",
+     "op": "equals",
+     "value": 422
+    },
+    {
+     "at": "second.body.title",
+     "op": "exists",
+     "value": null
+    }
+   ],
+   "mutation": {
+    "file": "app/models/article.rb",
+    "line": 5,
+    "before": "on: :create",
+    "after": "on: :update"
+   }
+  },
+  "RULE-011": {
+   "key": "RULE-011",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r014",
+       "email": "r014@example.com",
+       "password": "pw-r014"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r014@example.com",
+      "password": "pw-r014"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "a",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "R014 Original",
+       "description": "d",
+       "body": "b",
+       "tagList": []
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     }
+    },
+    {
+     "id": "b",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "R014 Other",
+       "description": "d",
+       "body": "b",
+       "tagList": []
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     }
+    },
+    {
+     "id": "rename_b",
+     "method": "PUT",
+     "path": "/api/articles/r014-other",
+     "json": {
+      "article": {
+       "title": "R014 Original"
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "rename_b.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "rename_b.body.article.slug",
+     "op": "equals",
+     "value": "r014-original"
+    },
+    {
+     "at": "a.body.article.slug",
+     "op": "equals",
+     "value": "r014-original"
+    }
+   ],
+   "mutation": {
+    "file": "db/schema.rb",
+    "line": 22,
+    "before": "name: \"index_articles_on_slug\"",
+    "after": "name: \"index_articles_on_slug\", unique: true"
+   }
+  },
+  "RULE-012": {
+   "key": "RULE-012",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r059",
+       "email": "r059@example.com",
+       "password": "pw-r059"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r059@example.com",
+      "password": "pw-r059"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "a1",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "R059 first",
+       "description": "d",
+       "body": "b",
+       "tagList": [
+        "r059tag"
+       ]
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     }
+    },
+    {
+     "id": "a2",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "R059 second",
+       "description": "d",
+       "body": "b",
+       "tagList": [
+        "r059tag"
+       ]
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     }
+    },
+    {
+     "id": "tags",
+     "method": "GET",
+     "path": "/api/tags",
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "a1.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "a2.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "tags.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "tags.body.tags",
+     "op": "contains",
+     "value": "r059tag"
+    }
+   ],
+   "noMutationReason": "The cited line is a database unique index in schema.rb, not a condition; the API reuses existing tags via find_or_create_by so a duplicate insert cannot be triggered by HTTP, and the uniqueness count is not directly observable."
+  },
+  "RULE-013": {
+   "key": "RULE-013",
+   "hand": "Every article or comment created over HTTP takes its user_id and article_id from an existing authenticated user or article. There is no user-delete route, so no request can create an orphan row for the foreign key to reject. Showing the constraint needs a direct database write."
+  },
+  "RULE-014": {
+   "key": "RULE-014",
+   "steps": [
+    {
+     "id": "reg1",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r002",
+       "email": "r002@example.com",
+       "password": "secret123"
+      }
+     },
+     "compare": true
+    },
+    {
+     "id": "reg2",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "{{dupUsername}}",
+       "email": "{{dupEmail}}",
+       "password": "secret123"
+      }
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "reg1.status",
+     "op": "equals",
+     "value": 201
+    },
+    {
+     "at": "reg1.body.user.username",
+     "op": "equals",
+     "value": "r002"
+    },
+    {
+     "at": "reg2.status",
+     "op": "equals",
+     "value": 422
+    },
+    {
+     "at": "reg2.body.errors.username",
+     "op": "exists",
+     "value": null
+    }
+   ],
+   "params": {
+    "dupUsername": "r002",
+    "dupEmail": "r002b@example.com"
+   },
+   "cases": [
+    {
+     "id": "duplicate_email",
+     "why": "A second user with the same email and a different username is rejected.",
+     "params": {
+      "dupUsername": "r002b",
+      "dupEmail": "r002@example.com"
+     },
+     "expect": [
+      {
+       "at": "reg1.status",
+       "op": "equals",
+       "value": 201
+      },
+      {
+       "at": "reg2.status",
+       "op": "equals",
+       "value": 422
+      },
+      {
+       "at": "reg2.body.errors.email",
+       "op": "exists",
+       "value": null
+      }
+     ]
+    }
+   ],
+   "noMutationReason": "The model's uniqueness validation (user.rb:8) rejects duplicates with the same 422 before the unique index is reached. Removing the index line would not change any HTTP response."
+  },
+  "RULE-015": {
+   "key": "RULE-015",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r003",
+       "email": "r003@example.com",
+       "password": "secret123"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r003@example.com",
+      "password": "secret123"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "create",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r003 article",
+       "description": "r003 desc",
+       "body": "r003 body",
+       "tagList": "{{tagList}}"
+      }
+     },
+     "headers": {
+      "Authorization": "Token {{token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "create.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "create.body.article.author.username",
+     "op": "equals",
+     "value": "r003"
+    },
+    {
+     "at": "create.body.article.title",
+     "op": "equals",
+     "value": "r003 article"
+    },
+    {
+     "at": "create.body.article.tagList",
+     "op": "contains",
+     "value": "r003tag"
+    }
+   ],
+   "params": {
+    "tagList": [
+     "r003tag"
+    ]
+   },
+   "cases": [
+    {
+     "id": "missing_taglist",
+     "why": "With tagList null, sync_tags raises on nil after the article is saved.",
+     "params": {
+      "tagList": null
+     },
+     "expect": [
+      {
+       "at": "create.status",
+       "op": "equals",
+       "value": 500
+      }
+     ]
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/articles_controller.rb",
+    "line": 26,
+    "before": "@current_user.articles.new",
+    "after": "Article.new"
+   }
+  },
+  "RULE-016": {
+   "key": "RULE-016",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r004",
+       "email": "r004@example.com",
+       "password": "secret123"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r004@example.com",
+      "password": "secret123"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "upd",
+     "method": "PUT",
+     "path": "/api/user",
+     "json": {
+      "user": {
+       "username": "r004new",
+       "bio": "r004 bio",
+       "password": "{{password}}"
+      }
+     },
+     "headers": {
+      "Authorization": "Token {{token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "upd.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "upd.body.user.username",
+     "op": "equals",
+     "value": "r004new"
+    },
+    {
+     "at": "upd.body.user.bio",
+     "op": "equals",
+     "value": "r004 bio"
+    }
+   ],
+   "params": {
+    "password": "secret123"
+   },
+   "cases": [
+    {
+     "id": "no_password",
+     "why": "An update without a password fails the presence validation and returns 422 with an unwrapped errors body.",
+     "params": {
+      "password": ""
+     },
+     "expect": [
+      {
+       "at": "upd.status",
+       "op": "equals",
+       "value": 422
+      },
+      {
+       "at": "upd.body.password",
+       "op": "exists",
+       "value": null
+      }
+     ]
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/users_controller.rb",
+    "line": 19,
+    "before": "@current_user.update",
+    "after": "!@current_user.update"
+   }
+  },
+  "RULE-017": {
+   "key": "RULE-017",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r005",
+       "email": "r005@example.com",
+       "password": "secret123"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r005@example.com",
+      "password": "secret123"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "a1",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r005 first",
+       "description": "d",
+       "body": "b",
+       "tagList": [
+        "r005shared"
+       ]
+      }
+     },
+     "headers": {
+      "Authorization": "Token {{token}}"
+     }
+    },
+    {
+     "id": "a2",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r005 second",
+       "description": "d",
+       "body": "b",
+       "tagList": [
+        "r005shared",
+        "r005new"
+       ]
+      }
+     },
+     "headers": {
+      "Authorization": "Token {{token}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "tags",
+     "method": "GET",
+     "path": "/api/tags",
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "a1.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "a2.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "a2.body.article.tagList",
+     "op": "contains",
+     "value": "r005shared"
+    },
+    {
+     "at": "a2.body.article.tagList",
+     "op": "contains",
+     "value": "r005new"
+    },
+    {
+     "at": "tags.body.tags",
+     "op": "contains",
+     "value": "r005new"
+    }
+   ],
+   "mutation": {
+    "file": "app/models/article.rb",
+    "line": 18,
+    "before": "find_or_create_by",
+    "after": "create"
+   }
+  },
+  "RULE-018": {
+   "key": "RULE-018",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r006",
+       "email": "r006@example.com",
+       "password": "secret123"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r006@example.com",
+      "password": "secret123"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "art",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r006 article",
+       "description": "d",
+       "body": "b",
+       "tagList": []
+      }
+     },
+     "headers": {
+      "Authorization": "Token {{token}}"
+     }
+    },
+    {
+     "id": "fav1",
+     "method": "POST",
+     "path": "/api/articles/r006-article/favorite",
+     "headers": {
+      "Authorization": "Token {{token}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "fav2",
+     "method": "POST",
+     "path": "/api/articles/r006-article/favorite",
+     "headers": {
+      "Authorization": "Token {{token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "fav1.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "fav1.body.article.favoritesCount",
+     "op": "equals",
+     "value": 1
+    },
+    {
+     "at": "fav2.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "fav2.body.article.favorited",
+     "op": "equals",
+     "value": true
+    },
+    {
+     "at": "fav2.body.article.favoritesCount",
+     "op": "equals",
+     "value": 1
+    }
+   ],
+   "mutation": {
+    "file": "app/models/article.rb",
+    "line": 25,
+    "before": " unless users.include? user",
+    "after": ""
+   }
+  },
+  "RULE-019": {
+   "key": "RULE-019",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r018u",
+       "email": "r018u@example.com",
+       "password": "pw-r018"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r018u@example.com",
+      "password": "pw-r018"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "art",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r018 unfav article",
+       "description": "d",
+       "body": "b",
+       "tagList": []
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "capture": {
+      "slug": "body.article.slug"
+     }
+    },
+    {
+     "id": "fav",
+     "method": "POST",
+     "path": "/api/articles/{{slug}}/favorite",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     }
+    },
+    {
+     "id": "unfav",
+     "method": "DELETE",
+     "path": "/api/articles/{{slug}}/favorite",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "unfav_again",
+     "method": "DELETE",
+     "path": "/api/articles/{{slug}}/favorite",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "fav.body.article.favorited",
+     "op": "equals",
+     "value": true
+    },
+    {
+     "at": "unfav.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "unfav.body.article.favorited",
+     "op": "equals",
+     "value": false
+    },
+    {
+     "at": "unfav.body.article.favoritesCount",
+     "op": "equals",
+     "value": 0
+    },
+    {
+     "at": "unfav_again.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "unfav_again.body.article.favoritesCount",
+     "op": "equals",
+     "value": 0
+    }
+   ],
+   "mutation": {
+    "file": "app/models/article.rb",
+    "line": 29,
+    "before": "users.delete user",
+    "after": "users.to_a"
+   }
+  },
+  "RULE-020": {
+   "key": "RULE-020",
+   "hand": "No HTTP endpoint deletes a user, so the dependent: :destroy cascade cannot be triggered through requests."
+  },
+  "RULE-021": {
+   "key": "RULE-021",
+   "steps": [
+    {
+     "id": "reg_a",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r019a",
+       "email": "r019a@example.com",
+       "password": "pw-r019"
+      }
+     }
+    },
+    {
+     "id": "reg_b",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r019b",
+       "email": "r019b@example.com",
+       "password": "pw-r019"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r019a@example.com",
+      "password": "pw-r019"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "follow1",
+     "method": "POST",
+     "path": "/api/profiles/r019b/follow",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "follow2",
+     "method": "POST",
+     "path": "/api/profiles/r019b/follow",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "follow1.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "follow1.body.profile.following",
+     "op": "equals",
+     "value": true
+    },
+    {
+     "at": "follow1.body.profile.username",
+     "op": "equals",
+     "value": "r019b"
+    },
+    {
+     "at": "follow2.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "follow2.body.profile.following",
+     "op": "equals",
+     "value": true
+    }
+   ],
+   "mutation": {
+    "file": "app/models/user.rb",
+    "line": 30,
+    "before": "unless following.include? user",
+    "after": "if following.include? user"
+   }
+  },
+  "RULE-022": {
+   "key": "RULE-022",
+   "steps": [
+    {
+     "id": "reg_a",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r020a",
+       "email": "r020a@example.com",
+       "password": "pw-r020"
+      }
+     }
+    },
+    {
+     "id": "reg_b",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r020b",
+       "email": "r020b@example.com",
+       "password": "pw-r020"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r020a@example.com",
+      "password": "pw-r020"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "follow",
+     "method": "POST",
+     "path": "/api/profiles/r020b/follow",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     }
+    },
+    {
+     "id": "unfollow",
+     "method": "DELETE",
+     "path": "/api/profiles/r020b/follow",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "unfollow_again",
+     "method": "DELETE",
+     "path": "/api/profiles/r020b/follow",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "follow.body.profile.following",
+     "op": "equals",
+     "value": true
+    },
+    {
+     "at": "unfollow.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "unfollow.body.profile.following",
+     "op": "equals",
+     "value": false
+    },
+    {
+     "at": "unfollow_again.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "unfollow_again.body.profile.following",
+     "op": "equals",
+     "value": false
+    }
+   ],
+   "mutation": {
+    "file": "app/models/user.rb",
+    "line": 34,
+    "before": "following.delete(user)",
+    "after": "following.to_a"
+   }
+  },
+  "RULE-023": {
+   "key": "RULE-023",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r021u",
+       "email": "r021u@example.com",
+       "password": "pw-r021"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r021u@example.com",
+      "password": "pw-r021"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "art",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r021 double fav",
+       "description": "d",
+       "body": "b",
+       "tagList": []
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "capture": {
+      "slug": "body.article.slug"
+     }
+    },
+    {
+     "id": "fav1",
+     "method": "POST",
+     "path": "/api/articles/{{slug}}/favorite",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "fav2",
+     "method": "POST",
+     "path": "/api/articles/{{slug}}/favorite",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "unfav",
+     "method": "DELETE",
+     "path": "/api/articles/{{slug}}/favorite",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "fav1.body.article.favoritesCount",
+     "op": "equals",
+     "value": 1
+    },
+    {
+     "at": "fav2.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "fav2.body.article.favoritesCount",
+     "op": "equals",
+     "value": 1
+    },
+    {
+     "at": "unfav.body.article.favoritesCount",
+     "op": "equals",
+     "value": 0
+    },
+    {
+     "at": "unfav.body.article.favorited",
+     "op": "equals",
+     "value": false
+    }
+   ],
+   "noMutationReason": "Cited lines are schema DDL (a non-unique index); the duplicate guard lives in article.rb, outside the cited lines."
+  },
+  "RULE-024": {
+   "key": "RULE-024",
+   "steps": [
+    {
+     "id": "reg_a",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r022a",
+       "email": "r022a@example.com",
+       "password": "pw-r022"
+      }
+     }
+    },
+    {
+     "id": "reg_b",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r022b",
+       "email": "r022b@example.com",
+       "password": "pw-r022"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r022a@example.com",
+      "password": "pw-r022"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "follow1",
+     "method": "POST",
+     "path": "/api/profiles/r022b/follow",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "follow2",
+     "method": "POST",
+     "path": "/api/profiles/r022b/follow",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "unfollow",
+     "method": "DELETE",
+     "path": "/api/profiles/r022b/follow",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "follow1.body.profile.following",
+     "op": "equals",
+     "value": true
+    },
+    {
+     "at": "follow2.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "follow2.body.profile.following",
+     "op": "equals",
+     "value": true
+    },
+    {
+     "at": "unfollow.body.profile.following",
+     "op": "equals",
+     "value": false
+    }
+   ],
+   "noMutationReason": "Cited lines are schema DDL for the followers table; they hold no condition to reverse."
+  },
+  "RULE-025": {
+   "key": "RULE-025",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r001a",
+       "email": "r001a@example.com",
+       "password": "pw-r001"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r001a@example.com",
+      "password": "pw-r001"
+     },
+     "capture": {
+      "tok": "body.token"
+     }
+    },
+    {
+     "id": "art",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r001 article",
+       "description": "d",
+       "body": "b",
+       "tagList": []
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{tok}}"
+     }
+    },
+    {
+     "id": "cmt",
+     "method": "POST",
+     "path": "/api/articles/r001-article/comments",
+     "json": {
+      "body": "r001 comment"
+     },
+     "headers": {
+      "Authorization": "Bearer {{tok}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "cmt.status",
+     "op": "equals",
+     "value": 201
+    },
+    {
+     "at": "cmt.body.body",
+     "op": "equals",
+     "value": "r001 comment"
+    },
+    {
+     "at": "cmt.body.created_at",
+     "op": "exists",
+     "value": null
+    },
+    {
+     "at": "cmt.body.updated_at",
+     "op": "exists",
+     "value": null
+    },
+    {
+     "at": "cmt.body.status",
+     "op": "absent",
+     "value": null
+    }
+   ],
+   "mutation": {
+    "file": "db/migrate/20230106035813_create_comments.rb",
+    "line": 8,
+    "before": "t.timestamps",
+    "after": ""
+   }
+  },
+  "RULE-026": {
+   "key": "RULE-026",
+   "hand": "Seeding runs through rake db:seed, not an HTTP request; the API cannot trigger it."
+  },
+  "RULE-027": {
+   "key": "RULE-027",
+   "steps": [
+    {
+     "id": "reg_a",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r002a",
+       "email": "r002a@example.com",
+       "password": "pw-r002"
+      }
+     }
+    },
+    {
+     "id": "reg_b",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r002b",
+       "email": "r002b@example.com",
+       "password": "pw-r002"
+      }
+     }
+    },
+    {
+     "id": "login_a",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r002a@example.com",
+      "password": "pw-r002"
+     },
+     "capture": {
+      "tok_a": "body.token"
+     }
+    },
+    {
+     "id": "login_b",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r002b@example.com",
+      "password": "pw-r002"
+     },
+     "capture": {
+      "tok_b": "body.token"
+     }
+    },
+    {
+     "id": "art",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r002 article",
+       "description": "d",
+       "body": "b",
+       "tagList": []
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{tok_a}}"
+     }
+    },
+    {
+     "id": "del_other",
+     "method": "DELETE",
+     "path": "/api/articles/r002-article",
+     "headers": {
+      "Authorization": "Bearer {{tok_b}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "still",
+     "method": "GET",
+     "path": "/api/articles/r002-article",
+     "headers": {
+      "Authorization": "Bearer {{tok_a}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "del_owner",
+     "method": "DELETE",
+     "path": "/api/articles/r002-article",
+     "headers": {
+      "Authorization": "Bearer {{tok_a}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "del_other.status",
+     "op": "equals",
+     "value": 401
+    },
+    {
+     "at": "del_other.body.errors",
+     "op": "equals",
+     "value": "Unauthorized"
+    },
+    {
+     "at": "still.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "still.body.article.title",
+     "op": "equals",
+     "value": "r002 article"
+    },
+    {
+     "at": "del_owner.status",
+     "op": "in",
+     "value": [
+      200,
+      204
+     ]
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/articles_controller.rb",
+    "line": 50,
+    "before": "unless owner?",
+    "after": "if owner?"
+   }
+  },
+  "RULE-028": {
+   "key": "RULE-028",
+   "steps": [
+    {
+     "id": "reg_a",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r003a",
+       "email": "r003a@example.com",
+       "password": "pw-r003"
+      }
+     }
+    },
+    {
+     "id": "reg_b",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r003b",
+       "email": "r003b@example.com",
+       "password": "pw-r003"
+      }
+     }
+    },
+    {
+     "id": "login_a",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r003a@example.com",
+      "password": "pw-r003"
+     },
+     "capture": {
+      "tok_a": "body.token"
+     }
+    },
+    {
+     "id": "login_b",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r003b@example.com",
+      "password": "pw-r003"
+     },
+     "capture": {
+      "tok_b": "body.token"
+     }
+    },
+    {
+     "id": "art",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r003 article",
+       "description": "d",
+       "body": "b",
+       "tagList": []
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{tok_a}}"
+     }
+    },
+    {
+     "id": "cmt",
+     "method": "POST",
+     "path": "/api/articles/r003-article/comments",
+     "json": {
+      "body": "r003 comment"
+     },
+     "headers": {
+      "Authorization": "Bearer {{tok_a}}"
+     }
+    },
+    {
+     "id": "list",
+     "method": "GET",
+     "path": "/api/articles/r003-article/comments",
+     "headers": {
+      "Authorization": "Bearer {{tok_a}}"
+     },
+     "capture": {
+      "cid": "body.comments[0].id"
+     }
+    },
+    {
+     "id": "del_other",
+     "method": "DELETE",
+     "path": "/api/articles/r003-article/comments/{{cid}}",
+     "headers": {
+      "Authorization": "Bearer {{tok_b}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "del_owner",
+     "method": "DELETE",
+     "path": "/api/articles/r003-article/comments/{{cid}}",
+     "headers": {
+      "Authorization": "Bearer {{tok_a}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "cmt.status",
+     "op": "equals",
+     "value": 201
+    },
+    {
+     "at": "del_other.status",
+     "op": "equals",
+     "value": 404
+    },
+    {
+     "at": "del_owner.status",
+     "op": "in",
+     "value": [
+      200,
+      204
+     ]
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/comments_controller.rb",
+    "line": 19,
+    "before": "@current_user.comments",
+    "after": "Comment"
+   }
+  },
+  "RULE-029": {
+   "key": "RULE-029",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r004a",
+       "email": "r004a@example.com",
+       "password": "pw-r004"
+      }
+     },
+     "compare": true
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r004a@example.com",
+      "password": "pw-r004"
+     },
+     "compare": true
+    },
+    {
+     "id": "bad",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r004a@example.com",
+      "password": "wrong"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "reg.status",
+     "op": "equals",
+     "value": 201
+    },
+    {
+     "at": "reg.body.user.password",
+     "op": "absent",
+     "value": null
+    },
+    {
+     "at": "reg.body.user.password_digest",
+     "op": "absent",
+     "value": null
+    },
+    {
+     "at": "login.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "login.body.password_digest",
+     "op": "absent",
+     "value": null
+    },
+    {
+     "at": "bad.status",
+     "op": "equals",
+     "value": 401
+    }
+   ],
+   "noMutationReason": "The cited line is a schema column declaration; changing it does not alter running behavior without a schema reload, and it holds no condition."
+  },
+  "RULE-030": {
+   "key": "RULE-030",
+   "steps": [
+    {
+     "id": "reg_a",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r005a",
+       "email": "r005a@example.com",
+       "password": "pw-r005"
+      }
+     }
+    },
+    {
+     "id": "reg_b",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r005b",
+       "email": "r005b@example.com",
+       "password": "pw-r005"
+      }
+     }
+    },
+    {
+     "id": "login_a",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r005a@example.com",
+      "password": "pw-r005"
+     },
+     "capture": {
+      "tok_a": "body.token"
+     }
+    },
+    {
+     "id": "login_b",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r005b@example.com",
+      "password": "pw-r005"
+     },
+     "capture": {
+      "tok_b": "body.token"
+     }
+    },
+    {
+     "id": "art",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r005 article",
+       "description": "d",
+       "body": "b",
+       "tagList": []
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{tok_a}}"
+     }
+    },
+    {
+     "id": "upd_other",
+     "method": "PUT",
+     "path": "/api/articles/r005-article",
+     "json": {
+      "article": {
+       "title": "r005 article",
+       "description": "d",
+       "body": "changed by b",
+       "tagList": []
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{tok_b}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "upd_owner",
+     "method": "PUT",
+     "path": "/api/articles/r005-article",
+     "json": {
+      "article": {
+       "title": "r005 article",
+       "description": "d",
+       "body": "changed by a",
+       "tagList": []
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{tok_a}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "upd_other.status",
+     "op": "equals",
+     "value": 401
+    },
+    {
+     "at": "upd_other.body.errors",
+     "op": "equals",
+     "value": "Unauthorized"
+    },
+    {
+     "at": "upd_owner.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "upd_owner.body.article.body",
+     "op": "equals",
+     "value": "changed by a"
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/application_controller.rb",
+    "line": 21,
+    "before": "==",
+    "after": "!="
+   }
+  },
+  "RULE-031": {
+   "key": "RULE-031",
+   "steps": [
+    {
+     "id": "reg_a",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r015_a",
+       "email": "r015_a@example.com",
+       "password": "pw015a"
+      }
+     }
+    },
+    {
+     "id": "reg_b",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r015_b",
+       "email": "r015_b@example.com",
+       "password": "pw015b"
+      }
+     }
+    },
+    {
+     "id": "login_a",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r015_a@example.com",
+      "password": "pw015a"
+     },
+     "capture": {
+      "ta": "body.token"
+     }
+    },
+    {
+     "id": "login_b",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r015_b@example.com",
+      "password": "pw015b"
+     },
+     "capture": {
+      "tb": "body.token"
+     }
+    },
+    {
+     "id": "a_follows_b",
+     "method": "POST",
+     "path": "/api/profiles/r015_b/follow",
+     "headers": {
+      "Authorization": "Bearer {{ta}}"
+     }
+    },
+    {
+     "id": "a_article",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r015 feed article by a",
+       "description": "d",
+       "body": "b",
+       "tagList": [
+        "r015"
+       ]
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{ta}}"
+     }
+    },
+    {
+     "id": "b_feed",
+     "method": "GET",
+     "path": "/api/articles/feed",
+     "headers": {
+      "Authorization": "Bearer {{tb}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "b_feed.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "b_feed.body.articles",
+     "op": "exists",
+     "value": null
+    },
+    {
+     "at": "b_feed.body.articles[0].title",
+     "op": "equals",
+     "value": "r015 feed article by a"
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/articles_controller.rb",
+    "line": 16,
+    "before": "@current_user.followers",
+    "after": "@current_user.following"
+   }
+  },
+  "RULE-032": {
+   "key": "RULE-032",
+   "steps": [
+    {
+     "id": "reg_a",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r037_owner",
+       "email": "r037_owner@example.com",
+       "password": "pw037a"
+      }
+     }
+    },
+    {
+     "id": "reg_b",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r037_other",
+       "email": "r037_other@example.com",
+       "password": "pw037b"
+      }
+     }
+    },
+    {
+     "id": "login_a",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r037_owner@example.com",
+      "password": "pw037a"
+     },
+     "capture": {
+      "ta": "body.token"
+     }
+    },
+    {
+     "id": "login_b",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r037_other@example.com",
+      "password": "pw037b"
+     },
+     "capture": {
+      "tb": "body.token"
+     }
+    },
+    {
+     "id": "create",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r037 owned article",
+       "description": "d",
+       "body": "original",
+       "tagList": [
+        "r037"
+       ]
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{ta}}"
+     },
+     "capture": {
+      "slug": "body.article.slug"
+     }
+    },
+    {
+     "id": "other_update",
+     "method": "PUT",
+     "path": "/api/articles/{{slug}}",
+     "json": {
+      "article": {
+       "body": "hijacked"
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{tb}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "owner_update",
+     "method": "PUT",
+     "path": "/api/articles/{{slug}}",
+     "json": {
+      "article": {
+       "body": "edited by owner"
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{ta}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "other_update.status",
+     "op": "equals",
+     "value": 401
+    },
+    {
+     "at": "other_update.body.errors",
+     "op": "equals",
+     "value": "Unauthorized"
+    },
+    {
+     "at": "owner_update.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "owner_update.body.article.body",
+     "op": "equals",
+     "value": "edited by owner"
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/articles_controller.rb",
+    "line": 38,
+    "before": "unless owner?",
+    "after": "if owner?"
+   }
+  },
+  "RULE-033": {
+   "key": "RULE-033",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r004_u",
+       "email": "r004_u@example.com",
+       "password": "pw004"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r004_u@example.com",
+      "password": "pw004"
+     },
+     "capture": {
+      "t": "body.token"
+     }
+    },
+    {
+     "id": "art1",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r004 first",
+       "description": "d",
+       "body": "b",
+       "tagList": [
+        "r004tag"
+       ]
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{t}}"
+     }
+    },
+    {
+     "id": "art2",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r004 second",
+       "description": "d",
+       "body": "b",
+       "tagList": [
+        "r004other"
+       ]
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{t}}"
+     }
+    },
+    {
+     "id": "list",
+     "method": "GET",
+     "path": "/api/articles?author=r004_u&offset={{offset}}&limit={{limit}}",
+     "headers": {
+      "Authorization": "Bearer {{t}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "by_tag",
+     "method": "GET",
+     "path": "/api/articles?author=r004_u&tag=r004tag",
+     "headers": {
+      "Authorization": "Bearer {{t}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "list.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "list.body.articlesCount",
+     "op": "equals",
+     "value": 2
+    },
+    {
+     "at": "list.body.articles[0].title",
+     "op": "equals",
+     "value": "r004 second"
+    },
+    {
+     "at": "by_tag.body.articlesCount",
+     "op": "equals",
+     "value": 1
+    },
+    {
+     "at": "by_tag.body.articles[0].title",
+     "op": "equals",
+     "value": "r004 first"
+    }
+   ],
+   "params": {
+    "offset": "",
+    "limit": ""
+   },
+   "cases": [
+    {
+     "id": "both_paging",
+     "why": "offset and limit both present so paging applies",
+     "params": {
+      "offset": "1",
+      "limit": "1"
+     },
+     "expect": [
+      {
+       "at": "list.body.articlesCount",
+       "op": "equals",
+       "value": 1
+      },
+      {
+       "at": "list.body.articles[0].title",
+       "op": "equals",
+       "value": "r004 first"
+      }
+     ]
+    },
+    {
+     "id": "offset_only",
+     "why": "offset alone is ignored",
+     "params": {
+      "offset": "1",
+      "limit": ""
+     },
+     "expect": [
+      {
+       "at": "list.body.articlesCount",
+       "op": "equals",
+       "value": 2
+      },
+      {
+       "at": "list.body.articles[0].title",
+       "op": "equals",
+       "value": "r004 second"
+      }
+     ]
+    },
+    {
+     "id": "limit_only",
+     "why": "limit alone is ignored",
+     "params": {
+      "offset": "",
+      "limit": "1"
+     },
+     "expect": [
+      {
+       "at": "list.body.articlesCount",
+       "op": "equals",
+       "value": 2
+      }
+     ]
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/articles_controller.rb",
+    "line": 7,
+    "before": "and params[:limit]",
+    "after": "or params[:limit]"
+   }
+  },
+  "RULE-034": {
+   "key": "RULE-034",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r071_u",
+       "email": "r071_u@example.com",
+       "password": "pw071"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r071_u@example.com",
+      "password": "pw071"
+     },
+     "capture": {
+      "t": "body.token"
+     }
+    },
+    {
+     "id": "create",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r071 slug lookup",
+       "description": "d",
+       "body": "b",
+       "tagList": [
+        "r071"
+       ]
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{t}}"
+     },
+     "capture": {
+      "slug": "body.article.slug"
+     }
+    },
+    {
+     "id": "show",
+     "method": "GET",
+     "path": "/api/articles/{{slug}}",
+     "headers": {
+      "Authorization": "Bearer {{t}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "fav",
+     "method": "POST",
+     "path": "/api/articles/{{slug}}/favorite",
+     "headers": {
+      "Authorization": "Bearer {{t}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "show.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "show.body.article.title",
+     "op": "equals",
+     "value": "r071 slug lookup"
+    },
+    {
+     "at": "fav.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "fav.body.article.favorited",
+     "op": "equals",
+     "value": true
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/articles_controller.rb",
+    "line": 72,
+    "before": "params[:slug]",
+    "after": "\"no-such-slug\""
+   }
+  },
+  "RULE-035": {
+   "key": "RULE-035",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r004c_u",
+       "email": "r004c_u@example.com",
+       "password": "pw004c"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r004c_u@example.com",
+      "password": "pw004c"
+     },
+     "capture": {
+      "t": "body.token"
+     }
+    },
+    {
+     "id": "art_a",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r004c article with comment",
+       "description": "d",
+       "body": "b",
+       "tagList": [
+        "r004c"
+       ]
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{t}}"
+     },
+     "capture": {
+      "slug_a": "body.article.slug"
+     }
+    },
+    {
+     "id": "art_b",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r004c article without comment",
+       "description": "d",
+       "body": "b",
+       "tagList": [
+        "r004c"
+       ]
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{t}}"
+     },
+     "capture": {
+      "slug_b": "body.article.slug"
+     }
+    },
+    {
+     "id": "comment_a",
+     "method": "POST",
+     "path": "/api/articles/{{slug_a}}/comments",
+     "json": {
+      "body": "r004c comment on a"
+     },
+     "headers": {
+      "Authorization": "Bearer {{t}}"
+     }
+    },
+    {
+     "id": "list_b",
+     "method": "GET",
+     "path": "/api/articles/{{slug_b}}/comments",
+     "headers": {
+      "Authorization": "Bearer {{t}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "list_b.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "list_b.body.comments",
+     "op": "exists",
+     "value": null
+    },
+    {
+     "at": "list_b.body.comments[0].body",
+     "op": "exists",
+     "value": null
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/comments_controller.rb",
+    "line": 5,
+    "before": "Comment.all",
+    "after": "@article.comments"
+   }
+  },
+  "RULE-036": {
+   "key": "RULE-036",
+   "steps": [
+    {
+     "id": "reg_o",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r009_owner",
+       "email": "r009_owner@example.com",
+       "password": "pw009o"
+      }
+     }
+    },
+    {
+     "id": "reg_c",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r009_commenter",
+       "email": "r009_commenter@example.com",
+       "password": "pw009c"
+      }
+     }
+    },
+    {
+     "id": "login_o",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r009_owner@example.com",
+      "password": "pw009o"
+     },
+     "capture": {
+      "to": "body.token"
+     }
+    },
+    {
+     "id": "login_c",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r009_commenter@example.com",
+      "password": "pw009c"
+     },
+     "capture": {
+      "tc": "body.token"
+     }
+    },
+    {
+     "id": "art",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r009 commented article",
+       "description": "d",
+       "body": "b",
+       "tagList": [
+        "r009"
+       ]
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{to}}"
+     },
+     "capture": {
+      "slug": "body.article.slug"
+     }
+    },
+    {
+     "id": "comment",
+     "method": "POST",
+     "path": "/api/articles/{{slug}}/comments",
+     "json": {
+      "body": "r009 comment text",
+      "user_id": 999999
+     },
+     "headers": {
+      "Authorization": "Bearer {{tc}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "comment.status",
+     "op": "equals",
+     "value": 201
+    },
+    {
+     "at": "comment.body.body",
+     "op": "equals",
+     "value": "r009 comment text"
+    },
+    {
+     "at": "comment.body.author.username",
+     "op": "equals",
+     "value": "r009_commenter"
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/comments_controller.rb",
+    "line": 9,
+    "before": "@current_user.id",
+    "after": "@article.user_id"
+   }
+  },
+  "RULE-037": {
+   "key": "RULE-037",
+   "steps": [
+    {
+     "id": "reg_a",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r001_follower",
+       "email": "r001_follower@example.com",
+       "password": "pw-r001"
+      }
+     }
+    },
+    {
+     "id": "reg_b",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r001_target",
+       "email": "r001_target@example.com",
+       "password": "pw-r001",
+       "bio": "r001 bio"
+      }
+     }
+    },
+    {
+     "id": "login_a",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r001_follower@example.com",
+      "password": "pw-r001"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "follow",
+     "method": "POST",
+     "path": "/api/profiles/r001_target/follow",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "show_authed",
+     "method": "GET",
+     "path": "/api/profiles/r001_target",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "unfollow",
+     "method": "DELETE",
+     "path": "/api/profiles/r001_target/follow",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "follow_noauth",
+     "method": "POST",
+     "path": "/api/profiles/r001_target/follow",
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "follow.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "follow.body.profile.username",
+     "op": "equals",
+     "value": "r001_target"
+    },
+    {
+     "at": "follow.body.profile.following",
+     "op": "equals",
+     "value": true
+    },
+    {
+     "at": "show_authed.body.profile.following",
+     "op": "equals",
+     "value": false
+    },
+    {
+     "at": "unfollow.body.profile.following",
+     "op": "equals",
+     "value": false
+    },
+    {
+     "at": "follow_noauth.status",
+     "op": "equals",
+     "value": 401
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/profiles_controller.rb",
+    "line": 10,
+    "before": "@current_user.follow @user",
+    "after": "@current_user.unfollow @user"
+   }
+  },
+  "RULE-038": {
+   "key": "RULE-038",
+   "steps": [
+    {
+     "id": "register",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r002_user",
+       "email": "r002_user@example.com",
+       "password": "pw-r002",
+       "bio": "r002 bio"
+      }
+     },
+     "compare": true
+    },
+    {
+     "id": "register_dup",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r002_user",
+       "email": "r002_user@example.com",
+       "password": "pw-r002"
+      }
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "register.status",
+     "op": "equals",
+     "value": 201
+    },
+    {
+     "at": "register.body.user.username",
+     "op": "equals",
+     "value": "r002_user"
+    },
+    {
+     "at": "register.body.user.token",
+     "op": "absent",
+     "value": null
+    },
+    {
+     "at": "register_dup.status",
+     "op": "equals",
+     "value": 422
+    },
+    {
+     "at": "register_dup.body.errors",
+     "op": "exists",
+     "value": null
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/users_controller.rb",
+    "line": 12,
+    "before": "status: :created",
+    "after": "status: :ok"
+   }
+  },
+  "RULE-039": {
+   "key": "RULE-039",
+   "steps": [
+    {
+     "id": "register",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r003_user",
+       "email": "r003_user@example.com",
+       "password": "pw-r003",
+       "bio": "r003 bio",
+       "image": "http://example.com/r003.png"
+      }
+     },
+     "compare": true
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r003_user@example.com",
+      "password": "pw-r003"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "register.body.user.email",
+     "op": "equals",
+     "value": "r003_user@example.com"
+    },
+    {
+     "at": "register.body.user.username",
+     "op": "equals",
+     "value": "r003_user"
+    },
+    {
+     "at": "register.body.user.bio",
+     "op": "equals",
+     "value": "r003 bio"
+    },
+    {
+     "at": "register.body.user.image",
+     "op": "equals",
+     "value": "http://example.com/r003.png"
+    },
+    {
+     "at": "register.body.user.password_digest",
+     "op": "absent",
+     "value": null
+    },
+    {
+     "at": "register.body.user.id",
+     "op": "absent",
+     "value": null
+    },
+    {
+     "at": "login.body.password_digest",
+     "op": "absent",
+     "value": null
+    }
+   ],
+   "mutation": {
+    "file": "app/models/user.rb",
+    "line": 38,
+    "before": "only: [:email,",
+    "after": "except: [:email,"
+   }
+  },
+  "RULE-040": {
+   "key": "RULE-040",
+   "steps": [
+    {
+     "id": "top_tags",
+     "method": "GET",
+     "path": "/tags",
+     "compare": true
+    },
+    {
+     "id": "api_tags_delete",
+     "method": "DELETE",
+     "path": "/api/tags/1",
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "top_tags.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "top_tags.body.tags",
+     "op": "exists",
+     "value": null
+    },
+    {
+     "at": "api_tags_delete.status",
+     "op": "equals",
+     "value": 404
+    }
+   ],
+   "mutation": {
+    "file": "config/routes.rb",
+    "line": 3,
+    "before": "resources :tags",
+    "after": "resources :tags, only: []"
+   }
+  },
+  "RULE-041": {
+   "key": "RULE-041",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r005_user",
+       "email": "r005_user@example.com",
+       "password": "pw-r005"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r005_user@example.com",
+      "password": "pw-r005"
+     },
+     "capture": {
+      "token": "body.token"
+     },
+     "compare": true
+    },
+    {
+     "id": "current",
+     "method": "GET",
+     "path": "/api/user",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "current_noauth",
+     "method": "GET",
+     "path": "/api/user",
+     "compare": true
+    },
+    {
+     "id": "user_delete",
+     "method": "DELETE",
+     "path": "/api/users/r005_user",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "login.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "login.body.token",
+     "op": "exists",
+     "value": null
+    },
+    {
+     "at": "current.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "current.body.user.username",
+     "op": "equals",
+     "value": "r005_user"
+    },
+    {
+     "at": "current_noauth.status",
+     "op": "equals",
+     "value": 401
+    },
+    {
+     "at": "user_delete.status",
+     "op": "equals",
+     "value": 404
+    }
+   ],
+   "mutation": {
+    "file": "config/routes.rb",
+    "line": 9,
+    "before": "users#current",
+    "after": "users#custom_update"
+   }
+  },
+  "RULE-042": {
+   "key": "RULE-042",
+   "steps": [
+    {
+     "id": "list_tags",
+     "method": "GET",
+     "path": "/api/tags",
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "list_tags.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "list_tags.body.tags",
+     "op": "exists",
+     "value": null
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/tags_controller.rb",
+    "line": 2,
+    "before": "skip_before_action :authorize_request, raise: false",
+    "after": ""
+   }
+  },
+  "RULE-043": {
+   "key": "RULE-043",
+   "steps": [
+    {
+     "id": "register",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r001",
+       "email": "r001@example.com",
+       "password": "pw-r001",
+       "bio": "bio r001",
+       "image": "http://img/r001.png"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r001@example.com",
+      "password": "pw-r001"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "current",
+     "method": "GET",
+     "path": "/api/user",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "current.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "current.body.user.email",
+     "op": "equals",
+     "value": "r001@example.com"
+    },
+    {
+     "at": "current.body.user.username",
+     "op": "equals",
+     "value": "r001"
+    },
+    {
+     "at": "current.body.user.bio",
+     "op": "equals",
+     "value": "bio r001"
+    },
+    {
+     "at": "current.body.user.image",
+     "op": "equals",
+     "value": "http://img/r001.png"
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/users_controller.rb",
+    "line": 5,
+    "before": "root: true",
+    "after": "root: false"
+   }
+  },
+  "RULE-044": {
+   "key": "RULE-044",
+   "hand": "Abstract base class declaration has no HTTP-observable behavior of its own."
+  },
+  "RULE-045": {
+   "key": "RULE-045",
+   "steps": [
+    {
+     "id": "reg_author",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r003author",
+       "email": "r003author@example.com",
+       "password": "pw-r003"
+      }
+     }
+    },
+    {
+     "id": "reg_viewer",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r003viewer",
+       "email": "r003viewer@example.com",
+       "password": "pw-r003"
+      }
+     }
+    },
+    {
+     "id": "login_author",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r003author@example.com",
+      "password": "pw-r003"
+     },
+     "capture": {
+      "author_token": "body.token"
+     }
+    },
+    {
+     "id": "login_viewer",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r003viewer@example.com",
+      "password": "pw-r003"
+     },
+     "capture": {
+      "viewer_token": "body.token"
+     }
+    },
+    {
+     "id": "article",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r003 article",
+       "description": "d",
+       "body": "b",
+       "tagList": []
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{author_token}}"
+     }
+    },
+    {
+     "id": "author_follows_viewer",
+     "method": "POST",
+     "path": "/api/profiles/r003viewer/follow",
+     "headers": {
+      "Authorization": "Bearer {{author_token}}"
+     }
+    },
+    {
+     "id": "comment",
+     "method": "POST",
+     "path": "/api/articles/r003-article/comments",
+     "json": {
+      "body": "comment r003"
+     },
+     "headers": {
+      "Authorization": "Bearer {{viewer_token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "comment.status",
+     "op": "equals",
+     "value": 201
+    },
+    {
+     "at": "comment.body.body",
+     "op": "equals",
+     "value": "comment r003"
+    },
+    {
+     "at": "comment.body.id",
+     "op": "absent",
+     "value": null
+    },
+    {
+     "at": "comment.body.user_id",
+     "op": "absent",
+     "value": null
+    },
+    {
+     "at": "comment.body.author.username",
+     "op": "equals",
+     "value": "r003author"
+    },
+    {
+     "at": "comment.body.following",
+     "op": "equals",
+     "value": true
+    }
+   ],
+   "mutation": {
+    "file": "app/models/comment.rb",
+    "line": 10,
+    "before": "user.following.include? current_user",
+    "after": "!user.following.include?(current_user)"
+   }
+  },
+  "RULE-046": {
+   "key": "RULE-046",
+   "steps": [
+    {
+     "id": "register",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r004",
+       "email": "r004@example.com",
+       "password": "pw-r004"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r004@example.com",
+      "password": "pw-r004"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "article",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r004 duplicate tags",
+       "description": "d",
+       "body": "b",
+       "tagList": [
+        "r004tag",
+        "r004tag"
+       ]
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "article.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "article.body.article.tagList",
+     "op": "equals",
+     "value": [
+      "r004tag",
+      "r004tag"
+     ]
+    }
+   ],
+   "noMutationReason": "The cited lines are schema declarations with no runtime condition to reverse; the index definition is not a line-level toggle of request behavior."
+  }
+ }
+}

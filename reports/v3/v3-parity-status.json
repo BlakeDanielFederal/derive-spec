@@ -1,0 +1,379 @@
+{
+ "changes": [
+  {
+   "change": "derive-article-comments",
+   "bootstrap": false,
+   "rules": 6,
+   "covered": 6,
+   "missing": [],
+   "stale": [],
+   "tests": {
+    "rows": 14,
+    "proven": 14,
+    "red": 0,
+    "unproven": 0,
+    "orphaned": 0,
+    "keysWithoutRows": [],
+    "open": 0
+   },
+   "closed": true,
+   "evidence": {
+    "acts": {
+     "drafted": 6,
+     "hand": 0,
+     "none": 0
+    },
+    "legacy": {
+     "holds": 4,
+     "contradicts": 0,
+     "unchecked": 1,
+     "broken": 0
+    },
+    "coverage": {
+     "reached": 0,
+     "missed": 0
+    },
+    "mutation": {
+     "killed": 0,
+     "survived": 0,
+     "invalid": 0
+    },
+    "stale": 1
+   }
+  },
+  {
+   "change": "derive-article-favorites",
+   "bootstrap": false,
+   "rules": 3,
+   "covered": 3,
+   "missing": [],
+   "stale": [],
+   "tests": {
+    "rows": 9,
+    "proven": 9,
+    "red": 0,
+    "unproven": 0,
+    "orphaned": 0,
+    "keysWithoutRows": [],
+    "open": 0
+   },
+   "closed": true,
+   "evidence": {
+    "acts": {
+     "drafted": 3,
+     "hand": 0,
+     "none": 0
+    },
+    "legacy": {
+     "holds": 3,
+     "contradicts": 0,
+     "unchecked": 0,
+     "broken": 0
+    },
+    "coverage": {
+     "reached": 0,
+     "missed": 0
+    },
+    "mutation": {
+     "killed": 0,
+     "survived": 0,
+     "invalid": 0
+    },
+    "stale": 0
+   }
+  },
+  {
+   "change": "derive-article-publishing-and-access-control",
+   "bootstrap": false,
+   "rules": 7,
+   "covered": 7,
+   "missing": [],
+   "stale": [],
+   "tests": {
+    "rows": 16,
+    "proven": 16,
+    "red": 0,
+    "unproven": 0,
+    "orphaned": 0,
+    "keysWithoutRows": [],
+    "open": 0
+   },
+   "closed": true,
+   "evidence": {
+    "acts": {
+     "drafted": 7,
+     "hand": 0,
+     "none": 0
+    },
+    "legacy": {
+     "holds": 6,
+     "contradicts": 0,
+     "unchecked": 0,
+     "broken": 0
+    },
+    "coverage": {
+     "reached": 0,
+     "missed": 0
+    },
+    "mutation": {
+     "killed": 0,
+     "survived": 0,
+     "invalid": 0
+    },
+    "stale": 1
+   }
+  },
+  {
+   "change": "derive-authentication-and-session-tokens",
+   "bootstrap": false,
+   "rules": 4,
+   "covered": 3,
+   "missing": [
+    "RULE-001"
+   ],
+   "stale": [],
+   "tests": {
+    "rows": 14,
+    "proven": 14,
+    "red": 0,
+    "unproven": 0,
+    "orphaned": 0,
+    "keysWithoutRows": [],
+    "open": 0
+   },
+   "closed": false,
+   "evidence": {
+    "acts": {
+     "drafted": 3,
+     "hand": 1,
+     "none": 0
+    },
+    "legacy": {
+     "holds": 3,
+     "contradicts": 0,
+     "unchecked": 1,
+     "broken": 0
+    },
+    "coverage": {
+     "reached": 0,
+     "missed": 0
+    },
+    "mutation": {
+     "killed": 0,
+     "survived": 0,
+     "invalid": 0
+    },
+    "stale": 0
+   }
+  },
+  {
+   "change": "derive-follow-relationships-and-profiles",
+   "bootstrap": false,
+   "rules": 4,
+   "covered": 4,
+   "missing": [],
+   "stale": [],
+   "tests": {
+    "rows": 9,
+    "proven": 9,
+    "red": 0,
+    "unproven": 0,
+    "orphaned": 0,
+    "keysWithoutRows": [],
+    "open": 0
+   },
+   "closed": true,
+   "evidence": {
+    "acts": {
+     "drafted": 4,
+     "hand": 0,
+     "none": 0
+    },
+    "legacy": {
+     "holds": 4,
+     "contradicts": 0,
+     "unchecked": 0,
+     "broken": 0
+    },
+    "coverage": {
+     "reached": 0,
+     "missed": 0
+    },
+    "mutation": {
+     "killed": 0,
+     "survived": 0,
+     "invalid": 0
+    },
+    "stale": 0
+   }
+  },
+  {
+   "change": "derive-ruby-on-rails-realworld-example-app-setup",
+   "bootstrap": true,
+   "rules": 15,
+   "covered": 12,
+   "missing": [
+    "RULE-013",
+    "RULE-026",
+    "RULE-044"
+   ],
+   "stale": [],
+   "tests": {
+    "rows": 24,
+    "proven": 24,
+    "red": 0,
+    "unproven": 0,
+    "orphaned": 0,
+    "keysWithoutRows": [],
+    "open": 0
+   },
+   "closed": false,
+   "evidence": {
+    "acts": {
+     "drafted": 12,
+     "hand": 3,
+     "none": 0
+    },
+    "legacy": {
+     "holds": 12,
+     "contradicts": 0,
+     "unchecked": 3,
+     "broken": 0
+    },
+    "coverage": {
+     "reached": 0,
+     "missed": 0
+    },
+    "mutation": {
+     "killed": 0,
+     "survived": 0,
+     "invalid": 0
+    },
+    "stale": 0
+   }
+  },
+  {
+   "change": "derive-tags",
+   "bootstrap": false,
+   "rules": 2,
+   "covered": 2,
+   "missing": [],
+   "stale": [],
+   "tests": {
+    "rows": 4,
+    "proven": 4,
+    "red": 0,
+    "unproven": 0,
+    "orphaned": 0,
+    "keysWithoutRows": [],
+    "open": 0
+   },
+   "closed": true,
+   "evidence": {
+    "acts": {
+     "drafted": 2,
+     "hand": 0,
+     "none": 0
+    },
+    "legacy": {
+     "holds": 2,
+     "contradicts": 0,
+     "unchecked": 0,
+     "broken": 0
+    },
+    "coverage": {
+     "reached": 0,
+     "missed": 0
+    },
+    "mutation": {
+     "killed": 0,
+     "survived": 0,
+     "invalid": 0
+    },
+    "stale": 0
+   }
+  },
+  {
+   "change": "derive-user-accounts-and-profiles",
+   "bootstrap": false,
+   "rules": 5,
+   "covered": 4,
+   "missing": [
+    "RULE-020"
+   ],
+   "stale": [],
+   "tests": {
+    "rows": 10,
+    "proven": 10,
+    "red": 0,
+    "unproven": 0,
+    "orphaned": 0,
+    "keysWithoutRows": [],
+    "open": 0
+   },
+   "closed": false,
+   "evidence": {
+    "acts": {
+     "drafted": 4,
+     "hand": 1,
+     "none": 0
+    },
+    "legacy": {
+     "holds": 4,
+     "contradicts": 0,
+     "unchecked": 1,
+     "broken": 0
+    },
+    "coverage": {
+     "reached": 0,
+     "missed": 0
+    },
+    "mutation": {
+     "killed": 0,
+     "survived": 0,
+     "invalid": 0
+    },
+    "stale": 0
+   }
+  }
+ ],
+ "next": "derive-ruby-on-rails-realworld-example-app-setup",
+ "missing": 5,
+ "findings": [
+  {
+   "level": "warning",
+   "code": "W_PARITY_MISSING",
+   "message": "derive-authentication-and-session-tokens: 1 rule(s) without a current parity verdict",
+   "element": "RULE-001",
+   "where": null
+  },
+  {
+   "level": "warning",
+   "code": "W_PARITY_MISSING",
+   "message": "derive-ruby-on-rails-realworld-example-app-setup: 3 rule(s) without a current parity verdict",
+   "element": "RULE-013, RULE-026, RULE-044",
+   "where": null
+  },
+  {
+   "level": "warning",
+   "code": "W_PARITY_MISSING",
+   "message": "derive-user-accounts-and-profiles: 1 rule(s) without a current parity verdict",
+   "element": "RULE-020",
+   "where": null
+  },
+  {
+   "level": "warning",
+   "code": "W_EVIDENCE_STALE",
+   "message": "recorded legacy evidence witnessed a scenario or an act that has since changed; it no longer counts \u2014 run the harness again",
+   "element": "RULE-045",
+   "where": null
+  },
+  {
+   "level": "warning",
+   "code": "W_EVIDENCE_STALE",
+   "message": "recorded legacy evidence witnessed a scenario or an act that has since changed; it no longer counts \u2014 run the harness again",
+   "element": "RULE-030",
+   "where": null
+  }
+ ]
+}

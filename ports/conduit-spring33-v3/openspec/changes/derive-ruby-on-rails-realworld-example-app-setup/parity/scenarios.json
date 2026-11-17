@@ -1,0 +1,211 @@
+{
+ "change": "derive-ruby-on-rails-realworld-example-app-setup",
+ "system": "ruby-on-rails-realworld-example-app",
+ "scenarios": [
+  {
+   "key": "RULE-006",
+   "given": "A user being saved",
+   "act": "Username, email or password is blank, or on create the email or username already exists",
+   "expected": "Save fails and errors are returned (422 from the controllers)",
+   "edgeCases": [
+    "The database also has unique indexes on username and email (migration lines 13-14). Uniqueness is case-sensitive by default, and the model check runs only on create."
+   ],
+   "citation": "app/models/user.rb:6-8",
+   "anchor": "User",
+   "alsoCited": [
+    "db/schema.rb:70-70",
+    "db/schema.rb:71-71"
+   ],
+   "hash": "2b21fdf378a57a299cbf89b28b59ef8c43b4f2c41b0469a22c9843ac4a013546"
+  },
+  {
+   "key": "RULE-009",
+   "given": "An article being created or updated",
+   "act": "title, description or body is blank",
+   "expected": "Save fails and the controller returns the errors with HTTP 422",
+   "edgeCases": [
+    "Applies on create and update"
+   ],
+   "citation": "app/models/article.rb:4-4",
+   "anchor": "Article",
+   "alsoCited": [],
+   "hash": "aeeadc50251633569043f0bd812d46509a6c4727b767cfa9cfeee49f64c10e9e"
+  },
+  {
+   "key": "RULE-010",
+   "given": "A new article",
+   "act": "its title equals another article's title",
+   "expected": "Creation is rejected with 422 and errors",
+   "edgeCases": [
+    "Uniqueness is only checked on create, so an update can rename an article to a duplicate title and the slug then collides"
+   ],
+   "citation": "app/models/article.rb:5-5",
+   "anchor": "Article",
+   "alsoCited": [],
+   "hash": "4de848b6fde0538c9bb344f1b88219ac3cd40c20dcc37cc69bea3b50a330fcd2"
+  },
+  {
+   "key": "RULE-012",
+   "given": "A tag exists",
+   "act": "A duplicate name is inserted",
+   "expected": "The database rejects it",
+   "edgeCases": [
+    "Null names are allowed."
+   ],
+   "citation": "db/schema.rb:59-59",
+   "anchor": "create_table tags",
+   "alsoCited": [],
+   "hash": "fef208b9c4d5db9c28d0e4f48343a62fd87b5fb101446c4eee51316473782c8c"
+  },
+  {
+   "key": "RULE-013",
+   "given": "An article or comment is created",
+   "act": "Its user_id or article_id points to no row",
+   "expected": "The database rejects the write (foreign key violation, NOT NULL on the id columns)",
+   "edgeCases": [
+    "There are no foreign keys on articles_tags, articles_users or followers, so orphan rows are possible."
+   ],
+   "citation": "db/schema.rb:74-76",
+   "anchor": "schema foreign keys",
+   "alsoCited": [
+    "db/migrate/20230106035813_create_comments.rb:5-6"
+   ],
+   "hash": "98fa6083bad99659176d67d79bab07404b9924b04eff0e79912f5b09b4cb619e"
+  },
+  {
+   "key": "RULE-014",
+   "given": "The users table",
+   "act": "Rows are inserted",
+   "expected": "Duplicates of username or email are rejected by the unique indexes; image and bio may be null",
+   "edgeCases": [
+    "The followers join table (20230103085447 migration, lines 3-11) has nullable follower_id and following_id, indexes on each, and no unique pair constraint."
+   ],
+   "citation": "db/migrate/20221220075745_create_users.rb:3-16",
+   "anchor": "CreateUsers.change",
+   "alsoCited": [],
+   "hash": "94e7fe4a1bb4e3033d5df465ab81291cd352080cb6df5970a692f68c65616c6c"
+  },
+  {
+   "key": "RULE-015",
+   "given": "An authenticated user submits an article",
+   "act": "the article is valid",
+   "expected": "It is saved with user = current user, then tags are synced and the article is returned",
+   "edgeCases": [
+    "tagList is excluded from the attributes and handled separately",
+    "Article is saved before tags sync, so there is no transaction",
+    "A missing tagList makes sync_tags raise on nil"
+   ],
+   "citation": "app/controllers/articles_controller.rb:25-35",
+   "anchor": "ArticlesController#create",
+   "alsoCited": [],
+   "hash": "7e020a6533605be1457826bbf24a410321118dd58341c566b7814daba083a434"
+  },
+  {
+   "key": "RULE-023",
+   "given": "A user favorites an article",
+   "act": "The same pair is inserted again",
+   "expected": "The index is non-unique, so the database allows a duplicate",
+   "edgeCases": [
+    "The same pair can be inserted twice unless the controller prevents it."
+   ],
+   "citation": "db/schema.rb:32-36",
+   "anchor": "create_table articles_users",
+   "alsoCited": [],
+   "hash": "a84a87f722bd0ccd2577c26a9c74258d1de8ba0c6d70c9906894bb5b04adfbe4"
+  },
+  {
+   "key": "RULE-024",
+   "given": "A user follows another",
+   "act": "The follow is saved",
+   "expected": "A followers row is created with follower_id and following_id",
+   "edgeCases": [
+    "There is no constraint against duplicate follows, null ids or self-follow."
+   ],
+   "citation": "db/schema.rb:48-53",
+   "anchor": "create_table followers",
+   "alsoCited": [],
+   "hash": "6d9fca81e3de437d909bcc0e22416f0fb0720f18db20983eaa04222b39fe0e18"
+  },
+  {
+   "key": "RULE-025",
+   "given": "A comment is stored",
+   "act": "It is created, or modified later",
+   "expected": "created_at and updated_at are set automatically. No states or soft delete exist.",
+   "edgeCases": [
+    "No update action exists in the controller, so a comment cannot be edited",
+    "Deleting an article or user with comments is blocked by the foreign keys unless dependent handling exists elsewhere"
+   ],
+   "citation": "db/migrate/20230106035813_create_comments.rb:3-8",
+   "anchor": "CreateComments.change",
+   "alsoCited": [],
+   "hash": "ae1d2855ee79c14e2d7ab680625fbd898669d9eae0071e5d3b753d8195e54572"
+  },
+  {
+   "key": "RULE-026",
+   "given": "db:seed is run",
+   "act": "The seed file executes",
+   "expected": "John, Steve and Jenna are created with the password 'se****'",
+   "edgeCases": [
+    "User.create with an array doesn't raise on validation failure, so rerunning on an existing database silently skips duplicates."
+   ],
+   "citation": "db/seeds.rb:1-5",
+   "anchor": "",
+   "alsoCited": [],
+   "hash": "5a5ec58bc7c0ce3b655e2fbbcce9f2d70814bb84aeac4d24c850271795c8e7f9"
+  },
+  {
+   "key": "RULE-029",
+   "given": "A user registers",
+   "act": "The record is persisted",
+   "expected": "Only password_digest is saved",
+   "edgeCases": [
+    "The seeds pass a password attribute, which implies has_secure_password in the User model. That model is outside this module."
+   ],
+   "citation": "db/schema.rb:65-65",
+   "anchor": "create_table users",
+   "alsoCited": [],
+   "hash": "eabb8ebed90b73ab14177071abcdccdd63effb19b9de28a6791021bcf0c719ba"
+  },
+  {
+   "key": "RULE-044",
+   "given": "A model extends ApplicationRecord",
+   "act": "It is loaded",
+   "expected": "It inherits ActiveRecord behavior",
+   "edgeCases": [
+    ""
+   ],
+   "citation": "app/models/application_record.rb:1-3",
+   "anchor": "ApplicationRecord",
+   "alsoCited": [],
+   "hash": "9723cc4843b77a060ee487e99b00c4b4363f8363524c72e938652b73fb19ad0e"
+  },
+  {
+   "key": "RULE-002",
+   "given": "An article is saved",
+   "act": "before_save runs",
+   "expected": "slug = title.parameterize (lowercase, hyphen-separated)",
+   "edgeCases": [
+    "Titles that differ only in punctuation or case give the same slug but pass the title uniqueness check"
+   ],
+   "citation": "app/models/article.rb:43-45",
+   "anchor": "Article#generate_slug",
+   "alsoCited": [],
+   "hash": "778ae0420351ba194b8c95f2a0b31ee84a9c0ad1ea296a3f8257fb2b9e8b37ea"
+  },
+  {
+   "key": "RULE-017",
+   "given": "A list of tag names",
+   "act": "sync_tags runs",
+   "expected": "Tag.find_or_create_by(name) is appended to the article's tags",
+   "edgeCases": [
+    "Duplicate names in the list may attach the same tag twice, because the join table has no unique constraint",
+    "Tags are never removed or replaced on update (update ignores the tag list)",
+    "Tags are never deleted"
+   ],
+   "citation": "app/models/article.rb:16-22",
+   "anchor": "Article#sync_tags",
+   "alsoCited": [],
+   "hash": "17ba070dace61a8e4275bb00445ba731dc76f747ddeaf18100b90b11e45cd144"
+  }
+ ]
+}

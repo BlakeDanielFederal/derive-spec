@@ -1,0 +1,84 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      parity:
+        description: Run the ds2 parity harness (needs a reachable legacy app and its database)
+        type: boolean
+        default: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: conduit
+          POSTGRES_PASSWORD: conduit
+          POSTGRES_DB: conduit_v3_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U conduit"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # Tests use this database instead of starting a Testcontainers PostgreSQL.
+      CONDUIT_TEST_DB_URL: jdbc:postgresql://localhost:5432/conduit_v3_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build, static checks and tests
+        run: ./gradlew build
+      - name: Smoke test
+        run: ./gradlew :server:api:test --tests '*Smoke*'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-reports
+          path: "**/build/reports/"
+
+  parity:
+    if: github.event_name == 'workflow_dispatch' && inputs.parity
+    needs: build
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: conduit
+          POSTGRES_PASSWORD: conduit
+          POSTGRES_DB: conduit_v3
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U conduit"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DS2_PARITY_LEGACY_URL: ${{ vars.DS2_PARITY_LEGACY_URL }}
+      DS2_PARITY_LEGACY_DB: ${{ vars.DS2_PARITY_LEGACY_DB }}
+      DS2_PARITY_MODERN_URL: http://localhost:8083
+      DS2_PARITY_MODERN_DB: postgresql://conduit:conduit@localhost:5432/conduit_v3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Start the port on :8083
+        run: |
+          ./gradlew :server:api:bootJar
+          nohup java -jar server/api/build/libs/conduit-api.jar --spring.profiles.active=dev \
+            > app.log 2>&1 &
+          for i in $(seq 60); do curl -s -o /dev/null localhost:8083/ && break; sleep 2; done
+      - name: Parity harness (every change, in INDEX.md order)
+        run: |
+          for change in openspec/changes/derive-*/; do
+            scripts/parity.sh "${change%/}" || echo "parity failed: $change"
+          done

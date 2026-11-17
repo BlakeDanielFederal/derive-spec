@@ -1,0 +1,58 @@
+{
+ "change": "derive-authentication-and-session-tokens",
+ "system": "ruby-on-rails-realworld-example-app",
+ "scenarios": [
+  {
+   "key": "RULE-001",
+   "given": "A login",
+   "act": "A token is issued",
+   "expected": "exp = now + 48 hours, as epoch seconds, in the payload; signed with the application secret (library-default HMAC algorithm)",
+   "edgeCases": [
+    "Expiry is enforced at decode by the JWT library, which raises on expired tokens"
+   ],
+   "citation": "app/controllers/concerns/json_web_token.rb:8-11",
+   "anchor": "JsonWebToken.encode",
+   "alsoCited": [],
+   "hash": "d92c507acb4dd3665710b60d2a0a50005bf4e31afa0f5feb58437fa569aee41b"
+  },
+  {
+   "key": "RULE-004",
+   "given": "A request to any endpoint not exempted from authorization",
+   "act": "The Authorization header token is missing, undecodable, badly signed, expired, or names a user that no longer exists",
+   "expected": "Respond 401 with {errors:'Unauthorized'}; otherwise the user is loaded as the current user",
+   "edgeCases": [
+    "Deleted user (RecordNotFound) and JWT::DecodeError both give 401. A missing header passes nil to decode, which is assumed to raise a JWT::DecodeError."
+   ],
+   "citation": "app/controllers/application_controller.rb:4-18",
+   "anchor": "ApplicationController.authorize_request",
+   "alsoCited": [],
+   "hash": "f49c5c5ba7cab7bed206c49d1a7a41856f114954cdc437aa9ca182566ba1ae39"
+  },
+  {
+   "key": "RULE-005",
+   "given": "An email and password",
+   "act": "A user with that email exists and the password authenticates",
+   "expected": "Respond 200 with the user's email, username, bio and image plus a token; otherwise respond 401 with {error:'Unauthorized'}",
+   "edgeCases": [
+    "An unknown email gives the same 401 as a wrong password because of the safe-navigation operator, so account existence is not revealed. Email lookup is exact and case-sensitive."
+   ],
+   "citation": "app/controllers/authentication_controller.rb:4-13",
+   "anchor": "AuthenticationController.login",
+   "alsoCited": [],
+   "hash": "aaddae82e09f34bed08ab928bbdfa0e66106d76e9ca8579577fcb3d149a6f42b"
+  },
+  {
+   "key": "RULE-041",
+   "given": "A client calls /api",
+   "act": "The path matches a route",
+   "expected": "It is dispatched to the listed controller action",
+   "edgeCases": [
+    "There is no update or destroy route for users. Comments can be created and deleted but not edited under the API scope."
+   ],
+   "citation": "config/routes.rb:5-26",
+   "anchor": "Rails.application.routes.draw",
+   "alsoCited": [],
+   "hash": "c2eaad08b914734fdc94c45faec3fa0363e0e98153d67fafef4f64f06fa39062"
+  }
+ ]
+}

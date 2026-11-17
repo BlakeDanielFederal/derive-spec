@@ -1,0 +1,29 @@
+[
+ {
+  "ruleId": "RULE-003",
+  "name": "Favorites count and favorited flag",
+  "requirement": "Favorites count and favorited flag",
+  "citation": "app/models/article.rb:32-39",
+  "capability": "content/favorites",
+  "artifact": "specs/content/favorites/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-018",
+  "name": "Favorite an article idempotently",
+  "requirement": "Favorite an article idempotently",
+  "citation": "app/models/article.rb:24-26",
+  "capability": "content/favorites",
+  "artifact": "specs/content/favorites/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-019",
+  "name": "Unfavorite an article",
+  "requirement": "Unfavorite an article",
+  "citation": "app/models/article.rb:28-30",
+  "capability": "content/favorites",
+  "artifact": "specs/content/favorites/spec.md",
+  "disposition": ""
+ }
+]

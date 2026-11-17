@@ -1,0 +1,36 @@
+# Default profile: production-like. Database credentials and the signing secret come from
+# the environment (SPRING_DATASOURCE_URL / _USERNAME / _PASSWORD, CONDUIT_JWT_SECRET);
+# startup fails when the secret is missing or shorter than 256 bits.
+server:
+  port: 8083
+
+spring:
+  application:
+    name: conduit
+  datasource:
+    url: jdbc:postgresql://localhost:5432/conduit_v3
+    hikari:
+      maximum-pool-size: 10
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+  web:
+    resources:
+      # No static resources: an unknown path must reach MVC's "no handler" 404.
+      add-mappings: false
+  mvc:
+    problemdetails:
+      enabled: false
+
+conduit:
+  jwt:
+    token-lifetime: 48h
+  cors:
+    allowed-origins: []
+
+logging:
+  pattern:
+    level: "%5p [%X{requestId:-}]"

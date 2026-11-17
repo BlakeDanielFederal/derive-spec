@@ -1,0 +1,32 @@
+// The Spring Boot application: controllers, request/response DTOs, security,
+// exception mapping and configuration.
+apply plugin: 'org.springframework.boot'
+
+dependencies {
+    implementation project(':module:core')
+    // Controllers never touch JPA: the persistence adapters are found at runtime by the
+    // component scan of io.conduit.
+    runtimeOnly project(':module:persistence')
+
+    implementation libs.spring.boot.starter.web
+    implementation libs.spring.boot.starter.validation
+    implementation libs.spring.boot.starter.security
+    implementation libs.spring.boot.starter.oauth2.resource.server
+    // Tells an absent JSON field from an explicit null in the profile update request.
+    implementation libs.jackson.databind.nullable
+    annotationProcessor libs.spring.boot.configuration.processor
+
+    testImplementation project(':module:persistence')
+    testImplementation testFixtures(project(':module:persistence'))
+    testImplementation testFixtures(project(':module:core'))
+    testImplementation libs.spring.jdbc
+    testImplementation libs.spring.security.test
+}
+
+bootJar {
+    archiveFileName = 'conduit-api.jar'
+}
+
+jar {
+    enabled = false
+}

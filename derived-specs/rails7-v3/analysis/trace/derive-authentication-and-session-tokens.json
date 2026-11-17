@@ -1,0 +1,38 @@
+[
+ {
+  "ruleId": "RULE-001",
+  "name": "Token lifetime",
+  "requirement": "Token lifetime",
+  "citation": "app/controllers/concerns/json_web_token.rb:8-11",
+  "capability": "identity/authentication",
+  "artifact": "specs/identity/authentication/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-004",
+  "name": "Bearer token required on protected endpoints",
+  "requirement": "Bearer token required on protected endpoints",
+  "citation": "app/controllers/application_controller.rb:4-18",
+  "capability": "identity/authentication",
+  "artifact": "specs/identity/authentication/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-005",
+  "name": "Login with email and password",
+  "requirement": "Login with email and password",
+  "citation": "app/controllers/authentication_controller.rb:4-13",
+  "capability": "identity/authentication",
+  "artifact": "specs/identity/authentication/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-041",
+  "name": "API routes and auth surface",
+  "requirement": "API routes and auth surface",
+  "citation": "config/routes.rb:5-26",
+  "capability": "identity/authentication",
+  "artifact": "specs/identity/authentication/spec.md",
+  "disposition": ""
+ }
+]

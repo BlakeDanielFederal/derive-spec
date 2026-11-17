@@ -1,0 +1,810 @@
+{
+ "runId": "run-20261117-133415",
+ "interface": "http",
+ "acts": {
+  "RULE-011": {
+   "key": "RULE-011",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r014",
+       "email": "r014@example.com",
+       "password": "pw-r014"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r014@example.com",
+      "password": "pw-r014"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "a",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "R014 Original",
+       "description": "d",
+       "body": "b",
+       "tagList": []
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     }
+    },
+    {
+     "id": "b",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "R014 Other",
+       "description": "d",
+       "body": "b",
+       "tagList": []
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     }
+    },
+    {
+     "id": "rename_b",
+     "method": "PUT",
+     "path": "/api/articles/r014-other",
+     "json": {
+      "article": {
+       "title": "R014 Original"
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "rename_b.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "rename_b.body.article.slug",
+     "op": "equals",
+     "value": "r014-original"
+    },
+    {
+     "at": "a.body.article.slug",
+     "op": "equals",
+     "value": "r014-original"
+    }
+   ],
+   "mutation": {
+    "file": "db/schema.rb",
+    "line": 22,
+    "before": "name: \"index_articles_on_slug\"",
+    "after": "name: \"index_articles_on_slug\", unique: true"
+   }
+  },
+  "RULE-027": {
+   "key": "RULE-027",
+   "steps": [
+    {
+     "id": "reg_a",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r002a",
+       "email": "r002a@example.com",
+       "password": "pw-r002"
+      }
+     }
+    },
+    {
+     "id": "reg_b",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r002b",
+       "email": "r002b@example.com",
+       "password": "pw-r002"
+      }
+     }
+    },
+    {
+     "id": "login_a",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r002a@example.com",
+      "password": "pw-r002"
+     },
+     "capture": {
+      "tok_a": "body.token"
+     }
+    },
+    {
+     "id": "login_b",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r002b@example.com",
+      "password": "pw-r002"
+     },
+     "capture": {
+      "tok_b": "body.token"
+     }
+    },
+    {
+     "id": "art",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r002 article",
+       "description": "d",
+       "body": "b",
+       "tagList": []
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{tok_a}}"
+     }
+    },
+    {
+     "id": "del_other",
+     "method": "DELETE",
+     "path": "/api/articles/r002-article",
+     "headers": {
+      "Authorization": "Bearer {{tok_b}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "still",
+     "method": "GET",
+     "path": "/api/articles/r002-article",
+     "headers": {
+      "Authorization": "Bearer {{tok_a}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "del_owner",
+     "method": "DELETE",
+     "path": "/api/articles/r002-article",
+     "headers": {
+      "Authorization": "Bearer {{tok_a}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "del_other.status",
+     "op": "equals",
+     "value": 401
+    },
+    {
+     "at": "del_other.body.errors",
+     "op": "equals",
+     "value": "Unauthorized"
+    },
+    {
+     "at": "still.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "still.body.article.title",
+     "op": "equals",
+     "value": "r002 article"
+    },
+    {
+     "at": "del_owner.status",
+     "op": "in",
+     "value": [
+      200,
+      204
+     ]
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/articles_controller.rb",
+    "line": 50,
+    "before": "unless owner?",
+    "after": "if owner?"
+   }
+  },
+  "RULE-030": {
+   "key": "RULE-030",
+   "steps": [
+    {
+     "id": "reg_a",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r005a",
+       "email": "r005a@example.com",
+       "password": "pw-r005"
+      }
+     }
+    },
+    {
+     "id": "reg_b",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r005b",
+       "email": "r005b@example.com",
+       "password": "pw-r005"
+      }
+     }
+    },
+    {
+     "id": "login_a",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r005a@example.com",
+      "password": "pw-r005"
+     },
+     "capture": {
+      "tok_a": "body.token"
+     }
+    },
+    {
+     "id": "login_b",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r005b@example.com",
+      "password": "pw-r005"
+     },
+     "capture": {
+      "tok_b": "body.token"
+     }
+    },
+    {
+     "id": "art",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r005 article",
+       "description": "d",
+       "body": "b",
+       "tagList": []
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{tok_a}}"
+     }
+    },
+    {
+     "id": "upd_other",
+     "method": "PUT",
+     "path": "/api/articles/r005-article",
+     "json": {
+      "article": {
+       "title": "r005 article",
+       "description": "d",
+       "body": "changed by b",
+       "tagList": []
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{tok_b}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "upd_owner",
+     "method": "PUT",
+     "path": "/api/articles/r005-article",
+     "json": {
+      "article": {
+       "title": "r005 article",
+       "description": "d",
+       "body": "changed by a",
+       "tagList": []
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{tok_a}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "upd_other.status",
+     "op": "equals",
+     "value": 401
+    },
+    {
+     "at": "upd_other.body.errors",
+     "op": "equals",
+     "value": "Unauthorized"
+    },
+    {
+     "at": "upd_owner.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "upd_owner.body.article.body",
+     "op": "equals",
+     "value": "changed by a"
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/application_controller.rb",
+    "line": 21,
+    "before": "==",
+    "after": "!="
+   }
+  },
+  "RULE-032": {
+   "key": "RULE-032",
+   "steps": [
+    {
+     "id": "reg_a",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r037_owner",
+       "email": "r037_owner@example.com",
+       "password": "pw037a"
+      }
+     }
+    },
+    {
+     "id": "reg_b",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r037_other",
+       "email": "r037_other@example.com",
+       "password": "pw037b"
+      }
+     }
+    },
+    {
+     "id": "login_a",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r037_owner@example.com",
+      "password": "pw037a"
+     },
+     "capture": {
+      "ta": "body.token"
+     }
+    },
+    {
+     "id": "login_b",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r037_other@example.com",
+      "password": "pw037b"
+     },
+     "capture": {
+      "tb": "body.token"
+     }
+    },
+    {
+     "id": "create",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r037 owned article",
+       "description": "d",
+       "body": "original",
+       "tagList": [
+        "r037"
+       ]
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{ta}}"
+     },
+     "capture": {
+      "slug": "body.article.slug"
+     }
+    },
+    {
+     "id": "other_update",
+     "method": "PUT",
+     "path": "/api/articles/{{slug}}",
+     "json": {
+      "article": {
+       "body": "hijacked"
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{tb}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "owner_update",
+     "method": "PUT",
+     "path": "/api/articles/{{slug}}",
+     "json": {
+      "article": {
+       "body": "edited by owner"
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{ta}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "other_update.status",
+     "op": "equals",
+     "value": 401
+    },
+    {
+     "at": "other_update.body.errors",
+     "op": "equals",
+     "value": "Unauthorized"
+    },
+    {
+     "at": "owner_update.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "owner_update.body.article.body",
+     "op": "equals",
+     "value": "edited by owner"
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/articles_controller.rb",
+    "line": 38,
+    "before": "unless owner?",
+    "after": "if owner?"
+   }
+  },
+  "RULE-033": {
+   "key": "RULE-033",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r004_u",
+       "email": "r004_u@example.com",
+       "password": "pw004"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r004_u@example.com",
+      "password": "pw004"
+     },
+     "capture": {
+      "t": "body.token"
+     }
+    },
+    {
+     "id": "art1",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r004 first",
+       "description": "d",
+       "body": "b",
+       "tagList": [
+        "r004tag"
+       ]
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{t}}"
+     }
+    },
+    {
+     "id": "art2",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r004 second",
+       "description": "d",
+       "body": "b",
+       "tagList": [
+        "r004other"
+       ]
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{t}}"
+     }
+    },
+    {
+     "id": "list",
+     "method": "GET",
+     "path": "/api/articles?author=r004_u&offset={{offset}}&limit={{limit}}",
+     "headers": {
+      "Authorization": "Bearer {{t}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "by_tag",
+     "method": "GET",
+     "path": "/api/articles?author=r004_u&tag=r004tag",
+     "headers": {
+      "Authorization": "Bearer {{t}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "list.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "list.body.articlesCount",
+     "op": "equals",
+     "value": 2
+    },
+    {
+     "at": "list.body.articles[0].title",
+     "op": "equals",
+     "value": "r004 second"
+    },
+    {
+     "at": "by_tag.body.articlesCount",
+     "op": "equals",
+     "value": 1
+    },
+    {
+     "at": "by_tag.body.articles[0].title",
+     "op": "equals",
+     "value": "r004 first"
+    }
+   ],
+   "params": {
+    "offset": "",
+    "limit": ""
+   },
+   "cases": [
+    {
+     "id": "both_paging",
+     "why": "offset and limit both present so paging applies",
+     "params": {
+      "offset": "1",
+      "limit": "1"
+     },
+     "expect": [
+      {
+       "at": "list.body.articlesCount",
+       "op": "equals",
+       "value": 1
+      },
+      {
+       "at": "list.body.articles[0].title",
+       "op": "equals",
+       "value": "r004 first"
+      }
+     ]
+    },
+    {
+     "id": "offset_only",
+     "why": "offset alone is ignored",
+     "params": {
+      "offset": "1",
+      "limit": ""
+     },
+     "expect": [
+      {
+       "at": "list.body.articlesCount",
+       "op": "equals",
+       "value": 2
+      },
+      {
+       "at": "list.body.articles[0].title",
+       "op": "equals",
+       "value": "r004 second"
+      }
+     ]
+    },
+    {
+     "id": "limit_only",
+     "why": "limit alone is ignored",
+     "params": {
+      "offset": "",
+      "limit": "1"
+     },
+     "expect": [
+      {
+       "at": "list.body.articlesCount",
+       "op": "equals",
+       "value": 2
+      }
+     ]
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/articles_controller.rb",
+    "line": 7,
+    "before": "and params[:limit]",
+    "after": "or params[:limit]"
+   }
+  },
+  "RULE-034": {
+   "key": "RULE-034",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r071_u",
+       "email": "r071_u@example.com",
+       "password": "pw071"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r071_u@example.com",
+      "password": "pw071"
+     },
+     "capture": {
+      "t": "body.token"
+     }
+    },
+    {
+     "id": "create",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r071 slug lookup",
+       "description": "d",
+       "body": "b",
+       "tagList": [
+        "r071"
+       ]
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{t}}"
+     },
+     "capture": {
+      "slug": "body.article.slug"
+     }
+    },
+    {
+     "id": "show",
+     "method": "GET",
+     "path": "/api/articles/{{slug}}",
+     "headers": {
+      "Authorization": "Bearer {{t}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "fav",
+     "method": "POST",
+     "path": "/api/articles/{{slug}}/favorite",
+     "headers": {
+      "Authorization": "Bearer {{t}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "show.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "show.body.article.title",
+     "op": "equals",
+     "value": "r071 slug lookup"
+    },
+    {
+     "at": "fav.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "fav.body.article.favorited",
+     "op": "equals",
+     "value": true
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/articles_controller.rb",
+    "line": 72,
+    "before": "params[:slug]",
+    "after": "\"no-such-slug\""
+   }
+  },
+  "RULE-040": {
+   "key": "RULE-040",
+   "steps": [
+    {
+     "id": "top_tags",
+     "method": "GET",
+     "path": "/tags",
+     "compare": true
+    },
+    {
+     "id": "api_tags_delete",
+     "method": "DELETE",
+     "path": "/api/tags/1",
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "top_tags.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "top_tags.body.tags",
+     "op": "exists",
+     "value": null
+    },
+    {
+     "at": "api_tags_delete.status",
+     "op": "equals",
+     "value": 404
+    }
+   ],
+   "mutation": {
+    "file": "config/routes.rb",
+    "line": 3,
+    "before": "resources :tags",
+    "after": "resources :tags, only: []"
+   }
+  }
+ }
+}
