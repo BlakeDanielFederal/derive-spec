@@ -1,0 +1,524 @@
+{
+ "runId": "run-20261117-023154",
+ "interface": "http",
+ "acts": {
+  "RULE-005": {
+   "key": "RULE-005",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r005",
+       "email": "r005@example.com",
+       "password": "pw-r005"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "{{email}}",
+      "password": "{{password}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "login.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "login.body.token",
+     "op": "exists",
+     "value": null
+    },
+    {
+     "at": "login.body.username",
+     "op": "equals",
+     "value": "r005"
+    },
+    {
+     "at": "login.body.password_digest",
+     "op": "absent",
+     "value": null
+    }
+   ],
+   "params": {
+    "email": "r005@example.com",
+    "password": "pw-r005"
+   },
+   "cases": [
+    {
+     "id": "wrong_password",
+     "why": "existing user, wrong password",
+     "params": {
+      "password": "wrong"
+     },
+     "expect": [
+      {
+       "at": "login.status",
+       "op": "equals",
+       "value": 401
+      },
+      {
+       "at": "login.body.error",
+       "op": "equals",
+       "value": "Unauthorized"
+      },
+      {
+       "at": "login.body.token",
+       "op": "absent",
+       "value": null
+      }
+     ]
+    },
+    {
+     "id": "unknown_email",
+     "why": "unknown email gives same 401",
+     "params": {
+      "email": "r005-nobody@example.com"
+     },
+     "expect": [
+      {
+       "at": "login.status",
+       "op": "equals",
+       "value": 401
+      },
+      {
+       "at": "login.body.error",
+       "op": "equals",
+       "value": "Unauthorized"
+      }
+     ]
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/authentication_controller.rb",
+    "line": 7,
+    "before": "@user&.authenticate(params[:password])",
+    "after": "!@user&.authenticate(params[:password])"
+   }
+  },
+  "RULE-006": {
+   "key": "RULE-006",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r006",
+       "email": "r006@example.com",
+       "password": "pw-r006"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r006@example.com",
+      "password": "pw-r006"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "valid",
+     "method": "GET",
+     "path": "/api/user",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "tampered",
+     "method": "GET",
+     "path": "/api/user",
+     "headers": {
+      "Authorization": "Bearer {{token}}x"
+     },
+     "compare": true
+    },
+    {
+     "id": "garbage",
+     "method": "GET",
+     "path": "/api/user",
+     "headers": {
+      "Authorization": "Bearer not.a.token"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "valid.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "valid.body.user.username",
+     "op": "equals",
+     "value": "r006"
+    },
+    {
+     "at": "tampered.status",
+     "op": "equals",
+     "value": 401
+    },
+    {
+     "at": "garbage.status",
+     "op": "equals",
+     "value": 401
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/concerns/json_web_token.rb",
+    "line": 14,
+    "before": "JWT.decode(token, SECRET_KEY)",
+    "after": "JWT.decode(token, SECRET_KEY, false)"
+   }
+  },
+  "RULE-042": {
+   "key": "RULE-042",
+   "steps": [
+    {
+     "id": "register",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r_auth_user",
+       "email": "r_auth_user@example.com",
+       "password": "pw-r-auth"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r_auth_user@example.com",
+      "password": "pw-r-auth"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "ok",
+     "method": "GET",
+     "path": "/api/user",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "no_token",
+     "method": "GET",
+     "path": "/api/user",
+     "compare": true
+    },
+    {
+     "id": "bad_token",
+     "method": "GET",
+     "path": "/api/user",
+     "headers": {
+      "Authorization": "Bearer not.a.jwt"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "ok.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "ok.body.user.username",
+     "op": "equals",
+     "value": "r_auth_user"
+    },
+    {
+     "at": "no_token.status",
+     "op": "equals",
+     "value": 401
+    },
+    {
+     "at": "no_token.body.errors",
+     "op": "equals",
+     "value": "Unauthorized"
+    },
+    {
+     "at": "bad_token.status",
+     "op": "equals",
+     "value": 401
+    },
+    {
+     "at": "bad_token.body.errors",
+     "op": "equals",
+     "value": "Unauthorized"
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/application_controller.rb",
+    "line": 16,
+    "before": "render_unauthorized",
+    "after": "nil"
+   }
+  },
+  "RULE-047": {
+   "key": "RULE-047",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r_jwt_sign",
+       "email": "r_jwt_sign@example.com",
+       "password": "r_jwt_pw"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r_jwt_sign@example.com",
+      "password": "r_jwt_pw"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "me",
+     "method": "GET",
+     "path": "/api/user",
+     "headers": {
+      "Authorization": "Token {{token}}{{suffix}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "login.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "login.body.token",
+     "op": "exists",
+     "value": null
+    },
+    {
+     "at": "me.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "me.body.user.username",
+     "op": "equals",
+     "value": "r_jwt_sign"
+    }
+   ],
+   "params": {
+    "suffix": ""
+   },
+   "cases": [
+    {
+     "id": "tampered_signature",
+     "why": "a token whose signature was altered does not verify against the secret and is refused",
+     "params": {
+      "suffix": "x"
+     },
+     "expect": [
+      {
+       "at": "me.status",
+       "op": "equals",
+       "value": 401
+      }
+     ]
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/concerns/json_web_token.rb",
+    "line": 10,
+    "before": "JWT.encode(payload, SECRET_KEY)",
+    "after": "JWT.encode(payload, SECRET_KEY + 'x')"
+   }
+  },
+  "RULE-048": {
+   "key": "RULE-048",
+   "hand": "The exp claim is only visible by decoding the JWT payload, and the request/capture mechanism cannot decode it. Expiry after 48 hours also needs a clock."
+  },
+  "RULE-049": {
+   "key": "RULE-049",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r001",
+       "email": "r001@example.com",
+       "password": "pw-r001"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r001@example.com",
+      "password": "pw-r001"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "art",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r001 article",
+       "description": "d",
+       "body": "b",
+       "tagList": [
+        "r001tag"
+       ]
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     }
+    },
+    {
+     "id": "tags",
+     "method": "GET",
+     "path": "/api/tags",
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "tags.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "tags.body.tags",
+     "op": "exists",
+     "value": null
+    },
+    {
+     "at": "tags.body.tags",
+     "op": "contains",
+     "value": "r001tag"
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/tags_controller.rb",
+    "line": 2,
+    "before": "skip_before_action :authorize_request, raise: false",
+    "after": "before_action :authorize_request"
+   }
+  },
+  "RULE-053": {
+   "key": "RULE-053",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r005",
+       "email": "r005@example.com",
+       "password": "pw-r005"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r005@example.com",
+      "password": "{{pw}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "login.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "login.body.token",
+     "op": "exists",
+     "value": null
+    },
+    {
+     "at": "login.body.email",
+     "op": "equals",
+     "value": "r005@example.com"
+    }
+   ],
+   "params": {
+    "pw": "pw-r005"
+   },
+   "cases": [
+    {
+     "id": "wrong_password",
+     "why": "credentials rejected by the handler",
+     "params": {
+      "pw": "wrong"
+     },
+     "expect": [
+      {
+       "at": "login.status",
+       "op": "equals",
+       "value": 401
+      },
+      {
+       "at": "login.body.token",
+       "op": "absent",
+       "value": null
+      }
+     ]
+    }
+   ],
+   "mutation": {
+    "file": "config/routes.rb",
+    "line": 6,
+    "before": "'auth/login'",
+    "after": "'auth/signin'"
+   }
+  }
+ }
+}

@@ -1,0 +1,71 @@
+{
+ "change": "derive-article-favorites",
+ "system": "ruby-on-rails-realworld-example-app",
+ "scenarios": [
+  {
+   "key": "RULE-002",
+   "given": "An article and an optional current user",
+   "act": "it is serialized",
+   "expected": "favorited = users.include?(current_user); favoritesCount = users.count; tagList = tag names; id and user_id are excluded",
+   "edgeCases": [
+    "A nil current_user gives favorited false."
+   ],
+   "citation": "app/models/article.rb:32-39",
+   "anchor": "Article#as_json",
+   "alsoCited": [],
+   "hash": "4247d6a263637b85e467729115d52d89304f91c3669398fa814ec57ebcc3af10"
+  },
+  {
+   "key": "RULE-022",
+   "given": "An authenticated user and an article",
+   "act": "They favorite or unfavorite it",
+   "expected": "The model records or removes the favorite, and the article is rendered from the current user's viewpoint.",
+   "edgeCases": [
+    "Repeat favorites are handled in the model, which is out of scope."
+   ],
+   "citation": "app/controllers/articles_controller.rb:57-67",
+   "anchor": "ArticlesController.favorite/unfavorite",
+   "alsoCited": [],
+   "hash": "432073afee540f35a73e08123f637c579c1dfc6b7c9d1d40dffa89bcdddc6e9d"
+  },
+  {
+   "key": "RULE-029",
+   "given": "A user and an article",
+   "act": "the user favorites it",
+   "expected": "The user is added to the article's users unless already there",
+   "edgeCases": [
+    "Favoriting twice does nothing."
+   ],
+   "citation": "app/models/article.rb:24-26",
+   "anchor": "Article#favorite",
+   "alsoCited": [],
+   "hash": "5bbcab7fe1b3a95e3feafe66b02d60a51a592d7194d3152c203403e555a64006"
+  },
+  {
+   "key": "RULE-030",
+   "given": "A user",
+   "act": "the user unfavorites",
+   "expected": "The user is removed from the article's users",
+   "edgeCases": [
+    "Deleting a non-member does nothing."
+   ],
+   "citation": "app/models/article.rb:28-30",
+   "anchor": "Article#unfavorite",
+   "alsoCited": [],
+   "hash": "ee9b04d20370d1fa3f5c96f2a1b678c81e47c39a5da1d3b6fd47984f86bb3e8c"
+  },
+  {
+   "key": "RULE-034",
+   "given": "An article slug",
+   "act": "POST or DELETE /api/articles/:slug/favorite",
+   "expected": "articles#favorite creates the favorite and articles#unfavorite retires it",
+   "edgeCases": [
+    "These routes are declared before the articles resource."
+   ],
+   "citation": "config/routes.rb:11-12",
+   "anchor": "scope :api",
+   "alsoCited": [],
+   "hash": "a5ab426bce828201aec54eb3a1630b4399aed912a9977049c0b989890ae8a1da"
+  }
+ ]
+}

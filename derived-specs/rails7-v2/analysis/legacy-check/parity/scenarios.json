@@ -1,0 +1,798 @@
+{
+ "change": "legacy-check",
+ "system": "ruby-on-rails-realworld-example-app",
+ "scenarios": [
+  {
+   "key": "RULE-001",
+   "given": "An article is about to be saved (create or update)",
+   "act": "before_save runs",
+   "expected": "slug = title.parameterize (lowercase, non-alphanumerics replaced by hyphens)",
+   "edgeCases": [],
+   "citation": "app/models/article.rb:43-45",
+   "anchor": "Article#generate_slug",
+   "alsoCited": [],
+   "hash": "e8265b4b5436949958b3024f9013a4bdbdd8f1fceaf29e4a508799c3573a0005"
+  },
+  {
+   "key": "RULE-002",
+   "given": "An article and an optional current user",
+   "act": "it is serialized",
+   "expected": "favorited = users.include?(current_user); favoritesCount = users.count; tagList = tag names; id and user_id are excluded",
+   "edgeCases": [
+    "A nil current_user gives favorited false."
+   ],
+   "citation": "app/models/article.rb:32-39",
+   "anchor": "Article#as_json",
+   "alsoCited": [],
+   "hash": "4247d6a263637b85e467729115d52d89304f91c3669398fa814ec57ebcc3af10"
+  },
+  {
+   "key": "RULE-003",
+   "given": "A comment and a current user",
+   "act": "it is serialized",
+   "expected": "following = user.following.include?(current_user); id and user_id are excluded",
+   "edgeCases": [],
+   "citation": "app/models/comment.rb:7-12",
+   "anchor": "Comment#as_json",
+   "alsoCited": [],
+   "hash": "6aa8ce2593adc51b275851f31514a205cf248b59e3ffc8f74e6af1af1352fbbb"
+  },
+  {
+   "key": "RULE-004",
+   "given": "An existing article",
+   "act": "A user updates it",
+   "expected": "A non-owner gets 401 Unauthorized. An owner's update is saved and the article is returned. A failed validation returns 422 with the errors.",
+   "edgeCases": [
+    ""
+   ],
+   "citation": "app/controllers/articles_controller.rb:37-47",
+   "anchor": "ArticlesController.update",
+   "alsoCited": [],
+   "hash": "0c29298800e9e601db80db3b3d623a052ada15a18d1ff9acf3f61d138c433e69"
+  },
+  {
+   "key": "RULE-005",
+   "given": "An email and password",
+   "act": "Login is called",
+   "expected": "If the user exists and the password authenticates, a JWT for the user id is returned with 200 along with the user JSON. Otherwise 401 {error:'Unauthorized'}.",
+   "edgeCases": [
+    "Unknown email and wrong password return the same 401 response. The safe-navigation operator handles a nil user."
+   ],
+   "citation": "app/controllers/authentication_controller.rb:4-13",
+   "anchor": "AuthenticationController.login",
+   "alsoCited": [],
+   "hash": "215fec1120af1c3eb5aeac1c54a631ba126c1644e9837d42917cc03b8661eaa7"
+  },
+  {
+   "key": "RULE-006",
+   "given": "A token string presented by a client",
+   "act": "decode is called",
+   "expected": "JWT.decode checks the signature against SECRET_KEY and checks the exp claim. If both pass, the claims are returned as an indifferent-access hash.",
+   "edgeCases": [
+    "Claims can be read by string or symbol key",
+    "No rescue in this module. Rejection depends on the callers, which are not in the files read."
+   ],
+   "citation": "app/controllers/concerns/json_web_token.rb:13-16",
+   "anchor": "JsonWebToken.decode",
+   "alsoCited": [],
+   "hash": "3cab9f3705da902b92db2a84853c9bf7b8ffef4563b9ea856f332b683a7c451e"
+  },
+  {
+   "key": "RULE-007",
+   "given": "A user is being saved",
+   "act": "username, email or password is blank",
+   "expected": "Validation fails; has_secure_password hashes the password and adds its own checks, including a password confirmation match when one is supplied",
+   "edgeCases": [],
+   "citation": "app/models/user.rb:6-7",
+   "anchor": "User",
+   "alsoCited": [],
+   "hash": "2d48e99236cac1171b22d66243d256f747b310f6142061364e7b23f00873aec5"
+  },
+  {
+   "key": "RULE-008",
+   "given": "A user with a given username already exists",
+   "act": "Another user is inserted with the same username",
+   "expected": "The database rejects the insert with a unique-index violation",
+   "edgeCases": [
+    "None handled in this file. NULL usernames are allowed because the column has no NOT NULL constraint."
+   ],
+   "citation": "db/migrate/20221220075745_create_users.rb:13-13",
+   "anchor": "CreateUsers.change",
+   "alsoCited": [
+    "db/schema.rb:71-71"
+   ],
+   "hash": "af475706ca35f41d89e1743e7d1da819bf2ce8d4e46eea12a2822c95c24b8d0c"
+  },
+  {
+   "key": "RULE-009",
+   "given": "A user with a given email already exists",
+   "act": "Another user is inserted with the same email",
+   "expected": "The database rejects the insert with a unique-index violation",
+   "edgeCases": [
+    "NULL emails are not blocked by the schema."
+   ],
+   "citation": "db/migrate/20221220075745_create_users.rb:14-14",
+   "anchor": "CreateUsers.change",
+   "alsoCited": [
+    "db/schema.rb:70-70"
+   ],
+   "hash": "b958dfe535dfe86564e4d747ce252fa988dbfdedda3abbeaef3884e9919f0ba4"
+  },
+  {
+   "key": "RULE-010",
+   "given": "An article is created",
+   "act": "user_id is NULL or refers to a user that does not exist",
+   "expected": "The database rejects the insert with a NOT NULL or foreign-key violation",
+   "edgeCases": [
+    "A user who still has articles cannot be deleted, because the foreign key has no cascade."
+   ],
+   "citation": "db/migrate/20230104113934_create_articles.rb:8-8",
+   "anchor": "CreateArticles.change",
+   "alsoCited": [
+    "db/schema.rb:19-19"
+   ],
+   "hash": "661aa26c671bec3a77352a859d7c5cd5f81f13d8929ed834673168ce09212cce"
+  },
+  {
+   "key": "RULE-011",
+   "given": "An article or comment references a user or article",
+   "act": "The referenced row does not exist, or it is deleted while still referenced",
+   "expected": "The database rejects the write or the delete with a foreign key violation",
+   "edgeCases": [
+    "Nothing is declared for articles_tags, articles_users or followers, so orphan rows are possible there. Deleting an article or user that has comments is blocked unless application code deletes the dependents first."
+   ],
+   "citation": "db/schema.rb:74-76",
+   "anchor": "module level",
+   "alsoCited": [],
+   "hash": "874a964e91bc54ff21af769fc56b4bb8797c887269f0e55d1574219b779ff474"
+  },
+  {
+   "key": "RULE-012",
+   "given": "A model with a user_id",
+   "act": "owner? is called",
+   "expected": "It returns true only if model.user_id equals the current user's id.",
+   "edgeCases": [
+    ""
+   ],
+   "citation": "app/controllers/application_controller.rb:20-22",
+   "anchor": "ApplicationController.owner?",
+   "alsoCited": [],
+   "hash": "a284bb7f9edd7dd4b8d915283f83a6a46e2f16ddb419d8ed80cc9bde5c5c9c24"
+  },
+  {
+   "key": "RULE-013",
+   "given": "An article is being saved",
+   "act": "title, description or body is blank",
+   "expected": "Validation fails and the record is not saved (errors on the blank field)",
+   "edgeCases": [],
+   "citation": "app/models/article.rb:4-4",
+   "anchor": "Article",
+   "alsoCited": [],
+   "hash": "48f480046d01d621b6caba604757e4628fe2d8a077bc494ef690b39adb4127c2"
+  },
+  {
+   "key": "RULE-014",
+   "given": "A new article",
+   "act": "its title equals another article's title",
+   "expected": "Create fails validation",
+   "edgeCases": [
+    "Uniqueness is not re-checked on update, so a title can be changed to a duplicate."
+   ],
+   "citation": "app/models/article.rb:5-5",
+   "anchor": "Article",
+   "alsoCited": [],
+   "hash": "1b523408bc93162cc665c4266820c7cc5fabc23bfb88603b13327affe2a07750"
+  },
+  {
+   "key": "RULE-015",
+   "given": "A new comment",
+   "act": "body is blank",
+   "expected": "Validation fails",
+   "edgeCases": [
+    "An update may blank the body."
+   ],
+   "citation": "app/models/comment.rb:2-2",
+   "anchor": "Comment",
+   "alsoCited": [],
+   "hash": "67f44665ae61cef9918d1de7505777e0d000670d50728bc9e50c2df678d11c0c"
+  },
+  {
+   "key": "RULE-016",
+   "given": "A new user",
+   "act": "the email or username already exists",
+   "expected": "Create fails validation",
+   "edgeCases": [],
+   "citation": "app/models/user.rb:8-8",
+   "anchor": "User",
+   "alsoCited": [],
+   "hash": "806a07bdbb9a9155a9437171fccedcbc17db8450c4bb35782e4c806307b64d0a"
+  },
+  {
+   "key": "RULE-017",
+   "given": "A tag with a given name exists",
+   "act": "Another tag with the same name is inserted",
+   "expected": "The database rejects the insert",
+   "edgeCases": [
+    "A NULL name is allowed. Matching is case-sensitive, depending on the collation."
+   ],
+   "citation": "db/migrate/20230105013511_create_tags.rb:9-9",
+   "anchor": "CreateTags.change",
+   "alsoCited": [
+    "db/schema.rb:59-59"
+   ],
+   "hash": "b1b9689a1b9123cbc52a66ecf220cb08a11a501ab48c06e4a49bedbe9671931f"
+  },
+  {
+   "key": "RULE-018",
+   "given": "A comment is created",
+   "act": "article_id or user_id is NULL or refers to a missing row",
+   "expected": "The database rejects the insert",
+   "edgeCases": [
+    "An article or user that has comments cannot be deleted unless the application removes the comments first, because there is no cascade."
+   ],
+   "citation": "db/migrate/20230106035813_create_comments.rb:5-6",
+   "anchor": "CreateComments.change",
+   "alsoCited": [
+    "db/schema.rb:40-41"
+   ],
+   "hash": "f8cb4664032947ff443e377ef0a5f2e23d31202de2516e2eb94416c30acfa4bd"
+  },
+  {
+   "key": "RULE-019",
+   "given": "An existing article",
+   "act": "A user deletes it",
+   "expected": "A non-owner gets 401. An owner's article is destroyed.",
+   "edgeCases": [
+    "The action renders no explicit body, so Rails returns 204 for API controllers. Cascading deletion of comments depends on the model."
+   ],
+   "citation": "app/controllers/articles_controller.rb:49-55",
+   "anchor": "ArticlesController.destroy",
+   "alsoCited": [],
+   "hash": "ca4a8ce36fa59b997f2deff204293e5e615012cc756c21b189f82e338229e544"
+  },
+  {
+   "key": "RULE-020",
+   "given": "A user is destroyed",
+   "act": "destroy runs",
+   "expected": "Their articles and comments are destroyed too",
+   "edgeCases": [],
+   "citation": "app/models/user.rb:22-23",
+   "anchor": "User",
+   "alsoCited": [],
+   "hash": "72f4bb314e6b6a93e136f03e20fc8fd9e2655f596f306eb889896dcfaf144058"
+  },
+  {
+   "key": "RULE-021",
+   "given": "An authenticated user and an article payload with title, description, body and tagList",
+   "act": "They create an article",
+   "expected": "The article is built under the current user. If it saves, tags are synced and the article is returned. If not, the response is 422 with the errors.",
+   "edgeCases": [
+    "Tags are synced only after a successful save. The validation rules themselves are in the model, which is out of scope."
+   ],
+   "citation": "app/controllers/articles_controller.rb:25-35",
+   "anchor": "ArticlesController.create",
+   "alsoCited": [],
+   "hash": "be049a49f25bfb7e5202a0be992ab4a9314e0f2da37a19efb661df2ab556a15d"
+  },
+  {
+   "key": "RULE-022",
+   "given": "An authenticated user and an article",
+   "act": "They favorite or unfavorite it",
+   "expected": "The model records or removes the favorite, and the article is rendered from the current user's viewpoint.",
+   "edgeCases": [
+    "Repeat favorites are handled in the model, which is out of scope."
+   ],
+   "citation": "app/controllers/articles_controller.rb:57-67",
+   "anchor": "ArticlesController.favorite/unfavorite",
+   "alsoCited": [],
+   "hash": "432073afee540f35a73e08123f637c579c1dfc6b7c9d1d40dffa89bcdddc6e9d"
+  },
+  {
+   "key": "RULE-023",
+   "given": "A comment id",
+   "act": "A user deletes it",
+   "expected": "The comment is destroyed through the current user's comments association.",
+   "edgeCases": [
+    "The comment is looked up through the user's own comments, so another user's comment is not found. The error path is not handled explicitly."
+   ],
+   "citation": "app/controllers/comments_controller.rb:18-20",
+   "anchor": "CommentsController.destroy",
+   "alsoCited": [],
+   "hash": "6cced854f9956a81c9192fecec64194f278c7be5b890f2bc5236e73fc3972d21"
+  },
+  {
+   "key": "RULE-024",
+   "given": "An existing article slug and a comment body",
+   "act": "A comment is posted",
+   "expected": "The comment is created with the current user as author and 201 is returned. If validation fails, the response is 422 with the errors.",
+   "edgeCases": [
+    "An unknown article slug raises RecordNotFound, which Rails turns into 404."
+   ],
+   "citation": "app/controllers/comments_controller.rb:8-16",
+   "anchor": "CommentsController.create",
+   "alsoCited": [],
+   "hash": "c6f9a9d94309f358dca19f332f33627bc96dc04f76276e1476c00f00ef0df313"
+  },
+  {
+   "key": "RULE-025",
+   "given": "A username",
+   "act": "A profile is viewed, followed or unfollowed",
+   "expected": "Show always reports following:false. Follow and unfollow change the relationship and return the current following status.",
+   "edgeCases": [
+    ""
+   ],
+   "citation": "app/controllers/profiles_controller.rb:5-19",
+   "anchor": "ProfilesController.show/follow/unfollow",
+   "alsoCited": [],
+   "hash": "1c5815f8bb07e027e7b7bc4fa64a4c472687df04aea7b410fbef8c38627b9022"
+  },
+  {
+   "key": "RULE-026",
+   "given": "An authenticated user",
+   "act": "They view or update their account",
+   "expected": "The user is returned. An update that passes validation is saved. A failed update returns 422 with the errors.",
+   "edgeCases": [
+    "The update targets @current_user only, so no other user can be edited."
+   ],
+   "citation": "app/controllers/users_controller.rb:4-24",
+   "anchor": "UsersController.current/custom_update",
+   "alsoCited": [],
+   "hash": "aee9ae8fac1be28918280d66853b8938989a646b86810f83a2293f837fff537a"
+  },
+  {
+   "key": "RULE-027",
+   "given": "User details",
+   "act": "Registration is posted",
+   "expected": "The user is saved and returned with 201. If validation fails, the response is 422 {errors}.",
+   "edgeCases": [
+    "Validation rules such as uniqueness and password strength live in the model, which is out of scope."
+   ],
+   "citation": "app/controllers/users_controller.rb:8-16",
+   "anchor": "UsersController.create",
+   "alsoCited": [],
+   "hash": "c856159137853a93b6308d8d35f01bcb12ad658328cef22298dff3b2c2742129"
+  },
+  {
+   "key": "RULE-028",
+   "given": "A list of tag names",
+   "act": "sync_tags is called",
+   "expected": "Each tag is found or created by name and appended to the article's tags",
+   "edgeCases": [
+    "New tags are created on demand."
+   ],
+   "citation": "app/models/article.rb:16-22",
+   "anchor": "Article#sync_tags",
+   "alsoCited": [],
+   "hash": "590ed478c477cc2008f8f53845c5c814e3365bff774ee33a50fb93725f0212a3"
+  },
+  {
+   "key": "RULE-029",
+   "given": "A user and an article",
+   "act": "the user favorites it",
+   "expected": "The user is added to the article's users unless already there",
+   "edgeCases": [
+    "Favoriting twice does nothing."
+   ],
+   "citation": "app/models/article.rb:24-26",
+   "anchor": "Article#favorite",
+   "alsoCited": [],
+   "hash": "5bbcab7fe1b3a95e3feafe66b02d60a51a592d7194d3152c203403e555a64006"
+  },
+  {
+   "key": "RULE-030",
+   "given": "A user",
+   "act": "the user unfavorites",
+   "expected": "The user is removed from the article's users",
+   "edgeCases": [
+    "Deleting a non-member does nothing."
+   ],
+   "citation": "app/models/article.rb:28-30",
+   "anchor": "Article#unfavorite",
+   "alsoCited": [],
+   "hash": "ee9b04d20370d1fa3f5c96f2a1b678c81e47c39a5da1d3b6fd47984f86bb3e8c"
+  },
+  {
+   "key": "RULE-031",
+   "given": "A comment",
+   "act": "it is saved without a user or article",
+   "expected": "Validation fails (belongs_to required by default, assuming the Rails default config)",
+   "edgeCases": [],
+   "citation": "app/models/comment.rb:4-5",
+   "anchor": "Comment",
+   "alsoCited": [],
+   "hash": "b6ce18a03f9f1328335903a4e3b3343178cfe23334f15e5e0a9a2513fbf57c76"
+  },
+  {
+   "key": "RULE-032",
+   "given": "Two users",
+   "act": "A follows B",
+   "expected": "B is added to A's following unless already there",
+   "edgeCases": [
+    "Following twice does nothing."
+   ],
+   "citation": "app/models/user.rb:29-31",
+   "anchor": "User#follow",
+   "alsoCited": [],
+   "hash": "4a9d5717b31b22e5f70c19e73d3d9b6d41e659c7e14255e49d08c3fc7c4a4793"
+  },
+  {
+   "key": "RULE-033",
+   "given": "A follows B",
+   "act": "A unfollows B",
+   "expected": "The relationship is removed",
+   "edgeCases": [],
+   "citation": "app/models/user.rb:33-35",
+   "anchor": "User#unfollow",
+   "alsoCited": [],
+   "hash": "5c22c275e4f7f712dbd96d76a9872457235bb6a125bba5c101fe819a79d26748"
+  },
+  {
+   "key": "RULE-034",
+   "given": "An article slug",
+   "act": "POST or DELETE /api/articles/:slug/favorite",
+   "expected": "articles#favorite creates the favorite and articles#unfavorite retires it",
+   "edgeCases": [
+    "These routes are declared before the articles resource."
+   ],
+   "citation": "config/routes.rb:11-12",
+   "anchor": "scope :api",
+   "alsoCited": [],
+   "hash": "a5ab426bce828201aec54eb3a1630b4399aed912a9977049c0b989890ae8a1da"
+  },
+  {
+   "key": "RULE-035",
+   "given": "A username",
+   "act": "GET /api/profiles/:username, or POST or DELETE /api/profiles/:username/follow",
+   "expected": "profiles#show, follow or unfollow runs",
+   "edgeCases": [
+    ""
+   ],
+   "citation": "config/routes.rb:19-23",
+   "anchor": "scope :profiles",
+   "alsoCited": [],
+   "hash": "0230a775d084ca3efdc96926eceee41c0afb9a32492e0cdd3bbe6cda4c436b78"
+  },
+  {
+   "key": "RULE-036",
+   "given": "User A follows user B",
+   "act": "The follow is recorded",
+   "expected": "A followers row is stored with follower_id and following_id",
+   "edgeCases": [
+    "None handled. The schema does not prevent duplicate follows, self-follows, orphaned ids or NULL ids."
+   ],
+   "citation": "db/migrate/20230103085447_create_join_table_followers.rb:3-11",
+   "anchor": "CreateJoinTableFollowers.change",
+   "alsoCited": [
+    "db/schema.rb:48-53"
+   ],
+   "hash": "a2b7bbf0b44bf1dd0041e749ae71ad7daad6eeaa0ad1c540b22354f79f999b3e"
+  },
+  {
+   "key": "RULE-037",
+   "given": "An article is tagged",
+   "act": "The tag link is saved",
+   "expected": "A row is added to the articles_tags join table",
+   "edgeCases": [
+    "None."
+   ],
+   "citation": "db/migrate/20230105020019_create_join_table_articles_tags.rb:3-5",
+   "anchor": "CreateJoinTableArticlesTags.change",
+   "alsoCited": [
+    "db/schema.rb:26-30"
+   ],
+   "hash": "2b6d2756007a919bc8c0037232fe1574c587ed85c201281708562f1fc172e400"
+  },
+  {
+   "key": "RULE-038",
+   "given": "A user is linked to an article",
+   "act": "The link is saved",
+   "expected": "A row is added to articles_users with article_id and user_id",
+   "edgeCases": [
+    "None. Duplicate pairs are allowed."
+   ],
+   "citation": "db/migrate/20230105054435_create_join_table_articles_users.rb:3-5",
+   "anchor": "CreateJoinTableArticlesUsers.change",
+   "alsoCited": [
+    "db/schema.rb:32-36"
+   ],
+   "hash": "240d43ae6468648eace0879cb8027c794d9c399008673d3a2ee809d23e9dccb3"
+  },
+  {
+   "key": "RULE-039",
+   "given": "A user or article is retired",
+   "act": "Deletion is attempted",
+   "expected": "Deletion is blocked by the foreign keys if dependent articles or comments exist. The join rows in articles_tags, articles_users and followers have no constraints, so they are left behind.",
+   "edgeCases": [
+    "Application-level dependent: :destroy may handle this, but it is outside this module."
+   ],
+   "citation": "db/schema.rb:74-76",
+   "anchor": "module level",
+   "alsoCited": [],
+   "hash": "553f1dee22350da3f2d26df591cdc943a4ba62d338781b2a9186c206efc34cc0"
+  },
+  {
+   "key": "RULE-040",
+   "given": "A record is created or updated",
+   "act": "It is saved",
+   "expected": "created_at and updated_at must be set",
+   "edgeCases": [
+    "Join tables and followers have no timestamps, so there is no record of when a favorite, tag link or follow happened."
+   ],
+   "citation": "db/schema.rb:20-21",
+   "anchor": "create_table articles",
+   "alsoCited": [],
+   "hash": "37e631516036ecd8691da6df226eed6f07af161c52f7d3b1f38191f60028c02b"
+  },
+  {
+   "key": "RULE-041",
+   "given": "The seed task is run",
+   "act": "db:seed executes",
+   "expected": "Three users are created. Their passwords are set through the password attribute.",
+   "edgeCases": [
+    "User.create with an array does not raise on validation failure. If the data is already seeded, the uniqueness validations or indexes fail silently and no duplicates are created. The seed is not idempotent in any explicit way."
+   ],
+   "citation": "db/seeds.rb:1-5",
+   "anchor": "",
+   "alsoCited": [],
+   "hash": "aa2b8b968a048da5524a9aedfa6ec64b5a51979f7b2a4ccf59409287e488a2a9"
+  },
+  {
+   "key": "RULE-042",
+   "given": "A request to any endpoint not exempted from authorization",
+   "act": "The Authorization header is decoded and the user_id in it is looked up",
+   "expected": "The user becomes the current user. If the token fails to decode or the user does not exist, the response is 401 {errors:'Unauthorized'}.",
+   "edgeCases": [
+    "Missing header: nil is passed to decode, and the outcome depends on JsonWebToken.decode, which is outside this module. Deleted user: RecordNotFound gives 401. Malformed or expired token: JWT::DecodeError gives 401."
+   ],
+   "citation": "app/controllers/application_controller.rb:4-18",
+   "anchor": "ApplicationController#authorize_request",
+   "alsoCited": [],
+   "hash": "ee43fbe88957038345949dece302bf57c830519a145416c5e2155620ff9c3707"
+  },
+  {
+   "key": "RULE-043",
+   "given": "A user is registered",
+   "act": "The record is persisted",
+   "expected": "Only a password_digest string is stored",
+   "edgeCases": [
+    "None."
+   ],
+   "citation": "db/migrate/20221220075745_create_users.rb:6-6",
+   "anchor": "CreateUsers.change",
+   "alsoCited": [
+    "db/schema.rb:65-65"
+   ],
+   "hash": "6427a1c1cd0e254241e959dc33528b0f1ef1fd60cae8e3c5b390344e2cab48ad"
+  },
+  {
+   "key": "RULE-044",
+   "given": "An authenticated user",
+   "act": "They request the feed",
+   "expected": "Articles whose author is in @current_user.followers are returned in created_at descending order.",
+   "edgeCases": [
+    "Offset and limit are not applied to the feed."
+   ],
+   "citation": "app/controllers/articles_controller.rb:15-19",
+   "anchor": "ArticlesController.feed",
+   "alsoCited": [],
+   "hash": "098039f9d0c6ce8fda572cb30997b21c2fb022ec838a802cd1078ddc1698a668"
+  },
+  {
+   "key": "RULE-045",
+   "given": "A request to list articles",
+   "act": "Filter or paging params are present",
+   "expected": "Articles are ordered by created_at descending. Offset and limit are applied only when BOTH are present. Tag, author and favorited filters are applied when present. The response is {articles, articlesCount}.",
+   "edgeCases": [
+    "If only offset or only limit is given, paging is ignored and all articles are returned. articlesCount is computed on the relation after offset and limit."
+   ],
+   "citation": "app/controllers/articles_controller.rb:4-13",
+   "anchor": "ArticlesController#index",
+   "alsoCited": [],
+   "hash": "fef06bb9002e5656718e9a188e34a36df68b20c251b51d45e90b5887473cc524"
+  },
+  {
+   "key": "RULE-046",
+   "given": "An article slug",
+   "act": "Comments are listed",
+   "expected": "Comment.all is returned.",
+   "edgeCases": [
+    ""
+   ],
+   "citation": "app/controllers/comments_controller.rb:4-6",
+   "anchor": "CommentsController.index",
+   "alsoCited": [],
+   "hash": "54daed8cef2ab1d3fd971353d2cbbe06e4067ab1474a3eff7ad0c21a81f5e261"
+  },
+  {
+   "key": "RULE-047",
+   "given": "A payload",
+   "act": "A token is encoded",
+   "expected": "The token is signed with the secret key base, using the JWT library's default algorithm (the code names none)",
+   "edgeCases": [
+    "A nil secret becomes an empty string through to_s. Tokens would then be signed with an empty key and nothing would raise an error."
+   ],
+   "citation": "app/controllers/concerns/json_web_token.rb:6-10",
+   "anchor": "JsonWebToken.encode",
+   "alsoCited": [],
+   "hash": "a1de2d23762188663a3d622fc6d1ef61d5845db7797445039b21f0deb84fba3e"
+  },
+  {
+   "key": "RULE-048",
+   "given": "A payload is to be turned into a token",
+   "act": "No explicit expiry is passed to encode",
+   "expected": "The expiry is set to 48 hours from now, stored as integer epoch seconds in the payload's exp claim",
+   "edgeCases": [
+    "A caller-supplied expiry overrides the default",
+    "Any exp already in the payload is overwritten",
+    "The caller's payload hash is modified in place"
+   ],
+   "citation": "app/controllers/concerns/json_web_token.rb:8-9",
+   "anchor": "JsonWebToken.encode",
+   "alsoCited": [],
+   "hash": "dbb622320993c244179eace58eb0094bb2368e73266298e0eeb5ebb124271f6d"
+  },
+  {
+   "key": "RULE-049",
+   "given": "Any request",
+   "act": "Tags are requested",
+   "expected": "All tag names are returned.",
+   "edgeCases": [
+    ""
+   ],
+   "citation": "app/controllers/tags_controller.rb:2-6",
+   "anchor": "TagsController.index",
+   "alsoCited": [],
+   "hash": "39bb86f3367a894f86f2b258520a279e45f2c8fa91851c872f13965d42ecea38"
+  },
+  {
+   "key": "RULE-050",
+   "given": "A user",
+   "act": "serialized",
+   "expected": "Only email, username, bio and image are included",
+   "edgeCases": [],
+   "citation": "app/models/user.rb:37-39",
+   "anchor": "User#as_json",
+   "alsoCited": [],
+   "hash": "e55204487d22810911e60410212a3ded7b5476d9a4f18d457987700a2e1fa858"
+  },
+  {
+   "key": "RULE-051",
+   "given": "An article slug",
+   "act": "Any request to /api/articles/:slug/comments or GET /api/articles/feed",
+   "expected": "comments#index, create or destroy runs, or articles#feed runs",
+   "edgeCases": [
+    "Comments can't be updated or shown individually. The feed route is a collection route, so it doesn't collide with :slug."
+   ],
+   "citation": "config/routes.rb:14-17",
+   "anchor": "scope :api",
+   "alsoCited": [],
+   "hash": "63f5e681e66e8a0435b61da7128c808db566fe63d17c193ecf173655c11ea04c"
+  },
+  {
+   "key": "RULE-052",
+   "given": "A request to a root-level path such as /articles, /tags or /comments",
+   "act": "The router matches a standard REST verb and path",
+   "expected": "The request is dispatched to the matching controller action, with no route-level restriction on actions",
+   "edgeCases": [
+    "Articles are keyed by :id here. The /api version below is keyed by :slug."
+   ],
+   "citation": "config/routes.rb:2-4",
+   "anchor": "",
+   "alsoCited": [],
+   "hash": "cc850c97b97406a5f3c5446d0019a29d06c3c04cf2781dd05d6307482f9356c0"
+  },
+  {
+   "key": "RULE-053",
+   "given": "A client with credentials",
+   "act": "POST /api/auth/login",
+   "expected": "authentication#login handles it",
+   "edgeCases": [
+    ""
+   ],
+   "citation": "config/routes.rb:6-6",
+   "anchor": "scope :api",
+   "alsoCited": [],
+   "hash": "394cdb359e3c8a6a7a6ec5fa5ff6b24f59603f4f77dbd495927e3b64d6f2a6b6"
+  },
+  {
+   "key": "RULE-054",
+   "given": "A request to /api/users",
+   "act": "POST /api/users or GET /api/users/:id",
+   "expected": "users#create or users#show runs",
+   "edgeCases": [
+    "Other actions on this resource are not routed."
+   ],
+   "citation": "config/routes.rb:7-7",
+   "anchor": "scope :api",
+   "alsoCited": [],
+   "hash": "3fc114c1e77335cee43056b4fbe2dd277ea7972b343395555cb8e87fb6915a93"
+  },
+  {
+   "key": "RULE-055",
+   "given": "An authenticated client",
+   "act": "GET or PUT /api/user",
+   "expected": "users#current or users#custom_update runs",
+   "edgeCases": [
+    "PATCH isn't routed for update. Only PUT is."
+   ],
+   "citation": "config/routes.rb:8-9",
+   "anchor": "scope :api",
+   "alsoCited": [],
+   "hash": "12dea45174e0884adbaf4f8bafb02fc04b699f149690450c15634b25e7da1fdc"
+  },
+  {
+   "key": "RULE-056",
+   "given": "Two articles have the same slug",
+   "act": "They are saved",
+   "expected": "The database accepts both, because the slug index is non-unique",
+   "edgeCases": [
+    "Title, slug, description and body are all nullable. No length limits apply except the database defaults."
+   ],
+   "citation": "db/migrate/20230104113934_create_articles.rb:13-13",
+   "anchor": "CreateArticles.change",
+   "alsoCited": [],
+   "hash": "a49955ffb7e58905ef2f065bcaa4f84d9ce746224dc2b010e473a94e8f6700e2"
+  },
+  {
+   "key": "RULE-057",
+   "given": "A slug param",
+   "act": "A single-article action runs",
+   "expected": "The article is found by slug, or nil is returned.",
+   "edgeCases": [
+    ""
+   ],
+   "citation": "app/controllers/articles_controller.rb:71-73",
+   "anchor": "ArticlesController.set_article!",
+   "alsoCited": [],
+   "hash": "c0e0aa2c6631bd3f0aa3d26d8a1a8cdf7bee69696e2e2707355c857e71d09a7e"
+  },
+  {
+   "key": "RULE-058",
+   "given": "A filter value",
+   "act": "the scope is applied",
+   "expected": "The query joins the related table and matches the name or username exactly",
+   "edgeCases": [],
+   "citation": "app/models/article.rb:12-14",
+   "anchor": "Article scopes",
+   "alsoCited": [],
+   "hash": "f0b2157295184589f8369e71617f92108481d8d83cc7946a2f35316a5f8ab826"
+  },
+  {
+   "key": "RULE-059",
+   "given": "Two users",
+   "act": "checked",
+   "expected": "Returns following.include?(user)",
+   "edgeCases": [],
+   "citation": "app/models/user.rb:25-27",
+   "anchor": "User#does_follow_another_user",
+   "alsoCited": [],
+   "hash": "057bff6011d937e8972f2fdaa5fd97255bf30328e278349034b4cfe99587eccb"
+  },
+  {
+   "key": "RULE-060",
+   "given": "A client",
+   "act": "GET /api/tags",
+   "expected": "tags#index runs",
+   "edgeCases": [
+    ""
+   ],
+   "citation": "config/routes.rb:25-25",
+   "anchor": "scope :api",
+   "alsoCited": [],
+   "hash": "abc5437515089780e6b2cbe5e2f2b5dbfc9e55619cdb6ee31f45ec3d407b5878"
+  },
+  {
+   "key": "RULE-061",
+   "given": "A user is created",
+   "act": "No image or bio is supplied",
+   "expected": "The record is stored with NULL in those columns",
+   "edgeCases": [
+    "These calls only restate the default, because columns are nullable by default."
+   ],
+   "citation": "db/migrate/20221220075745_create_users.rb:15-16",
+   "anchor": "CreateUsers.change",
+   "alsoCited": [],
+   "hash": "93ca64313fd9d9833b64d70fdbf098d726885fde3bb5dfbec2582328a49bbfe2"
+  }
+ ]
+}

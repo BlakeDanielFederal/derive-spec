@@ -1,0 +1,56 @@
+[
+ {
+  "ruleId": "RULE-044",
+  "name": "Feed of followed users' articles",
+  "requirement": "Feed of followed users' articles",
+  "citation": "app/controllers/articles_controller.rb:15-19",
+  "capability": "content/article-discovery",
+  "artifact": "specs/content/article-discovery/spec.md",
+  "disposition": "not-sure"
+ },
+ {
+  "ruleId": "RULE-045",
+  "name": "Public article listing with filters and pagination",
+  "requirement": "Public article listing with filters and pagination",
+  "citation": "app/controllers/articles_controller.rb:4-13",
+  "capability": "content/article-discovery",
+  "artifact": "specs/content/article-discovery/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-051",
+  "name": "Slug-keyed articles with nested comments and feed",
+  "requirement": "Slug-keyed articles with nested comments and feed",
+  "citation": "config/routes.rb:14-17",
+  "capability": "content/article-discovery",
+  "artifact": "specs/content/article-discovery/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-052",
+  "name": "Public unscoped CRUD exposure for comments, tags, articles",
+  "requirement": "Public unscoped CRUD exposure for comments, tags, articles",
+  "citation": "config/routes.rb:2-4",
+  "capability": "content/article-discovery",
+  "artifact": "specs/content/article-discovery/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-058",
+  "name": "Article filter scopes",
+  "requirement": "Article filter scopes",
+  "citation": "app/models/article.rb:12-14",
+  "capability": "content/article-discovery",
+  "artifact": "specs/content/article-discovery/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-060",
+  "name": "Tag listing",
+  "requirement": "Tag listing",
+  "citation": "config/routes.rb:25-25",
+  "capability": "content/article-discovery",
+  "artifact": "specs/content/article-discovery/spec.md",
+  "disposition": ""
+ }
+]

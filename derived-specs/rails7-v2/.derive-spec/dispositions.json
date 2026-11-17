@@ -1,0 +1,22 @@
+{
+ "entries": [
+  {
+   "ruleId": "RULE-026",
+   "disposition": "not-sure",
+   "note": "legacy: PUT /api/user without the password answers 422 {\"password\":[\"can't be blank\"]}; the update succeeds only when the password is resent (validates :password on every save). Rails API contract kept.",
+   "at": "2026-11-17T02:47:05+00:00",
+   "packet": "",
+   "provenance": "set",
+   "carriedFrom": null
+  },
+  {
+   "ruleId": "RULE-044",
+   "disposition": "not-sure",
+   "note": "legacy: the feed lists articles whose author FOLLOWS the current user (@current_user.followers), not articles by users the current user follows. Rails API contract kept.",
+   "at": "2026-11-17T02:47:05+00:00",
+   "packet": "",
+   "provenance": "set",
+   "carriedFrom": null
+  }
+ ]
+}

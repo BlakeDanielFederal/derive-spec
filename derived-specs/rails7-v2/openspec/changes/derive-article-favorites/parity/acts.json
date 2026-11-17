@@ -1,0 +1,555 @@
+{
+ "runId": "run-20261117-023154",
+ "interface": "http",
+ "acts": {
+  "RULE-002": {
+   "key": "RULE-002",
+   "steps": [
+    {
+     "id": "regA",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r002a",
+       "email": "r002a@example.com",
+       "password": "pw-r002"
+      }
+     }
+    },
+    {
+     "id": "regB",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r002b",
+       "email": "r002b@example.com",
+       "password": "pw-r002"
+      }
+     }
+    },
+    {
+     "id": "loginA",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r002a@example.com",
+      "password": "pw-r002"
+     },
+     "capture": {
+      "tokenA": "body.token"
+     }
+    },
+    {
+     "id": "loginB",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r002b@example.com",
+      "password": "pw-r002"
+     },
+     "capture": {
+      "tokenB": "body.token"
+     }
+    },
+    {
+     "id": "create",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "R002 Article",
+       "description": "d",
+       "body": "b",
+       "tagList": [
+        "r002tag"
+       ]
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{tokenA}}"
+     },
+     "capture": {
+      "slug": "body.article.slug"
+     }
+    },
+    {
+     "id": "fav",
+     "method": "POST",
+     "path": "/api/articles/{{slug}}/favorite",
+     "headers": {
+      "Authorization": "Bearer {{tokenB}}"
+     }
+    },
+    {
+     "id": "viewB",
+     "method": "GET",
+     "path": "/api/articles/{{slug}}",
+     "headers": {
+      "Authorization": "Bearer {{tokenB}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "viewA",
+     "method": "GET",
+     "path": "/api/articles/{{slug}}",
+     "headers": {
+      "Authorization": "Bearer {{tokenA}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "viewB.body.article.favorited",
+     "op": "equals",
+     "value": true
+    },
+    {
+     "at": "viewB.body.article.favoritesCount",
+     "op": "equals",
+     "value": 1
+    },
+    {
+     "at": "viewB.body.article.tagList",
+     "op": "contains",
+     "value": "r002tag"
+    },
+    {
+     "at": "viewB.body.article.id",
+     "op": "absent",
+     "value": null
+    },
+    {
+     "at": "viewB.body.article.user_id",
+     "op": "absent",
+     "value": null
+    },
+    {
+     "at": "viewB.body.article.author.username",
+     "op": "equals",
+     "value": "r002a"
+    },
+    {
+     "at": "viewA.body.article.favorited",
+     "op": "equals",
+     "value": false
+    }
+   ],
+   "mutation": {
+    "file": "app/models/article.rb",
+    "line": 35,
+    "before": "(users.include? current_user)",
+    "after": "(!users.include? current_user)"
+   }
+  },
+  "RULE-022": {
+   "key": "RULE-022",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r004_user",
+       "email": "r004_user@example.com",
+       "password": "pw-r004"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r004_user@example.com",
+      "password": "pw-r004"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "create",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r004 fav article",
+       "description": "d",
+       "body": "b",
+       "tagList": []
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     }
+    },
+    {
+     "id": "fav",
+     "method": "POST",
+     "path": "/api/articles/r004-fav-article/favorite",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "unfav",
+     "method": "DELETE",
+     "path": "/api/articles/r004-fav-article/favorite",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "fav.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "fav.body.article.favorited",
+     "op": "equals",
+     "value": true
+    },
+    {
+     "at": "fav.body.article.favoritesCount",
+     "op": "equals",
+     "value": 1
+    },
+    {
+     "at": "unfav.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "unfav.body.article.favorited",
+     "op": "equals",
+     "value": false
+    },
+    {
+     "at": "unfav.body.article.favoritesCount",
+     "op": "equals",
+     "value": 0
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/articles_controller.rb",
+    "line": 58,
+    "before": "@article.favorite @current_user",
+    "after": "nil"
+   }
+  },
+  "RULE-029": {
+   "key": "RULE-029",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r005",
+       "email": "r005@example.com",
+       "password": "pw-r005"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r005@example.com",
+      "password": "pw-r005"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "create",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r005 article",
+       "description": "r005 desc",
+       "body": "r005 body",
+       "tagList": []
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     }
+    },
+    {
+     "id": "fav1",
+     "method": "POST",
+     "path": "/api/articles/r005-article/favorite",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "fav2",
+     "method": "POST",
+     "path": "/api/articles/r005-article/favorite",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "fav1.body.article.favoritesCount",
+     "op": "equals",
+     "value": 1
+    },
+    {
+     "at": "fav2.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "fav2.body.article.favorited",
+     "op": "equals",
+     "value": true
+    },
+    {
+     "at": "fav2.body.article.favoritesCount",
+     "op": "equals",
+     "value": 1
+    }
+   ],
+   "mutation": {
+    "file": "app/models/article.rb",
+    "line": 25,
+    "before": "unless users.include? user",
+    "after": "if users.include? user"
+   }
+  },
+  "RULE-030": {
+   "key": "RULE-030",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r006",
+       "email": "r006@example.com",
+       "password": "pw-r006"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r006@example.com",
+      "password": "pw-r006"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "create",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r006 article",
+       "description": "r006 desc",
+       "body": "r006 body",
+       "tagList": []
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     }
+    },
+    {
+     "id": "fav",
+     "method": "POST",
+     "path": "/api/articles/r006-article/favorite",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     }
+    },
+    {
+     "id": "unfav",
+     "method": "DELETE",
+     "path": "/api/articles/r006-article/favorite",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "unfav_again",
+     "method": "DELETE",
+     "path": "/api/articles/r006-article/favorite",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "fav.body.article.favoritesCount",
+     "op": "equals",
+     "value": 1
+    },
+    {
+     "at": "unfav.body.article.favorited",
+     "op": "equals",
+     "value": false
+    },
+    {
+     "at": "unfav.body.article.favoritesCount",
+     "op": "equals",
+     "value": 0
+    },
+    {
+     "at": "unfav_again.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "unfav_again.body.article.favoritesCount",
+     "op": "equals",
+     "value": 0
+    }
+   ],
+   "mutation": {
+    "file": "app/models/article.rb",
+    "line": 29,
+    "before": "users.delete user",
+    "after": "users"
+   }
+  },
+  "RULE-034": {
+   "key": "RULE-034",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r004_fan",
+       "email": "r004_fan@example.com",
+       "password": "pw-r004-secret"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r004_fan@example.com",
+      "password": "pw-r004-secret"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "art",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "R004 favorite article",
+       "description": "d",
+       "body": "b",
+       "tagList": []
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "capture": {
+      "slug": "body.article.slug"
+     }
+    },
+    {
+     "id": "fav_noauth",
+     "method": "POST",
+     "path": "/api/articles/{{slug}}/favorite",
+     "compare": true
+    },
+    {
+     "id": "fav",
+     "method": "POST",
+     "path": "/api/articles/{{slug}}/favorite",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "unfav",
+     "method": "DELETE",
+     "path": "/api/articles/{{slug}}/favorite",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "fav_noauth.status",
+     "op": "equals",
+     "value": 401
+    },
+    {
+     "at": "fav.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "fav.body.article.favorited",
+     "op": "equals",
+     "value": true
+    },
+    {
+     "at": "fav.body.article.favoritesCount",
+     "op": "equals",
+     "value": 1
+    },
+    {
+     "at": "unfav.body.article.favorited",
+     "op": "equals",
+     "value": false
+    },
+    {
+     "at": "unfav.body.article.favoritesCount",
+     "op": "equals",
+     "value": 0
+    }
+   ],
+   "mutation": {
+    "file": "config/routes.rb",
+    "line": 11,
+    "before": "articles#favorite",
+    "after": "articles#unfavorite"
+   }
+  }
+ }
+}

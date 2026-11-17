@@ -1,0 +1,143 @@
+{
+ "groups": [
+  {
+   "name": "Initial setup and scaffolding",
+   "slug": "ruby-on-rails-realworld-example-app-setup",
+   "rationale": "These rules define the core tables (users, articles, comments, tags and the join tables) and their persistence constraints. That covers required fields, unique keys, foreign-key integrity, timestamps, the password digest column and the seed data. Feature behavior such as auth flow, favorites, follows, feeds and routes is left out.",
+   "capability": "platform/foundation",
+   "ruleIds": [
+    "RULE-007",
+    "RULE-008",
+    "RULE-009",
+    "RULE-010",
+    "RULE-011",
+    "RULE-017",
+    "RULE-018",
+    "RULE-036",
+    "RULE-037",
+    "RULE-038",
+    "RULE-040",
+    "RULE-041",
+    "RULE-043",
+    "RULE-061"
+   ],
+   "bootstrap": true
+  },
+  {
+   "name": "Authentication and token security",
+   "slug": "authentication-token-security",
+   "rationale": "Login, JWT signing, verification, lifetime and bearer-token enforcement for protected endpoints form one authentication capability.",
+   "capability": "identity-access/authentication",
+   "ruleIds": [
+    "RULE-005",
+    "RULE-006",
+    "RULE-042",
+    "RULE-047",
+    "RULE-048",
+    "RULE-049",
+    "RULE-053"
+   ],
+   "bootstrap": false
+  },
+  {
+   "name": "User accounts and registration",
+   "slug": "user-accounts",
+   "rationale": "Registration, uniqueness, current-user read/update, public user representation and account deletion govern the user account lifecycle.",
+   "capability": "identity-access/user-accounts",
+   "ruleIds": [
+    "RULE-016",
+    "RULE-020",
+    "RULE-026",
+    "RULE-027",
+    "RULE-039",
+    "RULE-050",
+    "RULE-054",
+    "RULE-055"
+   ],
+   "bootstrap": false
+  },
+  {
+   "name": "Profiles and following",
+   "slug": "profiles-following",
+   "rationale": "Viewing profiles and following/unfollowing users share the social graph behavior and routes.",
+   "capability": "social/profiles-following",
+   "ruleIds": [
+    "RULE-025",
+    "RULE-032",
+    "RULE-033",
+    "RULE-035",
+    "RULE-059"
+   ],
+   "bootstrap": false
+  },
+  {
+   "name": "Article authoring and ownership",
+   "slug": "article-authoring",
+   "rationale": "Creating, validating, updating and deleting articles with author-only rules, slugs and tags are the article authoring lifecycle.",
+   "capability": "content/article-authoring",
+   "ruleIds": [
+    "RULE-001",
+    "RULE-004",
+    "RULE-012",
+    "RULE-013",
+    "RULE-014",
+    "RULE-019",
+    "RULE-021",
+    "RULE-028",
+    "RULE-056",
+    "RULE-057"
+   ],
+   "bootstrap": false
+  },
+  {
+   "name": "Article discovery and feeds",
+   "slug": "article-discovery",
+   "rationale": "Public listing, filtering, pagination, personalized feed, tags listing and slug-based routing determine how articles are found.",
+   "capability": "content/article-discovery",
+   "ruleIds": [
+    "RULE-044",
+    "RULE-045",
+    "RULE-051",
+    "RULE-052",
+    "RULE-058",
+    "RULE-060"
+   ],
+   "bootstrap": false
+  },
+  {
+   "name": "Article favorites",
+   "slug": "article-favorites",
+   "rationale": "Favoriting and unfavoriting articles and their JSON representation with favorite data form one engagement capability.",
+   "capability": "engagement/favorites",
+   "ruleIds": [
+    "RULE-002",
+    "RULE-022",
+    "RULE-029",
+    "RULE-030",
+    "RULE-034"
+   ],
+   "bootstrap": false
+  },
+  {
+   "name": "Article comments",
+   "slug": "article-comments",
+   "rationale": "Comment creation, validation, ownership, listing and representation belong to a single commenting capability.",
+   "capability": "engagement/comments",
+   "ruleIds": [
+    "RULE-003",
+    "RULE-015",
+    "RULE-023",
+    "RULE-024",
+    "RULE-031",
+    "RULE-046"
+   ],
+   "bootstrap": false
+  }
+ ],
+ "verification": {
+  "ok": true,
+  "violations": [],
+  "attempts": 0,
+  "fallbackApplied": false
+ }
+}

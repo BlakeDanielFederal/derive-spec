@@ -1,0 +1,47 @@
+[
+ {
+  "ruleId": "RULE-002",
+  "name": "Article JSON representation with favorites",
+  "requirement": "Article JSON representation with favorites",
+  "citation": "app/models/article.rb:32-39",
+  "capability": "engagement/favorites",
+  "artifact": "specs/engagement/favorites/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-022",
+  "name": "Favorite and unfavorite article",
+  "requirement": "Favorite and unfavorite article",
+  "citation": "app/controllers/articles_controller.rb:57-67",
+  "capability": "engagement/favorites",
+  "artifact": "specs/engagement/favorites/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-029",
+  "name": "Favorite article idempotent",
+  "requirement": "Favorite article idempotent",
+  "citation": "app/models/article.rb:24-26",
+  "capability": "engagement/favorites",
+  "artifact": "specs/engagement/favorites/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-030",
+  "name": "Unfavorite article",
+  "requirement": "Unfavorite article",
+  "citation": "app/models/article.rb:28-30",
+  "capability": "engagement/favorites",
+  "artifact": "specs/engagement/favorites/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-034",
+  "name": "Article favorite and unfavorite",
+  "requirement": "Article favorite and unfavorite",
+  "citation": "config/routes.rb:11-12",
+  "capability": "engagement/favorites",
+  "artifact": "specs/engagement/favorites/spec.md",
+  "disposition": ""
+ }
+]

@@ -1,0 +1,92 @@
+[
+ {
+  "ruleId": "RULE-001",
+  "name": "Slug derived from title",
+  "requirement": "Slug derived from title",
+  "citation": "app/models/article.rb:43-45",
+  "capability": "content/article-authoring",
+  "artifact": "specs/content/article-authoring/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-004",
+  "name": "Only author may update article",
+  "requirement": "Only author may update article",
+  "citation": "app/controllers/articles_controller.rb:37-47",
+  "capability": "content/article-authoring",
+  "artifact": "specs/content/article-authoring/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-012",
+  "name": "Ownership check helper",
+  "requirement": "Ownership check helper",
+  "citation": "app/controllers/application_controller.rb:20-22",
+  "capability": "content/article-authoring",
+  "artifact": "specs/content/article-authoring/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-013",
+  "name": "Article required fields",
+  "requirement": "Article required fields",
+  "citation": "app/models/article.rb:4-4",
+  "capability": "content/article-authoring",
+  "artifact": "specs/content/article-authoring/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-014",
+  "name": "Article title unique on creation",
+  "requirement": "Article title unique on creation",
+  "citation": "app/models/article.rb:5-5",
+  "capability": "content/article-authoring",
+  "artifact": "specs/content/article-authoring/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-019",
+  "name": "Only author may delete article",
+  "requirement": "Only author may delete article",
+  "citation": "app/controllers/articles_controller.rb:49-55",
+  "capability": "content/article-authoring",
+  "artifact": "specs/content/article-authoring/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-021",
+  "name": "Create article with tags",
+  "requirement": "Create article with tags",
+  "citation": "app/controllers/articles_controller.rb:25-35",
+  "capability": "content/article-authoring",
+  "artifact": "specs/content/article-authoring/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-028",
+  "name": "Tag sync by find-or-create",
+  "requirement": "Tag sync by find-or-create",
+  "citation": "app/models/article.rb:16-22",
+  "capability": "content/article-authoring",
+  "artifact": "specs/content/article-authoring/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-056",
+  "name": "Article slug lookup index (not unique)",
+  "requirement": "Article slug lookup index (not unique)",
+  "citation": "db/migrate/20230104113934_create_articles.rb:13-13",
+  "capability": "content/article-authoring",
+  "artifact": "specs/content/article-authoring/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-057",
+  "name": "Article lookup by slug",
+  "requirement": "Article lookup by slug",
+  "citation": "app/controllers/articles_controller.rb:71-73",
+  "capability": "content/article-authoring",
+  "artifact": "specs/content/article-authoring/spec.md",
+  "disposition": ""
+ }
+]

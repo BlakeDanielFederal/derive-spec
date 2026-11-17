@@ -1,0 +1,74 @@
+[
+ {
+  "ruleId": "RULE-016",
+  "name": "User email and username unique on create",
+  "requirement": "User email and username unique on create",
+  "citation": "app/models/user.rb:8-8",
+  "capability": "identity-access/user-accounts",
+  "artifact": "specs/identity-access/user-accounts/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-020",
+  "name": "User deletion cascades",
+  "requirement": "User deletion cascades",
+  "citation": "app/models/user.rb:22-23",
+  "capability": "identity-access/user-accounts",
+  "artifact": "specs/identity-access/user-accounts/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-026",
+  "name": "Current user view and self-update",
+  "requirement": "Current user view and self-update",
+  "citation": "app/controllers/users_controller.rb:4-24",
+  "capability": "identity-access/user-accounts",
+  "artifact": "specs/identity-access/user-accounts/spec.md",
+  "disposition": "not-sure"
+ },
+ {
+  "ruleId": "RULE-027",
+  "name": "User registration",
+  "requirement": "User registration",
+  "citation": "app/controllers/users_controller.rb:8-16",
+  "capability": "identity-access/user-accounts",
+  "artifact": "specs/identity-access/user-accounts/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-039",
+  "name": "Cascading deletion is not defined for users and articles",
+  "requirement": "Cascading deletion is not defined for users and articles",
+  "citation": "db/schema.rb:74-76",
+  "capability": "identity-access/user-accounts",
+  "artifact": "specs/identity-access/user-accounts/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-050",
+  "name": "User JSON exposes only public profile fields",
+  "requirement": "User JSON exposes only public profile fields",
+  "citation": "app/models/user.rb:37-39",
+  "capability": "identity-access/user-accounts",
+  "artifact": "specs/identity-access/user-accounts/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-054",
+  "name": "User registration and profile lookup; only show and create",
+  "requirement": "User registration and profile lookup; only show and create",
+  "citation": "config/routes.rb:7-7",
+  "capability": "identity-access/user-accounts",
+  "artifact": "specs/identity-access/user-accounts/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-055",
+  "name": "Current user read and update",
+  "requirement": "Current user read and update",
+  "citation": "config/routes.rb:8-9",
+  "capability": "identity-access/user-accounts",
+  "artifact": "specs/identity-access/user-accounts/spec.md",
+  "disposition": ""
+ }
+]

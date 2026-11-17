@@ -1,0 +1,65 @@
+[
+ {
+  "ruleId": "RULE-005",
+  "name": "Login with email and password",
+  "requirement": "Login with email and password",
+  "citation": "app/controllers/authentication_controller.rb:4-13",
+  "capability": "identity-access/authentication",
+  "artifact": "specs/identity-access/authentication/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-006",
+  "name": "Token verification on decode",
+  "requirement": "Token verification on decode",
+  "citation": "app/controllers/concerns/json_web_token.rb:13-16",
+  "capability": "identity-access/authentication",
+  "artifact": "specs/identity-access/authentication/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-042",
+  "name": "Bearer token required for protected endpoints",
+  "requirement": "Bearer token required for protected endpoints",
+  "citation": "app/controllers/application_controller.rb:4-18",
+  "capability": "identity-access/authentication",
+  "artifact": "specs/identity-access/authentication/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-047",
+  "name": "Token signing with the application secret",
+  "requirement": "Token signing with the application secret",
+  "citation": "app/controllers/concerns/json_web_token.rb:6-10",
+  "capability": "identity-access/authentication",
+  "artifact": "specs/identity-access/authentication/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-048",
+  "name": "Token lifetime of 48 hours",
+  "requirement": "Token lifetime of 48 hours",
+  "citation": "app/controllers/concerns/json_web_token.rb:8-9",
+  "capability": "identity-access/authentication",
+  "artifact": "specs/identity-access/authentication/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-049",
+  "name": "Public endpoints exempt from authentication",
+  "requirement": "Public endpoints exempt from authentication",
+  "citation": "app/controllers/tags_controller.rb:2-6",
+  "capability": "identity-access/authentication",
+  "artifact": "specs/identity-access/authentication/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-053",
+  "name": "Login endpoint",
+  "requirement": "Login endpoint",
+  "citation": "config/routes.rb:6-6",
+  "capability": "identity-access/authentication",
+  "artifact": "specs/identity-access/authentication/spec.md",
+  "disposition": ""
+ }
+]

@@ -1,0 +1,67 @@
+{
+ "change": "derive-profiles-following",
+ "system": "ruby-on-rails-realworld-example-app",
+ "scenarios": [
+  {
+   "key": "RULE-025",
+   "given": "A username",
+   "act": "A profile is viewed, followed or unfollowed",
+   "expected": "Show always reports following:false. Follow and unfollow change the relationship and return the current following status.",
+   "edgeCases": [
+    ""
+   ],
+   "citation": "app/controllers/profiles_controller.rb:5-19",
+   "anchor": "ProfilesController.show/follow/unfollow",
+   "alsoCited": [],
+   "hash": "1c5815f8bb07e027e7b7bc4fa64a4c472687df04aea7b410fbef8c38627b9022"
+  },
+  {
+   "key": "RULE-032",
+   "given": "Two users",
+   "act": "A follows B",
+   "expected": "B is added to A's following unless already there",
+   "edgeCases": [
+    "Following twice does nothing."
+   ],
+   "citation": "app/models/user.rb:29-31",
+   "anchor": "User#follow",
+   "alsoCited": [],
+   "hash": "4a9d5717b31b22e5f70c19e73d3d9b6d41e659c7e14255e49d08c3fc7c4a4793"
+  },
+  {
+   "key": "RULE-033",
+   "given": "A follows B",
+   "act": "A unfollows B",
+   "expected": "The relationship is removed",
+   "edgeCases": [],
+   "citation": "app/models/user.rb:33-35",
+   "anchor": "User#unfollow",
+   "alsoCited": [],
+   "hash": "5c22c275e4f7f712dbd96d76a9872457235bb6a125bba5c101fe819a79d26748"
+  },
+  {
+   "key": "RULE-035",
+   "given": "A username",
+   "act": "GET /api/profiles/:username, or POST or DELETE /api/profiles/:username/follow",
+   "expected": "profiles#show, follow or unfollow runs",
+   "edgeCases": [
+    ""
+   ],
+   "citation": "config/routes.rb:19-23",
+   "anchor": "scope :profiles",
+   "alsoCited": [],
+   "hash": "0230a775d084ca3efdc96926eceee41c0afb9a32492e0cdd3bbe6cda4c436b78"
+  },
+  {
+   "key": "RULE-059",
+   "given": "Two users",
+   "act": "checked",
+   "expected": "Returns following.include?(user)",
+   "edgeCases": [],
+   "citation": "app/models/user.rb:25-27",
+   "anchor": "User#does_follow_another_user",
+   "alsoCited": [],
+   "hash": "057bff6011d937e8972f2fdaa5fd97255bf30328e278349034b4cfe99587eccb"
+  }
+ ]
+}
