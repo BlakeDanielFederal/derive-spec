@@ -4,6 +4,7 @@ import io.conduit.core.model.Comment;
 import io.conduit.core.model.User;
 import io.conduit.core.repository.CommentRepository;
 import io.conduit.persistence.jpa.CommentJpaRepository;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Repository;
 
@@ -24,6 +25,21 @@ class CommentRepositoryAdapter implements CommentRepository {
   @Override
   public Optional<Comment> findById(Long id) {
     return jpa.findById(id);
+  }
+
+  @Override
+  public List<Comment> findAll() {
+    return jpa.findAllByOrderByIdAsc();
+  }
+
+  @Override
+  public Optional<Comment> findByIdAndAuthor(Long id, User author) {
+    return jpa.findByIdAndAuthor(id, author);
+  }
+
+  @Override
+  public void delete(Comment comment) {
+    jpa.delete(comment);
   }
 
   @Override

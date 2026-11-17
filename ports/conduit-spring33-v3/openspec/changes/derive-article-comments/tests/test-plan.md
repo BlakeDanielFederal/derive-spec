@@ -6,17 +6,17 @@
 
 | Key | Requirement | Scenario | Test file | Test name | State | Proof |
 |---|---|---|---|---|---|---|
-| RULE-007 | Comment creation outcome (RULE-007) | Comment saved successfully |  |  | red |  |
-| RULE-007 | Comment creation outcome (RULE-007) | Comment fails to save |  |  | red |  |
-| RULE-007 | Comment creation outcome (RULE-007) | Only body is accepted |  |  | red |  |
-| RULE-008 | Article must exist for comment actions (RULE-008) | Unknown article slug |  |  | red |  |
-| RULE-008 | Article must exist for comment actions (RULE-008) | Known article slug |  |  | red |  |
-| RULE-028 | Only the author can delete a comment (RULE-028) | Author deletes own comment |  |  | red |  |
-| RULE-028 | Only the author can delete a comment (RULE-028) | Comment on a different article |  |  | red |  |
-| RULE-035 | Comment listing is unscoped (RULE-035) | List comments for an article |  |  | red |  |
-| RULE-035 | Comment listing is unscoped (RULE-035) | Listed comments lack author details |  |  | red |  |
-| RULE-036 | Comment authorship stamped from the current user (RULE-036) | Author set from current user |  |  | red |  |
-| RULE-036 | Comment authorship stamped from the current user (RULE-036) | Client-supplied author ignored |  |  | red |  |
-| RULE-045 | Comment JSON hides ids and adds author and following flag (RULE-045) | Serialized with a current user |  |  | red |  |
-| RULE-045 | Comment JSON hides ids and adds author and following flag (RULE-045) | Author's following list includes the current user |  |  | red |  |
-| RULE-045 | Comment JSON hides ids and adds author and following flag (RULE-045) | No current user |  |  | red |  |
+| RULE-007 | Comment creation outcome (RULE-007) | Comment saved successfully | server/api/src/test/java/io/conduit/api/controller/CommentsControllerTest.java | savedComment_is201_withALocationAndTheCommentJson | green | `./gradlew :server:api:test --tests io.conduit.api.controller.CommentsControllerTest` |
+| RULE-007 | Comment creation outcome (RULE-007) | Comment fails to save | server/api/src/test/java/io/conduit/api/controller/CommentsControllerTest.java | blankOrMissingBody_is422WithTheFieldErrors | green | `./gradlew :server:api:test --tests io.conduit.api.controller.CommentsControllerTest` |
+| RULE-007 | Comment creation outcome (RULE-007) | Only body is accepted | server/api/src/test/java/io/conduit/api/controller/CommentsControllerTest.java | onlyTheBodyIsTakenFromTheRequest | green | `./gradlew :server:api:test --tests io.conduit.api.controller.CommentsControllerTest` |
+| RULE-008 | Article must exist for comment actions (RULE-008) | Unknown article slug | server/api/src/test/java/io/conduit/api/controller/CommentsControllerTest.java | unknownSlug_is404ForListCreateAndDelete_andNothingChanges | green | `./gradlew :server:api:test --tests io.conduit.api.controller.CommentsControllerTest` |
+| RULE-008 | Article must exist for comment actions (RULE-008) | Known article slug | server/api/src/test/java/io/conduit/api/controller/CommentsControllerTest.java | knownSlug_proceeds | green | `./gradlew :server:api:test --tests io.conduit.api.controller.CommentsControllerTest` |
+| RULE-028 | Only the author can delete a comment (RULE-028) | Author deletes own comment | server/api/src/test/java/io/conduit/api/controller/CommentsControllerTest.java | authorDeletesOwnComment_204WithNoBody_andTheRowIsGone | green | `./gradlew :server:api:test --tests io.conduit.api.controller.CommentsControllerTest` |
+| RULE-028 | Only the author can delete a comment (RULE-028) | Comment on a different article | server/api/src/test/java/io/conduit/api/controller/CommentsControllerTest.java | ownCommentDeletedThroughAnotherArticlesUrl_isGone | green | `./gradlew :server:api:test --tests io.conduit.api.controller.CommentsControllerTest` |
+| RULE-035 | Comment listing is unscoped (RULE-035) | List comments for an article | server/api/src/test/java/io/conduit/api/controller/CommentsControllerTest.java | list_holdsAllComments_whateverTheArticle | green | `./gradlew :server:api:test --tests io.conduit.api.controller.CommentsControllerTest` |
+| RULE-035 | Comment listing is unscoped (RULE-035) | Listed comments lack author details | server/api/src/test/java/io/conduit/api/controller/CommentsControllerTest.java | listedComments_areRenderedWithoutTheViewer | green | `./gradlew :server:api:test --tests io.conduit.api.controller.CommentsControllerTest` |
+| RULE-036 | Comment authorship stamped from the current user (RULE-036) | Author set from current user | module/core/src/test/java/io/conduit/core/service/CommentServiceTest.java | createdComment_isOnTheSluggedArticle_writtenByTheCurrentUser | green | `./gradlew :module:core:test --tests io.conduit.core.service.CommentServiceTest` |
+| RULE-036 | Comment authorship stamped from the current user (RULE-036) | Client-supplied author ignored | server/api/src/test/java/io/conduit/api/controller/CommentsControllerTest.java | authorIsTheCurrentUser_andAClientUserIdIsIgnored | green | `./gradlew :server:api:test --tests io.conduit.api.controller.CommentsControllerTest` |
+| RULE-045 | Comment JSON hides ids and adds author and following flag (RULE-045) | Serialized with a current user | server/api/src/test/java/io/conduit/api/controller/CommentsControllerTest.java | commentJson_omitsIdAndUserId_andHasAuthorAndFollowing | green | `./gradlew :server:api:test --tests io.conduit.api.controller.CommentsControllerTest` |
+| RULE-045 | Comment JSON hides ids and adds author and following flag (RULE-045) | Author's following list includes the current user | module/core/src/test/java/io/conduit/core/service/CommentServiceTest.java | followingIsTrue_whenTheCommentAuthorFollowsTheViewer | green | `./gradlew :module:core:test --tests io.conduit.core.service.CommentServiceTest` |
+| RULE-045 | Comment JSON hides ids and adds author and following flag (RULE-045) | No current user | module/core/src/test/java/io/conduit/core/service/CommentServiceTest.java | followingIsFalse_withNoViewer | green | `./gradlew :module:core:test --tests io.conduit.core.service.CommentServiceTest` |

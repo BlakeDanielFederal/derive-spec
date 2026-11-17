@@ -6,12 +6,12 @@
 
 | Key | Requirement | Scenario | Test file | Test name | State | Proof |
 |---|---|---|---|---|---|---|
-| RULE-018 | Favorite an article idempotently (RULE-018) | First-time favorite |  |  | red |  |
-| RULE-018 | Favorite an article idempotently (RULE-018) | Repeated favorite |  |  | red |  |
-| RULE-018 | Favorite an article idempotently (RULE-018) | Author favorites own article |  |  | red |  |
-| RULE-019 | Unfavorite an article (RULE-019) | Unfavorite a favorited article |  |  | red |  |
-| RULE-019 | Unfavorite an article (RULE-019) | Unfavorite a never-favorited article |  |  | red |  |
-| RULE-003 | Favorites count and favorited flag in article output (RULE-003) | Viewer has favorited the article |  |  | red |  |
-| RULE-003 | Favorites count and favorited flag in article output (RULE-003) | Viewer has not favorited the article |  |  | red |  |
-| RULE-003 | Favorites count and favorited flag in article output (RULE-003) | No current user |  |  | red |  |
-| RULE-003 | Favorites count and favorited flag in article output (RULE-003) | Tag list and omitted identifiers |  |  | red |  |
+| RULE-018 | Favorite an article idempotently (RULE-018) | First-time favorite | module/core/src/test/java/io/conduit/core/service/ArticleFavoritesTest.java | firstTimeFavorite_addsTheUserToTheFavoritingUsers | green | `./gradlew :module:core:test --tests io.conduit.core.service.ArticleFavoritesTest` |
+| RULE-018 | Favorite an article idempotently (RULE-018) | Repeated favorite | module/core/src/test/java/io/conduit/core/service/ArticleFavoritesTest.java | repeatedFavorite_leavesTheUserThereExactlyOnce | green | `./gradlew :module:core:test --tests io.conduit.core.service.ArticleFavoritesTest` |
+| RULE-018 | Favorite an article idempotently (RULE-018) | Author favorites own article | module/core/src/test/java/io/conduit/core/service/ArticleFavoritesTest.java | authorFavoritesOwnArticle_isAccepted | green | `./gradlew :module:core:test --tests io.conduit.core.service.ArticleFavoritesTest` |
+| RULE-019 | Unfavorite an article (RULE-019) | Unfavorite a favorited article | module/core/src/test/java/io/conduit/core/service/ArticleFavoritesTest.java | unfavoriteOfAFavoritedArticle_removesTheUser | green | `./gradlew :module:core:test --tests io.conduit.core.service.ArticleFavoritesTest` |
+| RULE-019 | Unfavorite an article (RULE-019) | Unfavorite a never-favorited article | module/core/src/test/java/io/conduit/core/service/ArticleFavoritesTest.java | unfavoriteOfANeverFavoritedArticle_isHarmlessAndChangesNothing | green | `./gradlew :module:core:test --tests io.conduit.core.service.ArticleFavoritesTest` |
+| RULE-003 | Favorites count and favorited flag in article output (RULE-003) | Viewer has favorited the article | module/core/src/test/java/io/conduit/core/service/ArticleFavoritesTest.java | viewerWhoFavorited_seesCountThreeAndFavoritedTrue | green | `./gradlew :module:core:test --tests io.conduit.core.service.ArticleFavoritesTest` |
+| RULE-003 | Favorites count and favorited flag in article output (RULE-003) | Viewer has not favorited the article | module/core/src/test/java/io/conduit/core/service/ArticleFavoritesTest.java | viewerWhoDidNotFavorite_seesCountTwoAndFavoritedFalse | green | `./gradlew :module:core:test --tests io.conduit.core.service.ArticleFavoritesTest` |
+| RULE-003 | Favorites count and favorited flag in article output (RULE-003) | No current user | module/core/src/test/java/io/conduit/core/service/ArticleFavoritesTest.java | noCurrentUser_favoritedIsFalseAndTheCountStillHolds | green | `./gradlew :module:core:test --tests io.conduit.core.service.ArticleFavoritesTest` |
+| RULE-003 | Favorites count and favorited flag in article output (RULE-003) | Tag list and omitted identifiers | server/api/src/test/java/io/conduit/api/controller/FavoritesControllerTest.java | articleJson_hasTheTagListAndNeitherIdNorUserId | green | `./gradlew :server:api:test --tests io.conduit.api.controller.FavoritesControllerTest` |

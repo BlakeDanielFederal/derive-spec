@@ -2,6 +2,7 @@ package io.conduit.api.error;
 
 import io.conduit.core.error.ArticleNotFoundException;
 import io.conduit.core.error.InvalidCredentialsException;
+import io.conduit.core.error.NotFoundException;
 import io.conduit.core.error.NotOwnerException;
 import io.conduit.core.error.UnsupportedArticleInputException;
 import io.conduit.core.error.UserNotFoundException;
@@ -29,6 +30,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
  *   <li>unknown username or slug, and tag input legacy cannot process: 500, the legacy status of
  *       those routes (suspected defects kept as the contract pending the SME; RULE-034, RULE-037,
  *       RULE-032, RULE-015);
+ *   <li>an unknown article slug on a comment route, or a comment id outside the current user's
+ *       comments: 404 (RULE-008, RULE-028);
  *   <li>a request body without the required envelope ({@code @Valid} failure): 400;
  *   <li>unknown route or unknown method on a known route: 404 (legacy's router answers both);
  *   <li>unreadable request body: 400;
@@ -56,6 +59,11 @@ public class ApiExceptionHandler {
   @ExceptionHandler(NotOwnerException.class)
   ResponseEntity<Map<String, Object>> notOwner(NotOwnerException e) {
     return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ErrorBodies.unauthorized());
+  }
+
+  @ExceptionHandler(NotFoundException.class)
+  ResponseEntity<Map<String, Object>> notFound(NotFoundException e) {
+    return status(HttpStatus.NOT_FOUND);
   }
 
   /**

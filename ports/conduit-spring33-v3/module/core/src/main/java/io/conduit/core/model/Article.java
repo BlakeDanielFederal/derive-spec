@@ -20,7 +20,8 @@ import java.util.Set;
  * An article (table {@code articles}), always owned by a user (RULE-013, RULE-015). Its slug is
  * derived from the title whenever it is saved (RULE-002). Tags live in {@code articles_tags} (a
  * list, so a name given twice is attached twice as in legacy) and favorites in {@code
- * articles_users}; neither join table has keys or uniqueness (RULE-023).
+ * articles_users}; neither join table has keys or uniqueness (RULE-023), and {@code articles_tags}
+ * has no index at all (RULE-046): duplicate article/tag pairs are not prevented.
  */
 @Entity
 @Table(name = "articles")

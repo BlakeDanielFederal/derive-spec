@@ -27,11 +27,16 @@ public class Comment extends BaseEntity {
   @JoinColumn(name = "user_id", nullable = false)
   private User author;
 
+  /** The {@code article_id} column, read without loading the article (rendered as legacy does). */
+  @Column(name = "article_id", insertable = false, updatable = false)
+  private Long articleId;
+
   protected Comment() {}
 
   public Comment(Article article, User author, String body) {
     this.article = Objects.requireNonNull(article, "a comment must belong to an article");
     this.author = Objects.requireNonNull(author, "a comment must have an author");
+    this.articleId = article.getId();
     this.body = body;
   }
 
@@ -45,6 +50,10 @@ public class Comment extends BaseEntity {
 
   public Article getArticle() {
     return article;
+  }
+
+  public Long getArticleId() {
+    return articleId;
   }
 
   public User getAuthor() {

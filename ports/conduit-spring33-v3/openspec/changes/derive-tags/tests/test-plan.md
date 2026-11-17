@@ -6,7 +6,7 @@
 
 | Key | Requirement | Scenario | Test file | Test name | State | Proof |
 |---|---|---|---|---|---|---|
-| RULE-042 | Tag list is publicly readable (RULE-042) | Unauthenticated request for the tag list |  |  | red |  |
-| RULE-042 | Tag list is publicly readable (RULE-042) | Authenticated request for the tag list |  |  | red |  |
-| RULE-046 | Article-tag association has no effective uniqueness or lookup index (RULE-046) | Duplicate article-tag pair is inserted |  |  | red |  |
-| RULE-046 | Article-tag association has no effective uniqueness or lookup index (RULE-046) | Association is looked up by article or tag |  |  | red |  |
+| RULE-042 | Tag list is publicly readable (RULE-042) | Unauthenticated request for the tag list | server/api/src/test/java/io/conduit/api/controller/TagsControllerTest.java | unauthenticatedRequest_getsEveryTagName | green | `./gradlew :server:api:test --tests io.conduit.api.controller.TagsControllerTest` |
+| RULE-042 | Tag list is publicly readable (RULE-042) | Authenticated request for the tag list | server/api/src/test/java/io/conduit/api/controller/TagsControllerTest.java | authenticatedRequest_getsTheSameList | green | `./gradlew :server:api:test --tests io.conduit.api.controller.TagsControllerTest` |
+| RULE-046 | Article-tag association has no effective uniqueness or lookup index (RULE-046) | Duplicate article-tag pair is inserted | module/persistence/src/test/java/io/conduit/persistence/ArticleTagAssociationTest.java | duplicateArticleTagPair_isAccepted | green | `./gradlew :module:persistence:test --tests io.conduit.persistence.ArticleTagAssociationTest` |
+| RULE-046 | Article-tag association has no effective uniqueness or lookup index (RULE-046) | Association is looked up by article or tag | module/persistence/src/test/java/io/conduit/persistence/ArticleTagAssociationTest.java | association_hasNoIndexOrConstraintOnArticleOrTag | green | `./gradlew :module:persistence:test --tests io.conduit.persistence.ArticleTagAssociationTest` |

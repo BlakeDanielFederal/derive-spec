@@ -110,15 +110,26 @@ public class ArticleService {
     articles.delete(findOwned(current, slug));
   }
 
-  /** Favorites the article for {@code current} unless already done (RULE-023). */
+  /**
+   * Favorites the article for {@code current} unless already done (RULE-018, RULE-023): set-add,
+   * open to any user including the author. The article's row is locked first, so concurrent
+   * favorites by one user still leave one record.
+   *
+   * @throws ArticleNotFoundException for an unknown slug
+   */
   @Transactional
   public Article favorite(User current, String slug) {
-    Article article = findBySlug(slug);
+    Article article =
+        articles.findBySlugForUpdate(slug).orElseThrow(() -> new ArticleNotFoundException(slug));
     article.favorite(current);
     return articles.save(article);
   }
 
-  /** Removes {@code current}'s favorite of the article; no error if there was none. */
+  /**
+   * Removes {@code current}'s favorite of the article; no error if there was none (RULE-019).
+   *
+   * @throws ArticleNotFoundException for an unknown slug
+   */
   @Transactional
   public Article unfavorite(User current, String slug) {
     Article article = findBySlug(slug);

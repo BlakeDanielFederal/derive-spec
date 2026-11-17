@@ -10,7 +10,11 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Favorite and unfavorite an article by slug, idempotently (RULE-023); both need a token. */
+/**
+ * Favorite and unfavorite an article by slug, idempotently (RULE-018, RULE-019, RULE-023); both
+ * need a token, any user may favorite (the author included), and both answer the article rendered
+ * for the current user (RULE-003). An unknown slug is 500, as on every legacy article route.
+ */
 @RestController
 public class FavoritesController {
 

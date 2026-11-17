@@ -2,6 +2,7 @@ package io.conduit.persistence.jpa;
 
 import io.conduit.core.model.Article;
 import io.conduit.core.model.User;
+import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -12,6 +13,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -21,6 +23,14 @@ public interface ArticleJpaRepository
 
   @EntityGraph(attributePaths = "author")
   Optional<Article> findFirstBySlugOrderByIdAsc(String slug);
+
+  /**
+   * The first article with this slug and its author, the article's row read with {@code SELECT ...
+   * FOR UPDATE}.
+   */
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @EntityGraph(attributePaths = "author")
+  Optional<Article> findFirstForUpdateBySlugOrderByIdAsc(String slug);
 
   boolean existsByTitle(String title);
 

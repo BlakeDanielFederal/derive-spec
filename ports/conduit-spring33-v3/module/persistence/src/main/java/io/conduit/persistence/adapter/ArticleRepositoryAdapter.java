@@ -47,6 +47,11 @@ class ArticleRepositoryAdapter implements ArticleRepository {
   }
 
   @Override
+  public Optional<Article> findBySlugForUpdate(String slug) {
+    return jpa.findFirstForUpdateBySlugOrderByIdAsc(slug);
+  }
+
+  @Override
   public boolean existsByTitle(String title) {
     return jpa.existsByTitle(title);
   }

@@ -21,6 +21,13 @@ public interface ArticleRepository {
   /** The first article with this slug; slugs are not unique (RULE-011, RULE-034). */
   Optional<Article> findBySlug(String slug);
 
+  /**
+   * {@link #findBySlug(String)}, locking the article's row until the transaction ends, so that
+   * favorites of one article are applied one after another (the favorites join table has no unique
+   * pair to rely on).
+   */
+  Optional<Article> findBySlugForUpdate(String slug);
+
   boolean existsByTitle(String title);
 
   /** Articles written by this user. */

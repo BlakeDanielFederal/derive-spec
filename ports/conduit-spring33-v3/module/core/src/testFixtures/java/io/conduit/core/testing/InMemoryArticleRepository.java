@@ -42,6 +42,12 @@ public class InMemoryArticleRepository implements ArticleRepository {
     return rows.stream().filter(a -> Objects.equals(a.getSlug(), slug)).findFirst();
   }
 
+  /** No concurrency in memory: the same as {@link #findBySlug(String)}. */
+  @Override
+  public Optional<Article> findBySlugForUpdate(String slug) {
+    return findBySlug(slug);
+  }
+
   @Override
   public boolean existsByTitle(String title) {
     return rows.stream().anyMatch(a -> Objects.equals(a.getTitle(), title));
