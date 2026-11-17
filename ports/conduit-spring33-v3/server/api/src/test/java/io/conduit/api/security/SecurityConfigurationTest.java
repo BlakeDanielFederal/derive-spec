@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import io.conduit.api.ApiWebMvcTest;
+import io.conduit.api.controller.AuthenticationController;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
@@ -16,7 +17,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Deny by default with the legacy 401 body; unknown routes answer 404 as in legacy. */
-@ApiWebMvcTest
+@ApiWebMvcTest(controllers = AuthenticationController.class)
 @Import(SecurityConfigurationTest.ProtectedController.class)
 class SecurityConfigurationTest {
 

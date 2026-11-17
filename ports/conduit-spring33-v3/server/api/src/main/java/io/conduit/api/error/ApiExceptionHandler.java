@@ -1,6 +1,10 @@
 package io.conduit.api.error;
 
+import io.conduit.core.error.ArticleNotFoundException;
 import io.conduit.core.error.InvalidCredentialsException;
+import io.conduit.core.error.NotOwnerException;
+import io.conduit.core.error.UnsupportedArticleInputException;
+import io.conduit.core.error.UserNotFoundException;
 import io.conduit.core.error.ValidationException;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +25,10 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
  *   <li>domain validation failure: 422 with a field to messages map (registration wraps it in
  *       {@code errors}, see {@code UsersController});
  *   <li>failed login: 401 {@code {"error":"Unauthorized"}};
+ *   <li>a non-owner changing an article: 401 {@code {"errors":"Unauthorized"}} (RULE-030);
+ *   <li>unknown username or slug, and tag input legacy cannot process: 500, the legacy status of
+ *       those routes (suspected defects kept as the contract pending the SME; RULE-034, RULE-037,
+ *       RULE-032, RULE-015);
  *   <li>a request body without the required envelope ({@code @Valid} failure): 400;
  *   <li>unknown route or unknown method on a known route: 404 (legacy's router answers both);
  *   <li>unreadable request body: 400;
@@ -43,6 +51,26 @@ public class ApiExceptionHandler {
   @ExceptionHandler(InvalidCredentialsException.class)
   ResponseEntity<Map<String, Object>> loginFailed(InvalidCredentialsException e) {
     return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ErrorBodies.loginFailed());
+  }
+
+  @ExceptionHandler(NotOwnerException.class)
+  ResponseEntity<Map<String, Object>> notOwner(NotOwnerException e) {
+    return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ErrorBodies.unauthorized());
+  }
+
+  /**
+   * Legacy has no not-found handling on the profile and article routes, and cannot process a create
+   * without a tag list or an update with one: it answers 500. This is the one place that keeps that
+   * status (a 404 / 422 once the SME decides).
+   */
+  @ExceptionHandler({
+    UserNotFoundException.class,
+    ArticleNotFoundException.class,
+    UnsupportedArticleInputException.class
+  })
+  ResponseEntity<Map<String, Object>> legacyServerError(RuntimeException e) {
+    LOG.debug("Answering 500 as legacy does: {}", e.getMessage());
+    return status(HttpStatus.INTERNAL_SERVER_ERROR);
   }
 
   @ExceptionHandler(HttpRequestMethodNotSupportedException.class)

@@ -6,19 +6,19 @@
 
 | Key | Requirement | Scenario | Test file | Test name | State | Proof |
 |---|---|---|---|---|---|---|
-| RULE-033 | Article listing is newest first with filters (RULE-033) | Default ordering |  |  | red |  |
-| RULE-033 | Article listing is newest first with filters (RULE-033) | Filter by tag, author or favorited |  |  | red |  |
-| RULE-033 | Article listing is newest first with filters (RULE-033) | Both offset and limit supplied |  |  | red |  |
-| RULE-033 | Article listing is newest first with filters (RULE-033) | Only one of offset or limit supplied |  |  | red |  |
-| RULE-034 | Article lookup by slug (RULE-034) | Slug matches an article |  |  | red |  |
-| RULE-034 | Article lookup by slug (RULE-034) | Several articles share a slug |  |  | red |  |
-| RULE-030 | Ownership check (RULE-030) | Matching user |  |  | red |  |
-| RULE-030 | Ownership check (RULE-030) | Different user |  |  | red |  |
-| RULE-032 | Only the owner can update an article (RULE-032) | Non-owner updates |  |  | red |  |
-| RULE-032 | Only the owner can update an article (RULE-032) | Owner updates |  |  | red |  |
-| RULE-027 | Only the owner can delete an article (RULE-027) | Non-owner deletes |  |  | red |  |
-| RULE-027 | Only the owner can delete an article (RULE-027) | Owner deletes |  |  | red |  |
-| RULE-011 | Article fields are not required at the storage level (RULE-011) | Missing title or slug |  |  | red |  |
-| RULE-011 | Article fields are not required at the storage level (RULE-011) | Duplicate slug |  |  | red |  |
-| RULE-040 | Unrestricted top-level resource routes (RULE-040) | Top-level article path |  |  | red |  |
-| RULE-040 | Unrestricted top-level resource routes (RULE-040) | Top-level comments and tags paths |  |  | red |  |
+| RULE-033 | Article listing is newest first with filters (RULE-033) | Default ordering | module/persistence/src/test/java/io/conduit/persistence/ArticleQueriesTest.java | defaultOrdering_isNewestFirst | green | `./gradlew :module:persistence:test --tests io.conduit.persistence.ArticleQueriesTest` |
+| RULE-033 | Article listing is newest first with filters (RULE-033) | Filter by tag, author or favorited | module/persistence/src/test/java/io/conduit/persistence/ArticleQueriesTest.java | filterByTagAuthorOrFavorited_returnsOnlyMatches | green | `./gradlew :module:persistence:test --tests io.conduit.persistence.ArticleQueriesTest` |
+| RULE-033 | Article listing is newest first with filters (RULE-033) | Both offset and limit supplied | module/persistence/src/test/java/io/conduit/persistence/ArticleQueriesTest.java | bothOffsetAndLimit_pageTheList | green | `./gradlew :module:persistence:test --tests io.conduit.persistence.ArticleQueriesTest` |
+| RULE-033 | Article listing is newest first with filters (RULE-033) | Only one of offset or limit supplied | module/persistence/src/test/java/io/conduit/persistence/ArticleQueriesTest.java | onlyOffsetOrOnlyLimit_isIgnored | green | `./gradlew :module:persistence:test --tests io.conduit.persistence.ArticleQueriesTest` |
+| RULE-034 | Article lookup by slug (RULE-034) | Slug matches an article | module/core/src/test/java/io/conduit/core/service/ArticleAccessTest.java | slugMatchingAnArticle_findsIt | green | `./gradlew :module:core:test --tests io.conduit.core.service.ArticleAccessTest` |
+| RULE-034 | Article lookup by slug (RULE-034) | Several articles share a slug | module/core/src/test/java/io/conduit/core/service/ArticleAccessTest.java | slugSharedBySeveralArticles_findsTheFirst | green | `./gradlew :module:core:test --tests io.conduit.core.service.ArticleAccessTest` |
+| RULE-030 | Ownership check (RULE-030) | Matching user | module/core/src/test/java/io/conduit/core/service/ArticleAccessTest.java | ownershipCheck_matchingUser_isTrue | green | `./gradlew :module:core:test --tests io.conduit.core.service.ArticleAccessTest` |
+| RULE-030 | Ownership check (RULE-030) | Different user | module/core/src/test/java/io/conduit/core/service/ArticleAccessTest.java | ownershipCheck_differentUser_isFalse | green | `./gradlew :module:core:test --tests io.conduit.core.service.ArticleAccessTest` |
+| RULE-032 | Only the owner can update an article (RULE-032) | Non-owner updates | server/api/src/test/java/io/conduit/api/controller/ArticlesControllerTest.java | nonOwnerUpdate_is401AndTheArticleIsUnchanged | green | `./gradlew :server:api:test --tests io.conduit.api.controller.ArticlesControllerTest` |
+| RULE-032 | Only the owner can update an article (RULE-032) | Owner updates | server/api/src/test/java/io/conduit/api/controller/ArticlesControllerTest.java | ownerUpdate_isApplied_withPutOrPatch | green | `./gradlew :server:api:test --tests io.conduit.api.controller.ArticlesControllerTest` |
+| RULE-027 | Only the owner can delete an article (RULE-027) | Non-owner deletes | server/api/src/test/java/io/conduit/api/controller/ArticlesControllerTest.java | nonOwnerDelete_is401AndTheArticleRemains | green | `./gradlew :server:api:test --tests io.conduit.api.controller.ArticlesControllerTest` |
+| RULE-027 | Only the owner can delete an article (RULE-027) | Owner deletes | module/persistence/src/test/java/io/conduit/persistence/ArticleQueriesTest.java | ownerDelete_removesTheArticleAndItsTagAndFavoriteRows | green | `./gradlew :module:persistence:test --tests io.conduit.persistence.ArticleQueriesTest` |
+| RULE-011 | Article fields are not required at the storage level (RULE-011) | Missing title or slug | module/persistence/src/test/java/io/conduit/persistence/ArticleQueriesTest.java | missingTitleOrSlug_isAcceptedByTheStore | green | `./gradlew :module:persistence:test --tests io.conduit.persistence.ArticleQueriesTest` |
+| RULE-011 | Article fields are not required at the storage level (RULE-011) | Duplicate slug | module/persistence/src/test/java/io/conduit/persistence/ArticleQueriesTest.java | duplicateSlug_isAcceptedByTheStore_andLookupUsesTheFirst | green | `./gradlew :module:persistence:test --tests io.conduit.persistence.ArticleQueriesTest` |
+| RULE-040 | Unrestricted top-level resource routes (RULE-040) | Top-level article path | server/api/src/test/java/io/conduit/api/controller/ArticlesControllerTest.java | topLevelArticlePath_routesToTheArticleActions | green | `./gradlew :server:api:test --tests io.conduit.api.controller.ArticlesControllerTest` |
+| RULE-040 | Unrestricted top-level resource routes (RULE-040) | Top-level comments and tags paths | server/api/src/test/java/io/conduit/api/controller/ArticlesControllerTest.java | topLevelCommentsPath_needsATokenAndFindsNoArticle; topLevelTagsPath_isOpen_andApiTagsHasNoMemberRoutes | green | `./gradlew :server:api:test --tests io.conduit.api.controller.ArticlesControllerTest` |

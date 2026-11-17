@@ -6,12 +6,12 @@
 
 | Key | Requirement | Scenario | Test file | Test name | State | Proof |
 |---|---|---|---|---|---|---|
-| RULE-021 | Follow a user (RULE-021) | Follow a user not yet followed |  |  | red |  |
-| RULE-021 | Follow a user (RULE-021) | Follow a user already followed |  |  | red |  |
-| RULE-022 | Unfollow a user (RULE-022) | Unfollow a followed user |  |  | red |  |
-| RULE-022 | Unfollow a user (RULE-022) | Unfollow a user not followed |  |  | red |  |
-| RULE-037 | Profile lookup and follow endpoints (RULE-037) | View a profile |  |  | red |  |
-| RULE-037 | Profile lookup and follow endpoints (RULE-037) | View a profile as an authenticated follower |  |  | red |  |
-| RULE-037 | Profile lookup and follow endpoints (RULE-037) | Follow through the profile endpoint |  |  | red |  |
-| RULE-037 | Profile lookup and follow endpoints (RULE-037) | Unfollow through the profile endpoint |  |  | red |  |
-| RULE-031 | Feed of followed users' articles (RULE-031) | Request the feed |  |  | red |  |
+| RULE-021 | Follow a user (RULE-021) | Follow a user not yet followed | module/core/src/test/java/io/conduit/core/service/ProfileServiceTest.java | followAUserNotYetFollowed_addsTheTargetAndReportsFollowing | green | `./gradlew :module:core:test --tests io.conduit.core.service.ProfileServiceTest` |
+| RULE-021 | Follow a user (RULE-021) | Follow a user already followed | module/persistence/src/test/java/io/conduit/persistence/FollowQueriesTest.java | followTwice_storesOneRow | green | `./gradlew :module:persistence:test --tests io.conduit.persistence.FollowQueriesTest` |
+| RULE-022 | Unfollow a user (RULE-022) | Unfollow a followed user | module/core/src/test/java/io/conduit/core/service/ProfileServiceTest.java | unfollowAFollowedUser_removesTheLink | green | `./gradlew :module:core:test --tests io.conduit.core.service.ProfileServiceTest` |
+| RULE-022 | Unfollow a user (RULE-022) | Unfollow a user not followed | module/core/src/test/java/io/conduit/core/service/ProfileServiceTest.java | unfollowAUserNotFollowed_completesWithoutError | green | `./gradlew :module:core:test --tests io.conduit.core.service.ProfileServiceTest` |
+| RULE-037 | Profile lookup and follow endpoints (RULE-037) | View a profile | server/api/src/test/java/io/conduit/api/controller/ProfilesControllerTest.java | viewAProfile_isOpenAndReportsFollowingFalse | green | `./gradlew :server:api:test --tests io.conduit.api.controller.ProfilesControllerTest` |
+| RULE-037 | Profile lookup and follow endpoints (RULE-037) | View a profile as an authenticated follower | server/api/src/test/java/io/conduit/api/controller/ProfilesControllerTest.java | viewAProfileAsAnAuthenticatedFollower_stillReportsFollowingFalse | green | `./gradlew :server:api:test --tests io.conduit.api.controller.ProfilesControllerTest` |
+| RULE-037 | Profile lookup and follow endpoints (RULE-037) | Follow through the profile endpoint | server/api/src/test/java/io/conduit/api/controller/ProfilesControllerTest.java | followThroughTheProfileEndpoint_reportsFollowingTrue_idempotently | green | `./gradlew :server:api:test --tests io.conduit.api.controller.ProfilesControllerTest` |
+| RULE-037 | Profile lookup and follow endpoints (RULE-037) | Unfollow through the profile endpoint | server/api/src/test/java/io/conduit/api/controller/ProfilesControllerTest.java | unfollowThroughTheProfileEndpoint_reportsFollowingFalse_idempotently | green | `./gradlew :server:api:test --tests io.conduit.api.controller.ProfilesControllerTest` |
+| RULE-031 | Feed of followed users' articles (RULE-031) | Request the feed | module/persistence/src/test/java/io/conduit/persistence/ArticleQueriesTest.java | feed_holdsArticlesOfTheReadersFollowers | green | `./gradlew :module:persistence:test --tests io.conduit.persistence.ArticleQueriesTest` |

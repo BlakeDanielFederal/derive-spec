@@ -28,6 +28,16 @@ public class InMemoryTagRepository implements TagRepository {
     return tag;
   }
 
+  @Override
+  public List<String> findAllNames() {
+    return rows.stream().map(Tag::getName).sorted().toList();
+  }
+
+  public void clear() {
+    rows.clear();
+    sequence.set(0);
+  }
+
   public List<Tag> all() {
     return List.copyOf(rows);
   }

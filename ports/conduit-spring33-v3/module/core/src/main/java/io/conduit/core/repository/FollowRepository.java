@@ -7,6 +7,12 @@ public interface FollowRepository {
 
   Follow save(Follow follow);
 
+  /** Whether at least one record says {@code followerId} follows {@code followingId}. */
+  boolean exists(Long followerId, Long followingId);
+
+  /** Deletes every record saying {@code followerId} follows {@code followingId}. */
+  void deleteAll(Long followerId, Long followingId);
+
   /** Deletes every follow record in which this user follows or is followed. */
   void deleteAllInvolving(Long userId);
 }

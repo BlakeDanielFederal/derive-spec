@@ -84,6 +84,24 @@ public class Article extends BaseEntity {
     tags.add(Objects.requireNonNull(tag));
   }
 
+  /**
+   * The ownership check (RULE-030): true only when this article's recorded user id equals the given
+   * user's id.
+   */
+  public boolean isOwnedBy(User user) {
+    return user != null && user.getId() != null && user.getId().equals(author.getId());
+  }
+
+  /** Records that the user favorited this article, unless they already have. */
+  public void favorite(User user) {
+    favoritedBy.add(Objects.requireNonNull(user));
+  }
+
+  /** Removes the user's favorite records; nothing happens if there are none. */
+  public void unfavorite(User user) {
+    favoritedBy.remove(user);
+  }
+
   @PrePersist
   @PreUpdate
   private void generateSlug() {

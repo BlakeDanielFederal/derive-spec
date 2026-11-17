@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import io.conduit.api.ApiWebMvcTest;
+import io.conduit.api.controller.AuthenticationController;
 import io.conduit.core.error.ValidationException;
 import java.util.List;
 import java.util.Map;
@@ -21,7 +22,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 /** The @RestControllerAdvice: 422 field map, 404 for unrouted methods, generic 500. */
-@ApiWebMvcTest
+@ApiWebMvcTest(controllers = AuthenticationController.class)
 @Import(ApiExceptionHandlerTest.ThrowingController.class)
 @WithMockUser
 class ApiExceptionHandlerTest {

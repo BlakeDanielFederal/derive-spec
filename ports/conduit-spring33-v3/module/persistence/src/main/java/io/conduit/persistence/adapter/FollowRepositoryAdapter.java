@@ -20,6 +20,16 @@ class FollowRepositoryAdapter implements FollowRepository {
   }
 
   @Override
+  public boolean exists(Long followerId, Long followingId) {
+    return jpa.existsByFollowerIdAndFollowingId(followerId, followingId);
+  }
+
+  @Override
+  public void deleteAll(Long followerId, Long followingId) {
+    jpa.deleteByFollowerIdAndFollowingId(followerId, followingId);
+  }
+
+  @Override
   public void deleteAllInvolving(Long userId) {
     jpa.deleteByFollowerIdOrFollowingId(userId, userId);
   }

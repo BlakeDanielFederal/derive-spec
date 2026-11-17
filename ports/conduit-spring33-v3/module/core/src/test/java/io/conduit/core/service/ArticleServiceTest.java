@@ -3,6 +3,7 @@ package io.conduit.core.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.conduit.core.error.UnsupportedArticleInputException;
 import io.conduit.core.error.ValidationException;
 import io.conduit.core.model.Article;
 import io.conduit.core.model.Tag;
@@ -55,7 +56,8 @@ class ArticleServiceTest {
   void blankFieldOnUpdate_isRejected(String field, String title, String desc, String body) {
     Article article = service.create(author, draft("Original"));
 
-    assertThatThrownBy(() -> service.update(article, new ArticleChanges(title, desc, body)))
+    assertThatThrownBy(
+            () -> service.update(author, article.getSlug(), new ArticleChanges(title, desc, body)))
         .isInstanceOfSatisfying(
             ValidationException.class, e -> assertThat(e.errors()).containsOnlyKeys(field));
   }
@@ -64,7 +66,7 @@ class ArticleServiceTest {
   void updateWithOmittedFieldsKeepsThem() {
     Article article = service.create(author, draft("Original"));
 
-    service.update(article, new ArticleChanges(null, null, "new body"));
+    service.update(author, article.getSlug(), new ArticleChanges(null, null, "new body"));
 
     assertThat(article.getBody()).isEqualTo("new body");
     assertThat(article.getTitle()).isEqualTo("Original");
@@ -87,7 +89,8 @@ class ArticleServiceTest {
     service.create(author, draft("Taken"));
     Article other = service.create(author, draft("Other"));
 
-    Article updated = service.update(other, new ArticleChanges("Taken", null, null));
+    Article updated =
+        service.update(author, other.getSlug(), new ArticleChanges("Taken", null, null));
 
     assertThat(updated.getTitle()).isEqualTo("Taken");
     assertThat(updated.getSlug()).isEqualTo("taken");
@@ -113,9 +116,10 @@ class ArticleServiceTest {
   }
 
   @Test
-  void missingTagList_isAnErrorAfterValidation() {
+  void missingTagList_isAnErrorAfterValidation_andTheArticleIsStillStored() {
     assertThatThrownBy(() -> service.create(author, new ArticleDraft("T", "d", "b", null)))
-        .isInstanceOf(IllegalArgumentException.class);
+        .isInstanceOf(UnsupportedArticleInputException.class);
+    assertThat(articles.all()).extracting(Article::getTitle).containsExactly("T");
     assertThatThrownBy(() -> service.create(author, new ArticleDraft("", "d", "b", null)))
         .isInstanceOf(ValidationException.class);
   }
@@ -127,7 +131,8 @@ class ArticleServiceTest {
     Article article = service.create(author, draft("How To Train Your Dragon"));
     assertThat(article.getSlug()).isEqualTo("how-to-train-your-dragon");
 
-    service.update(article, new ArticleChanges("How To Train Your Dragon 2", null, null));
+    service.update(
+        author, article.getSlug(), new ArticleChanges("How To Train Your Dragon 2", null, null));
     assertThat(article.getSlug()).isEqualTo("how-to-train-your-dragon-2");
   }
 
@@ -163,7 +168,7 @@ class ArticleServiceTest {
   void tagsAreNeverRemovedOnUpdate() {
     Article article = service.create(author, draft("Tagged", "keep"));
 
-    service.update(article, new ArticleChanges("Renamed", "d2", "b2"));
+    service.update(author, article.getSlug(), new ArticleChanges("Renamed", "d2", "b2"));
 
     assertThat(article.getTags()).extracting(Tag::getName).containsExactly("keep");
     assertThat(tags.all()).hasSize(1);

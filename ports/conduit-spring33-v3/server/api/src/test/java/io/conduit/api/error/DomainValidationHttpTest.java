@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import io.conduit.api.ApiWebMvcTest;
+import io.conduit.api.controller.AuthenticationController;
 import io.conduit.core.model.Article;
 import io.conduit.core.model.User;
 import io.conduit.core.service.ArticleChanges;
@@ -40,7 +41,7 @@ import org.springframework.web.bind.annotation.RestController;
  * repositories) behind a probe controller, so a domain validation failure is observed as the HTTP
  * status and field map a client gets. The real endpoints are added by later changes.
  */
-@ApiWebMvcTest
+@ApiWebMvcTest(controllers = AuthenticationController.class)
 @Import({DomainValidationHttpTest.Probe.class, DomainValidationHttpTest.Services.class})
 @WithMockUser
 class DomainValidationHttpTest {
@@ -90,7 +91,7 @@ class DomainValidationHttpTest {
     @PutMapping("/probe/articles/{slug}")
     String update(@PathVariable String slug, @RequestBody ArticleChanges changes) {
       Article article = articleRows.findBySlug(slug).orElseThrow();
-      return articles.update(article, changes).getSlug();
+      return articles.update(article.getAuthor(), slug, changes).getSlug();
     }
   }
 

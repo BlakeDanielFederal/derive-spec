@@ -1,10 +1,13 @@
 package io.conduit.api.config;
 
 import io.conduit.core.repository.ArticleRepository;
+import io.conduit.core.repository.FollowRepository;
 import io.conduit.core.repository.TagRepository;
 import io.conduit.core.repository.UserRepository;
 import io.conduit.core.service.ArticleService;
 import io.conduit.core.service.PasswordEncoder;
+import io.conduit.core.service.ProfileService;
+import io.conduit.core.service.TagService;
 import io.conduit.core.service.UserService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -24,5 +27,15 @@ public class DomainServicesConfiguration {
   @Bean
   ArticleService articleService(ArticleRepository articles, TagRepository tags) {
     return new ArticleService(articles, tags);
+  }
+
+  @Bean
+  ProfileService profileService(UserRepository users, FollowRepository follows) {
+    return new ProfileService(users, follows);
+  }
+
+  @Bean
+  TagService tagService(TagRepository tags) {
+    return new TagService(tags);
   }
 }

@@ -10,7 +10,7 @@ import org.springframework.security.web.util.matcher.RequestMatcher;
  * The routes legacy leaves open: no token is needed, and a token sent anyway is not read (legacy
  * skips its token check there entirely). Every other route needs a valid token (RULE-004).
  *
- * <p>Changes that add an open route (profile show, tags) add its matcher here.
+ * <p>Open: login, sign-up, profile show (RULE-037) and the tag list at both its paths (RULE-040).
  */
 public final class PublicEndpoints {
 
@@ -18,6 +18,10 @@ public final class PublicEndpoints {
 
   public static RequestMatcher matcher() {
     return new OrRequestMatcher(
-        antMatcher(HttpMethod.POST, "/api/auth/login"), antMatcher(HttpMethod.POST, "/api/users"));
+        antMatcher(HttpMethod.POST, "/api/auth/login"),
+        antMatcher(HttpMethod.POST, "/api/users"),
+        antMatcher(HttpMethod.GET, "/api/profiles/*"),
+        antMatcher(HttpMethod.GET, "/api/tags"),
+        antMatcher(HttpMethod.GET, "/tags"));
   }
 }
