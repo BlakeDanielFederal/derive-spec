@@ -8,22 +8,35 @@ import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.util.matcher.NegatedRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import org.springframework.web.servlet.handler.HandlerMappingIntrospector;
 
 /**
  * The single security filter chain: stateless, no CSRF, form login or HTTP basic, CORS from
- * configuration, and deny-by-default. The authentication change adds the JWT resource server and
- * the routes legacy leaves open (registration, login, profile show, tags).
+ * configuration. A JWT resource server (HS256) authenticates bearer tokens. Deny by default: the
+ * public endpoints are open, requests no controller handles fall through to Spring MVC (404), and
+ * every other request must be authenticated, else the legacy 401 {@code {"errors":"Unauthorized"}}.
  */
 @Configuration(proxyBeanMethods = false)
 public class SecurityConfig {
 
   @Bean
   SecurityFilterChain securityFilterChain(
-      HttpSecurity http, LegacyAuthenticationEntryPoint entryPoint) throws Exception {
+      HttpSecurity http,
+      LegacyAuthenticationEntryPoint entryPoint,
+      LegacyBearerTokenResolver tokenResolver,
+      JwtDecoder jwtDecoder,
+      UserJwtAuthenticationConverter authenticationConverter,
+      HandlerMappingIntrospector introspector)
+      throws Exception {
+    RequestMatcher unrouted = new NegatedRequestMatcher(new RoutedRequestMatcher(introspector));
     return http.csrf(AbstractHttpConfigurer::disable)
         .formLogin(AbstractHttpConfigurer::disable)
         .httpBasic(AbstractHttpConfigurer::disable)
@@ -32,9 +45,33 @@ public class SecurityConfig {
         .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .cors(Customizer.withDefaults())
         .exceptionHandling(e -> e.authenticationEntryPoint(entryPoint))
+        .oauth2ResourceServer(
+            o ->
+                o.bearerTokenResolver(tokenResolver)
+                    .authenticationEntryPoint(entryPoint)
+                    .jwt(
+                        jwt ->
+                            jwt.decoder(jwtDecoder)
+                                .jwtAuthenticationConverter(authenticationConverter)))
         .authorizeHttpRequests(
-            auth -> auth.requestMatchers("/error").permitAll().anyRequest().authenticated())
+            auth ->
+                auth.requestMatchers("/error")
+                    .permitAll()
+                    .requestMatchers(PublicEndpoints.MATCHER)
+                    .permitAll()
+                    .requestMatchers(unrouted)
+                    .permitAll()
+                    .anyRequest()
+                    .authenticated())
         .build();
+  }
+
+  @Bean
+  LegacyBearerTokenResolver legacyBearerTokenResolver(HandlerMappingIntrospector introspector) {
+    return new LegacyBearerTokenResolver(
+        new OrRequestMatcher(
+            PublicEndpoints.MATCHER,
+            new NegatedRequestMatcher(new RoutedRequestMatcher(introspector))));
   }
 
   @Bean

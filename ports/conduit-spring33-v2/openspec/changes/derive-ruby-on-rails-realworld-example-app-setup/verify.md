@@ -53,3 +53,15 @@ storage part (the stored-row shapes are already the legacy ones).
 
 - Task 1.4: `.github/workflows/ci.yml` (Gradle build with a PostgreSQL 16 service) is written but no CI
   run is possible in this environment.
+
+## Parity re-run after derive-authentication-token-security and derive-user-accounts (2026-11-17)
+
+Port on :8080 with the default profile (`CONDUIT_SECRET` from the environment),
+`scripts/parity.sh openspec/changes/derive-ruby-on-rails-realworld-example-app-setup`:
+
+| Key | Verdict | Note |
+|---|---|---|
+| RULE-007, 008, 009, 043, 061 | same | Registration and login now exist; tasks 2.3, 3.3, 4.3, 14.3, 15.3 ticked. |
+| RULE-036 | failed (deferred) | `POST /api/profiles/:u/follow` answers 404 (`derive-profiles-following`). |
+| RULE-037, 038, 040 | failed (deferred) | `POST /api/articles` answers 404 (`derive-article-authoring`, `derive-article-favorites`). |
+| RULE-010, 011, 017, 018, 041 | no action | Unchanged: not HTTP-observable, proven by tests. |

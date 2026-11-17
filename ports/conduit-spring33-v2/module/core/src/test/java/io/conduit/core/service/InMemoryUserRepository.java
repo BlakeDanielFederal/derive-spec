@@ -11,10 +11,27 @@ import java.util.Optional;
 class InMemoryUserRepository implements UserRepository {
 
   final List<User> saved = new ArrayList<>();
+  private long lastId;
+
+  /** Plays the database's identity column: the entity has no id setter on purpose. */
+  private static void assignId(User user, long id) {
+    try {
+      java.lang.reflect.Field field = User.class.getDeclaredField("id");
+      field.setAccessible(true);
+      field.set(user, id);
+    } catch (ReflectiveOperationException e) {
+      throw new IllegalStateException(e);
+    }
+  }
 
   @Override
   public User save(User user) {
-    saved.add(user);
+    if (user.getId() == null) {
+      assignId(user, ++lastId);
+    }
+    if (!saved.contains(user)) {
+      saved.add(user);
+    }
     return user;
   }
 
@@ -41,5 +58,10 @@ class InMemoryUserRepository implements UserRepository {
   @Override
   public boolean existsByEmail(String email) {
     return findByEmail(email).isPresent();
+  }
+
+  @Override
+  public void delete(User user) {
+    saved.remove(user);
   }
 }

@@ -1,7 +1,12 @@
 package io.conduit.api.config;
 
+import io.conduit.core.repository.ArticleRepository;
+import io.conduit.core.repository.CommentRepository;
+import io.conduit.core.repository.TagRepository;
 import io.conduit.core.repository.UserRepository;
+import io.conduit.core.service.AccountDeletionService;
 import io.conduit.core.service.PasswordEncoder;
+import io.conduit.core.service.TagService;
 import io.conduit.core.service.UserService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -13,5 +18,16 @@ public class DomainConfig {
   @Bean
   UserService userService(UserRepository users, PasswordEncoder passwordEncoder) {
     return new UserService(users, passwordEncoder);
+  }
+
+  @Bean
+  AccountDeletionService accountDeletionService(
+      UserRepository users, ArticleRepository articles, CommentRepository comments) {
+    return new AccountDeletionService(users, articles, comments);
+  }
+
+  @Bean
+  TagService tagService(TagRepository tags) {
+    return new TagService(tags);
   }
 }

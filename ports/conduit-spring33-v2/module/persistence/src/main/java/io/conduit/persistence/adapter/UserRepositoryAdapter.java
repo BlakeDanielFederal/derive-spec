@@ -45,4 +45,10 @@ public class UserRepositoryAdapter implements UserRepository {
   public boolean existsByEmail(String email) {
     return jpa.existsByEmail(email);
   }
+
+  @Override
+  public void delete(User user) {
+    jpa.delete(user);
+    jpa.flush();
+  }
 }

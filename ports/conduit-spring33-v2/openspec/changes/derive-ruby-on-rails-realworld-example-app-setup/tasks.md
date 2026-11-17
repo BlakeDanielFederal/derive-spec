@@ -12,19 +12,19 @@
 
 - [x] 2.1 Write the tests from the RULE-007 rows in `tests/test-plan.md`: a blank username, a blank email, a blank password, a mismatched password confirmation, and a valid user saved with its password stored only hashed. Run them and verify they fail (red) with `./gradlew :module:core:test --tests '*UserValidation*'`.
 - [x] 2.2 Implement the `User` entity, the core `PasswordEncoder` interface with a BCrypt adapter, and the user domain service. The service rejects blank username, email or password, and applies the confirmation-match check only when a confirmation is supplied. Hashing happens in the service, not in the entity. Verify with the scenario tests for blank fields and mismatched confirmation passing.
-- [ ] 2.3 Re-run the RULE-007 tests and verify they pass. Record each test-plan row `green` with the exact command that passed. Run `python .derive-spec/parity/harness.py openspec/changes/derive-ruby-on-rails-realworld-example-app-setup` and verify it reports no RULE-007 mismatch.
+- [x] 2.3 Re-run the RULE-007 tests and verify they pass. Record each test-plan row `green` with the exact command that passed. Run `python .derive-spec/parity/harness.py openspec/changes/derive-ruby-on-rails-realworld-example-app-setup` and verify it reports no RULE-007 mismatch.
 
 ## 3. Unique username (RULE-008)
 
 - [x] 3.1 Write the persistence tests from the RULE-008 rows in `tests/test-plan.md`: inserting a second user with the same username must be rejected, and the match is exact. Run them with `./gradlew :module:persistence:test --tests '*UniqueUsername*'` and verify they fail (red).
 - [x] 3.2 Add the `users` table to the Flyway `V1` migration with a unique index on `users.username`, using the legacy table and column names. Map `User.username` with `@Column`. Verify with the duplicate-username insert raising a unique-index violation and Hibernate `validate` passing.
-- [ ] 3.3 Re-run the RULE-008 tests and verify they pass. Record each row `green` with the passing command. Run `python .derive-spec/parity/harness.py openspec/changes/derive-ruby-on-rails-realworld-example-app-setup` and verify it is clean for the `users` table.
+- [x] 3.3 Re-run the RULE-008 tests and verify they pass. Record each row `green` with the passing command. Run `python .derive-spec/parity/harness.py openspec/changes/derive-ruby-on-rails-realworld-example-app-setup` and verify it is clean for the `users` table.
 
 ## 4. Unique email (RULE-009)
 
 - [x] 4.1 Write the persistence tests from the RULE-009 rows in `tests/test-plan.md`: inserting a second user with the same email must be rejected. Run them with `./gradlew :module:persistence:test --tests '*UniqueEmail*'` and verify they fail (red).
 - [x] 4.2 Add the unique index on `users.email` to `V1` and map `User.email`. Add no case normalisation, as the design leaves that open. Verify with the duplicate-email insert raising a unique-index violation.
-- [ ] 4.3 Re-run the RULE-009 tests and verify they pass. Record each row `green` with the passing command. Run `python .derive-spec/parity/harness.py openspec/changes/derive-ruby-on-rails-realworld-example-app-setup` and verify it reports no mismatch.
+- [x] 4.3 Re-run the RULE-009 tests and verify they pass. Record each row `green` with the passing command. Run `python .derive-spec/parity/harness.py openspec/changes/derive-ruby-on-rails-realworld-example-app-setup` and verify it reports no mismatch.
 
 ## 5. Article belongs to a required author (RULE-010)
 
@@ -84,13 +84,13 @@
 
 - [x] 14.1 Write the tests from the RULE-043 rows in `tests/test-plan.md`: after a user is registered, the `password_digest` column holds a BCrypt hash that differs from the plain password, and no column holds the plain password. Run `./gradlew :module:persistence:test --tests '*PasswordDigest*'` and verify they fail (red).
 - [x] 14.2 Add a nullable string `password_digest` column to `users` in `V1` and map it on `User`, with no plain-password field persisted. Write the digest through the `PasswordEncoder` in the user service. Verify with the stored row holding only the digest, and the encoder matching the original password.
-- [ ] 14.3 Re-run the RULE-043 tests and verify they pass. Record each row `green` with the passing command. Run `python .derive-spec/parity/harness.py openspec/changes/derive-ruby-on-rails-realworld-example-app-setup` and verify it reports no mismatch.
+- [x] 14.3 Re-run the RULE-043 tests and verify they pass. Record each row `green` with the passing command. Run `python .derive-spec/parity/harness.py openspec/changes/derive-ruby-on-rails-realworld-example-app-setup` and verify it reports no mismatch.
 
 ## 15. Optional profile image and bio (RULE-061)
 
 - [x] 15.1 Write the persistence tests from the RULE-061 rows in `tests/test-plan.md`: a user saved without image or bio stores NULL in both, and a bio far longer than 255 characters is stored intact. Run `./gradlew :module:persistence:test --tests '*ProfileFields*'` and verify they fail (red).
 - [x] 15.2 Add nullable `image` (string) and `bio` (unbounded `text`) columns to `users` in `V1` and map them on `User`. Verify with the NULL-storage and long-bio tests passing, and Hibernate `validate` passing.
-- [ ] 15.3 Re-run the RULE-061 tests and verify they pass. Record each row `green` with the passing command. Run `python .derive-spec/parity/harness.py openspec/changes/derive-ruby-on-rails-realworld-example-app-setup` and verify it reports no mismatch.
+- [x] 15.3 Re-run the RULE-061 tests and verify they pass. Record each row `green` with the passing command. Run `python .derive-spec/parity/harness.py openspec/changes/derive-ruby-on-rails-realworld-example-app-setup` and verify it reports no mismatch.
 
 ## 16. Integration check
 

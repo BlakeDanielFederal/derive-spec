@@ -950,6 +950,265 @@
    "cases": [],
    "runId": "parity-local",
    "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-005",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "215fec1120af1c3eb5aeac1c54a631ba126c1644e9837d42917cc03b8661eaa7",
+   "actHash": "470a0c4279e43446e6f95299dff7a04c17df2d3a89fdf52e7d41d9f42f521c98",
+   "hit": null,
+   "lines": null,
+   "cases": [
+    {
+     "id": "wrong_password",
+     "result": "holds",
+     "reason": ""
+    },
+    {
+     "id": "unknown_email",
+     "result": "holds",
+     "reason": ""
+    }
+   ],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-006",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "3cab9f3705da902b92db2a84853c9bf7b8ffef4563b9ea856f332b683a7c451e",
+   "actHash": "d196c2da165d2d64776df9da730e291a68986720a649675dba54a66082dba2c4",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-042",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "ee43fbe88957038345949dece302bf57c830519a145416c5e2155620ff9c3707",
+   "actHash": "99b794d4af484ec9c97ac7e51d74e38c6d3e12c29c2c7f803cc7191d6d2f38f9",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-047",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "a1de2d23762188663a3d622fc6d1ef61d5845db7797445039b21f0deb84fba3e",
+   "actHash": "adaa6c36def0d9249f2e2aa7a43d6bd4c9c10d7db60474abf997421b32e67c75",
+   "hit": null,
+   "lines": null,
+   "cases": [
+    {
+     "id": "tampered_signature",
+     "result": "holds",
+     "reason": ""
+    }
+   ],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-048",
+   "kind": "legacy",
+   "result": "unchecked",
+   "reason": "no act ran: adapters/act.py is not filled in (no hand action for RULE-048), and RULE-048 has no drafted act",
+   "scenarioHash": "dbb622320993c244179eace58eb0094bb2368e73266298e0eeb5ebb124271f6d",
+   "actHash": "",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-049",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "39bb86f3367a894f86f2b258520a279e45f2c8fa91851c872f13965d42ecea38",
+   "actHash": "63ab2d1d614dad13cedd2220870f86533b9dbeab59a16aa730faa5fc507a23b5",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-053",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "394cdb359e3c8a6a7a6ec5fa5ff6b24f59603f4f77dbd495927e3b64d6f2a6b6",
+   "actHash": "1ff7578e4b660e5aa455e76930b27db0cdf0f112ae134ed5c0448d0033a8e797",
+   "hit": null,
+   "lines": null,
+   "cases": [
+    {
+     "id": "wrong_password",
+     "result": "holds",
+     "reason": ""
+    }
+   ],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-016",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "806a07bdbb9a9155a9437171fccedcbc17db8450c4bb35782e4c806307b64d0a",
+   "actHash": "320610b921bcb0c0a657349014fd647db352afc603ace5c44ff4b13d9180d817",
+   "hit": null,
+   "lines": null,
+   "cases": [
+    {
+     "id": "same_email_only",
+     "result": "holds",
+     "reason": ""
+    },
+    {
+     "id": "same_username_only",
+     "result": "holds",
+     "reason": ""
+    },
+    {
+     "id": "both_new",
+     "result": "holds",
+     "reason": ""
+    }
+   ],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-020",
+   "kind": "legacy",
+   "result": "unchecked",
+   "reason": "no act ran: adapters/act.py is not filled in (no hand action for RULE-020), and RULE-020 has no drafted act",
+   "scenarioHash": "72f4bb314e6b6a93e136f03e20fc8fd9e2655f596f306eb889896dcfaf144058",
+   "actHash": "",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-026",
+   "kind": "legacy",
+   "result": "contradicts",
+   "reason": "update.status equals 200: observed 422",
+   "scenarioHash": "aee9ae8fac1be28918280d66853b8938989a646b86810f83a2293f837fff537a",
+   "actHash": "95d8876b405f4920c117e487600bcd3e6d7bc5abdb9e8191cde0d560b0a85911",
+   "hit": null,
+   "lines": null,
+   "cases": [
+    {
+     "id": "blank_username",
+     "result": "holds",
+     "reason": ""
+    }
+   ],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-027",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "c856159137853a93b6308d8d35f01bcb12ad658328cef22298dff3b2c2742129",
+   "actHash": "485df8d52dbf89b8253b79e62b204523b9ce7ba4c490e048b9ca3640177e89a3",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-039",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "553f1dee22350da3f2d26df591cdc943a4ba62d338781b2a9186c206efc34cc0",
+   "actHash": "ac4db5d7c29b8a5d8bde94513ea22950930affae0487fef8e60377e5512b6ec4",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-050",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "e55204487d22810911e60410212a3ded7b5476d9a4f18d457987700a2e1fa858",
+   "actHash": "8e2300e323998c04bd378e7565fe6931d6cd6a8fc2d40ed099cdce4258911256",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-054",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "3fc114c1e77335cee43056b4fbe2dd277ea7972b343395555cb8e87fb6915a93",
+   "actHash": "f71bdd2f5a0909a93a4f55f2078c8ef9a00bb6994aa58bddfaece4eaa81a92ab",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-055",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "12dea45174e0884adbaf4f8bafb02fc04b699f149690450c15634b25e7da1fdc",
+   "actHash": "0a905a5c6025778ef1eb7f1031b1b24a2382aa957480d763a16b792678e4999d",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-026",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "aee9ae8fac1be28918280d66853b8938989a646b86810f83a2293f837fff537a",
+   "actHash": "2b06ea9705e2dc5eddfd3d3d862977558632fbe4d8ea2e2486dced1e3ee1cf51",
+   "hit": null,
+   "lines": null,
+   "cases": [
+    {
+     "id": "blank_username",
+     "result": "holds",
+     "reason": ""
+    }
+   ],
+   "runId": "parity-local",
+   "date": "2026-11-17"
   }
  ]
 }

@@ -163,7 +163,8 @@
      "json": {
       "user": {
        "username": "{{newUsername}}",
-       "bio": "r002 new bio"
+       "bio": "r002 new bio",
+       "password": "pw-r002"
       }
      },
      "headers": {
