@@ -1,0 +1,220 @@
+{
+ "records": [
+  {
+   "ruleId": "RULE-006",
+   "change": "derive-ruby-on-rails-realworld-example-app-setup",
+   "verdict": "failed",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "2b21fdf378a57a299cbf89b28b59ef8c43b4f2c41b0469a22c9843ac4a013546"
+  },
+  {
+   "ruleId": "RULE-009",
+   "change": "derive-ruby-on-rails-realworld-example-app-setup",
+   "verdict": "failed",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "aeeadc50251633569043f0bd812d46509a6c4727b767cfa9cfeee49f64c10e9e"
+  },
+  {
+   "ruleId": "RULE-010",
+   "change": "derive-ruby-on-rails-realworld-example-app-setup",
+   "verdict": "failed",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "4de848b6fde0538c9bb344f1b88219ac3cd40c20dcc37cc69bea3b50a330fcd2"
+  },
+  {
+   "ruleId": "RULE-012",
+   "change": "derive-ruby-on-rails-realworld-example-app-setup",
+   "verdict": "failed",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "fef208b9c4d5db9c28d0e4f48343a62fd87b5fb101446c4eee51316473782c8c"
+  },
+  {
+   "ruleId": "RULE-014",
+   "change": "derive-ruby-on-rails-realworld-example-app-setup",
+   "verdict": "failed",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "94e7fe4a1bb4e3033d5df465ab81291cd352080cb6df5970a692f68c65616c6c"
+  },
+  {
+   "ruleId": "RULE-015",
+   "change": "derive-ruby-on-rails-realworld-example-app-setup",
+   "verdict": "failed",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "7e020a6533605be1457826bbf24a410321118dd58341c566b7814daba083a434"
+  },
+  {
+   "ruleId": "RULE-023",
+   "change": "derive-ruby-on-rails-realworld-example-app-setup",
+   "verdict": "failed",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "a84a87f722bd0ccd2577c26a9c74258d1de8ba0c6d70c9906894bb5b04adfbe4"
+  },
+  {
+   "ruleId": "RULE-024",
+   "change": "derive-ruby-on-rails-realworld-example-app-setup",
+   "verdict": "failed",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "6d9fca81e3de437d909bcc0e22416f0fb0720f18db20983eaa04222b39fe0e18"
+  },
+  {
+   "ruleId": "RULE-025",
+   "change": "derive-ruby-on-rails-realworld-example-app-setup",
+   "verdict": "failed",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "ae1d2855ee79c14e2d7ab680625fbd898669d9eae0071e5d3b753d8195e54572"
+  },
+  {
+   "ruleId": "RULE-029",
+   "change": "derive-ruby-on-rails-realworld-example-app-setup",
+   "verdict": "failed",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "eabb8ebed90b73ab14177071abcdccdd63effb19b9de28a6791021bcf0c719ba"
+  },
+  {
+   "ruleId": "RULE-002",
+   "change": "derive-ruby-on-rails-realworld-example-app-setup",
+   "verdict": "failed",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "778ae0420351ba194b8c95f2a0b31ee84a9c0ad1ea296a3f8257fb2b9e8b37ea"
+  },
+  {
+   "ruleId": "RULE-017",
+   "change": "derive-ruby-on-rails-realworld-example-app-setup",
+   "verdict": "failed",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "17ba070dace61a8e4275bb00445ba731dc76f747ddeaf18100b90b11e45cd144"
+  },
+  {
+   "ruleId": "RULE-006",
+   "change": "derive-ruby-on-rails-realworld-example-app-setup",
+   "verdict": "failed",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "2b21fdf378a57a299cbf89b28b59ef8c43b4f2c41b0469a22c9843ac4a013546"
+  },
+  {
+   "ruleId": "RULE-009",
+   "change": "derive-ruby-on-rails-realworld-example-app-setup",
+   "verdict": "failed",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "aeeadc50251633569043f0bd812d46509a6c4727b767cfa9cfeee49f64c10e9e"
+  },
+  {
+   "ruleId": "RULE-010",
+   "change": "derive-ruby-on-rails-realworld-example-app-setup",
+   "verdict": "failed",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "4de848b6fde0538c9bb344f1b88219ac3cd40c20dcc37cc69bea3b50a330fcd2"
+  },
+  {
+   "ruleId": "RULE-012",
+   "change": "derive-ruby-on-rails-realworld-example-app-setup",
+   "verdict": "failed",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "fef208b9c4d5db9c28d0e4f48343a62fd87b5fb101446c4eee51316473782c8c"
+  },
+  {
+   "ruleId": "RULE-014",
+   "change": "derive-ruby-on-rails-realworld-example-app-setup",
+   "verdict": "failed",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "94e7fe4a1bb4e3033d5df465ab81291cd352080cb6df5970a692f68c65616c6c"
+  },
+  {
+   "ruleId": "RULE-015",
+   "change": "derive-ruby-on-rails-realworld-example-app-setup",
+   "verdict": "failed",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "7e020a6533605be1457826bbf24a410321118dd58341c566b7814daba083a434"
+  },
+  {
+   "ruleId": "RULE-023",
+   "change": "derive-ruby-on-rails-realworld-example-app-setup",
+   "verdict": "failed",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "a84a87f722bd0ccd2577c26a9c74258d1de8ba0c6d70c9906894bb5b04adfbe4"
+  },
+  {
+   "ruleId": "RULE-024",
+   "change": "derive-ruby-on-rails-realworld-example-app-setup",
+   "verdict": "failed",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "6d9fca81e3de437d909bcc0e22416f0fb0720f18db20983eaa04222b39fe0e18"
+  },
+  {
+   "ruleId": "RULE-025",
+   "change": "derive-ruby-on-rails-realworld-example-app-setup",
+   "verdict": "failed",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "ae1d2855ee79c14e2d7ab680625fbd898669d9eae0071e5d3b753d8195e54572"
+  },
+  {
+   "ruleId": "RULE-029",
+   "change": "derive-ruby-on-rails-realworld-example-app-setup",
+   "verdict": "failed",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "eabb8ebed90b73ab14177071abcdccdd63effb19b9de28a6791021bcf0c719ba"
+  },
+  {
+   "ruleId": "RULE-002",
+   "change": "derive-ruby-on-rails-realworld-example-app-setup",
+   "verdict": "failed",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "778ae0420351ba194b8c95f2a0b31ee84a9c0ad1ea296a3f8257fb2b9e8b37ea"
+  },
+  {
+   "ruleId": "RULE-017",
+   "change": "derive-ruby-on-rails-realworld-example-app-setup",
+   "verdict": "failed",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "17ba070dace61a8e4275bb00445ba731dc76f747ddeaf18100b90b11e45cd144"
+  }
+ ]
+}

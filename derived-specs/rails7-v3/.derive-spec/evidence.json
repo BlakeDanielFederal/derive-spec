@@ -734,6 +734,211 @@
    "cases": [],
    "runId": "parity-local",
    "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-006",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "2b21fdf378a57a299cbf89b28b59ef8c43b4f2c41b0469a22c9843ac4a013546",
+   "actHash": "66dbdd81e773b6febce069f834d0a05ffd2dc8f29f249873a79eaeb16bbeaf8e",
+   "hit": null,
+   "lines": null,
+   "cases": [
+    {
+     "id": "dup_both",
+     "result": "holds",
+     "reason": ""
+    },
+    {
+     "id": "dup_username",
+     "result": "holds",
+     "reason": ""
+    },
+    {
+     "id": "dup_email",
+     "result": "holds",
+     "reason": ""
+    },
+    {
+     "id": "blank_password",
+     "result": "holds",
+     "reason": ""
+    },
+    {
+     "id": "fresh",
+     "result": "holds",
+     "reason": ""
+    }
+   ],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-009",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "aeeadc50251633569043f0bd812d46509a6c4727b767cfa9cfeee49f64c10e9e",
+   "actHash": "5f74a69f92af4fbd35b1964daea6095be3c88b2d171c14dd62c316ac9a8b57a6",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-010",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "4de848b6fde0538c9bb344f1b88219ac3cd40c20dcc37cc69bea3b50a330fcd2",
+   "actHash": "c9b7999dae700c37f04fdda7f4f4631695b4c33b7037a0575cff00cf11ff926f",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-012",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "fef208b9c4d5db9c28d0e4f48343a62fd87b5fb101446c4eee51316473782c8c",
+   "actHash": "35d753020372d2f8ff67f1973bbf5fe5d3b93efd8c2c05db4d52e84f82353cec",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-014",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "94e7fe4a1bb4e3033d5df465ab81291cd352080cb6df5970a692f68c65616c6c",
+   "actHash": "4f89b811c550eb74805a00fa8e5e4eee85b1ec8ba996bde6996622146e9f2b27",
+   "hit": null,
+   "lines": null,
+   "cases": [
+    {
+     "id": "duplicate_email",
+     "result": "holds",
+     "reason": ""
+    }
+   ],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-015",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "7e020a6533605be1457826bbf24a410321118dd58341c566b7814daba083a434",
+   "actHash": "1e11744f42eb33123aaa62f85da1b3ec4e412590f324ba7f40b5b4d42f004a6e",
+   "hit": null,
+   "lines": null,
+   "cases": [
+    {
+     "id": "missing_taglist",
+     "result": "holds",
+     "reason": ""
+    }
+   ],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-023",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "a84a87f722bd0ccd2577c26a9c74258d1de8ba0c6d70c9906894bb5b04adfbe4",
+   "actHash": "763e7f3ba18a0ed38d12ea0f7063a6d013c3751294adef38a7416486d5465ca0",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-024",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "6d9fca81e3de437d909bcc0e22416f0fb0720f18db20983eaa04222b39fe0e18",
+   "actHash": "bae5379bb0bbfa229219cc77256e259f9df885022a64d59a839cc4f2323ca028",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-025",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "ae1d2855ee79c14e2d7ab680625fbd898669d9eae0071e5d3b753d8195e54572",
+   "actHash": "419f206031d2091a6509252f43c68e56f19e3e91f0b7d9e64d5a0b0a48042f3d",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-029",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "eabb8ebed90b73ab14177071abcdccdd63effb19b9de28a6791021bcf0c719ba",
+   "actHash": "f82000c18b0ec6225f3c5e89ce6d5450882430d8a9a39d1d359f0403f77f5067",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-002",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "778ae0420351ba194b8c95f2a0b31ee84a9c0ad1ea296a3f8257fb2b9e8b37ea",
+   "actHash": "07edd2e38ae9ba235c554b338f81306630a7788af5ff8d57635c8c71494b5c56",
+   "hit": null,
+   "lines": null,
+   "cases": [
+    {
+     "id": "punct_case",
+     "result": "holds",
+     "reason": ""
+    },
+    {
+     "id": "plain",
+     "result": "holds",
+     "reason": ""
+    }
+   ],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-017",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "17ba070dace61a8e4275bb00445ba731dc76f747ddeaf18100b90b11e45cd144",
+   "actHash": "3cba5cb5521b04cacaf7dfd0047d9e82ac7ff8a7367033470f946d74457c7e87",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
   }
  ]
 }

@@ -1,0 +1,13 @@
+# Automated tests: the conduit_v3_test database (Testcontainers replaces it when a Docker
+# daemon exists), a test-only signing secret and the demo seed users.
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/conduit_v3_test
+    username: conduit
+    password: conduit
+
+conduit:
+  jwt:
+    secret: test-only-signing-secret-0123456789abcdef-0123456789
+  seed:
+    password: secret

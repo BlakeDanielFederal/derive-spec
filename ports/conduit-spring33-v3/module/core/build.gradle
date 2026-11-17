@@ -1,0 +1,15 @@
+// Domain core: entities, value objects, domain services, repository interfaces and
+// domain exceptions. Jakarta Persistence and Jakarta Transactions annotations plus the
+// Spring Data auditing annotations only: no Spring Web, Security or application context.
+dependencies {
+    api libs.jakarta.persistence.api
+    api libs.jakarta.transaction.api
+    api libs.spring.data.commons
+}
+
+// In-memory fakes of the repository interfaces, shared with the api module's tests.
+apply plugin: 'java-test-fixtures'
+
+dependencies {
+    testFixturesImplementation platform(libs.spring.boot.bom)
+}
