@@ -1,0 +1,404 @@
+{
+ "rails": {
+  "comments": [
+   2,
+   0,
+   false
+  ],
+  "pagination": [
+   4,
+   2,
+   false
+  ],
+  "articles": [
+   6,
+   4,
+   false
+  ],
+  "feed": [
+   4,
+   0,
+   false
+  ],
+  "errors_profiles": [
+   7,
+   3,
+   false
+  ],
+  "errors_articles": [
+   15,
+   7,
+   false
+  ],
+  "profiles": [
+   10,
+   0,
+   false
+  ],
+  "tags": [
+   8,
+   2,
+   false
+  ],
+  "errors_auth": [
+   22,
+   9,
+   false
+  ],
+  "errors_authorization": [
+   4,
+   0,
+   false
+  ],
+  "favorites": [
+   3,
+   1,
+   false
+  ],
+  "errors_comments": [
+   7,
+   3,
+   false
+  ],
+  "auth": [
+   3,
+   1,
+   false
+  ]
+ },
+ "v1": {
+  "comments": [
+   2,
+   0,
+   false
+  ],
+  "pagination": [
+   4,
+   2,
+   false
+  ],
+  "articles": [
+   6,
+   4,
+   false
+  ],
+  "feed": [
+   4,
+   0,
+   false
+  ],
+  "errors_profiles": [
+   7,
+   3,
+   false
+  ],
+  "errors_articles": [
+   15,
+   7,
+   false
+  ],
+  "profiles": [
+   10,
+   0,
+   false
+  ],
+  "tags": [
+   8,
+   2,
+   false
+  ],
+  "errors_auth": [
+   22,
+   9,
+   false
+  ],
+  "errors_authorization": [
+   4,
+   0,
+   false
+  ],
+  "favorites": [
+   3,
+   1,
+   false
+  ],
+  "errors_comments": [
+   7,
+   3,
+   false
+  ],
+  "auth": [
+   3,
+   1,
+   false
+  ]
+ },
+ "v2": {
+  "comments": [
+   2,
+   0,
+   false
+  ],
+  "pagination": [
+   4,
+   2,
+   false
+  ],
+  "articles": [
+   6,
+   4,
+   false
+  ],
+  "feed": [
+   4,
+   0,
+   false
+  ],
+  "errors_profiles": [
+   7,
+   3,
+   false
+  ],
+  "errors_articles": [
+   15,
+   7,
+   false
+  ],
+  "profiles": [
+   10,
+   0,
+   false
+  ],
+  "tags": [
+   8,
+   2,
+   false
+  ],
+  "errors_auth": [
+   22,
+   9,
+   false
+  ],
+  "errors_authorization": [
+   4,
+   0,
+   false
+  ],
+  "favorites": [
+   3,
+   1,
+   false
+  ],
+  "errors_comments": [
+   7,
+   3,
+   false
+  ],
+  "auth": [
+   3,
+   1,
+   false
+  ]
+ },
+ "v3": {
+  "comments": [
+   2,
+   0,
+   false
+  ],
+  "pagination": [
+   4,
+   2,
+   false
+  ],
+  "articles": [
+   6,
+   4,
+   false
+  ],
+  "feed": [
+   4,
+   0,
+   false
+  ],
+  "errors_profiles": [
+   7,
+   3,
+   false
+  ],
+  "errors_articles": [
+   15,
+   7,
+   false
+  ],
+  "profiles": [
+   10,
+   0,
+   false
+  ],
+  "tags": [
+   8,
+   2,
+   false
+  ],
+  "errors_auth": [
+   22,
+   9,
+   false
+  ],
+  "errors_authorization": [
+   4,
+   0,
+   false
+  ],
+  "favorites": [
+   3,
+   1,
+   false
+  ],
+  "errors_comments": [
+   7,
+   3,
+   false
+  ],
+  "auth": [
+   3,
+   1,
+   false
+  ]
+ },
+ "ref": {
+  "comments": [
+   1,
+   1,
+   false
+  ],
+  "pagination": [
+   5,
+   7,
+   false
+  ],
+  "articles": [
+   20,
+   32,
+   false
+  ],
+  "feed": [
+   2,
+   2,
+   false
+  ],
+  "errors_profiles": [
+   7,
+   4,
+   false
+  ],
+  "errors_articles": [
+   14,
+   8,
+   false
+  ],
+  "profiles": [
+   8,
+   2,
+   false
+  ],
+  "tags": [
+   4,
+   6,
+   false
+  ],
+  "errors_auth": [
+   15,
+   13,
+   false
+  ],
+  "errors_authorization": [
+   2,
+   2,
+   false
+  ],
+  "favorites": [
+   6,
+   11,
+   false
+  ],
+  "errors_comments": [
+   7,
+   4,
+   false
+  ],
+  "auth": [
+   2,
+   2,
+   false
+  ]
+ },
+ "ref_follow": {
+  "comments": [
+   3,
+   1,
+   false
+  ],
+  "pagination": [
+   8,
+   8,
+   false
+  ],
+  "articles": [
+   78,
+   6,
+   false
+  ],
+  "feed": [
+   25,
+   27,
+   false
+  ],
+  "errors_profiles": [
+   12,
+   5,
+   false
+  ],
+  "errors_articles": [
+   30,
+   17,
+   false
+  ],
+  "profiles": [
+   34,
+   0,
+   true
+  ],
+  "tags": [
+   6,
+   6,
+   false
+  ],
+  "errors_auth": [
+   28,
+   20,
+   false
+  ],
+  "errors_authorization": [
+   5,
+   1,
+   false
+  ],
+  "favorites": [
+   13,
+   21,
+   false
+  ],
+  "errors_comments": [
+   13,
+   6,
+   false
+  ],
+  "auth": [
+   9,
+   1,
+   false
+  ]
+ }
+}

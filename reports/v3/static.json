@@ -1,0 +1,120 @@
+{
+ "v1": {
+  "main_files": 64,
+  "main_lines": 3807,
+  "test_files": 71,
+  "test_lines": 4851,
+  "test_methods": 230,
+  "rails": {
+   "RAILS_* env vars": 11,
+   "Ruby/Rails emulation classes": 52,
+   "'.json' suffix routes": 20,
+   "Ruby exception text": 6,
+   "hand-built SQL strings": 3
+  },
+  "spring": {
+   "@RestControllerAdvice/@ControllerAdvice": 1,
+   "oauth2 resource server / Nimbus": 0,
+   "@AuthenticationPrincipal": 0,
+   "record DTOs": 0,
+   "@Valid / Bean Validation": 7,
+   "Spring Data Specification": 0,
+   "Pageable/PageRequest": 0,
+   "@ConfigurationProperties": 2,
+   "@EntityGraph / fetch join": 0
+  },
+  "modules": [
+   "."
+  ]
+ },
+ "v2": {
+  "main_files": 96,
+  "main_lines": 3417,
+  "test_files": 58,
+  "test_lines": 4908,
+  "test_methods": 224,
+  "rails": {
+   "RAILS_* env vars": 0,
+   "Ruby/Rails emulation classes": 0,
+   "'.json' suffix routes": 0,
+   "Ruby exception text": 0,
+   "hand-built SQL strings": 0
+  },
+  "spring": {
+   "@RestControllerAdvice/@ControllerAdvice": 1,
+   "oauth2 resource server / Nimbus": 9,
+   "@AuthenticationPrincipal": 13,
+   "record DTOs": 21,
+   "@Valid / Bean Validation": 14,
+   "Spring Data Specification": 8,
+   "Pageable/PageRequest": 18,
+   "@ConfigurationProperties": 2,
+   "@EntityGraph / fetch join": 4
+  },
+  "modules": [
+   "module/core",
+   "module/persistence",
+   "server/api"
+  ]
+ },
+ "v3": {
+  "main_files": 91,
+  "main_lines": 3658,
+  "test_files": 53,
+  "test_lines": 5127,
+  "test_methods": 246,
+  "rails": {
+   "RAILS_* env vars": 0,
+   "Ruby/Rails emulation classes": 0,
+   "'.json' suffix routes": 0,
+   "Ruby exception text": 0,
+   "hand-built SQL strings": 0
+  },
+  "spring": {
+   "@RestControllerAdvice/@ControllerAdvice": 1,
+   "oauth2 resource server / Nimbus": 6,
+   "@AuthenticationPrincipal": 13,
+   "record DTOs": 17,
+   "@Valid / Bean Validation": 14,
+   "Spring Data Specification": 7,
+   "Pageable/PageRequest": 9,
+   "@ConfigurationProperties": 1,
+   "@EntityGraph / fetch join": 6
+  },
+  "modules": [
+   "module/core",
+   "module/persistence",
+   "server/api"
+  ]
+ },
+ "ref": {
+  "main_files": 72,
+  "main_lines": 2890,
+  "test_files": 16,
+  "test_lines": 1668,
+  "test_methods": 97,
+  "rails": {
+   "RAILS_* env vars": 0,
+   "Ruby/Rails emulation classes": 0,
+   "'.json' suffix routes": 0,
+   "Ruby exception text": 0,
+   "hand-built SQL strings": 0
+  },
+  "spring": {
+   "@RestControllerAdvice/@ControllerAdvice": 1,
+   "oauth2 resource server / Nimbus": 5,
+   "@AuthenticationPrincipal": 0,
+   "record DTOs": 17,
+   "@Valid / Bean Validation": 0,
+   "Spring Data Specification": 4,
+   "Pageable/PageRequest": 6,
+   "@ConfigurationProperties": 0,
+   "@EntityGraph / fetch join": 0
+  },
+  "modules": [
+   "module/core",
+   "module/persistence",
+   "server/api"
+  ]
+ }
+}
