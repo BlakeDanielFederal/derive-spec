@@ -1,0 +1,65 @@
+[
+ {
+  "ruleId": "RULE-011",
+  "name": "Articles have no required title, slug or body at the DB level",
+  "requirement": "Articles have no required title, slug or body at the DB level",
+  "citation": "db/schema.rb:14-24",
+  "capability": "content/articles",
+  "artifact": "specs/content/articles/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-027",
+  "name": "Only the owner can delete an article",
+  "requirement": "Only the owner can delete an article",
+  "citation": "app/controllers/articles_controller.rb:49-55",
+  "capability": "content/articles",
+  "artifact": "specs/content/articles/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-030",
+  "name": "Resource ownership check",
+  "requirement": "Resource ownership check",
+  "citation": "app/controllers/application_controller.rb:20-22",
+  "capability": "content/articles",
+  "artifact": "specs/content/articles/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-032",
+  "name": "Only the owner can update an article",
+  "requirement": "Only the owner can update an article",
+  "citation": "app/controllers/articles_controller.rb:37-47",
+  "capability": "content/articles",
+  "artifact": "specs/content/articles/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-033",
+  "name": "Article listing, newest first, with filters",
+  "requirement": "Article listing, newest first, with filters",
+  "citation": "app/controllers/articles_controller.rb:4-13",
+  "capability": "content/articles",
+  "artifact": "specs/content/articles/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-034",
+  "name": "Article lookup by slug",
+  "requirement": "Article lookup by slug",
+  "citation": "app/controllers/articles_controller.rb:71-73",
+  "capability": "content/articles",
+  "artifact": "specs/content/articles/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-040",
+  "name": "Unscoped duplicate resource routes",
+  "requirement": "Unscoped duplicate resource routes",
+  "citation": "config/routes.rb:2-4",
+  "capability": "content/articles",
+  "artifact": "specs/content/articles/spec.md",
+  "disposition": ""
+ }
+]

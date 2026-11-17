@@ -1,0 +1,20 @@
+[
+ {
+  "ruleId": "RULE-042",
+  "name": "Tag list is public",
+  "requirement": "Tag list is public",
+  "citation": "app/controllers/tags_controller.rb:2-6",
+  "capability": "content/tags",
+  "artifact": "specs/content/tags/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-046",
+  "name": "Article-tag association has a malformed index",
+  "requirement": "Article-tag association has a malformed index",
+  "citation": "db/schema.rb:26-30",
+  "capability": "content/tags",
+  "artifact": "specs/content/tags/spec.md",
+  "disposition": ""
+ }
+]

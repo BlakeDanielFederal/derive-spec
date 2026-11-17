@@ -1,0 +1,128 @@
+{
+ "groups": [
+  {
+   "name": "Initial setup and scaffolding",
+   "slug": "ruby-on-rails-realworld-example-app-setup",
+   "rationale": "These cover the core tables and their persistence constraints (users, articles, comments, tags, join tables, followers), identity and uniqueness guards (user, title, tag), password digest storage, the shared model base, seeded data, and the author-ownership link and slug/tag creation needed when articles are created. Feature behaviors such as favoriting, following, feeds, serialization, routes and authorization policies are left out.",
+   "capability": "platform/foundation",
+   "ruleIds": [
+    "RULE-006",
+    "RULE-009",
+    "RULE-010",
+    "RULE-012",
+    "RULE-013",
+    "RULE-014",
+    "RULE-015",
+    "RULE-023",
+    "RULE-024",
+    "RULE-025",
+    "RULE-026",
+    "RULE-029",
+    "RULE-044",
+    "RULE-002",
+    "RULE-017"
+   ],
+   "bootstrap": true
+  },
+  {
+   "name": "Authentication and session tokens",
+   "slug": "authentication-and-session-tokens",
+   "rationale": "Token issuance, login, bearer-token enforcement, and the route/auth surface together define how callers authenticate.",
+   "capability": "identity/authentication",
+   "ruleIds": [
+    "RULE-001",
+    "RULE-004",
+    "RULE-005",
+    "RULE-041"
+   ],
+   "bootstrap": false
+  },
+  {
+   "name": "User accounts and profiles",
+   "slug": "user-accounts-and-profiles",
+   "rationale": "Sign-up, current user view, profile update, public serialization and content cascade deletion govern the user account lifecycle.",
+   "capability": "identity/user-accounts",
+   "ruleIds": [
+    "RULE-016",
+    "RULE-020",
+    "RULE-038",
+    "RULE-039",
+    "RULE-043"
+   ],
+   "bootstrap": false
+  },
+  {
+   "name": "Follow relationships and profiles",
+   "slug": "follow-relationships-and-profiles",
+   "rationale": "Following/unfollowing users and the profile endpoints that expose them form the social graph capability.",
+   "capability": "social/following",
+   "ruleIds": [
+    "RULE-021",
+    "RULE-022",
+    "RULE-037",
+    "RULE-031"
+   ],
+   "bootstrap": false
+  },
+  {
+   "name": "Article publishing and access control",
+   "slug": "article-publishing-and-access-control",
+   "rationale": "Article listing, lookup, update, delete, ownership checks and schema constraints define the article management lifecycle.",
+   "capability": "content/articles",
+   "ruleIds": [
+    "RULE-011",
+    "RULE-027",
+    "RULE-030",
+    "RULE-032",
+    "RULE-033",
+    "RULE-034",
+    "RULE-040"
+   ],
+   "bootstrap": false
+  },
+  {
+   "name": "Article favorites",
+   "slug": "article-favorites",
+   "rationale": "Favoriting, unfavoriting and the derived count/flag form a single engagement feature.",
+   "capability": "content/favorites",
+   "ruleIds": [
+    "RULE-003",
+    "RULE-018",
+    "RULE-019"
+   ],
+   "bootstrap": false
+  },
+  {
+   "name": "Article comments",
+   "slug": "article-comments",
+   "rationale": "Comment creation, listing, authorship, deletion and serialization are one commenting capability.",
+   "capability": "content/comments",
+   "ruleIds": [
+    "RULE-007",
+    "RULE-008",
+    "RULE-028",
+    "RULE-035",
+    "RULE-036",
+    "RULE-045"
+   ],
+   "bootstrap": false
+  },
+  {
+   "name": "Tags",
+   "slug": "tags",
+   "rationale": "The public tag list and the article-tag association index relate to tag taxonomy.",
+   "capability": "content/tags",
+   "ruleIds": [
+    "RULE-042",
+    "RULE-046"
+   ],
+   "bootstrap": false
+  }
+ ],
+ "verification": {
+  "ok": true,
+  "violations": [],
+  "attempts": 0,
+  "fallbackApplied": false
+ }
+}

@@ -1,0 +1,83 @@
+{
+ "change": "derive-article-comments",
+ "system": "ruby-on-rails-realworld-example-app",
+ "scenarios": [
+  {
+   "key": "RULE-007",
+   "given": "A request to comment on an article",
+   "act": "The comment is saved",
+   "expected": "Success returns the comment JSON with 201 and a location. Failure returns errors with 422.",
+   "edgeCases": [
+    "Only body is permitted from the request params"
+   ],
+   "citation": "app/controllers/comments_controller.rb:11-15",
+   "anchor": "CommentsController.create",
+   "alsoCited": [],
+   "hash": "4c639e71a746c128f5c2e609696b906a0fa6db71902e0ddc48adec9fd91f2f70"
+  },
+  {
+   "key": "RULE-008",
+   "given": "A comment request with an article_slug",
+   "act": "No article has that slug",
+   "expected": "find_by_slug! raises a not-found error, which normally maps to 404 depending on the app's handling",
+   "edgeCases": [],
+   "citation": "app/controllers/comments_controller.rb:24-26",
+   "anchor": "CommentsController.set_article!",
+   "alsoCited": [],
+   "hash": "612efb3163978c1712502fae070298ce7455eee4bf289048dccd195104356dbe"
+  },
+  {
+   "key": "RULE-028",
+   "given": "A logged-in user requests deletion of a comment id",
+   "act": "The comment is in the user's own comments",
+   "expected": "The comment is destroyed (hard delete, no status or soft-delete flag)",
+   "edgeCases": [
+    "The comment's article is not checked against the slug in the URL. A user's comment on any article can be deleted through any article's URL.",
+    "No explicit response body is rendered"
+   ],
+   "citation": "app/controllers/comments_controller.rb:19-19",
+   "anchor": "CommentsController.destroy",
+   "alsoCited": [],
+   "hash": "cb52e9ac5978094b5fd45dd0c13b1794aa1846c8f4452e22046e83eda7e2388d"
+  },
+  {
+   "key": "RULE-035",
+   "given": "A request to list comments for an article",
+   "act": "Index is called",
+   "expected": "All comments are returned under the key comments, without the article filter",
+   "edgeCases": [
+    "The model's as_json override takes the current_user as a second argument, but this render does not pass it, so author and following are not added per comment"
+   ],
+   "citation": "app/controllers/comments_controller.rb:4-6",
+   "anchor": "CommentsController.index",
+   "alsoCited": [],
+   "hash": "ed35a3fde207f2d717b4ae4dbe79657ab299988764f6fb16f8db8f91339f43c1"
+  },
+  {
+   "key": "RULE-036",
+   "given": "A request to create a comment",
+   "act": "The comment is built",
+   "expected": "user_id is set to the current user's id and the comment is attached to the article found by slug",
+   "edgeCases": [
+    "user_id from the client is ignored because only body is permitted"
+   ],
+   "citation": "app/controllers/comments_controller.rb:9-9",
+   "anchor": "CommentsController.create",
+   "alsoCited": [],
+   "hash": "a0de7ed651afe3b987e93cd5d344fd91f3b8ef63977cef1117104b1d599e0ad6"
+  },
+  {
+   "key": "RULE-045",
+   "given": "A comment is serialized with a current user",
+   "act": "as_json is called",
+   "expected": "id and user_id are excluded. author is the comment's user. following is true if the author's following list includes the current user.",
+   "edgeCases": [
+    "With a nil current_user, following is true only if the following list contains nil, so it is effectively false"
+   ],
+   "citation": "app/models/comment.rb:7-12",
+   "anchor": "Comment.as_json",
+   "alsoCited": [],
+   "hash": "bfdc3ddcc7a35c985045f0d52ab809c7fe5a4b2193efcbac08d3ce1c87c42588"
+  }
+ ]
+}

@@ -1,0 +1,739 @@
+{
+ "records": [
+  {
+   "key": "RULE-001",
+   "kind": "legacy",
+   "result": "unchecked",
+   "reason": "no act ran: adapters/act.py is not filled in (perform the scenario's action and return what to compare), and RULE-001 has no drafted act",
+   "scenarioHash": "d92c507acb4dd3665710b60d2a0a50005bf4e31afa0f5feb58437fa569aee41b",
+   "actHash": "",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-002",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "778ae0420351ba194b8c95f2a0b31ee84a9c0ad1ea296a3f8257fb2b9e8b37ea",
+   "actHash": "07edd2e38ae9ba235c554b338f81306630a7788af5ff8d57635c8c71494b5c56",
+   "hit": null,
+   "lines": null,
+   "cases": [
+    {
+     "id": "punct_case",
+     "result": "holds",
+     "reason": ""
+    },
+    {
+     "id": "plain",
+     "result": "holds",
+     "reason": ""
+    }
+   ],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-003",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "14119070e6a3ced3762c50647cae0d8b590ebe349bee43e13d291059851c0bd3",
+   "actHash": "1aa1eccc7fb43ce06fb541303f26031718c6383a3cda3531a856d562b7266a29",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-004",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "f49c5c5ba7cab7bed206c49d1a7a41856f114954cdc437aa9ca182566ba1ae39",
+   "actHash": "52124dd180c3a6be647e5343e2134e0d9fc45ecfcb89e32c683d74383139ce6f",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-005",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "aaddae82e09f34bed08ab928bbdfa0e66106d76e9ca8579577fcb3d149a6f42b",
+   "actHash": "a78b85f6cfe8d579fb9ea67343e6b88186e6ef28d0162c6bdae8cf1451395e6d",
+   "hit": null,
+   "lines": null,
+   "cases": [
+    {
+     "id": "ok",
+     "result": "holds",
+     "reason": ""
+    },
+    {
+     "id": "wrong_password",
+     "result": "holds",
+     "reason": ""
+    },
+    {
+     "id": "unknown_email",
+     "result": "holds",
+     "reason": ""
+    },
+    {
+     "id": "case_email",
+     "result": "holds",
+     "reason": ""
+    }
+   ],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-006",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "2b21fdf378a57a299cbf89b28b59ef8c43b4f2c41b0469a22c9843ac4a013546",
+   "actHash": "66dbdd81e773b6febce069f834d0a05ffd2dc8f29f249873a79eaeb16bbeaf8e",
+   "hit": null,
+   "lines": null,
+   "cases": [
+    {
+     "id": "dup_both",
+     "result": "holds",
+     "reason": ""
+    },
+    {
+     "id": "dup_username",
+     "result": "holds",
+     "reason": ""
+    },
+    {
+     "id": "dup_email",
+     "result": "holds",
+     "reason": ""
+    },
+    {
+     "id": "blank_password",
+     "result": "holds",
+     "reason": ""
+    },
+    {
+     "id": "fresh",
+     "result": "holds",
+     "reason": ""
+    }
+   ],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-007",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "4c639e71a746c128f5c2e609696b906a0fa6db71902e0ddc48adec9fd91f2f70",
+   "actHash": "36816c7203f5de1989c87d594c0a2558e51428b7895dbcc4564ccbc50a8fc777",
+   "hit": null,
+   "lines": null,
+   "cases": [
+    {
+     "id": "blank_body",
+     "result": "holds",
+     "reason": ""
+    }
+   ],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-008",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "612efb3163978c1712502fae070298ce7455eee4bf289048dccd195104356dbe",
+   "actHash": "02e55cabc0b662dfae016e68e54706b6d0409a236dfae928697682346c8038d0",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-009",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "aeeadc50251633569043f0bd812d46509a6c4727b767cfa9cfeee49f64c10e9e",
+   "actHash": "5f74a69f92af4fbd35b1964daea6095be3c88b2d171c14dd62c316ac9a8b57a6",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-010",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "4de848b6fde0538c9bb344f1b88219ac3cd40c20dcc37cc69bea3b50a330fcd2",
+   "actHash": "c9b7999dae700c37f04fdda7f4f4631695b4c33b7037a0575cff00cf11ff926f",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-011",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "3128609031f501f53a3d4e4ab28b71baf785a6826c80f9778cc7147f3be7bbf9",
+   "actHash": "5dc1c6893044d4b24e1a232a85c27580660af10aeda9c1b6e1f5f881071329e3",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-012",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "fef208b9c4d5db9c28d0e4f48343a62fd87b5fb101446c4eee51316473782c8c",
+   "actHash": "35d753020372d2f8ff67f1973bbf5fe5d3b93efd8c2c05db4d52e84f82353cec",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-013",
+   "kind": "legacy",
+   "result": "unchecked",
+   "reason": "no act ran: adapters/act.py is not filled in (perform the scenario's action and return what to compare), and RULE-013 has no drafted act",
+   "scenarioHash": "98fa6083bad99659176d67d79bab07404b9924b04eff0e79912f5b09b4cb619e",
+   "actHash": "",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-014",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "94e7fe4a1bb4e3033d5df465ab81291cd352080cb6df5970a692f68c65616c6c",
+   "actHash": "4f89b811c550eb74805a00fa8e5e4eee85b1ec8ba996bde6996622146e9f2b27",
+   "hit": null,
+   "lines": null,
+   "cases": [
+    {
+     "id": "duplicate_email",
+     "result": "holds",
+     "reason": ""
+    }
+   ],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-015",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "7e020a6533605be1457826bbf24a410321118dd58341c566b7814daba083a434",
+   "actHash": "1e11744f42eb33123aaa62f85da1b3ec4e412590f324ba7f40b5b4d42f004a6e",
+   "hit": null,
+   "lines": null,
+   "cases": [
+    {
+     "id": "missing_taglist",
+     "result": "holds",
+     "reason": ""
+    }
+   ],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-016",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "3cdaafdfc485d5efcbd1bec6f10abcf5fae43af083f5240af06115f13902f284",
+   "actHash": "5c84e9559bcefaf98fdd3e9eba55574bf3d50f130b71d4073d3dc25926217536",
+   "hit": null,
+   "lines": null,
+   "cases": [
+    {
+     "id": "no_password",
+     "result": "holds",
+     "reason": ""
+    }
+   ],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-017",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "17ba070dace61a8e4275bb00445ba731dc76f747ddeaf18100b90b11e45cd144",
+   "actHash": "3cba5cb5521b04cacaf7dfd0047d9e82ac7ff8a7367033470f946d74457c7e87",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-018",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "cf492dc14dcd9d5d8ea16e09860f71f49b68ce9a03966ee29b6100ec997f0ebe",
+   "actHash": "bbb8311be1ccf1cfc1914c81d237f28a27e58ea402e930d20056971270206831",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-019",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "5430f2877317407dbcbc541466ef81c65ab98f5f209efc031ebda284b42345e6",
+   "actHash": "0f39ddac09add5bd2cbc9dfab9e3579487d6be690f8c23c698b8a62ffe68f9a6",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-020",
+   "kind": "legacy",
+   "result": "unchecked",
+   "reason": "no act ran: adapters/act.py is not filled in (perform the scenario's action and return what to compare), and RULE-020 has no drafted act",
+   "scenarioHash": "a6fadd21d1b1cc6cb811510608d10987667117ab44d570b0422a7ef15c90e8bd",
+   "actHash": "",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-021",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "c8c745c041e99ffa94364cf967f3df137c5eec542f72fc7c8e49078e3e3b6a50",
+   "actHash": "a2aa8c210f916470d294e370359a45bb79ecab566057febf9a1de09f92dde30c",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-022",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "a29d8373f68dc25e1fc933093c36baa0429cb7d6b85edef5dac4d154eeac198e",
+   "actHash": "c5a0d3845bbefb5d6fb24682035f9658c1feba4a53c7d3d6ff1376c3a30676c2",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-023",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "a84a87f722bd0ccd2577c26a9c74258d1de8ba0c6d70c9906894bb5b04adfbe4",
+   "actHash": "763e7f3ba18a0ed38d12ea0f7063a6d013c3751294adef38a7416486d5465ca0",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-024",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "6d9fca81e3de437d909bcc0e22416f0fb0720f18db20983eaa04222b39fe0e18",
+   "actHash": "bae5379bb0bbfa229219cc77256e259f9df885022a64d59a839cc4f2323ca028",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-025",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "ae1d2855ee79c14e2d7ab680625fbd898669d9eae0071e5d3b753d8195e54572",
+   "actHash": "419f206031d2091a6509252f43c68e56f19e3e91f0b7d9e64d5a0b0a48042f3d",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-026",
+   "kind": "legacy",
+   "result": "unchecked",
+   "reason": "no act ran: adapters/act.py is not filled in (perform the scenario's action and return what to compare), and RULE-026 has no drafted act",
+   "scenarioHash": "5a5ec58bc7c0ce3b655e2fbbcce9f2d70814bb84aeac4d24c850271795c8e7f9",
+   "actHash": "",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-027",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "88cd32c92dfa6af5c85441238e522ab2a3cff1d36bcc2f789c9ad6a34753eba8",
+   "actHash": "c8fef16bafca57cb49f258ef82a05b4bc947b938e9ba4536e07e3b3d5b7a9374",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-028",
+   "kind": "legacy",
+   "result": "broken",
+   "reason": "step 'list': capture 'cid' found no value at body.comments[0].id (status 200)",
+   "scenarioHash": "cb52e9ac5978094b5fd45dd0c13b1794aa1846c8f4452e22046e83eda7e2388d",
+   "actHash": "8300389eac797b4ab74390d6680feb49971d6d2990cd4be619e21fffe60fd651",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-029",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "eabb8ebed90b73ab14177071abcdccdd63effb19b9de28a6791021bcf0c719ba",
+   "actHash": "f82000c18b0ec6225f3c5e89ce6d5450882430d8a9a39d1d359f0403f77f5067",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-030",
+   "kind": "legacy",
+   "result": "contradicts",
+   "reason": "upd_owner.status equals 200: observed 500",
+   "scenarioHash": "e7819923bd1637507768eb7b3b5862e19fc626560ab8df4c6d79a0b1962eccdb",
+   "actHash": "706ddce778e610459c9448aeb821544aed5f12182ca8e3e28ce4d413a2b6c01d",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-031",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "2b0b5538c263e67b55d9351cc17f479ef75d251254b515a23aa804dacd92a510",
+   "actHash": "be611b48d055ee266ae639eef3fd7e7c05474ef35f02bd8f3a9141abf137526a",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-032",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "2ee63f693758767e6f0c7ad5e020fdfb2422e54c43aeca8cc0ad49120445e31b",
+   "actHash": "4b830497c07eb604aa9c193f481bbcf2a21a558719bcf4a222bc95e32d5fdb8b",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-033",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "4db60ac362eb65f7ad48f7482f68f42fc592276659954d887ccf216404177459",
+   "actHash": "3cb67e91c85d5fa6a0ce47fded1e7a9ad3d06b314fdd44fc981b7679294566a8",
+   "hit": null,
+   "lines": null,
+   "cases": [
+    {
+     "id": "both_paging",
+     "result": "holds",
+     "reason": ""
+    },
+    {
+     "id": "offset_only",
+     "result": "holds",
+     "reason": ""
+    },
+    {
+     "id": "limit_only",
+     "result": "holds",
+     "reason": ""
+    }
+   ],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-034",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "af1d6e7ee9627057693b09f572e4ae52816732611644f6463a2a664f05a1f06b",
+   "actHash": "04028fac1b6918719c2ad6502da2588881e3760bfaa6ab2fd2554d7b829c7cae",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-035",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "ed35a3fde207f2d717b4ae4dbe79657ab299988764f6fb16f8db8f91339f43c1",
+   "actHash": "788340cf141e0d4538d1a014d38b1783f94c578a26cf5cde97f766f97a985801",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-036",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "a0de7ed651afe3b987e93cd5d344fd91f3b8ef63977cef1117104b1d599e0ad6",
+   "actHash": "b1fbfc1308e4566fa022d701e07bbdc2d41cc74126f83c39291d954330fe9a8f",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-037",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "3483e1d2cd4ea6357d6abff7f3453019d13a18f47c71bd470494dd073f7dd0bd",
+   "actHash": "20cc6098674847575c2b372e0714b8f8fbd76be91f8eaa24cae596aaf3c4234f",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-038",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "5c721aed29b6380fe7ee83cd718407606c6ea30d81879f81ad5123850c48910f",
+   "actHash": "56e4c5ba99bec2d311f8538d9a95b1ea480d33b4eadfa3406d38560d1093cd19",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-039",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "0e3a7e43fb44ef548fd218cfefc3380ca53a3e379e0adbeae0ccb5ba39236b93",
+   "actHash": "107a8eb1fdcf7e80a23276d5e1c7020282594397bbe6186c0f20db6b68abbe50",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-040",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "f54195c7cf7cdd6daae84b43195eced6b8d02b2fdd2076348447d81bc694c3f5",
+   "actHash": "59e8097ac37e9f8a8bb9d79d770478dafeee5548f4c832f7709b2a9d7663247f",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-041",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "c2eaad08b914734fdc94c45faec3fa0363e0e98153d67fafef4f64f06fa39062",
+   "actHash": "2a075dcdf7d080103f43575e33c45861707ce6bae05107b49b9a63161ef0c993",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-042",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "3be84cbfd72556323bcf8e2e95e618b16d1f04536e808dc6b8b6686ed0c7fc86",
+   "actHash": "bf5e521ec0718f9e735fcab889a4624cfcd060ea7651685c82a23e9258367458",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-043",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "af803c0154133df639ec2bbca6a8adb5d4547f34ea34f0d2946b20858cce3cf0",
+   "actHash": "39a477f669b50d0f6a5eb97615303d400180892a584258b8c1eab56a6773be07",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-044",
+   "kind": "legacy",
+   "result": "unchecked",
+   "reason": "no act ran: adapters/act.py is not filled in (perform the scenario's action and return what to compare), and RULE-044 has no drafted act",
+   "scenarioHash": "9723cc4843b77a060ee487e99b00c4b4363f8363524c72e938652b73fb19ad0e",
+   "actHash": "",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-045",
+   "kind": "legacy",
+   "result": "contradicts",
+   "reason": "comment.body.author.username equals 'r003author': observed 'r003viewer'",
+   "scenarioHash": "bfdc3ddcc7a35c985045f0d52ab809c7fe5a4b2193efcbac08d3ce1c87c42588",
+   "actHash": "e8b3814755dc1f63de642c1c445fd8e2710973d29d16478fe1d912a5c740f9e1",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-046",
+   "kind": "legacy",
+   "result": "holds",
+   "reason": "",
+   "scenarioHash": "f927f0aafcb7245bb7f1180012c2afaca039fc6a0825975202fbf68cdf650295",
+   "actHash": "1d9ae5ced96b1e3e7c92720f003980f62a80c64af8b5c698a391f80d51c86477",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-028",
+   "kind": "legacy",
+   "result": "unchecked",
+   "reason": "",
+   "scenarioHash": "cb52e9ac5978094b5fd45dd0c13b1794aa1846c8f4452e22046e83eda7e2388d",
+   "actHash": "8300389eac797b4ab74390d6680feb49971d6d2990cd4be619e21fffe60fd651",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-030",
+   "kind": "legacy",
+   "result": "unchecked",
+   "reason": "",
+   "scenarioHash": "e7819923bd1637507768eb7b3b5862e19fc626560ab8df4c6d79a0b1962eccdb",
+   "actHash": "706ddce778e610459c9448aeb821544aed5f12182ca8e3e28ce4d413a2b6c01d",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  },
+  {
+   "key": "RULE-045",
+   "kind": "legacy",
+   "result": "unchecked",
+   "reason": "",
+   "scenarioHash": "bfdc3ddcc7a35c985045f0d52ab809c7fe5a4b2193efcbac08d3ce1c87c42588",
+   "actHash": "e8b3814755dc1f63de642c1c445fd8e2710973d29d16478fe1d912a5c740f9e1",
+   "hit": null,
+   "lines": null,
+   "cases": [],
+   "runId": "parity-local",
+   "date": "2026-11-17"
+  }
+ ]
+}

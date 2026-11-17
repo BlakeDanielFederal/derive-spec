@@ -1,0 +1,45 @@
+{
+ "change": "derive-article-favorites",
+ "system": "ruby-on-rails-realworld-example-app",
+ "scenarios": [
+  {
+   "key": "RULE-003",
+   "given": "An article being rendered",
+   "act": "as_json runs",
+   "expected": "favoritesCount = users.count, favorited = users.include?(current_user), tagList = tag names, id and user_id are omitted",
+   "edgeCases": [
+    "With no current user, favorited is false"
+   ],
+   "citation": "app/models/article.rb:32-39",
+   "anchor": "Article#as_json",
+   "alsoCited": [],
+   "hash": "14119070e6a3ced3762c50647cae0d8b590ebe349bee43e13d291059851c0bd3"
+  },
+  {
+   "key": "RULE-018",
+   "given": "A current user and an article",
+   "act": "favorite is called",
+   "expected": "The user is added to the article's favoriting users unless already included",
+   "edgeCases": [
+    "Any authenticated user can favorite, including the author"
+   ],
+   "citation": "app/models/article.rb:24-26",
+   "anchor": "Article#favorite",
+   "alsoCited": [],
+   "hash": "cf492dc14dcd9d5d8ea16e09860f71f49b68ce9a03966ee29b6100ec997f0ebe"
+  },
+  {
+   "key": "RULE-019",
+   "given": "An article",
+   "act": "unfavorite is called",
+   "expected": "The user is removed from the article's users",
+   "edgeCases": [
+    "Unfavoriting an article never favorited is harmless"
+   ],
+   "citation": "app/models/article.rb:28-30",
+   "anchor": "Article#unfavorite",
+   "alsoCited": [],
+   "hash": "5430f2877317407dbcbc541466ef81c65ab98f5f209efc031ebda284b42345e6"
+  }
+ ]
+}

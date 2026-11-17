@@ -1,0 +1,56 @@
+[
+ {
+  "ruleId": "RULE-007",
+  "name": "Comment creation reject path",
+  "requirement": "Comment creation reject path",
+  "citation": "app/controllers/comments_controller.rb:11-15",
+  "capability": "content/comments",
+  "artifact": "specs/content/comments/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-008",
+  "name": "Article must exist for comment actions",
+  "requirement": "Article must exist for comment actions",
+  "citation": "app/controllers/comments_controller.rb:24-26",
+  "capability": "content/comments",
+  "artifact": "specs/content/comments/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-028",
+  "name": "Only the author can delete a comment",
+  "requirement": "Only the author can delete a comment",
+  "citation": "app/controllers/comments_controller.rb:19-19",
+  "capability": "content/comments",
+  "artifact": "specs/content/comments/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-035",
+  "name": "Comment listing is unscoped",
+  "requirement": "Comment listing is unscoped",
+  "citation": "app/controllers/comments_controller.rb:4-6",
+  "capability": "content/comments",
+  "artifact": "specs/content/comments/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-036",
+  "name": "Comment authorship stamped from the current user",
+  "requirement": "Comment authorship stamped from the current user",
+  "citation": "app/controllers/comments_controller.rb:9-9",
+  "capability": "content/comments",
+  "artifact": "specs/content/comments/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-045",
+  "name": "Comment JSON hides ids and adds author and following flag",
+  "requirement": "Comment JSON hides ids and adds author and following flag",
+  "citation": "app/models/comment.rb:7-12",
+  "capability": "content/comments",
+  "artifact": "specs/content/comments/spec.md",
+  "disposition": ""
+ }
+]

@@ -1,0 +1,313 @@
+{
+ "runId": "run-20261117-133415",
+ "interface": "http",
+ "acts": {
+  "RULE-016": {
+   "key": "RULE-016",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r004",
+       "email": "r004@example.com",
+       "password": "secret123"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r004@example.com",
+      "password": "secret123"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "upd",
+     "method": "PUT",
+     "path": "/api/user",
+     "json": {
+      "user": {
+       "username": "r004new",
+       "bio": "r004 bio",
+       "password": "{{password}}"
+      }
+     },
+     "headers": {
+      "Authorization": "Token {{token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "upd.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "upd.body.user.username",
+     "op": "equals",
+     "value": "r004new"
+    },
+    {
+     "at": "upd.body.user.bio",
+     "op": "equals",
+     "value": "r004 bio"
+    }
+   ],
+   "params": {
+    "password": "secret123"
+   },
+   "cases": [
+    {
+     "id": "no_password",
+     "why": "An update without a password fails the presence validation and returns 422 with an unwrapped errors body.",
+     "params": {
+      "password": ""
+     },
+     "expect": [
+      {
+       "at": "upd.status",
+       "op": "equals",
+       "value": 422
+      },
+      {
+       "at": "upd.body.password",
+       "op": "exists",
+       "value": null
+      }
+     ]
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/users_controller.rb",
+    "line": 19,
+    "before": "@current_user.update",
+    "after": "!@current_user.update"
+   }
+  },
+  "RULE-020": {
+   "key": "RULE-020",
+   "hand": "No HTTP endpoint deletes a user, so the dependent: :destroy cascade cannot be triggered through requests."
+  },
+  "RULE-038": {
+   "key": "RULE-038",
+   "steps": [
+    {
+     "id": "register",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r002_user",
+       "email": "r002_user@example.com",
+       "password": "pw-r002",
+       "bio": "r002 bio"
+      }
+     },
+     "compare": true
+    },
+    {
+     "id": "register_dup",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r002_user",
+       "email": "r002_user@example.com",
+       "password": "pw-r002"
+      }
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "register.status",
+     "op": "equals",
+     "value": 201
+    },
+    {
+     "at": "register.body.user.username",
+     "op": "equals",
+     "value": "r002_user"
+    },
+    {
+     "at": "register.body.user.token",
+     "op": "absent",
+     "value": null
+    },
+    {
+     "at": "register_dup.status",
+     "op": "equals",
+     "value": 422
+    },
+    {
+     "at": "register_dup.body.errors",
+     "op": "exists",
+     "value": null
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/users_controller.rb",
+    "line": 12,
+    "before": "status: :created",
+    "after": "status: :ok"
+   }
+  },
+  "RULE-039": {
+   "key": "RULE-039",
+   "steps": [
+    {
+     "id": "register",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r003_user",
+       "email": "r003_user@example.com",
+       "password": "pw-r003",
+       "bio": "r003 bio",
+       "image": "http://example.com/r003.png"
+      }
+     },
+     "compare": true
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r003_user@example.com",
+      "password": "pw-r003"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "register.body.user.email",
+     "op": "equals",
+     "value": "r003_user@example.com"
+    },
+    {
+     "at": "register.body.user.username",
+     "op": "equals",
+     "value": "r003_user"
+    },
+    {
+     "at": "register.body.user.bio",
+     "op": "equals",
+     "value": "r003 bio"
+    },
+    {
+     "at": "register.body.user.image",
+     "op": "equals",
+     "value": "http://example.com/r003.png"
+    },
+    {
+     "at": "register.body.user.password_digest",
+     "op": "absent",
+     "value": null
+    },
+    {
+     "at": "register.body.user.id",
+     "op": "absent",
+     "value": null
+    },
+    {
+     "at": "login.body.password_digest",
+     "op": "absent",
+     "value": null
+    }
+   ],
+   "mutation": {
+    "file": "app/models/user.rb",
+    "line": 38,
+    "before": "only: [:email,",
+    "after": "except: [:email,"
+   }
+  },
+  "RULE-043": {
+   "key": "RULE-043",
+   "steps": [
+    {
+     "id": "register",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r001",
+       "email": "r001@example.com",
+       "password": "pw-r001",
+       "bio": "bio r001",
+       "image": "http://img/r001.png"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r001@example.com",
+      "password": "pw-r001"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "current",
+     "method": "GET",
+     "path": "/api/user",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "current.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "current.body.user.email",
+     "op": "equals",
+     "value": "r001@example.com"
+    },
+    {
+     "at": "current.body.user.username",
+     "op": "equals",
+     "value": "r001"
+    },
+    {
+     "at": "current.body.user.bio",
+     "op": "equals",
+     "value": "bio r001"
+    },
+    {
+     "at": "current.body.user.image",
+     "op": "equals",
+     "value": "http://img/r001.png"
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/users_controller.rb",
+    "line": 5,
+    "before": "root: true",
+    "after": "root: false"
+   }
+  }
+ }
+}

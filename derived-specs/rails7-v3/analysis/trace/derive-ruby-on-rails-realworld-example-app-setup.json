@@ -1,0 +1,137 @@
+[
+ {
+  "ruleId": "RULE-006",
+  "name": "User required fields and uniqueness",
+  "requirement": "User required fields and uniqueness",
+  "citation": "app/models/user.rb:6-8",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-009",
+  "name": "Article requires title, description, body",
+  "requirement": "Article requires title, description, body",
+  "citation": "app/models/article.rb:4-4",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-010",
+  "name": "Article title unique on create",
+  "requirement": "Article title unique on create",
+  "citation": "app/models/article.rb:5-5",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-012",
+  "name": "Tag names are unique",
+  "requirement": "Tag names are unique",
+  "citation": "db/schema.rb:59-59",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-013",
+  "name": "Articles, comments and the users who own them are required and enforced",
+  "requirement": "Articles, comments and the users who own them are required and enforced",
+  "citation": "db/schema.rb:74-76",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-014",
+  "name": "User and follower schema constraints",
+  "requirement": "User and follower schema constraints",
+  "citation": "db/migrate/20221220075745_create_users.rb:3-16",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-015",
+  "name": "Article belongs to an author",
+  "requirement": "Article belongs to an author",
+  "citation": "app/controllers/articles_controller.rb:25-35",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-023",
+  "name": "Favorites are a join table with no uniqueness",
+  "requirement": "Favorites are a join table with no uniqueness",
+  "citation": "db/schema.rb:32-36",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-024",
+  "name": "Follow relationship record",
+  "requirement": "Follow relationship record",
+  "citation": "db/schema.rb:48-53",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-025",
+  "name": "Comment record lifecycle and timestamps",
+  "requirement": "Comment record lifecycle and timestamps",
+  "citation": "db/migrate/20230106035813_create_comments.rb:3-8",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-026",
+  "name": "Seed demo users",
+  "requirement": "Seed demo users",
+  "citation": "db/seeds.rb:1-5",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-029",
+  "name": "Passwords stored only as a digest",
+  "requirement": "Passwords stored only as a digest",
+  "citation": "db/schema.rb:65-65",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-044",
+  "name": "Application models share one abstract base",
+  "requirement": "Application models share one abstract base",
+  "citation": "app/models/application_record.rb:1-3",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-002",
+  "name": "Slug derived from title",
+  "requirement": "Slug derived from title",
+  "citation": "app/models/article.rb:43-45",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-017",
+  "name": "Tags are find-or-create and attached",
+  "requirement": "Tags are find-or-create and attached",
+  "citation": "app/models/article.rb:16-22",
+  "capability": "platform/foundation",
+  "artifact": "specs/platform/foundation/spec.md",
+  "disposition": ""
+ }
+]

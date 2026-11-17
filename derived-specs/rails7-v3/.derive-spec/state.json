@@ -1,0 +1,380 @@
+{
+ "runId": "run-20261117-133415",
+ "created": "2026-11-17T13:34:15+00:00",
+ "system": "ruby-on-rails-realworld-example-app",
+ "source": "/home/user/refs/alexeymezenin/ruby-on-rails-realworld-example-app",
+ "outputDir": "/home/user/derive-spec/derived-specs/rails7-v3",
+ "configSha256": "{\"runner\":{\"type\":\"claude\",\"model\":\"claude-sonnet-5-5\",\"command\":[],\"env\":{},\"extra_args\":[],\"max_parallel\":4,\"retries\":2,\"timeout_s\":600},\"extract\":{\"batch_size\":8,\"referee_batch_size\":6,\"max_rounds\":2,\"module_pattern\":\"\"},\"acts\":{\"batch_size\":6},\"sites\":{\"patterns\":[]},\"budgets\":{\"max_calls\":600,\"max_cost_usd\":null,\"shard_cap\":200},\"target\":{\"stack\":\"Java 21, Spring Boot 3.3\",\"architecture\":\"/home/user/derive-spec/docs/target-architecture-spring.md\"},\"openspec\":{\"context\":\"Specifications derived from a legacy codebase by derive-spec: every requirement traces to a cited file:line range in the legacy source and was verified by a second reader. Treat requirements as behavior contracts; suspected defects and open questions live in design.md, never in SHALL text.\"}}",
+ "runner": "claude",
+ "model": "claude-sonnet-5-5",
+ "target": {
+  "stack": "Java 21, Spring Boot 3.3",
+  "architectureMd": "# Target architecture: Conduit on Java 21 / Spring Boot 3.3\n\nThis file is the `target.architecture` input for the derive-spec run that ports the\nRails 7.0 RealWorld (Conduit) app to Spring Boot 3.3. It says how the new service is\nbuilt. The derived specs say what it must do.\n\nThe structure follows the established Spring Boot 3 RealWorld design used by\n`1chz/realworld-java21-springboot3`: a domain core, persistence adapters and a thin\nweb layer. It is adapted to one rule of this port: the external contract is the\nlegacy Rails API.\n\n## 1. Contract versus mechanism\n\n- **What must match legacy (the contract):** routes and HTTP methods, status codes,\n  JSON field names, nesting and value types, which requests need a token, and the\n  rows stored in the database (table and column names as in legacy\n  `db/schema.rb`).\n- **What is ours to choose (the mechanism):** everything else. That includes error\n  message wording, JSON key order, the internal structure of 500 responses, token\n  format details beyond the claims the contract needs, logging, configuration and\n  code layout.\n- **Do not reproduce Rails mechanisms:**\n  - strong params or the params wrapper;\n  - Ruby exception text or Ruby number parsing;\n  - `.json` format suffixes;\n  - `RAILS_*` environment variables;\n  - ActiveRecord-generated SQL shapes;\n  - Puma, mailer or ActiveStorage settings.\n\n  Where legacy behavior is only a side effect of one of these, match the\n  observable status code and fields with the idiomatic Spring construct.\n\n## 2. Modules (Gradle multi-project)\n\n| Module | Contains | Depends on |\n|---|---|---|\n| `module:core` | Domain model (entities, value objects), domain services, repository *interfaces*, domain exceptions | Jakarta Persistence API only; no Spring Web or Security |\n| `module:persistence` | Spring Data JPA repositories, repository adapters implementing the core interfaces, `Specification`s, Flyway migrations | core, spring-boot-starter-data-jpa, Flyway, PostgreSQL driver |\n| `server:api` | Spring Boot application, controllers, request/response DTOs, security, exception mapping, configuration | core, persistence (runtime), web, validation, security, oauth2-resource-server |\n\nDependencies point inward: api → core ← persistence. Controllers never touch JPA\nrepositories directly.\n\n## 3. Web layer (`server:api`)\n\n- **Controllers.** One `@RestController` per resource: users and auth, profiles,\n  articles, favorites, comments, tags. Handlers are thin: read the authenticated\n  principal, call a domain service, map the result to a response DTO.\n- **Request DTOs.** Java `record`s mirroring the legacy JSON envelope (for example\n  `record WriteArticleRequest(Params article)`), bound with `@RequestBody` and\n  checked with `@Valid` / Jakarta Bean Validation. Field-presence rules of the\n  contract live here or in the domain, never in hand-written JSON tree walking.\n- **Response DTOs.** Java `record`s serialized by Jackson (`SingleArticleResponse`,\n  `MultipleArticlesResponse`, `ProfileResponse`, ...). Use `@JsonProperty` only where\n  the legacy field name differs from the Java name (`created_at`, `tagList`,\n  `favoritesCount`, `articlesCount`).\n- **Errors.** A single `@RestControllerAdvice` maps domain exceptions to the legacy\n  status code and the legacy JSON field shape:\n  - validation failures give 422 with a field → messages map;\n  - authentication failures give 401 `{\"errors\":\"Unauthorized\"}`;\n  - not-found gives the legacy status for that route.\n\n  Unexpected exceptions give 500 with a generic body. Message text need not match\n  legacy.\n\n## 4. Security\n\n- **Configuration.** One `SecurityFilterChain`: stateless sessions, CSRF, form\n  login and HTTP basic disabled, CORS from configuration.\n  `authorizeHttpRequests` lists the routes that legacy leaves open (for example\n  registration, login, profile show, tags). Everything else is `authenticated()`.\n- **JWT.** Use `spring-boot-starter-oauth2-resource-server`:\n  - `NimbusJwtDecoder.withSecretKey(...)` with HS256, and `NimbusJwtEncoder` to\n    issue tokens;\n  - claims `user_id` and `exp` (48 h) as in legacy;\n  - the secret comes from `@ConfigurationProperties` and must be at least 256\n    bits; startup fails if it is shorter or blank.\n\n  Tokens do not need to interoperate with Rails-issued tokens.\n- **Header parsing.** A custom `BearerTokenResolver` accepts the legacy header forms\n  (`Token <jwt>` and `Bearer <jwt>`).\n- **Errors and principal.** A custom `AuthenticationEntryPoint` writes the legacy\n  401 body. The authenticated user is injected with `@AuthenticationPrincipal` (or a\n  small argument resolver over it), never read from request attributes.\n- **Passwords.** `BCryptPasswordEncoder` behind a core `PasswordEncoder` interface.\n\n## 5. Domain and persistence\n\n- **Entities.** JPA entities in `module:core`: `User`, `Article`, `Comment`, `Tag`,\n  and the follow and favorite relationships. They are mapped onto the legacy table\n  and column names exactly (`users`, `articles`, `comments`, `tags`, `followers`,\n  `articles_tags`, `articles_users`; snake_case columns) with `@Table` and\n  `@Column`, so stored rows compare 1:1 with legacy.\n- **Schema.** Flyway owns it (`V1__...sql` mirroring `db/schema.rb`, including its\n  unique indexes and foreign keys). Hibernate `ddl-auto` is `validate`.\n- **Queries.** Spring Data repositories with derived queries. Use\n  `JpaSpecificationExecutor` with `Specification`s for the article list filters (tag,\n  author, favorited) and `Pageable` for offset and limit. No string-built SQL.\n- **No N+1 queries.** List endpoints load authors, tags and favorite counts in a\n  bounded number of queries: `@EntityGraph`, a fetch join, or one batched aggregate\n  query per page.\n- **Services.** Domain services hold the business rules (ownership, follow and\n  favorite idempotency, slug generation, tag find-or-create) and are\n  `@Transactional` at the service boundary.\n- **Timestamps.** `@CreatedDate` / `@LastModifiedDate` with JPA auditing, in UTC.\n\n## 6. Configuration and operations\n\n- **Properties.** Use Spring Boot's own: `server.port`, `spring.datasource.*`,\n  `spring.datasource.hikari.*`, `logging.*`. App settings go in one\n  `@ConfigurationProperties(\"conduit\")` record (signing secret, token lifetime,\n  CORS origins), validated at startup.\n- **Profiles.** `default` (production-like), `dev` and `test`. Demo seed data loads\n  only in `dev` and `test`, through an `ApplicationRunner`.\n- **Request IDs and logging.** Request ids and access logging use a servlet filter\n  with SLF4J MDC, or Micrometer tracing if present. No custom log formats copied\n  from Rails.\n- **Out of scope.** Rails environment files, Puma, mailer, ActiveStorage, Action\n  Cable and jobs have no counterpart here.\n\n## 7. Testing\n\n- **Unit tests.** Core services, with in-memory fakes of the repository interfaces.\n- **Persistence tests.** `@DataJpaTest` against PostgreSQL. Testcontainers when a\n  Docker daemon exists; otherwise the local `conduit_test` database.\n- **Web tests.** `@WebMvcTest` slices with `MockMvc` for the controllers and\n  security, plus a few `@SpringBootTest(webEnvironment = RANDOM_PORT)` end-to-end\n  tests.\n- **Parity.** The ds2 parity harness is the contract check against legacy: status\n  codes, fields and types, and stored rows.\n\n## 8. Packages\n\n```\nio.conduit.core        model/ (entities, value objects)  service/  repository/ (interfaces)  error/\nio.conduit.persistence jpa/ (Spring Data repos)  adapter/  spec/ (Specifications)\nio.conduit.api         controller/  request/  response/  security/  error/  config/\n```\n"
+ },
+ "modulePattern": "",
+ "sourceSnapshot": {
+  "files": 44,
+  "loc": 949,
+  "manifestSha": "6b43ec6011d05ca150220774a5e17855e2a1eed382785c4fa7e7b9939ec5f8ab",
+  "legacyManifestSha": "f61e3dca58a4165110c16211df5b6fe0f390a77e173a0a2482a3911f1537d8ef",
+  "commit": "aa966ca9f018bab33b3bab9f15f185879a8048bd",
+  "dirty": false
+ },
+ "extract": {
+  "status": "done",
+  "mode": "modules",
+  "counts": {
+   "shards": 4,
+   "confirmed": 46,
+   "p0": 7,
+   "rejected": 2,
+   "unverified": 1,
+   "folded": 3
+  },
+  "artifacts": [
+   "extract-rules.modules.json",
+   "rules_result.json",
+   "BUSINESS_RULES.md",
+   "DATA_OBJECTS.md"
+  ]
+ },
+ "group": {
+  "status": "done",
+  "artifacts": [
+   "GROUPINGS.json"
+  ],
+  "counts": {
+   "groups": 8,
+   "bootstrapRules": 15,
+   "violations": 0
+  }
+ },
+ "propose": {
+  "status": "done",
+  "changes": [
+   {
+    "changeId": "derive-ruby-on-rails-realworld-example-app-setup",
+    "slug": "ruby-on-rails-realworld-example-app-setup",
+    "capability": "platform/foundation",
+    "bootstrap": true,
+    "status": "gate-passed",
+    "ruleIds": [
+     "RULE-006",
+     "RULE-009",
+     "RULE-010",
+     "RULE-012",
+     "RULE-013",
+     "RULE-014",
+     "RULE-015",
+     "RULE-023",
+     "RULE-024",
+     "RULE-025",
+     "RULE-026",
+     "RULE-029",
+     "RULE-044",
+     "RULE-002",
+     "RULE-017"
+    ],
+    "artifacts": [
+     "proposal",
+     "specs",
+     "design",
+     "tasks"
+    ],
+    "gateAttempts": 0,
+    "issues": []
+   },
+   {
+    "changeId": "derive-authentication-and-session-tokens",
+    "slug": "authentication-and-session-tokens",
+    "capability": "identity/authentication",
+    "bootstrap": false,
+    "status": "gate-passed",
+    "ruleIds": [
+     "RULE-001",
+     "RULE-004",
+     "RULE-005",
+     "RULE-041"
+    ],
+    "artifacts": [
+     "proposal",
+     "specs",
+     "design",
+     "tasks"
+    ],
+    "gateAttempts": 0,
+    "issues": []
+   },
+   {
+    "changeId": "derive-user-accounts-and-profiles",
+    "slug": "user-accounts-and-profiles",
+    "capability": "identity/user-accounts",
+    "bootstrap": false,
+    "status": "gate-passed",
+    "ruleIds": [
+     "RULE-016",
+     "RULE-020",
+     "RULE-038",
+     "RULE-039",
+     "RULE-043"
+    ],
+    "artifacts": [
+     "proposal",
+     "specs",
+     "design",
+     "tasks"
+    ],
+    "gateAttempts": 0,
+    "issues": []
+   },
+   {
+    "changeId": "derive-follow-relationships-and-profiles",
+    "slug": "follow-relationships-and-profiles",
+    "capability": "social/following",
+    "bootstrap": false,
+    "status": "gate-passed",
+    "ruleIds": [
+     "RULE-021",
+     "RULE-022",
+     "RULE-037",
+     "RULE-031"
+    ],
+    "artifacts": [
+     "proposal",
+     "specs",
+     "design",
+     "tasks"
+    ],
+    "gateAttempts": 0,
+    "issues": []
+   },
+   {
+    "changeId": "derive-article-publishing-and-access-control",
+    "slug": "article-publishing-and-access-control",
+    "capability": "content/articles",
+    "bootstrap": false,
+    "status": "gate-passed",
+    "ruleIds": [
+     "RULE-011",
+     "RULE-027",
+     "RULE-030",
+     "RULE-032",
+     "RULE-033",
+     "RULE-034",
+     "RULE-040"
+    ],
+    "artifacts": [
+     "proposal",
+     "specs",
+     "design",
+     "tasks"
+    ],
+    "gateAttempts": 0,
+    "issues": []
+   },
+   {
+    "changeId": "derive-article-favorites",
+    "slug": "article-favorites",
+    "capability": "content/favorites",
+    "bootstrap": false,
+    "status": "gate-passed",
+    "ruleIds": [
+     "RULE-003",
+     "RULE-018",
+     "RULE-019"
+    ],
+    "artifacts": [
+     "proposal",
+     "specs",
+     "design",
+     "tasks"
+    ],
+    "gateAttempts": 0,
+    "issues": []
+   },
+   {
+    "changeId": "derive-article-comments",
+    "slug": "article-comments",
+    "capability": "content/comments",
+    "bootstrap": false,
+    "status": "gate-passed",
+    "ruleIds": [
+     "RULE-007",
+     "RULE-008",
+     "RULE-028",
+     "RULE-035",
+     "RULE-036",
+     "RULE-045"
+    ],
+    "artifacts": [
+     "proposal",
+     "specs",
+     "design",
+     "tasks"
+    ],
+    "gateAttempts": 0,
+    "issues": []
+   },
+   {
+    "changeId": "derive-tags",
+    "slug": "tags",
+    "capability": "content/tags",
+    "bootstrap": false,
+    "status": "gate-passed",
+    "ruleIds": [
+     "RULE-042",
+     "RULE-046"
+    ],
+    "artifacts": [
+     "proposal",
+     "specs",
+     "design",
+     "tasks"
+    ],
+    "gateAttempts": 0,
+    "issues": []
+   }
+  ],
+  "outOfScope": []
+ },
+ "acts": {
+  "status": "done",
+  "counts": {
+   "rules": 46,
+   "drafted": 41,
+   "hand": 5,
+   "missing": 0,
+   "rejected": 0,
+   "mutations": 35,
+   "cases": 18,
+   "tables": 7,
+   "tablesDropped": 0
+  }
+ },
+ "openItems": [],
+ "findings": [],
+ "calls": 67,
+ "invocations": [
+  {
+   "command": "extract",
+   "at": "2026-11-17T13:39:39+00:00",
+   "calls": 24,
+   "findings": [],
+   "replayed": {}
+  },
+  {
+   "command": "group --resume",
+   "at": "2026-11-17T13:39:58+00:00",
+   "calls": 2,
+   "findings": [],
+   "replayed": {}
+  },
+  {
+   "command": "acts draft",
+   "at": "2026-11-17T13:46:01+00:00",
+   "calls": 9,
+   "findings": [
+    {
+     "level": "warning",
+     "code": "W_ACT_HAND",
+     "message": "needs a hand-written act: The 48-hour exp lives inside the signed token payload and the API never returns it. Showing it needs decoding the token with the secret or a clock past 48 hours, and HTTP requests alone can't do eith…",
+     "element": "RULE-001",
+     "where": null
+    },
+    {
+     "level": "warning",
+     "code": "W_ACT_HAND",
+     "message": "needs a hand-written act: Every article or comment created over HTTP takes its user_id and article_id from an existing authenticated user or article. There is no user-delete route, so no request can create an orphan row for t…",
+     "element": "RULE-013",
+     "where": null
+    },
+    {
+     "level": "warning",
+     "code": "W_ACT_HAND",
+     "message": "needs a hand-written act: No HTTP endpoint deletes a user, so the dependent: :destroy cascade cannot be triggered through requests.",
+     "element": "RULE-020",
+     "where": null
+    },
+    {
+     "level": "warning",
+     "code": "W_ACT_HAND",
+     "message": "needs a hand-written act: Seeding runs through rake db:seed, not an HTTP request; the API cannot trigger it.",
+     "element": "RULE-026",
+     "where": null
+    },
+    {
+     "level": "warning",
+     "code": "W_ACT_HAND",
+     "message": "needs a hand-written act: Abstract base class declaration has no HTTP-observable behavior of its own.",
+     "element": "RULE-044",
+     "where": null
+    },
+    {
+     "level": "warning",
+     "code": "W_RESET_UNDECLARED",
+     "message": "the run has a reset table list, but the workspace declares no legacy database to reset; declare one with --legacy-database (parity.legacyDatabase) to generate adapters/align.py",
+     "element": null,
+     "where": "/home/user/derive-spec/derived-specs/rails7-v3/.derive-spec/parity"
+    }
+   ],
+   "replayed": {}
+  },
+  {
+   "command": "propose --resume",
+   "at": "2026-11-17T13:58:16+00:00",
+   "calls": 32,
+   "findings": [
+    {
+     "level": "warning",
+     "code": "W_PACKET_OPEN",
+     "message": "derive-ruby-on-rails-realworld-example-app-setup: 10 flagged rule(s) have no recorded disposition (keep-by-default); build and answer a packet to steer them",
+     "element": "RULE-006, RULE-010, RULE-015, RULE-023, RULE-024, RULE-025, RULE-026, RULE-029",
+     "where": null
+    },
+    {
+     "level": "warning",
+     "code": "W_PACKET_OPEN",
+     "message": "derive-authentication-and-session-tokens: 2 flagged rule(s) have no recorded disposition (keep-by-default); build and answer a packet to steer them",
+     "element": "RULE-004, RULE-041",
+     "where": null
+    },
+    {
+     "level": "warning",
+     "code": "W_PACKET_OPEN",
+     "message": "derive-user-accounts-and-profiles: 3 flagged rule(s) have no recorded disposition (keep-by-default); build and answer a packet to steer them",
+     "element": "RULE-016, RULE-020, RULE-038",
+     "where": null
+    },
+    {
+     "level": "warning",
+     "code": "W_PACKET_OPEN",
+     "message": "derive-follow-relationships-and-profiles: 3 flagged rule(s) have no recorded disposition (keep-by-default); build and answer a packet to steer them",
+     "element": "RULE-021, RULE-037, RULE-031",
+     "where": null
+    },
+    {
+     "level": "warning",
+     "code": "W_PACKET_OPEN",
+     "message": "derive-article-publishing-and-access-control: 6 flagged rule(s) have no recorded disposition (keep-by-default); build and answer a packet to steer them",
+     "element": "RULE-011, RULE-027, RULE-032, RULE-033, RULE-034, RULE-040",
+     "where": null
+    },
+    {
+     "level": "warning",
+     "code": "W_PACKET_OPEN",
+     "message": "derive-article-comments: 6 flagged rule(s) have no recorded disposition (keep-by-default); build and answer a packet to steer them",
+     "element": "RULE-007, RULE-008, RULE-028, RULE-035, RULE-036, RULE-045",
+     "where": null
+    },
+    {
+     "level": "warning",
+     "code": "W_PACKET_OPEN",
+     "message": "derive-tags: 1 flagged rule(s) have no recorded disposition (keep-by-default); build and answer a packet to steer them",
+     "element": "RULE-046",
+     "where": null
+    }
+   ],
+   "replayed": {}
+  }
+ ]
+}

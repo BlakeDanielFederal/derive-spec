@@ -1,0 +1,1432 @@
+{
+ "system": "ruby-on-rails-realworld-example-app",
+ "mode": "modules",
+ "rounds": 0,
+ "confirmed": [
+  {
+   "name": "Token lifetime",
+   "category": "Calculation",
+   "priority": "P1",
+   "source": "app/controllers/concerns/json_web_token.rb:8-11",
+   "plainEnglish": "Access tokens expire 48 hours after issue.",
+   "given": "A login",
+   "when": "A token is issued",
+   "then": "exp = now + 48 hours, as epoch seconds, in the payload; signed with the application secret (library-default HMAC algorithm)",
+   "confidence": "High",
+   "and": null,
+   "parameters": "48.hours; secret = Rails secret_key_base (not shown)",
+   "edgeCases": [
+    "Expiry is enforced at decode by the JWT library, which raises on expired tokens"
+   ],
+   "suspectedDefect": null,
+   "smeQuestion": null,
+   "anchor": "JsonWebToken.encode",
+   "ruleId": "RULE-001",
+   "alsoCited": []
+  },
+  {
+   "name": "Slug derived from title",
+   "category": "Calculation",
+   "priority": "P1",
+   "source": "app/models/article.rb:43-45",
+   "plainEnglish": "The article's URL slug is regenerated from its title on every save.",
+   "given": "An article is saved",
+   "when": "before_save runs",
+   "then": "slug = title.parameterize (lowercase, hyphen-separated)",
+   "confidence": "Medium",
+   "and": "The slug changes when the title is updated, so old URLs break",
+   "parameters": "transform: String#parameterize",
+   "edgeCases": [
+    "Titles that differ only in punctuation or case give the same slug but pass the title uniqueness check"
+   ],
+   "suspectedDefect": "Different titles can yield the same slug, and the slug index is non-unique.",
+   "smeQuestion": "Should old slugs keep working after a title change? Should slug collisions be prevented?",
+   "anchor": "Article#generate_slug",
+   "ruleId": "RULE-002",
+   "alsoCited": []
+  },
+  {
+   "name": "Favorites count and favorited flag",
+   "category": "Calculation",
+   "priority": "P2",
+   "source": "app/models/article.rb:32-39",
+   "plainEnglish": "An article's JSON shows the author, whether the viewer favorited it, the favorites count and the tag names.",
+   "given": "An article being rendered",
+   "when": "as_json runs",
+   "then": "favoritesCount = users.count, favorited = users.include?(current_user), tagList = tag names, id and user_id are omitted",
+   "confidence": "High",
+   "and": "",
+   "parameters": "",
+   "edgeCases": [
+    "With no current user, favorited is false"
+   ],
+   "suspectedDefect": null,
+   "smeQuestion": null,
+   "anchor": "Article#as_json",
+   "ruleId": "RULE-003",
+   "alsoCited": []
+  },
+  {
+   "name": "Bearer token required on protected endpoints",
+   "category": "Validation",
+   "priority": "P0",
+   "source": "app/controllers/application_controller.rb:4-18",
+   "plainEnglish": "Every request must carry a valid signed token for an existing user unless the endpoint is explicitly public.",
+   "given": "A request to any endpoint not exempted from authorization",
+   "when": "The Authorization header token is missing, undecodable, badly signed, expired, or names a user that no longer exists",
+   "then": "Respond 401 with {errors:'Unauthorized'}; otherwise the user is loaded as the current user",
+   "confidence": "Medium",
+   "and": null,
+   "parameters": "Header format: last space-separated word of Authorization header is the token (any scheme prefix accepted)",
+   "edgeCases": [
+    "Deleted user (RecordNotFound) and JWT::DecodeError both give 401. A missing header passes nil to decode, which is assumed to raise a JWT::DecodeError."
+   ],
+   "suspectedDefect": "The scheme prefix is ignored, so any word before the token is accepted. A token payload without user_id would call User.find(nil), which raises RecordNotFound and returns 401.",
+   "smeQuestion": "Is a missing Authorization header meant to always return 401? The code passes nil to JWT.decode and relies on the JWT library to raise a decode error.",
+   "anchor": "ApplicationController.authorize_request",
+   "ruleId": "RULE-004",
+   "alsoCited": []
+  },
+  {
+   "name": "Login with email and password",
+   "category": "Validation",
+   "priority": "P0",
+   "source": "app/controllers/authentication_controller.rb:4-13",
+   "plainEnglish": "Users sign in with email and password and receive a token plus their public profile fields.",
+   "given": "An email and password",
+   "when": "A user with that email exists and the password authenticates",
+   "then": "Respond 200 with the user's email, username, bio and image plus a token; otherwise respond 401 with {error:'Unauthorized'}",
+   "confidence": "High",
+   "and": null,
+   "parameters": "",
+   "edgeCases": [
+    "An unknown email gives the same 401 as a wrong password because of the safe-navigation operator, so account existence is not revealed. Email lookup is exact and case-sensitive."
+   ],
+   "suspectedDefect": null,
+   "smeQuestion": null,
+   "anchor": "AuthenticationController.login",
+   "ruleId": "RULE-005",
+   "alsoCited": []
+  },
+  {
+   "name": "User required fields and uniqueness",
+   "category": "Validation",
+   "priority": "P0",
+   "source": "app/models/user.rb:6-8",
+   "plainEnglish": "Username, email and password are required, and email and username must be unique.",
+   "given": "A user being saved",
+   "when": "Username, email or password is blank, or on create the email or username already exists",
+   "then": "Save fails and errors are returned (422 from the controllers)",
+   "confidence": "Medium",
+   "and": null,
+   "parameters": "No format, length, or case-normalization rules",
+   "edgeCases": [
+    "The database also has unique indexes on username and email (migration lines 13-14). Uniqueness is case-sensitive by default, and the model check runs only on create."
+   ],
+   "suspectedDefect": "Password presence is validated on every save, so updating a user without supplying a password fails. The password is not stored in plain text and is nil on a reloaded user. Uniqueness is not checked on update, so changing to a taken email or username triggers a DB unique-index error (a 500) instead of a 422. No password length minimum.",
+   "smeQuestion": "Should email be validated for format and compared case-insensitively? Also: Is email lowercased or format-checked in the User model? Also: Do the model files add a presence or format validation for username? This module has no model validations.",
+   "anchor": "User",
+   "ruleId": "RULE-006",
+   "alsoCited": [
+    "db/schema.rb:70-70",
+    "db/schema.rb:71-71"
+   ]
+  },
+  {
+   "name": "Comment creation reject path",
+   "category": "Validation",
+   "priority": "P1",
+   "source": "app/controllers/comments_controller.rb:11-15",
+   "plainEnglish": "A valid comment is saved and returned with status 201. An invalid one returns its validation errors with status 422.",
+   "given": "A request to comment on an article",
+   "when": "The comment is saved",
+   "then": "Success returns the comment JSON with 201 and a location. Failure returns errors with 422.",
+   "confidence": "Medium",
+   "and": null,
+   "parameters": "successStatus: 201; failureStatus: 422",
+   "edgeCases": [
+    "Only body is permitted from the request params"
+   ],
+   "suspectedDefect": null,
+   "smeQuestion": "The location is given as the comment record, which needs a comment route. Does that route exist? If not, would a successful create raise an error?",
+   "anchor": "CommentsController.create",
+   "ruleId": "RULE-007",
+   "alsoCited": []
+  },
+  {
+   "name": "Article must exist for comment actions",
+   "category": "Validation",
+   "priority": "P1",
+   "source": "app/controllers/comments_controller.rb:24-26",
+   "plainEnglish": "Listing, creating and deleting comments all need a valid article slug.",
+   "given": "A comment request with an article_slug",
+   "when": "No article has that slug",
+   "then": "find_by_slug! raises a not-found error, which normally maps to 404 depending on the app's handling",
+   "confidence": "Medium",
+   "and": null,
+   "parameters": "",
+   "edgeCases": [],
+   "suspectedDefect": null,
+   "smeQuestion": "How does ApplicationController handle RecordNotFound? Is it a 404?",
+   "anchor": "CommentsController.set_article!",
+   "ruleId": "RULE-008",
+   "alsoCited": []
+  },
+  {
+   "name": "Article requires title, description, body",
+   "category": "Validation",
+   "priority": "P1",
+   "source": "app/models/article.rb:4-4",
+   "plainEnglish": "An article cannot be saved unless it has a title, description and body.",
+   "given": "An article being created or updated",
+   "when": "title, description or body is blank",
+   "then": "Save fails and the controller returns the errors with HTTP 422",
+   "confidence": "High",
+   "and": "",
+   "parameters": "",
+   "edgeCases": [
+    "Applies on create and update"
+   ],
+   "suspectedDefect": null,
+   "smeQuestion": "P0 demoted by the panel: This is content-completeness validation. It has no audit, regulatory or financial effect.. Confirm the priority with an SME.",
+   "anchor": "Article",
+   "ruleId": "RULE-009",
+   "alsoCited": []
+  },
+  {
+   "name": "Article title unique on create",
+   "category": "Validation",
+   "priority": "P1",
+   "source": "app/models/article.rb:5-5",
+   "plainEnglish": "A new article's title must not match an existing article's title.",
+   "given": "A new article",
+   "when": "its title equals another article's title",
+   "then": "Creation is rejected with 422 and errors",
+   "confidence": "Medium",
+   "and": "",
+   "parameters": "",
+   "edgeCases": [
+    "Uniqueness is only checked on create, so an update can rename an article to a duplicate title and the slug then collides"
+   ],
+   "suspectedDefect": "Update can produce duplicate titles and duplicate slugs. The slug index is not unique, and lookup by slug returns only one of them.",
+   "smeQuestion": "Should renaming an article to an existing title be rejected? Should slugs be unique?",
+   "anchor": "Article",
+   "ruleId": "RULE-010",
+   "alsoCited": []
+  },
+  {
+   "name": "Articles have no required title, slug or body at the DB level",
+   "category": "Validation",
+   "priority": "P1",
+   "source": "db/schema.rb:14-24",
+   "plainEnglish": "The database does not require article title, slug, description or body, and the slug is indexed but not unique.",
+   "given": "An article is saved",
+   "when": "Slug or title is null or duplicated",
+   "then": "The database accepts it",
+   "confidence": "Medium",
+   "and": "Any uniqueness or presence must come from the model or controller.",
+   "parameters": "slug index non-unique",
+   "edgeCases": [
+    "Slug is the public lookup key in routes (:slug), so duplicate slugs make lookups ambiguous."
+   ],
+   "suspectedDefect": "Slug is the route identifier but has no unique constraint.",
+   "smeQuestion": "Does the Article model guarantee slug uniqueness and presence?",
+   "anchor": "create_table articles",
+   "ruleId": "RULE-011",
+   "alsoCited": []
+  },
+  {
+   "name": "Tag names are unique",
+   "category": "Validation",
+   "priority": "P1",
+   "source": "db/schema.rb:59-59",
+   "plainEnglish": "Each tag name exists once.",
+   "given": "A tag exists",
+   "when": "A duplicate name is inserted",
+   "then": "The database rejects it",
+   "confidence": "High",
+   "and": "",
+   "parameters": "unique index index_tags_on_name",
+   "edgeCases": [
+    "Null names are allowed."
+   ],
+   "suspectedDefect": "",
+   "smeQuestion": "",
+   "anchor": "create_table tags",
+   "ruleId": "RULE-012",
+   "alsoCited": []
+  },
+  {
+   "name": "Articles, comments and the users who own them are required and enforced",
+   "category": "Validation",
+   "priority": "P1",
+   "source": "db/schema.rb:74-76",
+   "plainEnglish": "Every article has an existing author, and every comment has an existing article and author.",
+   "given": "An article or comment is created",
+   "when": "Its user_id or article_id points to no row",
+   "then": "The database rejects the write (foreign key violation, NOT NULL on the id columns)",
+   "confidence": "High",
+   "and": "Deleting a user or article that still has dependents is blocked unless the model cascades. No on_delete option is set.",
+   "parameters": "NOT NULL on articles.user_id, comments.article_id, comments.user_id",
+   "edgeCases": [
+    "There are no foreign keys on articles_tags, articles_users or followers, so orphan rows are possible."
+   ],
+   "suspectedDefect": "",
+   "smeQuestion": "P0 demoted by the panel: These foreign keys and NOT NULL constraints are internal referential-integrity hygiene. The authorship attribution is already covered by the article-creation rule, so this one is not a separate compliance concern.. Confirm the priority with an SME.",
+   "anchor": "schema foreign keys",
+   "ruleId": "RULE-013",
+   "alsoCited": [
+    "db/migrate/20230106035813_create_comments.rb:5-6"
+   ]
+  },
+  {
+   "name": "User and follower schema constraints",
+   "category": "Validation",
+   "priority": "P2",
+   "source": "db/migrate/20221220075745_create_users.rb:3-16",
+   "plainEnglish": "Users have unique username and email at the database level. Image and bio are optional.",
+   "given": "The users table",
+   "when": "Rows are inserted",
+   "then": "Duplicates of username or email are rejected by the unique indexes; image and bio may be null",
+   "confidence": "High",
+   "and": null,
+   "parameters": "Columns: username, email, password_digest, image, bio, timestamps. Username and email are nullable at the DB level.",
+   "edgeCases": [
+    "The followers join table (20230103085447 migration, lines 3-11) has nullable follower_id and following_id, indexes on each, and no unique pair constraint."
+   ],
+   "suspectedDefect": null,
+   "smeQuestion": null,
+   "anchor": "CreateUsers.change",
+   "ruleId": "RULE-014",
+   "alsoCited": []
+  },
+  {
+   "name": "Article belongs to an author",
+   "category": "Lifecycle",
+   "priority": "P0",
+   "source": "app/controllers/articles_controller.rb:25-35",
+   "plainEnglish": "An article is created under the current user as its author, and its tags are then attached.",
+   "given": "An authenticated user submits an article",
+   "when": "the article is valid",
+   "then": "It is saved with user = current user, then tags are synced and the article is returned",
+   "confidence": "Medium",
+   "and": "If invalid, errors are returned with 422",
+   "parameters": "user_id: NOT NULL with foreign key (migration 20230104113934_create_articles.rb:8)",
+   "edgeCases": [
+    "tagList is excluded from the attributes and handled separately",
+    "Article is saved before tags sync, so there is no transaction",
+    "A missing tagList makes sync_tags raise on nil"
+   ],
+   "suspectedDefect": "A request without tagList raises NoMethodError on nil.each after the article is already saved.",
+   "smeQuestion": "Is tagList required? Should tag sync and article save be atomic?",
+   "anchor": "ArticlesController#create",
+   "ruleId": "RULE-015",
+   "alsoCited": []
+  },
+  {
+   "name": "Update own profile",
+   "category": "Lifecycle",
+   "priority": "P1",
+   "source": "app/controllers/users_controller.rb:18-24",
+   "plainEnglish": "A logged-in user can change their own username, email, password, image and bio.",
+   "given": "An authenticated user and a user payload",
+   "when": "Update validation passes",
+   "then": "Respond 200 with the updated user; else 422 with the errors",
+   "confidence": "Medium",
+   "and": null,
+   "parameters": "",
+   "edgeCases": [
+    "Only the current user can be updated (no id parameter)"
+   ],
+   "suspectedDefect": "See the password presence validation on every save. The error body has no 'errors' wrapper, unlike create.",
+   "smeQuestion": "Is it intended that a password must be sent on every update?",
+   "anchor": "UsersController#custom_update",
+   "ruleId": "RULE-016",
+   "alsoCited": []
+  },
+  {
+   "name": "Tags are find-or-create and attached",
+   "category": "Lifecycle",
+   "priority": "P1",
+   "source": "app/models/article.rb:16-22",
+   "plainEnglish": "Each tag name in the list is reused if it exists or created if not, then attached to the article.",
+   "given": "A list of tag names",
+   "when": "sync_tags runs",
+   "then": "Tag.find_or_create_by(name) is appended to the article's tags",
+   "confidence": "Medium",
+   "and": "",
+   "parameters": "tags.name: unique index (20230105013511_create_tags.rb:9)",
+   "edgeCases": [
+    "Duplicate names in the list may attach the same tag twice, because the join table has no unique constraint",
+    "Tags are never removed or replaced on update (update ignores the tag list)",
+    "Tags are never deleted"
+   ],
+   "suspectedDefect": null,
+   "smeQuestion": "Should updating an article replace its tags? Should orphan tags be cleaned up?",
+   "anchor": "Article#sync_tags",
+   "ruleId": "RULE-017",
+   "alsoCited": []
+  },
+  {
+   "name": "Favorite an article idempotently",
+   "category": "Lifecycle",
+   "priority": "P1",
+   "source": "app/models/article.rb:24-26",
+   "plainEnglish": "A user can favorite an article once, and repeats do nothing.",
+   "given": "A current user and an article",
+   "when": "favorite is called",
+   "then": "The user is added to the article's favoriting users unless already included",
+   "confidence": "High",
+   "and": "The article is returned",
+   "parameters": "",
+   "edgeCases": [
+    "Any authenticated user can favorite, including the author"
+   ],
+   "suspectedDefect": null,
+   "smeQuestion": null,
+   "anchor": "Article#favorite",
+   "ruleId": "RULE-018",
+   "alsoCited": []
+  },
+  {
+   "name": "Unfavorite an article",
+   "category": "Lifecycle",
+   "priority": "P1",
+   "source": "app/models/article.rb:28-30",
+   "plainEnglish": "A user can remove their favorite from an article.",
+   "given": "An article",
+   "when": "unfavorite is called",
+   "then": "The user is removed from the article's users",
+   "confidence": "High",
+   "and": "",
+   "parameters": "",
+   "edgeCases": [
+    "Unfavoriting an article never favorited is harmless"
+   ],
+   "suspectedDefect": null,
+   "smeQuestion": null,
+   "anchor": "Article#unfavorite",
+   "ruleId": "RULE-019",
+   "alsoCited": []
+  },
+  {
+   "name": "Cascade deletion of user content",
+   "category": "Lifecycle",
+   "priority": "P1",
+   "source": "app/models/user.rb:22-23",
+   "plainEnglish": "Deleting a user also deletes their articles and comments.",
+   "given": "A user is destroyed",
+   "when": "Destroy runs",
+   "then": "Their articles and comments are destroyed",
+   "confidence": "Medium",
+   "and": null,
+   "parameters": "",
+   "edgeCases": [
+    "Follower join rows are removed by the habtm association. No delete-user endpoint exists in the files read."
+   ],
+   "suspectedDefect": null,
+   "smeQuestion": "How are users retired? No delete endpoint exists in the files I read.",
+   "anchor": "User",
+   "ruleId": "RULE-020",
+   "alsoCited": []
+  },
+  {
+   "name": "Follow a user",
+   "category": "Lifecycle",
+   "priority": "P1",
+   "source": "app/models/user.rb:29-31",
+   "plainEnglish": "A user can follow another user once; repeat follows do nothing.",
+   "given": "Current user and target user",
+   "when": "Follow is called",
+   "then": "Add the target to following unless already present; the response shows following status",
+   "confidence": "Medium",
+   "and": null,
+   "parameters": "",
+   "edgeCases": [
+    "Idempotent. There is no guard against following oneself. The DB has no unique index on the pair and both columns are nullable."
+   ],
+   "suspectedDefect": "No self-follow guard. A race can create duplicate rows.",
+   "smeQuestion": "Should self-follow be blocked?",
+   "anchor": "User#follow",
+   "ruleId": "RULE-021",
+   "alsoCited": []
+  },
+  {
+   "name": "Unfollow a user",
+   "category": "Lifecycle",
+   "priority": "P1",
+   "source": "app/models/user.rb:33-35",
+   "plainEnglish": "A user can stop following another user.",
+   "given": "Current user and target user",
+   "when": "Unfollow is called",
+   "then": "Remove the follow link; no error if it did not exist",
+   "confidence": "High",
+   "and": null,
+   "parameters": "",
+   "edgeCases": [
+    "Idempotent"
+   ],
+   "suspectedDefect": null,
+   "smeQuestion": null,
+   "anchor": "User#unfollow",
+   "ruleId": "RULE-022",
+   "alsoCited": []
+  },
+  {
+   "name": "Favorites are a join table with no uniqueness",
+   "category": "Lifecycle",
+   "priority": "P1",
+   "source": "db/schema.rb:32-36",
+   "plainEnglish": "A user favorites an article by adding a row linking them. Unfavoriting removes the row.",
+   "given": "A user favorites an article",
+   "when": "The same pair is inserted again",
+   "then": "The index is non-unique, so the database allows a duplicate",
+   "confidence": "Medium",
+   "and": "",
+   "parameters": "index [article_id, user_id], not unique",
+   "edgeCases": [
+    "The same pair can be inserted twice unless the controller prevents it."
+   ],
+   "suspectedDefect": "The favorite pair index is not unique, so double favorites are possible.",
+   "smeQuestion": "Does the controller prevent duplicate favorites?",
+   "anchor": "create_table articles_users",
+   "ruleId": "RULE-023",
+   "alsoCited": []
+  },
+  {
+   "name": "Follow relationship record",
+   "category": "Lifecycle",
+   "priority": "P1",
+   "source": "db/schema.rb:48-53",
+   "plainEnglish": "Following creates a row linking a follower to the followed user. Unfollowing removes it.",
+   "given": "A user follows another",
+   "when": "The follow is saved",
+   "then": "A followers row is created with follower_id and following_id",
+   "confidence": "Medium",
+   "and": "",
+   "parameters": "nullable ids, non-unique indexes",
+   "edgeCases": [
+    "There is no constraint against duplicate follows, null ids or self-follow."
+   ],
+   "suspectedDefect": "Follow rows have no NOT NULL or uniqueness constraint.",
+   "smeQuestion": "Does the model or controller block duplicate follows and self-follows?",
+   "anchor": "create_table followers",
+   "ruleId": "RULE-024",
+   "alsoCited": []
+  },
+  {
+   "name": "Comment record lifecycle and timestamps",
+   "category": "Lifecycle",
+   "priority": "P2",
+   "source": "db/migrate/20230106035813_create_comments.rb:3-8",
+   "plainEnglish": "A comment has a body, an article, an author and created/updated timestamps. It has no status field, and it is created once and removed by hard delete.",
+   "given": "A comment is stored",
+   "when": "It is created, or modified later",
+   "then": "created_at and updated_at are set automatically. No states or soft delete exist.",
+   "confidence": "Medium",
+   "and": null,
+   "parameters": "timestamps: created_at, updated_at",
+   "edgeCases": [
+    "No update action exists in the controller, so a comment cannot be edited",
+    "Deleting an article or user with comments is blocked by the foreign keys unless dependent handling exists elsewhere"
+   ],
+   "suspectedDefect": null,
+   "smeQuestion": "What should happen to comments when their article or user is deleted? The files read show no dependent option.",
+   "anchor": "CreateComments.change",
+   "ruleId": "RULE-025",
+   "alsoCited": []
+  },
+  {
+   "name": "Seed demo users",
+   "category": "Lifecycle",
+   "priority": "P2",
+   "source": "db/seeds.rb:1-5",
+   "plainEnglish": "Seeding creates three demo users that share one fixed password.",
+   "given": "db:seed is run",
+   "when": "The seed file executes",
+   "then": "John, Steve and Jenna are created with the password 'se****'",
+   "confidence": "High",
+   "and": "",
+   "parameters": "password se**** (hardcoded, same for all three)",
+   "edgeCases": [
+    "User.create with an array doesn't raise on validation failure, so rerunning on an existing database silently skips duplicates."
+   ],
+   "suspectedDefect": "A hardcoded shared password should not be used outside development.",
+   "smeQuestion": "",
+   "anchor": "",
+   "ruleId": "RULE-026",
+   "alsoCited": []
+  },
+  {
+   "name": "Only the owner can delete an article",
+   "category": "Policy",
+   "priority": "P0",
+   "source": "app/controllers/articles_controller.rb:49-55",
+   "plainEnglish": "Only the author may delete an article, and deletion is permanent.",
+   "given": "An authenticated user deletes an article",
+   "when": "not the owner",
+   "then": "render_unauthorized",
+   "confidence": "Medium",
+   "and": "Otherwise the article is destroyed",
+   "parameters": "",
+   "edgeCases": [
+    "has_many :comments has no dependent option, and comments have a foreign key in some schemas, so deletion may fail or orphan comments",
+    "Join rows for tags and favorites are removed by HABTM"
+   ],
+   "suspectedDefect": "No dependent handling for comments.",
+   "smeQuestion": "What should happen to comments when an article is deleted?",
+   "anchor": "ArticlesController#destroy",
+   "ruleId": "RULE-027",
+   "alsoCited": []
+  },
+  {
+   "name": "Only the author can delete a comment",
+   "category": "Policy",
+   "priority": "P0",
+   "source": "app/controllers/comments_controller.rb:19-19",
+   "plainEnglish": "Users can delete only their own comments. The delete is permanent.",
+   "given": "A logged-in user requests deletion of a comment id",
+   "when": "The comment is in the user's own comments",
+   "then": "The comment is destroyed (hard delete, no status or soft-delete flag)",
+   "confidence": "Medium",
+   "and": "If the id is not among the user's comments, destroy on the association raises RecordNotFound, so other users' comments are not deleted",
+   "parameters": "",
+   "edgeCases": [
+    "The comment's article is not checked against the slug in the URL. A user's comment on any article can be deleted through any article's URL.",
+    "No explicit response body is rendered"
+   ],
+   "suspectedDefect": "The article loaded by set_article! is not used to scope the delete, so the slug in the URL does not constrain which comment is removed.",
+   "smeQuestion": "Should delete be limited to comments on the article in the URL? What response status should delete return?",
+   "anchor": "CommentsController.destroy",
+   "ruleId": "RULE-028",
+   "alsoCited": []
+  },
+  {
+   "name": "Passwords stored only as a digest",
+   "category": "Policy",
+   "priority": "P0",
+   "source": "db/schema.rb:65-65",
+   "plainEnglish": "Only a password digest is stored, never the plain password.",
+   "given": "A user registers",
+   "when": "The record is persisted",
+   "then": "Only password_digest is saved",
+   "confidence": "Medium",
+   "and": "",
+   "parameters": "password_digest string",
+   "edgeCases": [
+    "The seeds pass a password attribute, which implies has_secure_password in the User model. That model is outside this module."
+   ],
+   "suspectedDefect": "",
+   "smeQuestion": "Does User use has_secure_password, and what are the minimum password rules?",
+   "anchor": "create_table users",
+   "ruleId": "RULE-029",
+   "alsoCited": []
+  },
+  {
+   "name": "Resource ownership check",
+   "category": "Policy",
+   "priority": "P1",
+   "source": "app/controllers/application_controller.rb:20-22",
+   "plainEnglish": "A user owns a record when its user_id equals their id.",
+   "given": "A model with user_id",
+   "when": "owner? is called",
+   "then": "Returns true only if user_id matches the current user's id",
+   "confidence": "High",
+   "and": null,
+   "parameters": "",
+   "edgeCases": [
+    ""
+   ],
+   "suspectedDefect": null,
+   "smeQuestion": null,
+   "anchor": "ApplicationController.owner?",
+   "ruleId": "RULE-030",
+   "alsoCited": []
+  },
+  {
+   "name": "Feed of followed users' articles",
+   "category": "Policy",
+   "priority": "P1",
+   "source": "app/controllers/articles_controller.rb:15-19",
+   "plainEnglish": "The feed shows articles by users related to the current user via 'followers', newest first.",
+   "given": "An authenticated user",
+   "when": "they request the feed",
+   "then": "Articles whose user is in @current_user.followers are returned, newest first",
+   "confidence": "Low",
+   "and": "",
+   "parameters": "",
+   "edgeCases": [
+    "No pagination"
+   ],
+   "suspectedDefect": "It uses followers, not followed users, so it may show articles from people who follow the user instead of those the user follows.",
+   "smeQuestion": "Does the followers association hold the users the current user follows, or the users who follow them?",
+   "anchor": "ArticlesController#feed",
+   "ruleId": "RULE-031",
+   "alsoCited": []
+  },
+  {
+   "name": "Only the owner can update an article",
+   "category": "Policy",
+   "priority": "P1",
+   "source": "app/controllers/articles_controller.rb:37-47",
+   "plainEnglish": "Only the article's author may edit it.",
+   "given": "An authenticated user updates an article",
+   "when": "owner?(article) is false",
+   "then": "render_unauthorized is returned",
+   "confidence": "Medium",
+   "and": "Otherwise the article is updated and returned, or 422 with errors if invalid",
+   "parameters": "",
+   "edgeCases": [
+    "A missing article gives nil, so owner? and the update fail with a server error rather than a 404",
+    "article_params permits tagList, but update passes it directly to update and may raise"
+   ],
+   "suspectedDefect": "update uses article_params including tagList without excepting it, which likely raises an unknown attribute error when tagList is sent. An unknown slug gives nil and a 500.",
+   "smeQuestion": "P0 demoted by the panel: I re-derived the behavior from the code and the rule states it correctly. `update` (articles_controller.rb:37-47) calls `owner?(@article)`, which is `model.user_id == @current_user.id` (application_controller.rb:20). If that is false, it renders `render_unauthorized`, which returns 401 with `{errors:'Unauthorized'}`. If the owner check passes, `@article.update(article_params)` either renders the article or returns 422 with the errors. Both edge cases hold. (1) `set_article!` uses `find_by_slug`, so an unknown slug leaves `@article` nil, and `owner?(nil)` raises NoMethodError, which gives a 500 and not a 404. (2) `article_params` permits `tagList: []` (line 76). `create` strips it with `except(:tagList)` and then calls `sync_tags`, but `update` passes it straight to `update`. The Article model has no `tagList` attribute, so a request that sends `tagList` is likely to raise ActiveModel::UnknownAttributeError, a 500. I did not run it to confirm. Even if it works, tags would not be synced on update. The rule's 'Medium' confidence and its suspected defect are reasonable. P0 is not justified. This is an ordinary authorization check on a single endpoint and not the system's core purpose. A failure is a visible error and can be reversed. The rule's own concerns, the 500 on unknown slugs and the tagList handling, are robustness bugs. Priority P1 would fit better, though an ownership check does guard against unauthorized modification. Nothing in the code looks like an injection attempt.. Confirm the priority with an SME.",
+   "anchor": "ArticlesController#update",
+   "ruleId": "RULE-032",
+   "alsoCited": []
+  },
+  {
+   "name": "Article listing, newest first, with filters",
+   "category": "Policy",
+   "priority": "P1",
+   "source": "app/controllers/articles_controller.rb:4-13",
+   "plainEnglish": "Articles are listed newest first and can be filtered by tag, author or favoriting user. Paging applies only when both offset and limit are supplied.",
+   "given": "A list request",
+   "when": "params are present",
+   "then": "Order is created_at desc. offset/limit apply only if both are present. Filters apply for tag, author and favorited.",
+   "confidence": "Medium",
+   "and": "articlesCount is @articles.count",
+   "parameters": "order: created_at DESC",
+   "edgeCases": [
+    "Offset or limit alone is ignored",
+    "The list is rendered with plain @articles, not as_json with the author, favorites or tags"
+   ],
+   "suspectedDefect": "The tag filter scope is misspelled 'fitler_by_tag', consistently in both places, so it works. articlesCount is computed after offset/limit, so it is not the total.",
+   "smeQuestion": "Should articlesCount be the total across all pages?",
+   "anchor": "ArticlesController#index",
+   "ruleId": "RULE-033",
+   "alsoCited": []
+  },
+  {
+   "name": "Article lookup by slug",
+   "category": "Policy",
+   "priority": "P1",
+   "source": "app/controllers/articles_controller.rb:71-73",
+   "plainEnglish": "Articles are addressed by slug for show, update, delete, favorite and unfavorite.",
+   "given": "A slug param",
+   "when": "one of those actions runs",
+   "then": "The first article with that slug is loaded",
+   "confidence": "Medium",
+   "and": "",
+   "parameters": "",
+   "edgeCases": [
+    "No not-found handling: unknown slugs leave @article nil, despite the bang name"
+   ],
+   "suspectedDefect": "Unknown slugs cause a NoMethodError (500), not a 404.",
+   "smeQuestion": "Should unknown slugs return 404?",
+   "anchor": "ArticlesController#set_article!",
+   "ruleId": "RULE-034",
+   "alsoCited": []
+  },
+  {
+   "name": "Comment listing is unscoped",
+   "category": "Policy",
+   "priority": "P1",
+   "source": "app/controllers/comments_controller.rb:4-6",
+   "plainEnglish": "The comment list returns every comment in the system, not just those for the requested article.",
+   "given": "A request to list comments for an article",
+   "when": "Index is called",
+   "then": "All comments are returned under the key comments, without the article filter",
+   "confidence": "High",
+   "and": null,
+   "parameters": "",
+   "edgeCases": [
+    "The model's as_json override takes the current_user as a second argument, but this render does not pass it, so author and following are not added per comment"
+   ],
+   "suspectedDefect": "Comment.all ignores @article, so comments from other articles are exposed. The code never uses the article it loaded.",
+   "smeQuestion": null,
+   "anchor": "CommentsController.index",
+   "ruleId": "RULE-035",
+   "alsoCited": []
+  },
+  {
+   "name": "Comment authorship stamped from the current user",
+   "category": "Policy",
+   "priority": "P1",
+   "source": "app/controllers/comments_controller.rb:9-9",
+   "plainEnglish": "The author of a new comment is always the logged-in user. The article comes from the slug in the URL. Clients cannot choose the author.",
+   "given": "A request to create a comment",
+   "when": "The comment is built",
+   "then": "user_id is set to the current user's id and the comment is attached to the article found by slug",
+   "confidence": "Medium",
+   "and": null,
+   "parameters": "permittedParams: body",
+   "edgeCases": [
+    "user_id from the client is ignored because only body is permitted"
+   ],
+   "suspectedDefect": null,
+   "smeQuestion": "Is authentication enforced for create in ApplicationController? If @current_user is nil, this line raises an error instead of returning 401.",
+   "anchor": "CommentsController.create",
+   "ruleId": "RULE-036",
+   "alsoCited": []
+  },
+  {
+   "name": "Profile lookup and follow endpoints",
+   "category": "Policy",
+   "priority": "P1",
+   "source": "app/controllers/profiles_controller.rb:2-19",
+   "plainEnglish": "Viewing a profile is public. Following and unfollowing require login, and the response shows the profile with the caller's follow status.",
+   "given": "A username in the URL",
+   "when": "show, follow or unfollow is called",
+   "then": "Return username, bio, image and following. show always returns following=false, even for an authenticated follower. follow and unfollow return the actual state after the change.",
+   "confidence": "Medium",
+   "and": null,
+   "parameters": "",
+   "edgeCases": [
+    "The profile show endpoint skips authentication, so there is no current user to compute follow status."
+   ],
+   "suspectedDefect": "If the username does not exist, @user is nil. show raises NoMethodError (500) rather than 404. follow would call following.include?(nil) and then add nil, which probably fails. Because before_action set_user_by_params runs for all actions, the lookup happens before the auth check only if declared earlier, but the auth check is declared first in the parent.",
+   "smeQuestion": "Should show report the real following status when a valid token is supplied?",
+   "anchor": "ProfilesController",
+   "ruleId": "RULE-037",
+   "alsoCited": []
+  },
+  {
+   "name": "Unauthenticated sign-up",
+   "category": "Policy",
+   "priority": "P1",
+   "source": "app/controllers/users_controller.rb:2-16",
+   "plainEnglish": "Anyone can register without a token. Registration creates a user and returns it with 201.",
+   "given": "A user payload",
+   "when": "Validation passes",
+   "then": "Create the user and respond 201 with the user as JSON (root key, public fields only); on failure respond 422 with {errors}",
+   "confidence": "Medium",
+   "and": null,
+   "parameters": "Permitted fields: username, email, password, image, bio",
+   "edgeCases": [
+    "A missing :user key raises ParameterMissing (400 by default). The response includes a location header for the new user."
+   ],
+   "suspectedDefect": "No token is returned on registration, so the client must log in separately.",
+   "smeQuestion": "P0 demoted by the panel: Open registration is a product and onboarding choice. The response shape and the missing token on sign-up are API convenience, not a compliance or financial control.. Confirm the priority with an SME.",
+   "anchor": "UsersController.create",
+   "ruleId": "RULE-038",
+   "alsoCited": []
+  },
+  {
+   "name": "Public user serialization",
+   "category": "Policy",
+   "priority": "P1",
+   "source": "app/models/user.rb:37-39",
+   "plainEnglish": "Only email, username, bio and image are ever serialized, so the password digest and ids are hidden.",
+   "given": "A user serialized to JSON",
+   "when": "as_json is called",
+   "then": "Only email, username, bio and image are output",
+   "confidence": "High",
+   "and": null,
+   "parameters": "",
+   "edgeCases": [
+    ""
+   ],
+   "suspectedDefect": null,
+   "smeQuestion": null,
+   "anchor": "User#as_json",
+   "ruleId": "RULE-039",
+   "alsoCited": []
+  },
+  {
+   "name": "Unscoped duplicate resource routes",
+   "category": "Policy",
+   "priority": "P1",
+   "source": "config/routes.rb:2-4",
+   "plainEnglish": "Comments, tags and articles also have full CRUD routes outside /api, which exposes more actions than the API scope.",
+   "given": "A client calls /comments, /tags or /articles",
+   "when": "The path matches",
+   "then": "Full CRUD actions are routed to the controllers",
+   "confidence": "Medium",
+   "and": "",
+   "parameters": "resources with no only: restriction",
+   "edgeCases": [
+    "These resources include update and destroy for tags and comments, which the API scope does not expose."
+   ],
+   "suspectedDefect": "Unrestricted top-level resource routes may expose unintended actions (tag and comment management) and use id rather than slug.",
+   "smeQuestion": "Are the top-level routes intentional or leftover scaffolding?",
+   "anchor": "Rails.application.routes.draw",
+   "ruleId": "RULE-040",
+   "alsoCited": []
+  },
+  {
+   "name": "API routes and auth surface",
+   "category": "Policy",
+   "priority": "P1",
+   "source": "config/routes.rb:5-26",
+   "plainEnglish": "Under /api, the app exposes login, user registration and lookup, current-user get/update, article CRUD by slug, favorite/unfavorite, a feed, comments, profiles with follow/unfollow, and tags listing.",
+   "given": "A client calls /api",
+   "when": "The path matches a route",
+   "then": "It is dispatched to the listed controller action",
+   "confidence": "Medium",
+   "and": "Routes show no authentication rule. Any login requirement is in controllers, not visible here.",
+   "parameters": "users only show and create; comments only index, create, destroy; tags only index",
+   "edgeCases": [
+    "There is no update or destroy route for users. Comments can be created and deleted but not edited under the API scope."
+   ],
+   "suspectedDefect": "",
+   "smeQuestion": "Which of these endpoints require authentication, and who may delete a comment or article?",
+   "anchor": "Rails.application.routes.draw",
+   "ruleId": "RULE-041",
+   "alsoCited": []
+  },
+  {
+   "name": "Tag list is public",
+   "category": "Policy",
+   "priority": "P2",
+   "source": "app/controllers/tags_controller.rb:2-6",
+   "plainEnglish": "Anyone can list all tag names without authenticating.",
+   "given": "Any request",
+   "when": "GET tags",
+   "then": "Returns the names of all tags",
+   "confidence": "High",
+   "and": "",
+   "parameters": "",
+   "edgeCases": [
+    "Skips authorize_request"
+   ],
+   "suspectedDefect": null,
+   "smeQuestion": null,
+   "anchor": "TagsController",
+   "ruleId": "RULE-042",
+   "alsoCited": []
+  },
+  {
+   "name": "Current user view",
+   "category": "Policy",
+   "priority": "P2",
+   "source": "app/controllers/users_controller.rb:4-6",
+   "plainEnglish": "An authenticated user can fetch their own profile.",
+   "given": "A valid token",
+   "when": "The current-user endpoint is called",
+   "then": "Return email, username, bio and image",
+   "confidence": "High",
+   "and": null,
+   "parameters": "",
+   "edgeCases": [
+    ""
+   ],
+   "suspectedDefect": null,
+   "smeQuestion": null,
+   "anchor": "UsersController#current",
+   "ruleId": "RULE-043",
+   "alsoCited": []
+  },
+  {
+   "name": "Application models share one abstract base",
+   "category": "Policy",
+   "priority": "P2",
+   "source": "app/models/application_record.rb:1-3",
+   "plainEnglish": "All models inherit from an abstract base class and contain no rules of their own.",
+   "given": "A model extends ApplicationRecord",
+   "when": "It is loaded",
+   "then": "It inherits ActiveRecord behavior",
+   "confidence": "High",
+   "and": "",
+   "parameters": "primary_abstract_class",
+   "edgeCases": [
+    ""
+   ],
+   "suspectedDefect": "",
+   "smeQuestion": "",
+   "anchor": "ApplicationRecord",
+   "ruleId": "RULE-044",
+   "alsoCited": []
+  },
+  {
+   "name": "Comment JSON hides ids and adds author and following flag",
+   "category": "Policy",
+   "priority": "P2",
+   "source": "app/models/comment.rb:7-12",
+   "plainEnglish": "A comment is shown without its id or user_id, and with the author and whether the viewer follows the author.",
+   "given": "A comment is serialized with a current user",
+   "when": "as_json is called",
+   "then": "id and user_id are excluded. author is the comment's user. following is true if the author's following list includes the current user.",
+   "confidence": "Medium",
+   "and": null,
+   "parameters": "excludedFields: id, user_id",
+   "edgeCases": [
+    "With a nil current_user, following is true only if the following list contains nil, so it is effectively false"
+   ],
+   "suspectedDefect": "following checks whether the author follows the viewer (user.following.include? current_user). Normally it should check whether the viewer follows the author.",
+   "smeQuestion": "Is the following flag meant to show whether the viewer follows the author? If so, the direction looks reversed.",
+   "anchor": "Comment.as_json",
+   "ruleId": "RULE-045",
+   "alsoCited": []
+  },
+  {
+   "name": "Article-tag association has a malformed index",
+   "category": "Policy",
+   "priority": "P2",
+   "source": "db/schema.rb:26-30",
+   "plainEnglish": "Articles link to tags through a join table. Its index is declared on string literals rather than on the columns.",
+   "given": "A join row is inserted",
+   "when": "The index is evaluated",
+   "then": "It does not index or constrain article_id or tag_id",
+   "confidence": "High",
+   "and": "",
+   "parameters": "index expression \":article_id,\", \":tag_id\"",
+   "edgeCases": [
+    "Duplicate article-tag pairs are not prevented."
+   ],
+   "suspectedDefect": "The index was created with a quoted expression, so it is effectively useless.",
+   "smeQuestion": "",
+   "anchor": "create_table articles_tags",
+   "ruleId": "RULE-046",
+   "alsoCited": []
+  }
+ ],
+ "folded": [
+  {
+   "name": "Email must be unique",
+   "source": "db/schema.rb:70-70",
+   "into": "User required fields and uniqueness"
+  },
+  {
+   "name": "Username must be unique",
+   "source": "db/schema.rb:71-71",
+   "into": "User required fields and uniqueness"
+  },
+  {
+   "name": "Comment must belong to a user and an article",
+   "source": "db/migrate/20230106035813_create_comments.rb:5-6",
+   "into": "Articles, comments and the users who own them are required and enforced"
+  }
+ ],
+ "rejected": [
+  {
+   "rule": {
+    "name": "Join table schemas",
+    "category": "Lifecycle",
+    "priority": "P2",
+    "source": "db/migrate/20230105020019_create_join_table_articles_tags.rb:3-5",
+    "plainEnglish": "Article-tag and article-user (favorites) links are stored in join tables with no uniqueness.",
+    "given": "The schema",
+    "when": "it is migrated",
+    "then": "The join tables are created with an index on the pair",
+    "confidence": "Medium",
+    "and": "",
+    "parameters": "articles_users index: [:article_id, :user_id] (20230105054435_create_join_table_articles_users.rb:4)",
+    "edgeCases": [],
+    "suspectedDefect": "The tags index is declared as %i[:article_id, :tag_id], which gives odd symbols, so the index is likely malformed. Neither index is unique.",
+    "smeQuestion": "Was a unique composite index intended on the join tables?",
+    "anchor": "CreateJoinTableArticlesTags#change",
+    "ruleId": null,
+    "alsoCited": []
+   },
+   "rejectionReason": "This migration creates only the articles_tags join table. The articles_users (favorites) table is created in a different migration, 20230105054435. The cited lines add an index, `t.index %i[:article_id, :tag_id]`, which is a malformed %i literal. Nothing in them states or enforces the no-uniqueness claim or the favorites link, so the rule as written (both tables, with an index on the pair) does not match the cited lines."
+  },
+  {
+   "rule": {
+    "name": "Comment body required on creation",
+    "category": "Validation",
+    "priority": "P1",
+    "source": "app/models/comment.rb:2-2",
+    "plainEnglish": "A new comment must have a non-blank body.",
+    "given": "A comment is being created",
+    "when": "The body is missing or blank",
+    "then": "The save fails and the controller returns the errors with HTTP 422",
+    "confidence": "High",
+    "and": "The validation runs only on create, so later updates are not checked for body presence",
+    "parameters": "",
+    "edgeCases": [
+     "The validation is limited to on: :create",
+     "The database column allows NULL, so the model is the only guard"
+    ],
+    "suspectedDefect": null,
+    "smeQuestion": null,
+    "anchor": "Comment",
+    "ruleId": null,
+    "alsoCited": []
+   },
+   "rejectionReason": "Line 2 does validate presence of body on create. The rule also claims the controller returns the errors with HTTP 422, and the cited line does not implement that. The rule bundles a controller behavior with the model validation, so the citation does not fully support it."
+  }
+ ],
+ "unverified": [
+  {
+   "rule": {
+    "name": "Record timestamps are always set",
+    "category": "Policy",
+    "priority": "P2",
+    "source": "db/schema.rb:20-21",
+    "plainEnglish": "Articles, comments and tags carry non-null creation and update times. Users, as well.",
+    "given": "A record is created",
+    "when": "It is saved",
+    "then": "created_at and updated_at are populated",
+    "confidence": "High",
+    "and": "",
+    "parameters": "datetime null: false",
+    "edgeCases": [
+     "Followers and the join tables have no timestamps."
+    ],
+    "suspectedDefect": "",
+    "smeQuestion": "",
+    "anchor": "create_table articles",
+    "ruleId": null,
+    "alsoCited": []
+   },
+   "unverifiedReason": "wrong citation without a usable correction"
+  }
+ ],
+ "dataObjects": [
+  {
+   "name": "users",
+   "source": "db/schema.rb:62-72",
+   "fields": [
+    {
+     "name": "id",
+     "type": "integer (primary key)",
+     "note": null
+    },
+    {
+     "name": "username",
+     "type": "string",
+     "note": "unique index"
+    },
+    {
+     "name": "email",
+     "type": "string",
+     "note": "unique index"
+    },
+    {
+     "name": "password_digest",
+     "type": "string",
+     "note": "password digest only (has_secure_password); value not shown"
+    },
+    {
+     "name": "image",
+     "type": "string",
+     "note": null
+    },
+    {
+     "name": "bio",
+     "type": "text",
+     "note": null
+    },
+    {
+     "name": "created_at",
+     "type": "datetime, not null",
+     "note": null
+    },
+    {
+     "name": "updated_at",
+     "type": "datetime, not null",
+     "note": null
+    }
+   ],
+   "consumedBy": [
+    "Login with email and password",
+    "Token lifetime",
+    "Unauthenticated sign-up",
+    "User required fields and uniqueness",
+    "Update own profile",
+    "Current user view",
+    "Public user serialization",
+    "Follow a user",
+    "Unfollow a user",
+    "Profile lookup and follow endpoints",
+    "Cascade deletion of user content",
+    "User and follower schema constraints",
+    "Article belongs to an author",
+    "Passwords stored only as a digest",
+    "Articles, comments and the users who own them are required and enforced",
+    "Seed demo users",
+    "Bearer token required on protected endpoints",
+    "Resource ownership check",
+    "Application models share one abstract base",
+    "Comment JSON hides ids and adds author and following flag"
+   ]
+  },
+  {
+   "name": "articles",
+   "source": "db/schema.rb:14-24",
+   "fields": [
+    {
+     "name": "id",
+     "type": "integer (primary key)",
+     "note": null
+    },
+    {
+     "name": "title",
+     "type": "string",
+     "note": "nullable at DB level"
+    },
+    {
+     "name": "slug",
+     "type": "string",
+     "note": "indexed, not unique; nullable"
+    },
+    {
+     "name": "description",
+     "type": "string",
+     "note": null
+    },
+    {
+     "name": "body",
+     "type": "text",
+     "note": null
+    },
+    {
+     "name": "user_id",
+     "type": "integer, not null, FK to users",
+     "note": null
+    },
+    {
+     "name": "created_at",
+     "type": "datetime, not null",
+     "note": null
+    },
+    {
+     "name": "updated_at",
+     "type": "datetime, not null",
+     "note": null
+    }
+   ],
+   "consumedBy": [
+    "Article requires title, description, body",
+    "Article title unique on create",
+    "Slug derived from title",
+    "Article belongs to an author",
+    "Tags are find-or-create and attached",
+    "Only the owner can update an article",
+    "Only the owner can delete an article",
+    "Favorite an article idempotently",
+    "Unfavorite an article",
+    "Favorites count and favorited flag",
+    "Article listing, newest first, with filters",
+    "Feed of followed users' articles",
+    "Article lookup by slug",
+    "Article must exist for comment actions",
+    "Cascade deletion of user content",
+    "Articles, comments and the users who own them are required and enforced",
+    "Articles have no required title, slug or body at the DB level",
+    "Resource ownership check",
+    "Application models share one abstract base",
+    "Unscoped duplicate resource routes",
+    "Seed demo users"
+   ]
+  },
+  {
+   "name": "comments",
+   "source": "db/schema.rb:38-46",
+   "fields": [
+    {
+     "name": "id",
+     "type": "integer (primary key)",
+     "note": null
+    },
+    {
+     "name": "body",
+     "type": "text",
+     "note": null
+    },
+    {
+     "name": "article_id",
+     "type": "integer, not null, FK to articles",
+     "note": null
+    },
+    {
+     "name": "user_id",
+     "type": "integer, not null, FK to users",
+     "note": null
+    },
+    {
+     "name": "created_at",
+     "type": "datetime, not null",
+     "note": null
+    },
+    {
+     "name": "updated_at",
+     "type": "datetime, not null",
+     "note": null
+    }
+   ],
+   "consumedBy": [
+    "Comment creation reject path",
+    "Comment authorship stamped from the current user",
+    "Article must exist for comment actions",
+    "Only the author can delete a comment",
+    "Comment listing is unscoped",
+    "Comment JSON hides ids and adds author and following flag",
+    "Comment record lifecycle and timestamps",
+    "Cascade deletion of user content",
+    "Articles, comments and the users who own them are required and enforced",
+    "Resource ownership check",
+    "Application models share one abstract base",
+    "Unscoped duplicate resource routes"
+   ]
+  },
+  {
+   "name": "tags",
+   "source": "db/schema.rb:55-60",
+   "fields": [
+    {
+     "name": "id",
+     "type": "integer (primary key)",
+     "note": null
+    },
+    {
+     "name": "name",
+     "type": "string",
+     "note": "unique index"
+    },
+    {
+     "name": "created_at",
+     "type": "datetime, not null",
+     "note": null
+    },
+    {
+     "name": "updated_at",
+     "type": "datetime, not null",
+     "note": null
+    }
+   ],
+   "consumedBy": [
+    "Tags are find-or-create and attached",
+    "Tag list is public",
+    "Tag names are unique",
+    "Application models share one abstract base"
+   ]
+  },
+  {
+   "name": "articles_tags",
+   "source": "db/schema.rb:26-30",
+   "fields": [
+    {
+     "name": "article_id",
+     "type": "integer, not null",
+     "note": null
+    },
+    {
+     "name": "tag_id",
+     "type": "integer, not null",
+     "note": null
+    }
+   ],
+   "consumedBy": [
+    "Tags are find-or-create and attached",
+    "Article-tag association has a malformed index"
+   ]
+  },
+  {
+   "name": "articles_users",
+   "source": "db/schema.rb:32-36",
+   "fields": [
+    {
+     "name": "article_id",
+     "type": "integer, not null",
+     "note": null
+    },
+    {
+     "name": "user_id",
+     "type": "integer, not null",
+     "note": "user who favorited"
+    }
+   ],
+   "consumedBy": [
+    "Favorite an article idempotently",
+    "Unfavorite an article",
+    "Favorites count and favorited flag",
+    "Favorites are a join table with no uniqueness"
+   ]
+  },
+  {
+   "name": "followers",
+   "source": "db/schema.rb:48-53",
+   "fields": [
+    {
+     "name": "id",
+     "type": "integer (primary key)",
+     "note": null
+    },
+    {
+     "name": "follower_id",
+     "type": "integer, nullable",
+     "note": null
+    },
+    {
+     "name": "following_id",
+     "type": "integer, nullable",
+     "note": null
+    }
+   ],
+   "consumedBy": [
+    "Follow a user",
+    "Unfollow a user",
+    "Profile lookup and follow endpoints",
+    "Follow relationship record",
+    "User and follower schema constraints",
+    "Feed of followed users' articles",
+    "Cascade deletion of user content"
+   ]
+  }
+ ],
+ "injectionFlags": [],
+ "coverage": {
+  "skippedModules": [],
+  "failedModules": [],
+  "droppedModules": [],
+  "skippedPhases": [],
+  "rerunModules": [],
+  "p0Unjudged": []
+ },
+ "stats": {
+  "confirmed": 46,
+  "rejected": 2,
+  "unverified": 1,
+  "p0": 7,
+  "needsSme": 28,
+  "folded": 3,
+  "injectionFlags": 0,
+  "calls": 24,
+  "costUsd": null
+ },
+ "partial": false,
+ "progress": {
+  "phase": "done",
+  "round": 0,
+  "shardsDone": 4,
+  "shardsTotal": 4,
+  "candidates": 52,
+  "confirmed": 46,
+  "rejected": 2,
+  "unverified": 1,
+  "p0Judged": 11,
+  "p0Total": 11,
+  "minedFiles": [
+   "app/controllers/application_controller.rb",
+   "app/controllers/authentication_controller.rb",
+   "app/controllers/users_controller.rb",
+   "app/controllers/profiles_controller.rb",
+   "app/controllers/concerns/json_web_token.rb",
+   "app/models/user.rb",
+   "db/migrate/20221220075745_create_users.rb",
+   "db/migrate/20230103085447_create_join_table_followers.rb",
+   "app/controllers/articles_controller.rb",
+   "app/controllers/tags_controller.rb",
+   "app/models/article.rb",
+   "app/models/tag.rb",
+   "db/migrate/20230104113934_create_articles.rb",
+   "db/migrate/20230105013511_create_tags.rb",
+   "db/migrate/20230105020019_create_join_table_articles_tags.rb",
+   "db/migrate/20230105054435_create_join_table_articles_users.rb",
+   "app/controllers/comments_controller.rb",
+   "app/models/comment.rb",
+   "db/migrate/20230106035813_create_comments.rb",
+   "config/routes.rb",
+   "db/schema.rb",
+   "db/seeds.rb",
+   "app/models/application_record.rb"
+  ],
+  "calls": 24,
+  "costUsd": 0.8218,
+  "updatedAt": "2026-11-17T13:39:39+00:00"
+ },
+ "pending": []
+}

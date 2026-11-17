@@ -1,0 +1,14 @@
+{
+ "runId": "run-20261117-133415",
+ "engine": "postgresql",
+ "tables": [
+  "users",
+  "articles",
+  "comments",
+  "tags",
+  "articles_tags",
+  "articles_users",
+  "followers"
+ ],
+ "dropped": []
+}
