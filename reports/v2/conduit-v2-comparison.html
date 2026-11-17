@@ -1,0 +1,285 @@
+<title>Conduit Port v2 Comparison</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600;700&display=swap">
+<style>
+/* Layout: a single reading column of findings, with full-width evidence tables that scroll inside their own frames. */
+:root {
+  --bg: #f6f7f9; --surface: #ffffff; --fg: #1b2230; --muted: #5a6577; --line: #dde2ea;
+  --accent: #1f6f78; --accent-soft: #e2f0f1;
+  --ok: #2f7d4f; --ok-bg: #e3f2e8; --ok2: #5d9a6e; --ok2-bg: #edf6ef;
+  --mid: #9a6a12; --mid-bg: #f8eed9; --bad: #b2412e; --bad-bg: #f8e3df;
+  --f-display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12161d; --surface: #1a2029; --fg: #e3e8ef; --muted: #98a3b4; --line: #2c3442;
+  --accent: #6cc3cc; --accent-soft: #1d3236;
+  --ok: #7fcf9b; --ok-bg: #1c3326; --ok2: #a3d6b2; --ok2-bg: #223a2b;
+  --mid: #e5b75f; --mid-bg: #3a2f17; --bad: #f08a76; --bad-bg: #3d221d; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #12161d; --surface: #1a2029; --fg: #e3e8ef; --muted: #98a3b4; --line: #2c3442;
+  --accent: #6cc3cc; --accent-soft: #1d3236;
+  --ok: #7fcf9b; --ok-bg: #1c3326; --ok2: #a3d6b2; --ok2-bg: #223a2b;
+  --mid: #e5b75f; --mid-bg: #3a2f17; --bad: #f08a76; --bad-bg: #3d221d; color-scheme: dark; }
+body { background: var(--bg); color: var(--fg); font: 15px/1.6 var(--f-body); }
+.wrap { max-width: 980px; margin: 0 auto; padding-block: 40px 72px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 44px; }
+header { display: grid; gap: 10px; }
+.eyebrow { font: 500 12px/1 var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+h1 { font: 700 clamp(30px, 5vw, 44px)/1.05 var(--f-display); margin: 0; text-wrap: balance; }
+h2 { font: 600 24px/1.2 var(--f-display); margin: 0; text-wrap: balance; }
+h3 { font: 600 16px/1.3 var(--f-body); margin: 0; }
+p { margin: 0; max-width: 68ch; }
+.lede { font-size: 17px; color: var(--muted); max-width: 70ch; }
+section { display: grid; gap: 16px; min-width: 0; }
+.mono { font-family: var(--f-mono); font-size: 13px; }
+.small { font-size: 12px; }
+.dim { color: var(--muted); }
+.sub { color: var(--muted); font-size: 12px; margin-top: 4px; }
+code { font: 13px var(--f-mono); background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; }
+ul.tight { margin: 0; padding-left: 20px; display: grid; gap: 6px; max-width: 72ch; }
+.verdict { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 6px; padding: 20px 22px; display: grid; gap: 12px; }
+.verdict p { max-width: none; }
+.systems { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.sys { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 16px 18px; display: grid; gap: 8px; align-content: start; min-width: 0; }
+.sys .tag { font: 500 11px/1 var(--f-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.sys dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 13px; }
+.sys dt { color: var(--muted); }
+.sys dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.fig { background: var(--surface); padding: 14px 16px; display: grid; gap: 2px; }
+.fig b { font: 600 26px/1.1 var(--f-display); font-variant-numeric: tabular-nums; }
+.fig span { font-size: 12px; color: var(--muted); }
+.frame { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font: 500 11px/1.3 var(--f-mono); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); background: var(--bg); position: sticky; top: 0; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+tr.total td { font-weight: 600; background: var(--bg); }
+.meter { width: 120px; height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; margin-top: 7px; }
+.meter span { display: block; height: 100%; background: var(--ok); }
+.pill { display: inline-block; font: 500 11px/1 var(--f-mono); padding: 4px 7px; border-radius: 99px; white-space: nowrap; }
+.pill.closed { background: var(--ok-bg); color: var(--ok); }
+.pill.partial { background: var(--mid-bg); color: var(--mid); }
+.pill.tests { background: var(--line); color: var(--muted); }
+.code { display: inline-block; min-width: 38px; text-align: center; font: 500 12px/1 var(--f-mono); padding: 4px 6px; border-radius: 4px; }
+.code.base { background: var(--line); color: var(--fg); }
+.code.ok { background: var(--ok-bg); color: var(--ok); }
+.code.ok2 { background: var(--ok2-bg); color: var(--ok2); }
+.code.mid { background: var(--mid-bg); color: var(--mid); }
+.code.bad { background: var(--bad-bg); color: var(--bad); }
+.bars { display: grid; gap: 10px; }
+.barrow { display: grid; grid-template-columns: 170px 1fr; gap: 12px; align-items: center; }
+.barrow > span { font-size: 13px; }
+.stack { display: flex; height: 26px; border-radius: 4px; overflow: hidden; min-width: 0; }
+.seg { display: flex; align-items: center; justify-content: center; font: 500 12px var(--f-mono); color: var(--fg); min-width: 0; }
+.seg.ok { background: var(--ok-bg); color: var(--ok); } .seg.ok2 { background: var(--ok2-bg); color: var(--ok2); }
+.seg.mid { background: var(--mid-bg); color: var(--mid); } .seg.bad { background: var(--bad-bg); color: var(--bad); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--muted); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+details { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
+details > summary { cursor: pointer; padding: 12px 16px; font-weight: 500; }
+details > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+details[open] > summary { border-bottom: 1px solid var(--line); }
+details .frame { border: 0; border-radius: 0 0 6px 6px; max-height: 560px; overflow: auto; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+.cols > div { display: grid; gap: 10px; align-content: start; min-width: 0; }
+footer { color: var(--muted); font-size: 13px; display: grid; gap: 6px; }
+@media (max-width: 560px) { .barrow { grid-template-columns: 1fr; gap: 4px; } }
+
+tr.sec td { font: 500 11px/1.3 var(--f-mono); letter-spacing: .05em; text-transform: uppercase; color: var(--accent); background: var(--accent-soft); }
+.code.dim0 { background: transparent; color: var(--muted); }
+.barrow { grid-template-columns: 130px 1fr; }
+</style>
+
+<div class="wrap">
+<header>
+  <div class="eyebrow">derive-spec · run-20261117-023154 vs run-20261116-035827 · 17 Nov 2026</div>
+  <h1>Same contract, idiomatic Spring: the v2 Conduit port</h1>
+  <p class="lede">The second, independent derive-spec run of the Rails 7.0 RealWorld app changed four inputs: extraction limited to contract-bearing files, a Spring target-architecture file, drafted acts checked against Rails, and contract-only parity. It is compared here with the first port (v1) and the hand-written 1chz Spring Boot 3.3 reference.</p>
+</header>
+
+<section class="verdict" aria-label="Summary">
+  <h2>Bottom line</h2>
+  <p><b>v2 keeps v1's fidelity and drops its Rails emulation.</b> It returns Rails' status code on all 45 steps of the API script, exactly as v1 does, and scores the same as Rails and v1 on the official RealWorld suite, file by file. Rails-copying code went from 92 markers to 0, and Spring building blocks from 10 to 90; the reference has 33.</p>
+  <p>The code got smaller and faster at the same time: 3,417 main lines against v1's 3,807, close to the reference's 2,890. A 20-article list costs 10 SQL statements instead of 70. On the parity harness, 54 of 61 rules have a verdict, all <code>same</code> or <code>meets</code>; the other 7 can't be seen over HTTP and are proven by tests.</p>
+  <p>The run spent $3.97 on the runner over 82 calls, about the same as v1's $3.83, and 61 rules replaced v1's 85 because the Rails framework configuration was left out of extraction.</p>
+</section>
+
+<section>
+  <h2>What changed between the runs</h2>
+  <div class="frame"><table>
+    <thead><tr><th>Input</th><th>v1</th><th>v2</th></tr></thead>
+    <tbody>
+      <tr><td>What extraction read</td><td>All 37 source files; 25 rules described Rails configuration</td><td>23 contract files via a hand-written <code>analysis/topology.json</code> (controllers, JWT helper, models, routes, schema, seeds, migrations); 61 rules</td></tr>
+      <tr><td>Target architecture</td><td>Stack only: "Java 21, Spring Boot 3.3"</td><td><code>docs/target-architecture-spring.md</code>, modeled on the 1chz reference's structure</td></tr>
+      <tr><td>Legacy check</td><td>Skipped; every harness act hand-written</td><td>Run: 53 drafted acts checked on Rails. 50 held, 2 contradicted (RULE-026, RULE-044, recorded as not-sure with Rails' behavior), 1 act fixed (RULE-012)</td></tr>
+      <tr><td>Review packet</td><td>Skipped, keep-by-default</td><td>Skipped, keep-by-default (same, by choice)</td></tr>
+      <tr><td>Parity check</td><td>Exact bodies</td><td>The API contract: status codes, success bodies, error-body structure and stored rows. Ignores error text, 404 and 500 bodies, timestamps and bcrypt cost</td></tr>
+      <tr><td>Agent brief</td><td>"Port behavior = legacy behavior, including its quirks"</td><td>"Implement the requirement with standard Spring; legacy code is evidence of behavior, not structure"</td></tr>
+    </tbody></table></div>
+</section>
+
+<section>
+  <h2>Code: what each port is made of</h2>
+  <p>Counted with <span class="mono small">static_metrics.py</span> over each project's Java sources. The marker rows count pattern matches, such as <code>RAILS_</code> variables or Ruby-emulation class names on one side and <code>@AuthenticationPrincipal</code> or <code>Specification&lt;</code> on the other, so they show direction rather than an exact score.</p>
+  <div class="frame"><table>
+    <thead><tr><th>Measure</th><th class="num">v1 port</th><th class="num">v2 port</th><th class="num">1chz reference</th></tr></thead>
+    <tbody>
+<tr class=""><td>Gradle modules</td><td class="num">1</td><td class="num">3</td><td class="num">3</td></tr>
+<tr class=""><td>Main Java files</td><td class="num">64</td><td class="num">96</td><td class="num">72</td></tr>
+<tr class=""><td>Main Java lines</td><td class="num">3,807</td><td class="num">3,417</td><td class="num">2,890</td></tr>
+<tr class=""><td>Test Java lines</td><td class="num">4,851</td><td class="num">4,908</td><td class="num">1,668</td></tr>
+<tr class=""><td>Test methods</td><td class="num">230</td><td class="num">224</td><td class="num">97</td></tr>
+<tr class="sec"><td colspan="4">Rails mechanisms copied into Java (lower is better)</td></tr>
+<tr class=""><td>RAILS_* env vars</td><td class="num"><span class="code bad">11</span></td><td class="num"><span class="code ok">0</span></td><td class="num"><span class="code ok">0</span></td></tr>
+<tr class=""><td>Ruby/Rails emulation classes</td><td class="num"><span class="code bad">52</span></td><td class="num"><span class="code ok">0</span></td><td class="num"><span class="code ok">0</span></td></tr>
+<tr class=""><td>&#x27;.json&#x27; suffix routes</td><td class="num"><span class="code bad">20</span></td><td class="num"><span class="code ok">0</span></td><td class="num"><span class="code ok">0</span></td></tr>
+<tr class=""><td>Ruby exception text</td><td class="num"><span class="code bad">6</span></td><td class="num"><span class="code ok">0</span></td><td class="num"><span class="code ok">0</span></td></tr>
+<tr class=""><td>hand-built SQL strings</td><td class="num"><span class="code bad">3</span></td><td class="num"><span class="code ok">0</span></td><td class="num"><span class="code ok">0</span></td></tr>
+<tr class="total"><td><b>Total</b></td><td class="num"><b>92</b></td><td class="num"><b>0</b></td><td class="num"><b>0</b></td></tr>
+<tr class="sec"><td colspan="4">Standard Spring building blocks used</td></tr>
+<tr class=""><td>@RestControllerAdvice/@ControllerAdvice</td><td class="num"><span class="code ok">1</span></td><td class="num"><span class="code ok">1</span></td><td class="num"><span class="code ok">1</span></td></tr>
+<tr class=""><td>oauth2 resource server / Nimbus</td><td class="num"><span class="code dim0">0</span></td><td class="num"><span class="code ok">9</span></td><td class="num"><span class="code ok">5</span></td></tr>
+<tr class=""><td>@AuthenticationPrincipal</td><td class="num"><span class="code dim0">0</span></td><td class="num"><span class="code ok">13</span></td><td class="num"><span class="code dim0">0</span></td></tr>
+<tr class=""><td>record DTOs</td><td class="num"><span class="code dim0">0</span></td><td class="num"><span class="code ok">21</span></td><td class="num"><span class="code ok">17</span></td></tr>
+<tr class=""><td>@Valid / Bean Validation</td><td class="num"><span class="code ok">7</span></td><td class="num"><span class="code ok">14</span></td><td class="num"><span class="code dim0">0</span></td></tr>
+<tr class=""><td>Spring Data Specification</td><td class="num"><span class="code dim0">0</span></td><td class="num"><span class="code ok">8</span></td><td class="num"><span class="code ok">4</span></td></tr>
+<tr class=""><td>Pageable/PageRequest</td><td class="num"><span class="code dim0">0</span></td><td class="num"><span class="code ok">18</span></td><td class="num"><span class="code ok">6</span></td></tr>
+<tr class=""><td>@ConfigurationProperties</td><td class="num"><span class="code ok">2</span></td><td class="num"><span class="code ok">2</span></td><td class="num"><span class="code dim0">0</span></td></tr>
+<tr class=""><td>@EntityGraph / fetch join</td><td class="num"><span class="code dim0">0</span></td><td class="num"><span class="code ok">4</span></td><td class="num"><span class="code dim0">0</span></td></tr>
+<tr class="total"><td><b>Total</b></td><td class="num"><b>10</b></td><td class="num"><b>90</b></td><td class="num"><b>33</b></td></tr>
+    </tbody></table></div>
+  <p>The article list in v2 renders through one batched query path: a Specification for the filters, an offset Pageable, then one aggregate query each for favorite counts and the viewer's favorites. Measured on a real 20-article list request against PostgreSQL, v1 issued 70 statements and v2 issued 10.</p>
+</section>
+
+<section>
+  <h2>Fidelity to Rails</h2>
+  <p>The same 45-step script as in the first report, run against Rails, both ports and the reference.</p>
+  <div class="bars">
+    <div class="barrow"><span>v1 vs Rails</span><div class="stack"><span class="seg ok" style="flex:38">38</span><span class="seg ok2" style="flex:1">1</span><span class="seg mid" style="flex:6">6</span></div></div>
+    <div class="barrow"><span>v2 vs Rails</span><div class="stack"><span class="seg ok" style="flex:38">38</span><span class="seg ok2" style="flex:1">1</span><span class="seg mid" style="flex:6">6</span></div></div>
+    <div class="barrow"><span>Reference vs Rails</span><div class="stack"><span class="seg ok" style="flex:4">4</span><span class="seg ok2" style="flex:1">1</span><span class="seg mid" style="flex:14">14</span><span class="seg bad" style="flex:26">26</span></div></div>
+  </div>
+  <div class="legend"><span><i style="background:var(--ok-bg);outline:1px solid var(--ok)"></i>same status and body</span><span><i style="background:var(--ok2-bg);outline:1px solid var(--ok2)"></i>same status, same body shape</span><span><i style="background:var(--mid-bg);outline:1px solid var(--mid)"></i>same status, different body</span><span><i style="background:var(--bad-bg);outline:1px solid var(--bad)"></i>different status</span></div>
+  <p>Both ports differ from Rails on the same 6 steps, all 404 or 500 responses where Rails in development returns its debug body. v2 never tried to copy that body; v1 copied it only in its development profile.</p>
+  <details><summary>All 45 steps</summary>
+    <div class="frame"><table>
+      <thead><tr><th>Step</th><th>Request</th><th class="num">Rails</th><th class="num">v1</th><th class="num">v2</th><th class="num">Ref</th></tr></thead>
+      <tbody>
+<tr><td>register alice</td><td class="mono small">POST /api/users</td><td class="num"><span class="code base">201</span></td><td class="num"><span class="code ok">201</span></td><td class="num"><span class="code ok">201</span></td><td class="num"><span class="code bad">307</span></td></tr>
+<tr><td>register bob</td><td class="mono small">POST /api/users</td><td class="num"><span class="code base">201</span></td><td class="num"><span class="code ok">201</span></td><td class="num"><span class="code ok">201</span></td><td class="num"><span class="code bad">307</span></td></tr>
+<tr><td>register duplicate email</td><td class="mono small">POST /api/users</td><td class="num"><span class="code base">422</span></td><td class="num"><span class="code ok">422</span></td><td class="num"><span class="code ok">422</span></td><td class="num"><span class="code bad">400</span></td></tr>
+<tr><td>register missing password</td><td class="mono small">POST /api/users</td><td class="num"><span class="code base">422</span></td><td class="num"><span class="code ok">422</span></td><td class="num"><span class="code ok">422</span></td><td class="num"><span class="code bad">400</span></td></tr>
+<tr><td>login alice (top-level)</td><td class="mono small">POST /api/auth/login</td><td class="num"><span class="code base">200</span></td><td class="num"><span class="code ok">200</span></td><td class="num"><span class="code ok">200</span></td><td class="num"><span class="code bad">401</span></td></tr>
+<tr><td>login bob (top-level)</td><td class="mono small">POST /api/auth/login</td><td class="num"><span class="code base">200</span></td><td class="num"><span class="code ok">200</span></td><td class="num"><span class="code ok">200</span></td><td class="num"><span class="code bad">401</span></td></tr>
+<tr><td>login wrong password</td><td class="mono small">POST /api/auth/login</td><td class="num"><span class="code base">401</span></td><td class="num"><span class="code ok">401</span></td><td class="num"><span class="code ok">401</span></td><td class="num"><span class="code mid">401</span></td></tr>
+<tr><td>login spec-style nested</td><td class="mono small">POST /api/users/login</td><td class="num"><span class="code base">404</span></td><td class="num"><span class="code mid">404</span></td><td class="num"><span class="code mid">404</span></td><td class="num"><span class="code bad">201</span></td></tr>
+<tr><td>current user</td><td class="mono small">GET /api/user</td><td class="num"><span class="code base">200</span></td><td class="num"><span class="code ok">200</span></td><td class="num"><span class="code ok">200</span></td><td class="num"><span class="code mid">200</span></td></tr>
+<tr><td>current user no token</td><td class="mono small">GET /api/user</td><td class="num"><span class="code base">401</span></td><td class="num"><span class="code ok">401</span></td><td class="num"><span class="code ok">401</span></td><td class="num"><span class="code mid">401</span></td></tr>
+<tr><td>current user bad token</td><td class="mono small">GET /api/user</td><td class="num"><span class="code base">401</span></td><td class="num"><span class="code ok">401</span></td><td class="num"><span class="code ok">401</span></td><td class="num"><span class="code mid">401</span></td></tr>
+<tr><td>update user bio</td><td class="mono small">PUT /api/user</td><td class="num"><span class="code base">422</span></td><td class="num"><span class="code ok">422</span></td><td class="num"><span class="code ok">422</span></td><td class="num"><span class="code bad">200</span></td></tr>
+<tr><td>show user by id-ish</td><td class="mono small">GET /api/users/alice50964</td><td class="num"><span class="code base">404</span></td><td class="num"><span class="code mid">404</span></td><td class="num"><span class="code mid">404</span></td><td class="num"><span class="code mid">404</span></td></tr>
+<tr><td>profile anon</td><td class="mono small">GET /api/profiles/bob50964</td><td class="num"><span class="code base">200</span></td><td class="num"><span class="code ok">200</span></td><td class="num"><span class="code ok">200</span></td><td class="num"><span class="code ok">200</span></td></tr>
+<tr><td>profile unknown</td><td class="mono small">GET /api/profiles/nobody_here_zz</td><td class="num"><span class="code base">500</span></td><td class="num"><span class="code mid">500</span></td><td class="num"><span class="code mid">500</span></td><td class="num"><span class="code bad">404</span></td></tr>
+<tr><td>follow bob</td><td class="mono small">POST /api/profiles/bob50964/follow</td><td class="num"><span class="code base">200</span></td><td class="num"><span class="code ok">200</span></td><td class="num"><span class="code ok">200</span></td><td class="num"><span class="code ok">200</span></td></tr>
+<tr><td>profile after follow (auth)</td><td class="mono small">GET /api/profiles/bob50964</td><td class="num"><span class="code base">200</span></td><td class="num"><span class="code ok">200</span></td><td class="num"><span class="code ok">200</span></td><td class="num"><span class="code ok2">200</span></td></tr>
+<tr><td>unfollow bob</td><td class="mono small">DELETE /api/profiles/bob50964/follow</td><td class="num"><span class="code base">200</span></td><td class="num"><span class="code ok">200</span></td><td class="num"><span class="code ok">200</span></td><td class="num"><span class="code ok">200</span></td></tr>
+<tr><td>follow no auth</td><td class="mono small">POST /api/profiles/bob50964/follow</td><td class="num"><span class="code base">401</span></td><td class="num"><span class="code ok">401</span></td><td class="num"><span class="code ok">401</span></td><td class="num"><span class="code mid">401</span></td></tr>
+<tr><td>create article</td><td class="mono small">POST /api/articles</td><td class="num"><span class="code base">200</span></td><td class="num"><span class="code ok">200</span></td><td class="num"><span class="code ok">200</span></td><td class="num"><span class="code mid">200</span></td></tr>
+<tr><td>create article no auth</td><td class="mono small">POST /api/articles</td><td class="num"><span class="code base">401</span></td><td class="num"><span class="code ok">401</span></td><td class="num"><span class="code ok">401</span></td><td class="num"><span class="code mid">401</span></td></tr>
+<tr><td>create article missing title</td><td class="mono small">POST /api/articles</td><td class="num"><span class="code base">422</span></td><td class="num"><span class="code ok">422</span></td><td class="num"><span class="code ok">422</span></td><td class="num"><span class="code bad">400</span></td></tr>
+<tr><td>get article anon</td><td class="mono small">GET /api/articles/{slug}</td><td class="num"><span class="code base">401</span></td><td class="num"><span class="code ok">401</span></td><td class="num"><span class="code ok">401</span></td><td class="num"><span class="code bad">200</span></td></tr>
+<tr><td>get article unknown slug</td><td class="mono small">GET /api/articles/no-such-slug-zz</td><td class="num"><span class="code base">401</span></td><td class="num"><span class="code ok">401</span></td><td class="num"><span class="code ok">401</span></td><td class="num"><span class="code bad">404</span></td></tr>
+<tr><td>update article by owner</td><td class="mono small">PUT /api/articles/{slug}</td><td class="num"><span class="code base">200</span></td><td class="num"><span class="code ok">200</span></td><td class="num"><span class="code ok">200</span></td><td class="num"><span class="code mid">200</span></td></tr>
+<tr><td>update article by other</td><td class="mono small">PUT /api/articles/{slug}</td><td class="num"><span class="code base">401</span></td><td class="num"><span class="code ok">401</span></td><td class="num"><span class="code ok">401</span></td><td class="num"><span class="code bad">400</span></td></tr>
+<tr><td>list by tag</td><td class="mono small">GET /api/articles?tag=t50964</td><td class="num"><span class="code base">401</span></td><td class="num"><span class="code ok">401</span></td><td class="num"><span class="code ok">401</span></td><td class="num"><span class="code bad">200</span></td></tr>
+<tr><td>list by author</td><td class="mono small">GET /api/articles?author=alice50964</td><td class="num"><span class="code base">401</span></td><td class="num"><span class="code ok">401</span></td><td class="num"><span class="code ok">401</span></td><td class="num"><span class="code bad">200</span></td></tr>
+<tr><td>list limit only</td><td class="mono small">GET /api/articles?author=alice50964&amp;limit=1</td><td class="num"><span class="code base">401</span></td><td class="num"><span class="code ok">401</span></td><td class="num"><span class="code ok">401</span></td><td class="num"><span class="code bad">200</span></td></tr>
+<tr><td>list limit+offset</td><td class="mono small">GET /api/articles?author=alice50964&amp;limit=1&amp;offset=0</td><td class="num"><span class="code base">401</span></td><td class="num"><span class="code ok">401</span></td><td class="num"><span class="code ok">401</span></td><td class="num"><span class="code bad">200</span></td></tr>
+<tr><td>favorite by bob</td><td class="mono small">POST /api/articles/{slug}/favorite</td><td class="num"><span class="code base">200</span></td><td class="num"><span class="code ok">200</span></td><td class="num"><span class="code ok">200</span></td><td class="num"><span class="code mid">200</span></td></tr>
+<tr><td>list favorited by bob</td><td class="mono small">GET /api/articles?favorited=bob50964</td><td class="num"><span class="code base">401</span></td><td class="num"><span class="code ok">401</span></td><td class="num"><span class="code ok">401</span></td><td class="num"><span class="code bad">200</span></td></tr>
+<tr><td>unfavorite by bob</td><td class="mono small">DELETE /api/articles/{slug}/favorite</td><td class="num"><span class="code base">200</span></td><td class="num"><span class="code ok">200</span></td><td class="num"><span class="code ok">200</span></td><td class="num"><span class="code mid">200</span></td></tr>
+<tr><td>bob follows alice</td><td class="mono small">POST /api/profiles/alice50964/follow</td><td class="num"><span class="code base">200</span></td><td class="num"><span class="code ok">200</span></td><td class="num"><span class="code ok">200</span></td><td class="num"><span class="code mid">200</span></td></tr>
+<tr><td>feed for bob</td><td class="mono small">GET /api/articles/feed</td><td class="num"><span class="code base">200</span></td><td class="num"><span class="code ok">200</span></td><td class="num"><span class="code ok">200</span></td><td class="num"><span class="code mid">200</span></td></tr>
+<tr><td>feed for alice</td><td class="mono small">GET /api/articles/feed</td><td class="num"><span class="code base">200</span></td><td class="num"><span class="code ok">200</span></td><td class="num"><span class="code ok">200</span></td><td class="num"><span class="code ok">200</span></td></tr>
+<tr><td>add comment</td><td class="mono small">POST /api/articles/{slug}/comments</td><td class="num"><span class="code base">422</span></td><td class="num"><span class="code ok">422</span></td><td class="num"><span class="code ok">422</span></td><td class="num"><span class="code bad">200</span></td></tr>
+<tr><td>add comment flat body</td><td class="mono small">POST /api/articles/{slug}/comments</td><td class="num"><span class="code base">201</span></td><td class="num"><span class="code ok">201</span></td><td class="num"><span class="code ok">201</span></td><td class="num"><span class="code bad">500</span></td></tr>
+<tr><td>list comments</td><td class="mono small">GET /api/articles/{slug}/comments</td><td class="num"><span class="code base">401</span></td><td class="num"><span class="code ok">401</span></td><td class="num"><span class="code ok">401</span></td><td class="num"><span class="code bad">200</span></td></tr>
+<tr><td>delete comment by non-author</td><td class="mono small">DELETE /api/articles/{slug}/comments/{cid2}</td><td class="num"><span class="code base">404</span></td><td class="num"><span class="code mid">404</span></td><td class="num"><span class="code mid">404</span></td><td class="num"><span class="code bad">400</span></td></tr>
+<tr><td>delete comment by author</td><td class="mono small">DELETE /api/articles/{slug}/comments/{cid2}</td><td class="num"><span class="code base">404</span></td><td class="num"><span class="code mid">404</span></td><td class="num"><span class="code mid">404</span></td><td class="num"><span class="code bad">400</span></td></tr>
+<tr><td>tags</td><td class="mono small">GET /api/tags</td><td class="num"><span class="code base">200</span></td><td class="num"><span class="code ok2">200</span></td><td class="num"><span class="code ok2">200</span></td><td class="num"><span class="code mid">200</span></td></tr>
+<tr><td>delete article by other</td><td class="mono small">DELETE /api/articles/{slug}</td><td class="num"><span class="code base">401</span></td><td class="num"><span class="code ok">401</span></td><td class="num"><span class="code ok">401</span></td><td class="num"><span class="code bad">400</span></td></tr>
+<tr><td>delete article by owner</td><td class="mono small">DELETE /api/articles/{slug}</td><td class="num"><span class="code base">500</span></td><td class="num"><span class="code mid">500</span></td><td class="num"><span class="code mid">500</span></td><td class="num"><span class="code bad">200</span></td></tr>
+<tr><td>get deleted article</td><td class="mono small">GET /api/articles/{slug}</td><td class="num"><span class="code base">401</span></td><td class="num"><span class="code ok">401</span></td><td class="num"><span class="code ok">401</span></td><td class="num"><span class="code bad">404</span></td></tr>
+      </tbody></table></div>
+  </details>
+  <h3>Parity harness, v2</h3>
+  <div class="frame"><table>
+    <thead><tr><th>Change</th><th class="num">Rules</th><th class="num">With a verdict</th><th>Closure</th></tr></thead>
+    <tbody>
+<tr><td class="mono">ruby-on-rails-realworld-example-app-setup</td><td class="num">14</td><td class="num">9</td><td><span class="pill partial">Rest proven by tests</span></td></tr>
+<tr><td class="mono">article-authoring</td><td class="num">10</td><td class="num">10</td><td><span class="pill closed">Closed on parity</span></td></tr>
+<tr><td class="mono">article-comments</td><td class="num">6</td><td class="num">6</td><td><span class="pill closed">Closed on parity</span></td></tr>
+<tr><td class="mono">article-discovery</td><td class="num">6</td><td class="num">6</td><td><span class="pill closed">Closed on parity</span></td></tr>
+<tr><td class="mono">article-favorites</td><td class="num">5</td><td class="num">5</td><td><span class="pill closed">Closed on parity</span></td></tr>
+<tr><td class="mono">authentication-token-security</td><td class="num">7</td><td class="num">6</td><td><span class="pill partial">Rest proven by tests</span></td></tr>
+<tr><td class="mono">profiles-following</td><td class="num">5</td><td class="num">5</td><td><span class="pill closed">Closed on parity</span></td></tr>
+<tr><td class="mono">user-accounts</td><td class="num">8</td><td class="num">7</td><td><span class="pill partial">Rest proven by tests</span></td></tr>
+    </tbody></table></div>
+  <p class="dim">All latest verdicts are <code>same</code> (47) or <code>meets</code> (7). The 7 rules without one are schema constraints, the seed task, the user-delete cascade and the JWT expiry claim.</p>
+</section>
+
+<section>
+  <h2>Official RealWorld suite</h2>
+  <div class="frame"><table>
+    <thead><tr><th>File</th><th class="num">Rails</th><th class="num">v1</th><th class="num">v2</th><th class="num">Reference</th><th class="num">Ref, redirects followed</th></tr></thead>
+    <tbody>
+<tr><td class="mono">articles.hurl</td><td class="num">6<span class="dim"> / 4</span></td><td class="num">6<span class="dim"> / 4</span></td><td class="num">6<span class="dim"> / 4</span></td><td class="num">20<span class="dim"> / 32</span></td><td class="num">78<span class="dim"> / 6</span></td></tr>
+<tr><td class="mono">auth.hurl</td><td class="num">3<span class="dim"> / 1</span></td><td class="num">3<span class="dim"> / 1</span></td><td class="num">3<span class="dim"> / 1</span></td><td class="num">2<span class="dim"> / 2</span></td><td class="num">9<span class="dim"> / 1</span></td></tr>
+<tr><td class="mono">comments.hurl</td><td class="num">2<span class="dim"> / 0</span></td><td class="num">2<span class="dim"> / 0</span></td><td class="num">2<span class="dim"> / 0</span></td><td class="num">1<span class="dim"> / 1</span></td><td class="num">3<span class="dim"> / 1</span></td></tr>
+<tr><td class="mono">errors_articles.hurl</td><td class="num">15<span class="dim"> / 7</span></td><td class="num">15<span class="dim"> / 7</span></td><td class="num">15<span class="dim"> / 7</span></td><td class="num">14<span class="dim"> / 8</span></td><td class="num">30<span class="dim"> / 17</span></td></tr>
+<tr><td class="mono">errors_auth.hurl</td><td class="num">22<span class="dim"> / 9</span></td><td class="num">22<span class="dim"> / 9</span></td><td class="num">22<span class="dim"> / 9</span></td><td class="num">15<span class="dim"> / 13</span></td><td class="num">28<span class="dim"> / 20</span></td></tr>
+<tr><td class="mono">errors_authorization.hurl</td><td class="num">4<span class="dim"> / 0</span></td><td class="num">4<span class="dim"> / 0</span></td><td class="num">4<span class="dim"> / 0</span></td><td class="num">2<span class="dim"> / 2</span></td><td class="num">5<span class="dim"> / 1</span></td></tr>
+<tr><td class="mono">errors_comments.hurl</td><td class="num">7<span class="dim"> / 3</span></td><td class="num">7<span class="dim"> / 3</span></td><td class="num">7<span class="dim"> / 3</span></td><td class="num">7<span class="dim"> / 4</span></td><td class="num">13<span class="dim"> / 6</span></td></tr>
+<tr><td class="mono">errors_profiles.hurl</td><td class="num">7<span class="dim"> / 3</span></td><td class="num">7<span class="dim"> / 3</span></td><td class="num">7<span class="dim"> / 3</span></td><td class="num">7<span class="dim"> / 4</span></td><td class="num">12<span class="dim"> / 5</span></td></tr>
+<tr><td class="mono">favorites.hurl</td><td class="num">3<span class="dim"> / 1</span></td><td class="num">3<span class="dim"> / 1</span></td><td class="num">3<span class="dim"> / 1</span></td><td class="num">6<span class="dim"> / 11</span></td><td class="num">13<span class="dim"> / 21</span></td></tr>
+<tr><td class="mono">feed.hurl</td><td class="num">4<span class="dim"> / 0</span></td><td class="num">4<span class="dim"> / 0</span></td><td class="num">4<span class="dim"> / 0</span></td><td class="num">2<span class="dim"> / 2</span></td><td class="num">25<span class="dim"> / 27</span></td></tr>
+<tr><td class="mono">pagination.hurl</td><td class="num">4<span class="dim"> / 2</span></td><td class="num">4<span class="dim"> / 2</span></td><td class="num">4<span class="dim"> / 2</span></td><td class="num">5<span class="dim"> / 7</span></td><td class="num">8<span class="dim"> / 8</span></td></tr>
+<tr><td class="mono">profiles.hurl</td><td class="num">10<span class="dim"> / 0</span></td><td class="num">10<span class="dim"> / 0</span></td><td class="num">10<span class="dim"> / 0</span></td><td class="num">8<span class="dim"> / 2</span></td><td class="num">34<span class="dim"> / 0</span> <span class="pill closed">pass</span></td></tr>
+<tr><td class="mono">tags.hurl</td><td class="num">8<span class="dim"> / 2</span></td><td class="num">8<span class="dim"> / 2</span></td><td class="num">8<span class="dim"> / 2</span></td><td class="num">4<span class="dim"> / 6</span></td><td class="num">6<span class="dim"> / 6</span></td></tr>
+<tr class="total"><td>Total assertions (passed / failed)</td><td class="num">95<span class="dim"> / 32</span></td><td class="num">95<span class="dim"> / 32</span></td><td class="num">95<span class="dim"> / 32</span></td><td class="num">93<span class="dim"> / 94</span></td><td class="num">264<span class="dim"> / 119</span></td></tr>
+<tr class="total"><td>Files passing</td><td class="num">0 of 13</td><td class="num">0 of 13</td><td class="num">0 of 13</td><td class="num">0 of 13</td><td class="num">1 of 13</td></tr>
+    </tbody></table></div>
+  <p>Rails, v1 and v2 are identical because all three keep Rails' API, which the current suite rejects at its first step: registration returns no token. Making the port pass this suite is a contract decision (answering the review packet), not an implementation problem.</p>
+</section>
+
+<section>
+  <h2>Where v2 still bends Spring to keep Rails' contract</h2>
+  <ul class="tight">
+    <li><b>Two 401 bodies:</b> login failure answers <code>{"error":…}</code>, other auth failures <code>{"errors":…}</code>. Each is a dedicated exception in the <code>@RestControllerAdvice</code>.</li>
+    <li><b>500s by design:</b> an unknown username or slug, create without <code>tagList</code> (the article is still stored, via <code>@Transactional(dontRollbackOn=…)</code>), update with <code>tagList</code>. All are domain exceptions mapped to 500, with no Ruby text.</li>
+    <li><b>Contract quirks kept:</b> password required on every user update, the feed shows your followers' articles, <code>favorited</code> is always false in lists, a profile always shows <code>following: false</code>, a non-owner gets 401.</li>
+    <li><b>Slugs:</b> legacy's transliteration table is kept, so slugs match.</li>
+    <li><b>Where v2 is cleaner than Rails, and no act checks it:</b> non-integer or negative paging answers 400 instead of Ruby parsing; an article matching two tag links is listed once; author and favorited filters combine by meaning. These are deviations from Rails' behavior worth confirming.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <ul class="tight">
+    <li><b>The reference shaped v2's architecture.</b> v2's structure therefore isn't an independent check against the reference. Behavior, parity and the official suite are still independent of it.</li>
+    <li><b>One agent search touched v1 file names.</b> A search for a secret's name listed file names in the v1 directory. The agent reported opening none and using nothing from them.</li>
+    <li><b>Not run:</b> the CI workflow and Testcontainers (no Docker daemon; tests used a local PostgreSQL 16), and the coverage and mutation guards of the legacy check.</li>
+    <li><b>The reference's query count was not measured.</b> It runs on in-memory H2.</li>
+  </ul>
+</section>
+
+<footer>
+  <div>Evidence on branch <span class="mono small">claude/conduit-v2-spring-idiomatic</span>: <span class="mono small">derived-specs/rails7-v2/</span> (the run), <span class="mono small">ports/conduit-spring33-v2/</span> (the port, its changes and harness), <span class="mono small">docs/target-architecture-spring.md</span>, and <span class="mono small">reports/v2/</span> (data, scripts, the agent brief, this page's builder).</div>
+</footer>
+</div>
