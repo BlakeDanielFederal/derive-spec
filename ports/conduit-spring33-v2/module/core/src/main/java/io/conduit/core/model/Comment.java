@@ -16,7 +16,7 @@ import jakarta.persistence.Table;
  */
 @Entity
 @Table(name = "comments")
-public class Comment extends AuditedEntity {
+public class Comment extends AuditedEntity implements Owned {
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -56,5 +56,10 @@ public class Comment extends AuditedEntity {
 
   public User getAuthor() {
     return author;
+  }
+
+  @Override
+  public Long ownerId() {
+    return author == null ? null : author.getId();
   }
 }

@@ -1,5 +1,8 @@
 package io.conduit.api.error;
 
+import io.conduit.core.error.NotFoundException;
+import io.conduit.core.error.NotOwnerException;
+import io.conduit.core.error.UnsupportedArticleInputException;
 import io.conduit.core.error.ValidationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -44,6 +47,38 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
   @ExceptionHandler({AuthenticationException.class, AccessDeniedException.class})
   ResponseEntity<ErrorResponse> unauthorized(RuntimeException e) {
     return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ErrorResponse.UNAUTHORIZED);
+  }
+
+  /**
+   * A record changed by someone who does not own it (RULE-004, RULE-019): legacy answers the same
+   * 401 {@code {"errors":"Unauthorized"}} as a missing token, not 403.
+   */
+  @ExceptionHandler(NotOwnerException.class)
+  ResponseEntity<ErrorResponse> notOwner(NotOwnerException e) {
+    return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ErrorResponse.UNAUTHORIZED);
+  }
+
+  /**
+   * An unknown username (profiles) or slug (article show, update, delete). Legacy has no not-found
+   * handling on these routes and answers a server error; the status is kept as the contract (an
+   * open question in the changes' design.md), the body is the generic 500 one.
+   */
+  @ExceptionHandler(NotFoundException.class)
+  ResponseEntity<ErrorResponse> notFound(NotFoundException e) {
+    log.debug("lookup failed: {}", e.getMessage());
+    return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+        .body(new ErrorResponse("Internal Server Error"));
+  }
+
+  /**
+   * A create without {@code tagList} or an update carrying one: legacy answers a server error and
+   * the port keeps that status until the open question is answered (article-authoring design).
+   */
+  @ExceptionHandler(UnsupportedArticleInputException.class)
+  ResponseEntity<ErrorResponse> unsupportedArticleInput(UnsupportedArticleInputException e) {
+    log.debug("unsupported article input: {}", e.getMessage());
+    return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+        .body(new ErrorResponse("Internal Server Error"));
   }
 
   /** A known path with an unrouted method (e.g. PATCH /api/user): legacy answers 404. */

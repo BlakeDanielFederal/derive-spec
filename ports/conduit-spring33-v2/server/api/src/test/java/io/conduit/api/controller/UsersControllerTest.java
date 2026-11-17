@@ -18,6 +18,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import io.conduit.api.security.TokenService;
 import io.conduit.api.support.ApiSliceTest;
+import io.conduit.api.support.SliceMocks;
 import io.conduit.api.support.TestUsers;
 import io.conduit.core.error.ValidationException;
 import io.conduit.core.model.User;
@@ -32,7 +33,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -41,14 +41,14 @@ import org.springframework.test.web.servlet.MockMvc;
  * RULE-042 bearer enforcement.
  */
 @ApiSliceTest
-class UsersControllerTest {
+class UsersControllerTest extends SliceMocks {
 
   static final String UNAUTHORIZED = "{\"errors\":\"Unauthorized\"}";
 
   @Autowired MockMvc mvc;
   @Autowired TokenService tokens;
-  @MockBean UserService userService;
-  @MockBean TagService tagService;
+  @Autowired UserService userService;
+  @Autowired TagService tagService;
 
   User alice;
   String token;

@@ -55,3 +55,11 @@ Constraints that shape the approach:
 - RULE-025 (Medium confidence): Should an unknown username be rejected with not-found? Suspected defect: the legacy lookup yields a nil user and a NoMethodError (500).
 - RULE-025 (Medium confidence): Should following yourself be rejected? Suspected defect: nothing in the controller blocks it.
 - RULE-032 (High confidence): Suspected defect: there is no guard against following yourself. This is the same decision as the RULE-025 self-follow question, and the answer should apply to both.
+
+## Answers recorded at implementation (task 1.1)
+
+No SME was available to the implementing agent; per the operator's standing rule ("unanswered design questions: keep the legacy contract"), each question is answered with the legacy behavior, probed against the running legacy app on 2026-11-17. No spec scenario changes.
+
+- Following on show for a logged-in viewer: kept as legacy, show always reports `following: false` (probed: a follower viewing with a token gets false).
+- Unknown username: kept as legacy, 500 on show, follow and unfollow (the port maps its domain NotFoundException to a generic 500 body; only the status is contract).
+- Self-follow (RULE-025 and RULE-032): kept as legacy, allowed; the response reports `following: true`.

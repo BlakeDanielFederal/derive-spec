@@ -82,3 +82,16 @@ RULE-021 and RULE-028 require tags to be attached only once the article is persi
 - RULE-056 (Medium): The slug index is non-unique. Is slug uniqueness guaranteed in application code? What should happen when two titles produce the same slug?
 - RULE-057 (Medium): `find_by_slug` returns nil and no 404 is rendered. What should a missing article return? Is 404 expected?
 - RULE-021 (High confidence, priority in question): The review panel demoted this rule from P0. Confirm its priority with an SME.
+
+## Answers recorded at implementation
+
+No SME was available; per the operator's rule ("unanswered design questions: keep the legacy contract") every open question keeps the legacy behavior, probed against the running legacy app on 2026-11-17. No spec scenario changes.
+
+- RULE-001 slug freezing: not frozen; every save re-derives the slug from the title. The derivation matches legacy's observable slugs, including accents (Latin-1 and Latin Extended-A letters approximated in ASCII, other non-ASCII characters treated as punctuation), kept underscores and an empty slug for titles with no ASCII letters.
+- RULE-004/019/057 unknown slug: 500 on show, update and delete (domain NotFoundException mapped to a generic 500).
+- RULE-004 tagList on update: legacy answers 500 and leaves the article unchanged; kept. Non-owner gets 401 (confirmed).
+- RULE-014 uniqueness on update: not checked (a rename to an existing title succeeds, giving a duplicate slug); case-sensitive on create.
+- RULE-019 delete: 204 with no body; tag and favorite links are removed with the article; an article with comments cannot be deleted (foreign key, 500, nothing changes).
+- RULE-028 tags: only appended; a name repeated in one tagList is attached twice.
+- RULE-056: slug index stays non-unique; a shared slug resolves to the oldest article (lowest id), as legacy's lookup does.
+- Create without tagList: legacy stores the article and then answers 500; kept (see verify.md).

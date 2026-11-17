@@ -566,6 +566,384 @@
    "runId": "parity-local",
    "date": "2026-11-17",
    "scenarioHash": "93ca64313fd9d9833b64d70fdbf098d726885fde3bb5dfbec2582328a49bbfe2"
+  },
+  {
+   "ruleId": "RULE-025",
+   "change": "derive-profiles-following",
+   "verdict": "same",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "1c5815f8bb07e027e7b7bc4fa64a4c472687df04aea7b410fbef8c38627b9022"
+  },
+  {
+   "ruleId": "RULE-032",
+   "change": "derive-profiles-following",
+   "verdict": "same",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "4a9d5717b31b22e5f70c19e73d3d9b6d41e659c7e14255e49d08c3fc7c4a4793"
+  },
+  {
+   "ruleId": "RULE-033",
+   "change": "derive-profiles-following",
+   "verdict": "same",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "5c22c275e4f7f712dbd96d76a9872457235bb6a125bba5c101fe819a79d26748"
+  },
+  {
+   "ruleId": "RULE-035",
+   "change": "derive-profiles-following",
+   "verdict": "same",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "0230a775d084ca3efdc96926eceee41c0afb9a32492e0cdd3bbe6cda4c436b78"
+  },
+  {
+   "ruleId": "RULE-059",
+   "change": "derive-profiles-following",
+   "verdict": "same",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "057bff6011d937e8972f2fdaa5fd97255bf30328e278349034b4cfe99587eccb"
+  },
+  {
+   "ruleId": "RULE-001",
+   "change": "derive-article-authoring",
+   "verdict": "same",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "e8265b4b5436949958b3024f9013a4bdbdd8f1fceaf29e4a508799c3573a0005"
+  },
+  {
+   "ruleId": "RULE-004",
+   "change": "derive-article-authoring",
+   "verdict": "same",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "0c29298800e9e601db80db3b3d623a052ada15a18d1ff9acf3f61d138c433e69"
+  },
+  {
+   "ruleId": "RULE-012",
+   "change": "derive-article-authoring",
+   "verdict": "same",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "a284bb7f9edd7dd4b8d915283f83a6a46e2f16ddb419d8ed80cc9bde5c5c9c24"
+  },
+  {
+   "ruleId": "RULE-013",
+   "change": "derive-article-authoring",
+   "verdict": "same",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "48f480046d01d621b6caba604757e4628fe2d8a077bc494ef690b39adb4127c2"
+  },
+  {
+   "ruleId": "RULE-014",
+   "change": "derive-article-authoring",
+   "verdict": "same",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "1b523408bc93162cc665c4266820c7cc5fabc23bfb88603b13327affe2a07750"
+  },
+  {
+   "ruleId": "RULE-019",
+   "change": "derive-article-authoring",
+   "verdict": "same",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "ca4a8ce36fa59b997f2deff204293e5e615012cc756c21b189f82e338229e544"
+  },
+  {
+   "ruleId": "RULE-021",
+   "change": "derive-article-authoring",
+   "verdict": "same",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "be049a49f25bfb7e5202a0be992ab4a9314e0f2da37a19efb661df2ab556a15d"
+  },
+  {
+   "ruleId": "RULE-028",
+   "change": "derive-article-authoring",
+   "verdict": "same",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "590ed478c477cc2008f8f53845c5c814e3365bff774ee33a50fb93725f0212a3"
+  },
+  {
+   "ruleId": "RULE-056",
+   "change": "derive-article-authoring",
+   "verdict": "failed",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "a49955ffb7e58905ef2f065bcaa4f84d9ce746224dc2b010e473a94e8f6700e2"
+  },
+  {
+   "ruleId": "RULE-057",
+   "change": "derive-article-authoring",
+   "verdict": "meets",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "c0e0aa2c6631bd3f0aa3d26d8a1a8cdf7bee69696e2e2707355c857e71d09a7e"
+  },
+  {
+   "ruleId": "RULE-007",
+   "change": "derive-ruby-on-rails-realworld-example-app-setup",
+   "verdict": "same",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "2d48e99236cac1171b22d66243d256f747b310f6142061364e7b23f00873aec5"
+  },
+  {
+   "ruleId": "RULE-008",
+   "change": "derive-ruby-on-rails-realworld-example-app-setup",
+   "verdict": "same",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "af475706ca35f41d89e1743e7d1da819bf2ce8d4e46eea12a2822c95c24b8d0c"
+  },
+  {
+   "ruleId": "RULE-009",
+   "change": "derive-ruby-on-rails-realworld-example-app-setup",
+   "verdict": "same",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "b958dfe535dfe86564e4d747ce252fa988dbfdedda3abbeaef3884e9919f0ba4"
+  },
+  {
+   "ruleId": "RULE-036",
+   "change": "derive-ruby-on-rails-realworld-example-app-setup",
+   "verdict": "same",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "a2b7bbf0b44bf1dd0041e749ae71ad7daad6eeaa0ad1c540b22354f79f999b3e"
+  },
+  {
+   "ruleId": "RULE-037",
+   "change": "derive-ruby-on-rails-realworld-example-app-setup",
+   "verdict": "same",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "2b6d2756007a919bc8c0037232fe1574c587ed85c201281708562f1fc172e400"
+  },
+  {
+   "ruleId": "RULE-038",
+   "change": "derive-ruby-on-rails-realworld-example-app-setup",
+   "verdict": "failed",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "240d43ae6468648eace0879cb8027c794d9c399008673d3a2ee809d23e9dccb3"
+  },
+  {
+   "ruleId": "RULE-040",
+   "change": "derive-ruby-on-rails-realworld-example-app-setup",
+   "verdict": "same",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "37e631516036ecd8691da6df226eed6f07af161c52f7d3b1f38191f60028c02b"
+  },
+  {
+   "ruleId": "RULE-043",
+   "change": "derive-ruby-on-rails-realworld-example-app-setup",
+   "verdict": "same",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "6427a1c1cd0e254241e959dc33528b0f1ef1fd60cae8e3c5b390344e2cab48ad"
+  },
+  {
+   "ruleId": "RULE-061",
+   "change": "derive-ruby-on-rails-realworld-example-app-setup",
+   "verdict": "same",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "93ca64313fd9d9833b64d70fdbf098d726885fde3bb5dfbec2582328a49bbfe2"
+  },
+  {
+   "ruleId": "RULE-005",
+   "change": "derive-authentication-token-security",
+   "verdict": "same",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "215fec1120af1c3eb5aeac1c54a631ba126c1644e9837d42917cc03b8661eaa7"
+  },
+  {
+   "ruleId": "RULE-006",
+   "change": "derive-authentication-token-security",
+   "verdict": "same",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "3cab9f3705da902b92db2a84853c9bf7b8ffef4563b9ea856f332b683a7c451e"
+  },
+  {
+   "ruleId": "RULE-042",
+   "change": "derive-authentication-token-security",
+   "verdict": "same",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "ee43fbe88957038345949dece302bf57c830519a145416c5e2155620ff9c3707"
+  },
+  {
+   "ruleId": "RULE-047",
+   "change": "derive-authentication-token-security",
+   "verdict": "same",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "a1de2d23762188663a3d622fc6d1ef61d5845db7797445039b21f0deb84fba3e"
+  },
+  {
+   "ruleId": "RULE-049",
+   "change": "derive-authentication-token-security",
+   "verdict": "same",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "39bb86f3367a894f86f2b258520a279e45f2c8fa91851c872f13965d42ecea38"
+  },
+  {
+   "ruleId": "RULE-053",
+   "change": "derive-authentication-token-security",
+   "verdict": "same",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "394cdb359e3c8a6a7a6ec5fa5ff6b24f59603f4f77dbd495927e3b64d6f2a6b6"
+  },
+  {
+   "ruleId": "RULE-016",
+   "change": "derive-user-accounts",
+   "verdict": "same",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "806a07bdbb9a9155a9437171fccedcbc17db8450c4bb35782e4c806307b64d0a"
+  },
+  {
+   "ruleId": "RULE-026",
+   "change": "derive-user-accounts",
+   "verdict": "same",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "aee9ae8fac1be28918280d66853b8938989a646b86810f83a2293f837fff537a"
+  },
+  {
+   "ruleId": "RULE-027",
+   "change": "derive-user-accounts",
+   "verdict": "same",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "c856159137853a93b6308d8d35f01bcb12ad658328cef22298dff3b2c2742129"
+  },
+  {
+   "ruleId": "RULE-039",
+   "change": "derive-user-accounts",
+   "verdict": "failed",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "553f1dee22350da3f2d26df591cdc943a4ba62d338781b2a9186c206efc34cc0"
+  },
+  {
+   "ruleId": "RULE-050",
+   "change": "derive-user-accounts",
+   "verdict": "same",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "e55204487d22810911e60410212a3ded7b5476d9a4f18d457987700a2e1fa858"
+  },
+  {
+   "ruleId": "RULE-054",
+   "change": "derive-user-accounts",
+   "verdict": "meets",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "3fc114c1e77335cee43056b4fbe2dd277ea7972b343395555cb8e87fb6915a93"
+  },
+  {
+   "ruleId": "RULE-055",
+   "change": "derive-user-accounts",
+   "verdict": "meets",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "12dea45174e0884adbaf4f8bafb02fc04b699f149690450c15634b25e7da1fdc"
+  },
+  {
+   "ruleId": "RULE-025",
+   "change": "derive-profiles-following",
+   "verdict": "same",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "1c5815f8bb07e027e7b7bc4fa64a4c472687df04aea7b410fbef8c38627b9022"
+  },
+  {
+   "ruleId": "RULE-032",
+   "change": "derive-profiles-following",
+   "verdict": "same",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "4a9d5717b31b22e5f70c19e73d3d9b6d41e659c7e14255e49d08c3fc7c4a4793"
+  },
+  {
+   "ruleId": "RULE-033",
+   "change": "derive-profiles-following",
+   "verdict": "same",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "5c22c275e4f7f712dbd96d76a9872457235bb6a125bba5c101fe819a79d26748"
+  },
+  {
+   "ruleId": "RULE-035",
+   "change": "derive-profiles-following",
+   "verdict": "same",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "0230a775d084ca3efdc96926eceee41c0afb9a32492e0cdd3bbe6cda4c436b78"
+  },
+  {
+   "ruleId": "RULE-059",
+   "change": "derive-profiles-following",
+   "verdict": "same",
+   "expectedNote": "",
+   "runId": "parity-local",
+   "date": "2026-11-17",
+   "scenarioHash": "057bff6011d937e8972f2fdaa5fd97255bf30328e278349034b4cfe99587eccb"
   }
  ]
 }

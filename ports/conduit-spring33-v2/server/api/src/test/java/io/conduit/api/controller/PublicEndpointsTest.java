@@ -6,21 +6,21 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import io.conduit.api.support.ApiSliceTest;
+import io.conduit.api.support.SliceMocks;
 import io.conduit.core.service.TagService;
 import io.conduit.core.service.UserService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** RULE-049: the tag list needs no credentials and returns every tag name. */
 @ApiSliceTest
-class PublicEndpointsTest {
+class PublicEndpointsTest extends SliceMocks {
 
   @Autowired MockMvc mvc;
-  @MockBean TagService tagService;
-  @MockBean UserService userService;
+  @Autowired TagService tagService;
+  @Autowired UserService userService;
 
   @Test
   void tagsWithoutCredentialsReturnAllNames() throws Exception {

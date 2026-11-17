@@ -51,3 +51,11 @@ UserAccountsEndToEndTest).
 - Deletion order is comments, then articles, then user; legacy destroys articles first, which fails on the
   user's own comments on their own articles. Other users' comments on the user's articles still block the
   deletion through the foreign key, as in legacy (no cleanup the spec does not assert).
+
+## Parity re-run after derive-profiles-following and derive-article-authoring (2026-11-17)
+
+| Key | Verdict |
+|---|---|
+| RULE-016, 026, 027, 050 | same |
+| RULE-054, 055 | meets |
+| RULE-039 | failed (deferred): the act's comment step (`POST /api/articles/:slug/comments`) answers 404 until `derive-article-comments`, so no comment blocks the delete and the port answers 204 where legacy answers 500. |

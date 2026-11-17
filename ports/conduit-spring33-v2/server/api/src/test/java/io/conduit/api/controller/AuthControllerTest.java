@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import io.conduit.api.support.ApiSliceTest;
+import io.conduit.api.support.SliceMocks;
 import io.conduit.api.support.TestUsers;
 import io.conduit.core.model.User;
 import io.conduit.core.service.TagService;
@@ -16,7 +17,6 @@ import io.conduit.core.service.UserService;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.web.servlet.MockMvc;
@@ -24,12 +24,12 @@ import org.springframework.test.web.servlet.MvcResult;
 
 /** RULE-005 / RULE-053: POST /api/auth/login with top-level email and password. */
 @ApiSliceTest
-class AuthControllerTest {
+class AuthControllerTest extends SliceMocks {
 
   @Autowired MockMvc mvc;
   @Autowired JwtDecoder decoder;
-  @MockBean UserService userService;
-  @MockBean TagService tagService;
+  @Autowired UserService userService;
+  @Autowired TagService tagService;
 
   static final String UNAUTHORIZED = "{\"error\":\"Unauthorized\"}";
 

@@ -57,3 +57,9 @@ Legacy-only act check: all keys hold or are unchecked; no contradiction.
 ## Open (SME)
 
 Error-key unification (`error` vs `errors`), RULE-053 priority, missing-secret behavior — see design.md.
+
+## Parity re-run after derive-article-authoring (2026-11-17)
+
+| Key | Verdict |
+|---|---|
+| RULE-005, 006, 042, 047, 049, 053 | same |

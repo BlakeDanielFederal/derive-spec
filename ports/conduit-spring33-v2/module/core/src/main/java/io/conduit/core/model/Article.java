@@ -23,7 +23,7 @@ import java.util.Set;
  */
 @Entity
 @Table(name = "articles")
-public class Article extends AuditedEntity {
+public class Article extends AuditedEntity implements Owned {
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -94,6 +94,12 @@ public class Article extends AuditedEntity {
 
   public User getAuthor() {
     return author;
+  }
+
+  /** The author's id; reading it does not load the author. */
+  @Override
+  public Long ownerId() {
+    return author == null ? null : author.getId();
   }
 
   public List<Tag> getTags() {

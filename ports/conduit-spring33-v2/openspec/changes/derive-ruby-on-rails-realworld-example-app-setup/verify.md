@@ -65,3 +65,10 @@ Port on :8080 with the default profile (`CONDUIT_SECRET` from the environment),
 | RULE-036 | failed (deferred) | `POST /api/profiles/:u/follow` answers 404 (`derive-profiles-following`). |
 | RULE-037, 038, 040 | failed (deferred) | `POST /api/articles` answers 404 (`derive-article-authoring`, `derive-article-favorites`). |
 | RULE-010, 011, 017, 018, 041 | no action | Unchanged: not HTTP-observable, proven by tests. |
+
+## Parity re-run after derive-profiles-following and derive-article-authoring (2026-11-17)
+
+| Key | Verdict |
+|---|---|
+| RULE-007, 008, 009, 036, 037, 040, 043, 061 | same |
+| RULE-038 | failed (deferred): `POST /api/articles/:slug/favorite` answers 404 (`derive-article-favorites`). |
