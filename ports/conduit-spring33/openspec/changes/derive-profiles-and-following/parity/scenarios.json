@@ -1,0 +1,56 @@
+{
+ "change": "derive-profiles-and-following",
+ "system": "ruby-on-rails-realworld-example-app",
+ "scenarios": [
+  {
+   "key": "RULE-028",
+   "given": "Authenticated user and target username",
+   "act": "follow/unfollow",
+   "expected": "Relationship changed and following flag computed from the model",
+   "edgeCases": [
+    "Unknown username gives nil @user and error (500); no self-follow guard"
+   ],
+   "citation": "app/controllers/profiles_controller.rb:9-19",
+   "anchor": "ProfilesController.follow/unfollow",
+   "alsoCited": [],
+   "hash": "094403396677e35642726970acd40149827a27b78218b50afd99ee9f6e5576be"
+  },
+  {
+   "key": "RULE-034",
+   "given": "Two users",
+   "act": "follow is called",
+   "expected": "The target is added to following unless already there. unfollow removes the target. does_follow_another_user reports membership.",
+   "edgeCases": [
+    "Duplicate follow ignored"
+   ],
+   "citation": "app/models/user.rb:25-35",
+   "anchor": "User#follow / User#unfollow / User#does_follow_another_user",
+   "alsoCited": [],
+   "hash": "15224e3df408b372aa806aab8a4a1b1c76201614c0d2183b7a0ff2236f8d65c6"
+  },
+  {
+   "key": "RULE-037",
+   "given": "A username",
+   "act": "POST or DELETE /api/profiles/:username/follow is called",
+   "expected": "profiles#follow creates the follow relationship and profiles#unfollow removes it",
+   "edgeCases": [
+    "The scope :profiles block does not add the /profiles prefix to the path, so ':username' is the only segment after /api/profiles"
+   ],
+   "citation": "config/routes.rb:19-23",
+   "anchor": "Rails.application.routes.draw",
+   "alsoCited": [],
+   "hash": "c6d124bbbb2f5d6d4adf871457ae72969e6a637b292e69daef03b68c197a5f03"
+  },
+  {
+   "key": "RULE-068",
+   "given": "A username",
+   "act": "Profile shown",
+   "expected": "following is false, even for an authenticated follower",
+   "edgeCases": [],
+   "citation": "app/controllers/profiles_controller.rb:5-7",
+   "anchor": "ProfilesController.show",
+   "alsoCited": [],
+   "hash": "e019934479489873e9071d78a2b9913605c42723bd8a9c2ef1ca6a14425a38c9"
+  }
+ ]
+}

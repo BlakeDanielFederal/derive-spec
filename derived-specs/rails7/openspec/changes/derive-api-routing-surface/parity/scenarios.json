@@ -1,0 +1,33 @@
+{
+ "change": "derive-api-routing-surface",
+ "system": "ruby-on-rails-realworld-example-app",
+ "scenarios": [
+  {
+   "key": "RULE-065",
+   "given": "A client calls /comments, /tags or /articles",
+   "act": "The route matches",
+   "expected": "The standard seven resource actions are routed to the controllers, including create, update and destroy for tags and comments",
+   "edgeCases": [
+    "The articles resource is declared again under /api with param :slug, so the two routes identify articles differently"
+   ],
+   "citation": "config/routes.rb:2-4",
+   "anchor": "Rails.application.routes.draw",
+   "alsoCited": [],
+   "hash": "f3da6a5081efac48983ae428e8e4961ea68246917f0988a6c5c7afd441bfb4fe"
+  },
+  {
+   "key": "RULE-066",
+   "given": "A client calls /api/*",
+   "act": "The method and path match a declared route",
+   "expected": "The request is dispatched to the named controller action (authentication#login, users#show/create/custom_update/current, articles#favorite/unfavorite/feed, comments index/create/destroy, profiles#show/follow/unfollow)",
+   "edgeCases": [
+    "Unmatched routes fall through to Rails' default routing error (404)",
+    "Authentication and authorization are not enforced in this file; they must be in the controllers, which were not read"
+   ],
+   "citation": "config/routes.rb:5-23",
+   "anchor": "Rails.application.routes.draw",
+   "alsoCited": [],
+   "hash": "34b1463b33b17998c27d98cc240380255b539164491332671d5cea156a045784"
+  }
+ ]
+}

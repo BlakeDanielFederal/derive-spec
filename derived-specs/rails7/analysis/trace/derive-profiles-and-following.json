@@ -1,0 +1,38 @@
+[
+ {
+  "ruleId": "RULE-028",
+  "name": "Profile follow/unfollow",
+  "requirement": "Profile follow/unfollow",
+  "citation": "app/controllers/profiles_controller.rb:9-19",
+  "capability": "engagement/following",
+  "artifact": "specs/engagement/following/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-034",
+  "name": "Follow and unfollow users",
+  "requirement": "Follow and unfollow users",
+  "citation": "app/models/user.rb:25-35",
+  "capability": "engagement/following",
+  "artifact": "specs/engagement/following/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-037",
+  "name": "Follow/unfollow profile lifecycle",
+  "requirement": "Follow/unfollow profile lifecycle",
+  "citation": "config/routes.rb:19-23",
+  "capability": "engagement/following",
+  "artifact": "specs/engagement/following/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-068",
+  "name": "Public profile always shows not following",
+  "requirement": "Public profile always shows not following",
+  "citation": "app/controllers/profiles_controller.rb:5-7",
+  "capability": "engagement/following",
+  "artifact": "specs/engagement/following/spec.md",
+  "disposition": ""
+ }
+]

@@ -1,0 +1,58 @@
+{
+ "change": "derive-article-favorites",
+ "system": "ruby-on-rails-realworld-example-app",
+ "scenarios": [
+  {
+   "key": "RULE-026",
+   "given": "Article by slug",
+   "act": "Favorite or unfavorite called",
+   "expected": "Model favorite/unfavorite is invoked for the current user and article returned",
+   "edgeCases": [
+    "Idempotency lives in the model"
+   ],
+   "citation": "app/controllers/articles_controller.rb:57-67",
+   "anchor": "ArticlesController.favorite/unfavorite",
+   "alsoCited": [],
+   "hash": "0ff853d8358fd7fc2739fc8f773ab05bf40f7b3c6ead18890f2af6e9562af62c"
+  },
+  {
+   "key": "RULE-031",
+   "given": "A user and an article",
+   "act": "The user favorites the article",
+   "expected": "The user is added to the article's favoriting users unless already included",
+   "edgeCases": [
+    "Duplicate favorite is ignored"
+   ],
+   "citation": "app/models/article.rb:24-26",
+   "anchor": "Article#favorite",
+   "alsoCited": [],
+   "hash": "d454499b9b81364f5e2725794439774caf12c1fd4eeaafa0798e34f46464528d"
+  },
+  {
+   "key": "RULE-032",
+   "given": "A user and an article",
+   "act": "The user unfavorites the article",
+   "expected": "The user is removed from the article's favoriting users",
+   "edgeCases": [
+    "Deleting a user who is not in the list is a no-op"
+   ],
+   "citation": "app/models/article.rb:28-30",
+   "anchor": "Article#unfavorite",
+   "alsoCited": [],
+   "hash": "935afc278b0ce7f4f88ba7f5ec7a37839df75e9483970f1318fb44463f56c78d"
+  },
+  {
+   "key": "RULE-036",
+   "given": "An article slug",
+   "act": "POST or DELETE /api/articles/:slug/favorite is called",
+   "expected": "articles#favorite or articles#unfavorite runs, creating or retiring the favorite",
+   "edgeCases": [
+    "These routes are declared before the articles resource, so they take precedence"
+   ],
+   "citation": "config/routes.rb:11-12",
+   "anchor": "Rails.application.routes.draw",
+   "alsoCited": [],
+   "hash": "8a18ad9b6ebfd6f72a449a965cd1e7b709221b2fa603d1dc183e173ae874d130"
+  }
+ ]
+}

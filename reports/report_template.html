@@ -1,0 +1,262 @@
+<title>Conduit Port Comparison</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600;700&display=swap">
+<style>
+/* Layout: a single reading column of findings, with full-width evidence tables that scroll inside their own frames. */
+:root {
+  --bg: #f6f7f9; --surface: #ffffff; --fg: #1b2230; --muted: #5a6577; --line: #dde2ea;
+  --accent: #1f6f78; --accent-soft: #e2f0f1;
+  --ok: #2f7d4f; --ok-bg: #e3f2e8; --ok2: #5d9a6e; --ok2-bg: #edf6ef;
+  --mid: #9a6a12; --mid-bg: #f8eed9; --bad: #b2412e; --bad-bg: #f8e3df;
+  --f-display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12161d; --surface: #1a2029; --fg: #e3e8ef; --muted: #98a3b4; --line: #2c3442;
+  --accent: #6cc3cc; --accent-soft: #1d3236;
+  --ok: #7fcf9b; --ok-bg: #1c3326; --ok2: #a3d6b2; --ok2-bg: #223a2b;
+  --mid: #e5b75f; --mid-bg: #3a2f17; --bad: #f08a76; --bad-bg: #3d221d; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #12161d; --surface: #1a2029; --fg: #e3e8ef; --muted: #98a3b4; --line: #2c3442;
+  --accent: #6cc3cc; --accent-soft: #1d3236;
+  --ok: #7fcf9b; --ok-bg: #1c3326; --ok2: #a3d6b2; --ok2-bg: #223a2b;
+  --mid: #e5b75f; --mid-bg: #3a2f17; --bad: #f08a76; --bad-bg: #3d221d; color-scheme: dark; }
+body { background: var(--bg); color: var(--fg); font: 15px/1.6 var(--f-body); }
+.wrap { max-width: 980px; margin: 0 auto; padding-block: 40px 72px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 44px; }
+header { display: grid; gap: 10px; }
+.eyebrow { font: 500 12px/1 var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+h1 { font: 700 clamp(30px, 5vw, 44px)/1.05 var(--f-display); margin: 0; text-wrap: balance; }
+h2 { font: 600 24px/1.2 var(--f-display); margin: 0; text-wrap: balance; }
+h3 { font: 600 16px/1.3 var(--f-body); margin: 0; }
+p { margin: 0; max-width: 68ch; }
+.lede { font-size: 17px; color: var(--muted); max-width: 70ch; }
+section { display: grid; gap: 16px; min-width: 0; }
+.mono { font-family: var(--f-mono); font-size: 13px; }
+.small { font-size: 12px; }
+.dim { color: var(--muted); }
+.sub { color: var(--muted); font-size: 12px; margin-top: 4px; }
+code { font: 13px var(--f-mono); background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; }
+ul.tight { margin: 0; padding-left: 20px; display: grid; gap: 6px; max-width: 72ch; }
+.verdict { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 6px; padding: 20px 22px; display: grid; gap: 12px; }
+.verdict p { max-width: none; }
+.systems { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.sys { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 16px 18px; display: grid; gap: 8px; align-content: start; min-width: 0; }
+.sys .tag { font: 500 11px/1 var(--f-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.sys dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 13px; }
+.sys dt { color: var(--muted); }
+.sys dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.fig { background: var(--surface); padding: 14px 16px; display: grid; gap: 2px; }
+.fig b { font: 600 26px/1.1 var(--f-display); font-variant-numeric: tabular-nums; }
+.fig span { font-size: 12px; color: var(--muted); }
+.frame { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font: 500 11px/1.3 var(--f-mono); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); background: var(--bg); position: sticky; top: 0; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+tr.total td { font-weight: 600; background: var(--bg); }
+.meter { width: 120px; height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; margin-top: 7px; }
+.meter span { display: block; height: 100%; background: var(--ok); }
+.pill { display: inline-block; font: 500 11px/1 var(--f-mono); padding: 4px 7px; border-radius: 99px; white-space: nowrap; }
+.pill.closed { background: var(--ok-bg); color: var(--ok); }
+.pill.partial { background: var(--mid-bg); color: var(--mid); }
+.pill.tests { background: var(--line); color: var(--muted); }
+.code { display: inline-block; min-width: 38px; text-align: center; font: 500 12px/1 var(--f-mono); padding: 4px 6px; border-radius: 4px; }
+.code.base { background: var(--line); color: var(--fg); }
+.code.ok { background: var(--ok-bg); color: var(--ok); }
+.code.ok2 { background: var(--ok2-bg); color: var(--ok2); }
+.code.mid { background: var(--mid-bg); color: var(--mid); }
+.code.bad { background: var(--bad-bg); color: var(--bad); }
+.bars { display: grid; gap: 10px; }
+.barrow { display: grid; grid-template-columns: 170px 1fr; gap: 12px; align-items: center; }
+.barrow > span { font-size: 13px; }
+.stack { display: flex; height: 26px; border-radius: 4px; overflow: hidden; min-width: 0; }
+.seg { display: flex; align-items: center; justify-content: center; font: 500 12px var(--f-mono); color: var(--fg); min-width: 0; }
+.seg.ok { background: var(--ok-bg); color: var(--ok); } .seg.ok2 { background: var(--ok2-bg); color: var(--ok2); }
+.seg.mid { background: var(--mid-bg); color: var(--mid); } .seg.bad { background: var(--bad-bg); color: var(--bad); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--muted); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+details { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
+details > summary { cursor: pointer; padding: 12px 16px; font-weight: 500; }
+details > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+details[open] > summary { border-bottom: 1px solid var(--line); }
+details .frame { border: 0; border-radius: 0 0 6px 6px; max-height: 560px; overflow: auto; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+.cols > div { display: grid; gap: 10px; align-content: start; min-width: 0; }
+footer { color: var(--muted); font-size: 13px; display: grid; gap: 6px; }
+@media (max-width: 560px) { .barrow { grid-template-columns: 1fr; gap: 4px; } }
+</style>
+
+<div class="wrap">
+<header>
+  <div class="eyebrow">derive-spec run-20261116-035827 · 16 Nov 2026</div>
+  <h1>Rails 7.0 Conduit, ported to Spring Boot 3.3 from derived specs</h1>
+  <p class="lede">The derive-spec pipeline mined the Rails 7.0 RealWorld app, drafted 12 OpenSpec changes, and those changes were implemented test-first into a new Java 21 / Spring Boot 3.3 service. This page compares that port with the Rails original and with an independent hand-written Spring Boot 3.3 RealWorld backend.</p>
+</header>
+
+<section class="verdict" aria-label="Summary">
+  <h2>Bottom line</h2>
+  <p><b>The port is a faithful copy of the Rails app, and the two Java apps implement different APIs.</b> On every measure that compares against Rails, the port matches. It returns Rails' status code on all 45 steps of a cross-cutting API script, and the same body on 39 of them. It scores exactly like Rails on the official RealWorld test suite, file by file. And it closes every HTTP-observable rule on the derive-spec parity harness: {{PARITY_TOTAL}} rules <code>same</code>, none failed.</p>
+  <p>The 1chz reference follows the published RealWorld spec. The Rails 7.0 app does not: its login route is different, registration returns no token, every article read requires a login, and it has several outright bugs. The port carries all of these over on purpose, because the run kept legacy behavior wherever no one had decided otherwise. So against the reference the port differs on 26 of 45 steps, and neither one passes the current RealWorld suite.</p>
+  <p>Turning the port into a spec-conformant app is now a set of explicit decisions rather than a rewrite. The run flagged 40 rules for a person to decide, 26 of them suspected legacy bugs. Each one can be answered <code>change</code> and redrafted through the same pipeline.</p>
+</section>
+
+<section>
+  <h2>The three systems</h2>
+  <div class="systems">
+    <div class="sys"><div class="tag">Legacy (source)</div><h3>Rails 7.0.4 app</h3>
+      <dl><dt>Repo</dt><dd class="mono small">alexeymezenin/ruby-on-rails-realworld-example-app @ aa966ca</dd>
+      <dt>Size</dt><dd>372 lines in app/, 55 lines of tests</dd>
+      <dt>Data</dt><dd>SQLite, ActiveRecord</dd>
+      <dt>Auth</dt><dd>HS256 JWT from secret_key_base, POST /api/auth/login</dd>
+      <dt>Ran as</dt><dd>development env, :3000</dd></dl></div>
+    <div class="sys"><div class="tag">Derived port (built tonight)</div><h3>conduit-spring33</h3>
+      <dl><dt>Path</dt><dd class="mono small">ports/conduit-spring33 on this branch</dd>
+      <dt>Size</dt><dd>65 files, 3,861 lines; 72 test files, 4,877 lines</dd>
+      <dt>Data</dt><dd>PostgreSQL 16, Flyway, JPA, legacy table names</dd>
+      <dt>Auth</dt><dd>HS256 JWT compatible with legacy tokens</dd>
+      <dt>Ran as</dt><dd>default (production-like) profile, :8080</dd></dl></div>
+    <div class="sys"><div class="tag">Reference (held out)</div><h3>1chz realworld-java21-springboot3</h3>
+      <dl><dt>Repo</dt><dd class="mono small">1chz/realworld-java21-springboot3 @ 93e018e</dd>
+      <dt>Size</dt><dd>72 files, 2,890 lines; 20 test files, 1,724 lines</dd>
+      <dt>Data</dt><dd>H2 in-memory (MySQL mode), JPA create-drop</dd>
+      <dt>Auth</dt><dd>RS256 JWT via OAuth2 resource server</dd>
+      <dt>Ran as</dt><dd>bootJar, :8081</dd></dl></div>
+  </div>
+  <p class="dim">No implementation agent was shown the reference. It was cloned outside the port, and every agent brief named its paths as forbidden.</p>
+</section>
+
+<section>
+  <h2>What the pipeline produced</h2>
+  <div class="figs">
+    <div class="fig"><b>85</b><span>rules confirmed (13 P0), from 37 files in 11 shards</span></div>
+    <div class="fig"><b>12</b><span>OpenSpec changes, all passing <code>validate --strict</code></span></div>
+    <div class="fig"><b>$3.83</b><span>runner spend: 97 calls, claude-sonnet-5-5</span></div>
+    <div class="fig"><b>231</b><span>JUnit tests in the port, 0 failing</span></div>
+    <div class="fig"><b>{{PARITY_TOTAL}}</b><span>rules <code>same</code> on the parity harness</span></div>
+    <div class="fig"><b>40</b><span>rules flagged for a person, drafted keep-legacy</span></div>
+  </div>
+  <p>Stages: <b>setup</b>, <b>extract</b> ($1.44, 47 calls: mining, citation referees, a two-judge P0 panel), <b>group</b> ($0.07), <b>sites</b> (35 of 36 decision sites cited), <b>propose</b> ($2.32, 48 calls), <b>prepare</b> (http interface), <b>handoff</b>. Then the openspec apply flow, run by six implementation agents in INDEX order. They used about 1.35M tokens over about 100 minutes, and every change went test-first through its <code>tests/test-plan.md</code> ledger. <code>ds2 handoff check</code> reports all 85 requirement keys <code>untouched</code>: the port changed no derived contract.</p>
+</section>
+
+<section>
+  <h2>Fidelity to the Rails app</h2>
+  <p>The parity harness runs every rule's action against Rails and against the port, then compares the HTTP responses and both databases row by row. It empties both databases and restarts ids at 1 before each scenario. 241 verdicts were recorded during the build. The 3 that failed were fixed, and the latest verdict for each of the 58 covered rules is <code>same</code>. The remaining 27 rules can't be seen over HTTP, such as boot configuration, seeds and Puma settings. JUnit tests prove those instead.</p>
+  <div class="frame"><table>
+    <thead><tr><th>Change</th><th class="num">Rules</th><th class="num">Same</th><th>Coverage</th><th>Closure</th></tr></thead>
+    <tbody>
+{{PARITY_ROWS}}
+    </tbody></table></div>
+</section>
+
+<section>
+  <h2>One API script, three systems</h2>
+  <p>A separate 45-step script, written for this comparison rather than generated by the pipeline, walks the Rails API from end to end: register, log in, profile, follow, write an article, filter, favorite, read the feed, comment, delete. It records each step's status and its body, with run-specific values normalized. Two Rails runs return the same status on every step. Their bodies differ only on the 6 error steps, where Rails' debug body includes per-run details, and on the tag list, which grows from run to run.</p>
+  <div class="bars">
+    <div class="barrow"><span>Rails vs Rails (re-run)</span>{{BAR_RAILS}}</div>
+    <div class="barrow"><span>Port vs Rails</span>{{BAR_PORT}}</div>
+    <div class="barrow"><span>Reference vs Rails</span>{{BAR_REF}}</div>
+  </div>
+  <div class="legend"><span><i style="background:var(--ok-bg);outline:1px solid var(--ok)"></i>same status and body</span><span><i style="background:var(--ok2-bg);outline:1px solid var(--ok2)"></i>same status, same body shape</span><span><i style="background:var(--mid-bg);outline:1px solid var(--mid)"></i>same status, different body</span><span><i style="background:var(--bad-bg);outline:1px solid var(--bad)"></i>different status</span></div>
+  <p>All six of the port's body differences are error responses (404 and 500). Rails runs in development and returns its debug body there, while the port ran its production profile. The configuration changes port both behaviors. On the harness, RULE-073 confirmed that the port's development profile serves Rails' detailed error body.</p>
+  <details><summary>All 45 steps</summary>
+    <div class="frame"><table>
+      <thead><tr><th>Step</th><th>Request</th><th class="num">Rails</th><th class="num">Port</th><th class="num">Reference</th></tr></thead>
+      <tbody>
+{{CONTRACT_ROWS}}
+      </tbody></table></div>
+  </details>
+</section>
+
+<section>
+  <h2>The official RealWorld suite</h2>
+  <p>This is the current hurl suite from <span class="mono small">gothinkster/realworld@2558884</span> (2 Nov 2026): 13 files and 157 requests. It is newer than all three apps and expects details like 201 on create. The runs continue past errors, but a failed capture, such as a missing token, breaks every later request that uses it. So the assertion counts mostly show how far each file got before it broke.</p>
+  <div class="frame"><table>
+    <thead><tr><th>File</th><th class="num">Rails</th><th class="num">Port</th><th class="num">Reference</th><th class="num">Reference, redirects followed</th></tr></thead>
+    <tbody>
+{{SUITE_ROWS}}
+    </tbody></table></div>
+  <ul class="tight">
+    <li><b>Rails and the port are identical.</b> Every file has the same counts and fails at the same line. Both break on step one: registration returns no <code>token</code> for the suite to capture.</li>
+    <li><b>The reference gets further.</b> Signup answers <code>307</code>, redirecting to login and keeping the request body. Once hurl follows that redirect, <code>profiles.hurl</code> passes. Its remaining failures are <code>200</code> where the spec now wants <code>201</code>, plus several 500s in comments, favorites, feed and pagination.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Port vs reference, side by side</h2>
+  <div class="frame"><table>
+    <thead><tr><th>Aspect</th><th>Derived port</th><th>1chz reference</th></tr></thead>
+    <tbody>
+      <tr><td>Contract it implements</td><td>Rails 7.0 app as it behaves, quirks included</td><td>RealWorld spec as its author read it</td></tr>
+      <tr><td>Login</td><td>POST /api/auth/login, top-level email/password, returns user fields + token</td><td>POST /api/users/login, nested <code>user</code>, returns <code>{"user":{…token}}</code></td></tr>
+      <tr><td>Registration</td><td>201, user without token</td><td>307 to login (token after redirect)</td></tr>
+      <tr><td>Anonymous article reads</td><td>401, as in Rails</td><td>200</td></tr>
+      <tr><td>Validation errors</td><td>422 with ActiveModel messages</td><td>400 problem+json</td></tr>
+      <tr><td>Unknown slug or profile</td><td>500 (Rails raises)</td><td>404</td></tr>
+      <tr><td>Structure</td><td>One Gradle module, packages by feature (auth, user, article, comment, profile, tag, config, web)</td><td>Three modules: core model and services, persistence, api server</td></tr>
+      <tr><td>Persistence</td><td>PostgreSQL, Flyway migration mirroring db/schema.rb</td><td>H2 in-memory, schema generated by Hibernate</td></tr>
+      <tr><td>Dependencies</td><td>web, data-jpa, validation, security, mail, flyway, postgresql</td><td>web, data-jpa, oauth2-resource-server, cache + caffeine, h2, p6spy, lombok</td></tr>
+      <tr><td>Tests</td><td>231 tests, all against a real PostgreSQL; plus 58 harness scenarios run against Rails</td><td>105 tests on H2, all passing</td></tr>
+      <tr><td>Why it is bigger</td><td>Emulating Rails costs code: strong params and the params wrapper, <code>parameterize</code> with the I18n transliteration table, Ruby integer parsing, ActiveModel error shapes, request ids, environment profiles</td><td>Implements only the spec's behavior</td></tr>
+    </tbody></table></div>
+</section>
+
+<section>
+  <h2>Legacy bugs the port now carries</h2>
+  <p>Each was confirmed on the running Rails app, kept on purpose, and recorded in the change's <code>verify.md</code>. They are the first decisions to make if the port should become a RealWorld-conformant service.</p>
+  <div class="cols">
+    <div><h3>API contract</h3><ul class="tight">
+      <li>Registration returns no token, and login lives at a non-spec route with a flat body.</li>
+      <li>Every ArticlesController action requires a token, including reads.</li>
+      <li><code>PUT /api/user</code> requires the password on every update (422 otherwise).</li>
+      <li>Creating an article returns 200, not 201; a non-owner gets 401, not 403.</li>
+      <li><code>favorited</code> is always false in lists and the feed.</li>
+    </ul></div>
+    <div><h3>Wrong results</h3><ul class="tight">
+      <li>The feed shows articles by your followers, not by the people you follow.</li>
+      <li>Listing an article's comments returns every comment in the database.</li>
+      <li>A profile always reports <code>following: false</code>.</li>
+      <li>Filtering by author and favorited together compares the author both times.</li>
+      <li>A tag repeated in <code>tagList</code> is attached twice.</li>
+    </ul></div>
+    <div><h3>Server errors (500)</h3><ul class="tight">
+      <li>Unknown slug on show, update, delete or favorite; unknown username on a profile.</li>
+      <li>Deleting an article that still has comments.</li>
+      <li>Changing email or username to one that is taken.</li>
+      <li>Creating an article without <code>tagList</code>; updating one with it.</li>
+      <li><code>limit=abc</code> on the article list.</li>
+    </ul></div>
+  </div>
+</section>
+
+<section>
+  <h2>How this run differs from a by-the-book run</h2>
+  <ul class="tight">
+    <li><b>No questions answered.</b> The operator was away, so <code>ds2-review</code> was skipped. All 40 flagged rules were drafted as extracted. The open decision site <span class="mono small">config/routes.rb:25</span> was not triaged.</li>
+    <li><b>No drafted acts.</b> The paid legacy-check stage was skipped, so every harness action was written by hand: 11 modules, 1,160 lines. Tables are emptied and refilled through HTTP, because the generated <code>seed.sql</code> files are unfilled templates.</li>
+    <li><b>Adapters for two engines.</b> ds2 generates resets for PostgreSQL only, so <code>align.py</code> and <code>read_db.py</code> were written by hand for SQLite on the legacy side and PostgreSQL on the port side.</li>
+    <li><b>No Testcontainers.</b> There was no Docker daemon, so tests ran against a local PostgreSQL 16. A CI workflow file exists, but it was never executed.</li>
+    <li><b>Mixed profiles on two rules.</b> RULE-073 and RULE-074 are <code>same</code> only against the port's development profile, because Rails ran in development.</li>
+    <li><b>Deliberate deviations.</b> The port fails fast on a blank signing secret, where Rails signs with an empty key. Its defaults are port 8080 and a production-like profile, where Rails defaults to 3000 and development.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Next steps</h2>
+  <ul class="tight">
+    <li>Answer the 40 packet items: <code>ds2 packet set</code> with <code>change</code> for each bug to fix, then <code>ds2 propose --only &lt;slug&gt; --redraft</code>. A run already handed off takes corrections in the target through the apply flow.</li>
+    <li>Once registration and login follow the spec, rerun the official suite against the port. It is the right acceptance test for a spec-conformant target, and the reference shows what that looks like.</li>
+    <li>Run <code>ds2-legacy-check</code> on the next run. Drafted acts would replace most of the 1,160 hand-written lines.</li>
+  </ul>
+</section>
+
+<footer>
+  <div>Evidence on branch <span class="mono small">claude/ecstatic-gauss-6fa96c</span> of derive-spec: <span class="mono small">derived-specs/rails7/</span> holds the run, <span class="mono small">ports/conduit-spring33/</span> the port with its changes and harness, and <span class="mono small">reports/</span> the result files and the script that built this page.</div>
+  <div>Reproduce: start Rails on :3000, the port on :8080 and the reference on :8081. Then run <span class="mono small">scripts/parity.sh openspec/changes/&lt;id&gt;</span> in the port, the 45-step probe, and the hurl suite.</div>
+</footer>
+</div>

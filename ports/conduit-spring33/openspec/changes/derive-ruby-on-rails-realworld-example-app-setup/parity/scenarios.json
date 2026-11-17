@@ -1,0 +1,300 @@
+{
+ "change": "derive-ruby-on-rails-realworld-example-app-setup",
+ "system": "ruby-on-rails-realworld-example-app",
+ "scenarios": [
+  {
+   "key": "RULE-009",
+   "given": "A user being saved",
+   "act": "username, email or password is blank",
+   "expected": "Validation fails and the user is not saved",
+   "edgeCases": [
+    "has_secure_password also requires password confirmation to match if one is given"
+   ],
+   "citation": "app/models/user.rb:6-7",
+   "anchor": "User",
+   "alsoCited": [],
+   "hash": "dabdfaf333c22ef2363e3db2e08ef1f9ebe60390a9eadd0a04b1e3a4d6289330"
+  },
+  {
+   "key": "RULE-010",
+   "given": "A new user",
+   "act": "The email or username matches an existing user",
+   "expected": "Validation fails and the account is not created",
+   "edgeCases": [
+    "Only on create, so an update can change an email or username to a taken value"
+   ],
+   "citation": "app/models/user.rb:8-8",
+   "anchor": "User",
+   "alsoCited": [],
+   "hash": "b3066b145bb1b4c8869b266203405e850998ecddbb42975ce08760c13bf4afa3"
+  },
+  {
+   "key": "RULE-011",
+   "given": "a user with an email already exists",
+   "act": "another user is saved with the same email",
+   "expected": "the database rejects the write with a unique-index violation",
+   "edgeCases": [
+    "NULL emails are allowed at the database level. Case sensitivity depends on the database."
+   ],
+   "citation": "db/migrate/20221220075745_create_users.rb:14-14",
+   "anchor": "CreateUsers.change",
+   "alsoCited": [
+    "db/schema.rb:70-70"
+   ],
+   "hash": "2ae8072f02a0354365900eee152ebdf118f15f9575584771fe8f2024455a6e1b"
+  },
+  {
+   "key": "RULE-012",
+   "given": "an article is saved",
+   "act": "user_id is NULL or does not match an existing user",
+   "expected": "the database rejects the write with a NOT NULL or foreign-key violation",
+   "edgeCases": [
+    "The foreign key has no cascade. Deleting a user who has articles is blocked."
+   ],
+   "citation": "db/migrate/20230104113934_create_articles.rb:8-8",
+   "anchor": "CreateArticles.change",
+   "alsoCited": [
+    "db/schema.rb:74-74"
+   ],
+   "hash": "04f7f3fba3fb3f6da540de21f6a468c373ec1d391875811642b56a005942989d"
+  },
+  {
+   "key": "RULE-014",
+   "given": "An article being created or updated",
+   "act": "title, description or body is blank or missing",
+   "expected": "Validation fails and the record is not saved (the model adds an error for each missing field)",
+   "edgeCases": [
+    "Applies on create and on update"
+   ],
+   "citation": "app/models/article.rb:4-4",
+   "anchor": "Article",
+   "alsoCited": [],
+   "hash": "b957f4bc43c63cb7a7a4ed527924074cbc1cdfbbc33c018ed968317a15dce122"
+  },
+  {
+   "key": "RULE-015",
+   "given": "A new article",
+   "act": "Its title matches an existing article's title",
+   "expected": "Validation fails and the article is not created",
+   "edgeCases": [
+    "Checked only on create, so an update can change the title to a duplicate"
+   ],
+   "citation": "app/models/article.rb:5-5",
+   "anchor": "Article",
+   "alsoCited": [],
+   "hash": "996b5725818c8f84f4849c2c36d34cfae89a5f61c6f69a29f711296183eeed6f"
+  },
+  {
+   "key": "RULE-016",
+   "given": "A new comment",
+   "act": "body is blank",
+   "expected": "Validation fails and the comment is not created",
+   "edgeCases": [
+    "Checked only on create, so a comment could be updated to a blank body"
+   ],
+   "citation": "app/models/comment.rb:2-2",
+   "anchor": "Comment",
+   "alsoCited": [],
+   "hash": "e9137ad1c4b4f3acbe4da105eae8a6b25571b6b734f1590e14d7a94ebb926661"
+  },
+  {
+   "key": "RULE-017",
+   "given": "A comment being saved",
+   "act": "user or article is missing",
+   "expected": "Validation fails (belongs_to is required by default in Rails 5+ configs)",
+   "edgeCases": [],
+   "citation": "app/models/comment.rb:4-5",
+   "anchor": "Comment",
+   "alsoCited": [],
+   "hash": "1928015e91d2d00df6b29624d4a6a786e0a5c2829a6f5af479266f1f4745df48"
+  },
+  {
+   "key": "RULE-019",
+   "given": "a user with a username already exists",
+   "act": "another user is saved with the same username",
+   "expected": "the database rejects the write with a unique-index violation",
+   "edgeCases": [
+    "None handled explicitly. NULL usernames are allowed because the column has no NOT NULL constraint."
+   ],
+   "citation": "db/migrate/20221220075745_create_users.rb:13-13",
+   "anchor": "CreateUsers.change",
+   "alsoCited": [
+    "db/schema.rb:71-71"
+   ],
+   "hash": "81c7df9009434972bee286f3fc61e1bd27be1ec81add9305e9251eaad540fe37"
+  },
+  {
+   "key": "RULE-020",
+   "given": "a tag with a given name exists",
+   "act": "another tag with the same name is saved",
+   "expected": "the database rejects the write with a unique-index violation",
+   "edgeCases": [
+    "A NULL name is allowed."
+   ],
+   "citation": "db/migrate/20230105013511_create_tags.rb:9-9",
+   "anchor": "CreateTags.change",
+   "alsoCited": [
+    "db/schema.rb:59-59"
+   ],
+   "hash": "87ce7dab515602964a7809b4ee91b13d514a069ced2b8c4b3159091903dd7404"
+  },
+  {
+   "key": "RULE-021",
+   "given": "a comment is saved",
+   "act": "article_id or user_id is NULL or references a missing record",
+   "expected": "the database rejects the write with a NOT NULL or foreign-key violation",
+   "edgeCases": [
+    "The body is nullable. There is no cascade, so deleting an article or user that has comments is blocked at the database level."
+   ],
+   "citation": "db/migrate/20230106035813_create_comments.rb:5-6",
+   "anchor": "CreateComments.change",
+   "alsoCited": [
+    "db/schema.rb:75-76"
+   ],
+   "hash": "adfcf5c7edb0e3a14703ee0591117638f8218670887a206d777ff033c6e0e13f"
+  },
+  {
+   "key": "RULE-022",
+   "given": "a join row",
+   "act": "either id is null",
+   "expected": "the database rejects the row",
+   "edgeCases": [
+    "There are no foreign keys and no uniqueness on these tables, so duplicate pairs and orphaned ids are allowed. The articles_tags index at line 29 is built on quoted literal strings, not on the columns."
+   ],
+   "citation": "db/schema.rb:26-36",
+   "anchor": "create_table articles_tags / articles_users",
+   "alsoCited": [],
+   "hash": "18fca11d383f0466fd39b117ded64e8720f766e6d433eafefc35f8bb7450125c"
+  },
+  {
+   "key": "RULE-038",
+   "given": "a user follows another user",
+   "act": "the follow is recorded",
+   "expected": "a followers row is created with follower_id and following_id",
+   "edgeCases": [
+    "Both ids are explicitly nullable."
+   ],
+   "citation": "db/migrate/20230103085447_create_join_table_followers.rb:3-11",
+   "anchor": "CreateJoinTableFollowers.change",
+   "alsoCited": [
+    "db/schema.rb:48-53"
+   ],
+   "hash": "792baf4504d0a02abe113531c3c32aaf0824b55f402d20377141f2f2fe36d883"
+  },
+  {
+   "key": "RULE-039",
+   "given": "an article is tagged",
+   "act": "the link is recorded",
+   "expected": "a row with article_id and tag_id is inserted into articles_tags",
+   "edgeCases": [
+    "create_join_table makes both ids NOT NULL by default. There is no foreign key and no unique constraint, so duplicate links are possible."
+   ],
+   "citation": "db/migrate/20230105020019_create_join_table_articles_tags.rb:3-5",
+   "anchor": "CreateJoinTableArticlesTags.change",
+   "alsoCited": [],
+   "hash": "3a0b72a7a87f55f3b5d40b0adfaec694a58aba1e7b070989c63d0eb75b0b4b13"
+  },
+  {
+   "key": "RULE-040",
+   "given": "a user favorites an article",
+   "act": "the favorite is recorded",
+   "expected": "a row with article_id and user_id is inserted into articles_users",
+   "edgeCases": [
+    "Both columns are NOT NULL by default. There is no foreign key and no uniqueness, so duplicate favorites are possible."
+   ],
+   "citation": "db/migrate/20230105054435_create_join_table_articles_users.rb:3-5",
+   "anchor": "CreateJoinTableArticlesUsers.change",
+   "alsoCited": [],
+   "hash": "9b02af556f0d4a9776c62335801efdcb7437037759a395df3ed553439dcfea35"
+  },
+  {
+   "key": "RULE-042",
+   "given": "a record is created or updated",
+   "act": "it is persisted",
+   "expected": "created_at and updated_at are set automatically",
+   "edgeCases": [
+    "The followers table and both join tables have no timestamps."
+   ],
+   "citation": "db/migrate/20221220075745_create_users.rb:10-10",
+   "anchor": "CreateUsers#change",
+   "alsoCited": [],
+   "hash": "76e884eccff05baeba9faf2bc9070c3011e82aa767d77223f76354b9f49caf17"
+  },
+  {
+   "key": "RULE-045",
+   "given": "the seed script is run",
+   "act": "User.create is called with three attribute hashes",
+   "expected": "three users are created, each with the password \"secret\"",
+   "edgeCases": [
+    "User.create does not raise on failure. If a user fails validation or hits the unique index, it is silently skipped. Re-running the seed is not idempotent but is protected by the uniqueness rules."
+   ],
+   "citation": "db/seeds.rb:1-5",
+   "anchor": "",
+   "alsoCited": [],
+   "hash": "869c5f913eb054b0ab3905dee1412be75fd9fa454b4762d992bd1244d6ba6771"
+  },
+  {
+   "key": "RULE-048",
+   "given": "a user account",
+   "act": "credentials are persisted",
+   "expected": "only the password_digest string column holds the credential",
+   "edgeCases": [
+    "The column is nullable, so the database does not require a password."
+   ],
+   "citation": "db/migrate/20221220075745_create_users.rb:6-6",
+   "anchor": "CreateUsers.change",
+   "alsoCited": [
+    "db/schema.rb:65-65"
+   ],
+   "hash": "bdcd5c328609851324cfbfc388785a7bec8ea8052b5c461ee90c6bae1abb6bff"
+  },
+  {
+   "key": "RULE-085",
+   "given": "a new or updated user",
+   "act": "image or bio is empty",
+   "expected": "the record is still accepted",
+   "edgeCases": [
+    "These calls are redundant, because columns are nullable by default."
+   ],
+   "citation": "db/migrate/20221220075745_create_users.rb:15-16",
+   "anchor": "CreateUsers.change",
+   "alsoCited": [],
+   "hash": "3b6985d5d45a9a09b305f72d18f4e37cc6bb366f2783f6e93ad1608a7e8932f4"
+  },
+  {
+   "key": "RULE-072",
+   "given": "The app is configured",
+   "act": "It boots",
+   "expected": "Rails 7.0 default settings apply unless overridden in the environment files",
+   "edgeCases": [],
+   "citation": "config/application.rb:12-12",
+   "anchor": "Realworld::Application",
+   "alsoCited": [],
+   "hash": "c3728c0ca6989f982109aeb8b3a59aaae16336bdf8043e0026e908f2c030df3c"
+  },
+  {
+   "key": "RULE-057",
+   "given": "The Rails app boots",
+   "act": "Requests are processed",
+   "expected": "Only API-suitable middleware is loaded, so session, cookie and flash middleware are absent unless added elsewhere",
+   "edgeCases": [],
+   "citation": "config/application.rb:25-25",
+   "anchor": "Realworld::Application",
+   "alsoCited": [],
+   "hash": "a1f7ac76e4706443a6e2f6b442018301587da8d5058a6ca8dd14ff2e12515b8a"
+  },
+  {
+   "key": "RULE-047",
+   "given": "The module is loaded",
+   "act": "the constant SECRET_KEY is set",
+   "expected": "it is the application's secret_key_base converted to a string",
+   "edgeCases": [
+    "If secret_key_base is nil, to_s gives an empty string, so tokens would be signed with an empty key and no error is raised"
+   ],
+   "citation": "app/controllers/concerns/json_web_token.rb:6-6",
+   "anchor": "JsonWebToken",
+   "alsoCited": [],
+   "hash": "4369dd8de9b759cecfa03d04a20b769763d5f097723b014dba601f55dab89427"
+  }
+ ]
+}

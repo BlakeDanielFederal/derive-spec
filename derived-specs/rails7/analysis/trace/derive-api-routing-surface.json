@@ -1,0 +1,20 @@
+[
+ {
+  "ruleId": "RULE-065",
+  "name": "Unprefixed duplicate resources (comments, tags, articles)",
+  "requirement": "Unprefixed duplicate resources (comments, tags, articles)",
+  "citation": "config/routes.rb:2-4",
+  "capability": "platform/api-routing",
+  "artifact": "specs/platform/api-routing/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-066",
+  "name": "Public API route surface for auth, users and profiles",
+  "requirement": "Public API route surface for auth, users and profiles",
+  "citation": "config/routes.rb:5-23",
+  "capability": "platform/api-routing",
+  "artifact": "specs/platform/api-routing/spec.md",
+  "disposition": ""
+ }
+]

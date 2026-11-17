@@ -1,0 +1,137 @@
+{
+ "change": "derive-production-runtime-configuration",
+ "system": "ruby-on-rails-realworld-example-app",
+ "scenarios": [
+  {
+   "key": "RULE-035",
+   "given": "Production",
+   "act": "The app boots",
+   "expected": "All code is eager loaded and class caching is on, so code changes need a restart",
+   "edgeCases": [
+    "Rake tasks ignore eager_load, per the Rails behavior noted in the comment."
+   ],
+   "citation": "config/environments/production.rb:7-13",
+   "anchor": "",
+   "alsoCited": [],
+   "hash": "a7aa79e80dea65e767ac62cf9e1ccac94803a9ab97d32293ab533c3278a63963"
+  },
+  {
+   "key": "RULE-058",
+   "given": "The app runs in production",
+   "act": "A request raises an error",
+   "expected": "The generic error response is shown, not the full debug report",
+   "edgeCases": [
+    "None in this file. Development and test set the same flag to true."
+   ],
+   "citation": "config/environments/production.rb:16-16",
+   "anchor": "",
+   "alsoCited": [],
+   "hash": "b6a632cb3077cc92948fbdd45557a77f7da294c64c83a94546f7ce6939dd34d2"
+  },
+  {
+   "key": "RULE-059",
+   "given": "Production",
+   "act": "RAILS_SERVE_STATIC_FILES is set and non-blank",
+   "expected": "Static file serving is on",
+   "edgeCases": [
+    "A blank or whitespace-only value counts as not set."
+   ],
+   "citation": "config/environments/production.rb:24-24",
+   "anchor": "",
+   "alsoCited": [],
+   "hash": "ac1d5442f8900f6007b0da32cc8b280da7195fe77d8e002f326e8f158fe4c481"
+  },
+  {
+   "key": "RULE-060",
+   "given": "Production",
+   "act": "A file is uploaded through Active Storage",
+   "expected": "It is saved to the :local service defined in storage.yml",
+   "edgeCases": [
+    "None."
+   ],
+   "citation": "config/environments/production.rb:34-34",
+   "anchor": "",
+   "alsoCited": [],
+   "hash": "e19825fd91c204cdac294080c8c34687a86d7b003cd109203c05b55ed8291f50"
+  },
+  {
+   "key": "RULE-061",
+   "given": "Production",
+   "act": "A migration runs",
+   "expected": "db/schema.rb is not regenerated",
+   "edgeCases": [
+    "None."
+   ],
+   "citation": "config/environments/production.rb:85-85",
+   "anchor": "",
+   "alsoCited": [],
+   "hash": "a572908b1b16ba4b9ee561e23ea61a9a380e426b600f9cc22e29380e46f4b8ce"
+  },
+  {
+   "key": "RULE-064",
+   "given": "A request carries a parameter whose name contains one of the configured fragments",
+   "act": "The request parameters are written to the Rails log",
+   "expected": "The value is replaced with [FILTERED]",
+   "edgeCases": [
+    "Matching is by substring on the parameter name, so 'passw' covers password and password_confirmation",
+    "Nested parameters are covered by the Rails filter's default behavior (framework behavior, not visible in this file)"
+   ],
+   "citation": "config/initializers/filter_parameter_logging.rb:6-8",
+   "anchor": "",
+   "alsoCited": [],
+   "hash": "c81a2ac2556368f731a18753b4db8417d6dc640857f9e31cb6dce3573c6bf20b"
+  },
+  {
+   "key": "RULE-076",
+   "given": "Production",
+   "act": "The app writes log lines",
+   "expected": "Only info and higher are logged, each tagged with the request_id",
+   "edgeCases": [
+    "None."
+   ],
+   "citation": "config/environments/production.rb:46-49",
+   "anchor": "",
+   "alsoCited": [],
+   "hash": "d8ef93fa27f5ad73f750db4ede9dc0acff55f923993843ed9c63faa54bb5c73a"
+  },
+  {
+   "key": "RULE-077",
+   "given": "Production",
+   "act": "A translation is missing, or a mailer renders",
+   "expected": "The default-locale text is used, and mailer fragment caching is not used",
+   "edgeCases": [
+    "None."
+   ],
+   "citation": "config/environments/production.rb:58-66",
+   "anchor": "",
+   "alsoCited": [],
+   "hash": "11c70a8bbe0f0972b02ef23cc234189ea748ba10983330be55753d51d06d0ca2"
+  },
+  {
+   "key": "RULE-078",
+   "given": "Production",
+   "act": "Deprecated APIs are used or log lines are written",
+   "expected": "No deprecation is reported, and lines use the standard Logger::Formatter",
+   "edgeCases": [
+    "None."
+   ],
+   "citation": "config/environments/production.rb:69-72",
+   "anchor": "",
+   "alsoCited": [],
+   "hash": "c401894c3f6b583e84bd26558bfe70c1d3a0b1e48d189171d1c4f20cfab469af"
+  },
+  {
+   "key": "RULE-079",
+   "given": "Production",
+   "act": "RAILS_LOG_TO_STDOUT is non-blank",
+   "expected": "The logger writes to STDOUT with the default formatter and tagged logging",
+   "edgeCases": [
+    "If it is unset, the default file logger is used."
+   ],
+   "citation": "config/environments/production.rb:78-82",
+   "anchor": "",
+   "alsoCited": [],
+   "hash": "e6b8d55172a1457280986c293a010ced5928fb02e653b0bfbe3054d7ede4293c"
+  }
+ ]
+}

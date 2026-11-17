@@ -1,0 +1,116 @@
+[
+ {
+  "name": "app/channels/application_cable",
+  "domain": "app/channels/application_cable",
+  "files": [
+   "app/channels/application_cable/channel.rb",
+   "app/channels/application_cable/connection.rb"
+  ],
+  "loc": 8
+ },
+ {
+  "name": "app/controllers",
+  "domain": "app/controllers",
+  "files": [
+   "app/controllers/application_controller.rb",
+   "app/controllers/articles_controller.rb",
+   "app/controllers/authentication_controller.rb",
+   "app/controllers/comments_controller.rb",
+   "app/controllers/profiles_controller.rb",
+   "app/controllers/tags_controller.rb",
+   "app/controllers/users_controller.rb"
+  ],
+  "loc": 233
+ },
+ {
+  "name": "app/controllers/concerns",
+  "domain": "app/controllers/concerns",
+  "files": [
+   "app/controllers/concerns/json_web_token.rb"
+  ],
+  "loc": 17
+ },
+ {
+  "name": "app/jobs",
+  "domain": "app/jobs",
+  "files": [
+   "app/jobs/application_job.rb"
+  ],
+  "loc": 7
+ },
+ {
+  "name": "app/mailers",
+  "domain": "app/mailers",
+  "files": [
+   "app/mailers/application_mailer.rb"
+  ],
+  "loc": 4
+ },
+ {
+  "name": "app/models",
+  "domain": "app/models",
+  "files": [
+   "app/models/application_record.rb",
+   "app/models/article.rb",
+   "app/models/comment.rb",
+   "app/models/tag.rb",
+   "app/models/user.rb"
+  ],
+  "loc": 104
+ },
+ {
+  "name": "config",
+  "domain": "config",
+  "files": [
+   "config/application.rb",
+   "config/boot.rb",
+   "config/environment.rb",
+   "config/puma.rb",
+   "config/routes.rb"
+  ],
+  "loc": 106
+ },
+ {
+  "name": "config/environments",
+  "domain": "config/environments",
+  "files": [
+   "config/environments/development.rb",
+   "config/environments/production.rb",
+   "config/environments/test.rb"
+  ],
+  "loc": 211
+ },
+ {
+  "name": "config/initializers",
+  "domain": "config/initializers",
+  "files": [
+   "config/initializers/cors.rb",
+   "config/initializers/filter_parameter_logging.rb",
+   "config/initializers/inflections.rb"
+  ],
+  "loc": 40
+ },
+ {
+  "name": "db",
+  "domain": "db",
+  "files": [
+   "db/schema.rb",
+   "db/seeds.rb"
+  ],
+  "loc": 82
+ },
+ {
+  "name": "db/migrate",
+  "domain": "db/migrate",
+  "files": [
+   "db/migrate/20221220075745_create_users.rb",
+   "db/migrate/20230103085447_create_join_table_followers.rb",
+   "db/migrate/20230104113934_create_articles.rb",
+   "db/migrate/20230105013511_create_tags.rb",
+   "db/migrate/20230105020019_create_join_table_articles_tags.rb",
+   "db/migrate/20230105054435_create_join_table_articles_users.rb",
+   "db/migrate/20230106035813_create_comments.rb"
+  ],
+  "loc": 82
+ }
+]

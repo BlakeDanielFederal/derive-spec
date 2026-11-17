@@ -1,0 +1,92 @@
+[
+ {
+  "ruleId": "RULE-035",
+  "name": "Production loads code once, up front, with no reloading",
+  "requirement": "Production loads code once, up front, with no reloading",
+  "citation": "config/environments/production.rb:7-13",
+  "capability": "platform/production-config",
+  "artifact": "specs/platform/production-config/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-058",
+  "name": "Production hides detailed error reports",
+  "requirement": "Production hides detailed error reports",
+  "citation": "config/environments/production.rb:16-16",
+  "capability": "platform/production-config",
+  "artifact": "specs/platform/production-config/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-059",
+  "name": "Production static file serving is opt-in via environment variable",
+  "requirement": "Production static file serving is opt-in via environment variable",
+  "citation": "config/environments/production.rb:24-24",
+  "capability": "platform/production-config",
+  "artifact": "specs/platform/production-config/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-060",
+  "name": "Uploaded files stored on local disk in every environment",
+  "requirement": "Uploaded files stored on local disk in every environment",
+  "citation": "config/environments/production.rb:34-34",
+  "capability": "platform/production-config",
+  "artifact": "specs/platform/production-config/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-061",
+  "name": "Production schema is not dumped after migrations",
+  "requirement": "Production schema is not dumped after migrations",
+  "citation": "config/environments/production.rb:85-85",
+  "capability": "platform/production-config",
+  "artifact": "specs/platform/production-config/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-064",
+  "name": "Sensitive request parameters are masked in logs",
+  "requirement": "Sensitive request parameters are masked in logs",
+  "citation": "config/initializers/filter_parameter_logging.rb:6-8",
+  "capability": "platform/production-config",
+  "artifact": "specs/platform/production-config/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-076",
+  "name": "Production log level and request tagging",
+  "requirement": "Production log level and request tagging",
+  "citation": "config/environments/production.rb:46-49",
+  "capability": "platform/production-config",
+  "artifact": "specs/platform/production-config/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-077",
+  "name": "Production locale fallback and mailer caching",
+  "requirement": "Production locale fallback and mailer caching",
+  "citation": "config/environments/production.rb:58-66",
+  "capability": "platform/production-config",
+  "artifact": "specs/platform/production-config/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-078",
+  "name": "Production suppresses deprecation reports and uses full log formatter",
+  "requirement": "Production suppresses deprecation reports and uses full log formatter",
+  "citation": "config/environments/production.rb:69-72",
+  "capability": "platform/production-config",
+  "artifact": "specs/platform/production-config/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-079",
+  "name": "Production logs to stdout when requested",
+  "requirement": "Production logs to stdout when requested",
+  "citation": "config/environments/production.rb:78-82",
+  "capability": "platform/production-config",
+  "artifact": "specs/platform/production-config/spec.md",
+  "disposition": ""
+ }
+]

@@ -1,0 +1,92 @@
+[
+ {
+  "ruleId": "RULE-004",
+  "name": "Test static file serving with 1-hour cache header",
+  "requirement": "Test static file serving with 1-hour cache header",
+  "citation": "config/environments/test.rb:20-23",
+  "capability": "platform/dev-test-config",
+  "artifact": "specs/platform/dev-test-config/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-018",
+  "name": "Development fails loudly on pending migrations",
+  "requirement": "Development fails loudly on pending migrations",
+  "citation": "config/environments/development.rb:51-51",
+  "capability": "platform/dev-test-config",
+  "artifact": "specs/platform/dev-test-config/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-041",
+  "name": "Development reloads code and does not eager load",
+  "requirement": "Development reloads code and does not eager load",
+  "citation": "config/environments/development.rb:9-12",
+  "capability": "platform/dev-test-config",
+  "artifact": "specs/platform/dev-test-config/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-062",
+  "name": "Test environment raises exceptions and disables CSRF and caching",
+  "requirement": "Test environment raises exceptions and disables CSRF and caching",
+  "citation": "config/environments/test.rb:26-34",
+  "capability": "platform/dev-test-config",
+  "artifact": "specs/platform/dev-test-config/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-063",
+  "name": "Test emails are captured and not delivered",
+  "requirement": "Test emails are captured and not delivered",
+  "citation": "config/environments/test.rb:44-44",
+  "capability": "platform/dev-test-config",
+  "artifact": "specs/platform/dev-test-config/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-073",
+  "name": "Development shows full errors and server timing",
+  "requirement": "Development shows full errors and server timing",
+  "citation": "config/environments/development.rb:15-18",
+  "capability": "platform/dev-test-config",
+  "artifact": "specs/platform/dev-test-config/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-074",
+  "name": "Development caching is toggled by a marker file",
+  "requirement": "Development caching is toggled by a marker file",
+  "citation": "config/environments/development.rb:22-31",
+  "capability": "platform/dev-test-config",
+  "artifact": "specs/platform/dev-test-config/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-075",
+  "name": "Development mailer errors ignored; deprecations logged but disallowed list empty",
+  "requirement": "Development mailer errors ignored; deprecations logged but disallowed list empty",
+  "citation": "config/environments/development.rb:37-48",
+  "capability": "platform/dev-test-config",
+  "artifact": "specs/platform/dev-test-config/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-080",
+  "name": "Test eager loading only in CI",
+  "requirement": "Test eager loading only in CI",
+  "citation": "config/environments/test.rb:17-17",
+  "capability": "platform/dev-test-config",
+  "artifact": "specs/platform/dev-test-config/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-081",
+  "name": "Test deprecations go to stderr",
+  "requirement": "Test deprecations go to stderr",
+  "citation": "config/environments/test.rb:47-53",
+  "capability": "platform/dev-test-config",
+  "artifact": "specs/platform/dev-test-config/spec.md",
+  "disposition": ""
+ }
+]

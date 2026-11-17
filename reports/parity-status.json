@@ -1,0 +1,291 @@
+{
+ "changes": [
+  {
+   "change": "derive-api-routing-surface",
+   "bootstrap": false,
+   "rules": 2,
+   "covered": 2,
+   "missing": [],
+   "stale": [],
+   "tests": {
+    "rows": 9,
+    "proven": 9,
+    "red": 0,
+    "unproven": 0,
+    "orphaned": 0,
+    "keysWithoutRows": [],
+    "open": 0
+   },
+   "closed": true
+  },
+  {
+   "change": "derive-application-server-and-mailer-defaults",
+   "bootstrap": false,
+   "rules": 5,
+   "covered": 0,
+   "missing": [
+    "RULE-070",
+    "RULE-071",
+    "RULE-082",
+    "RULE-083",
+    "RULE-084"
+   ],
+   "stale": [],
+   "tests": {
+    "rows": 10,
+    "proven": 10,
+    "red": 0,
+    "unproven": 0,
+    "orphaned": 0,
+    "keysWithoutRows": [],
+    "open": 0
+   },
+   "closed": false
+  },
+  {
+   "change": "derive-article-authoring-and-ownership",
+   "bootstrap": false,
+   "rules": 10,
+   "covered": 10,
+   "missing": [],
+   "stale": [],
+   "tests": {
+    "rows": 16,
+    "proven": 16,
+    "red": 0,
+    "unproven": 0,
+    "orphaned": 0,
+    "keysWithoutRows": [],
+    "open": 0
+   },
+   "closed": true
+  },
+  {
+   "change": "derive-article-discovery-and-presentation",
+   "bootstrap": false,
+   "rules": 5,
+   "covered": 5,
+   "missing": [],
+   "stale": [],
+   "tests": {
+    "rows": 19,
+    "proven": 19,
+    "red": 0,
+    "unproven": 0,
+    "orphaned": 0,
+    "keysWithoutRows": [],
+    "open": 0
+   },
+   "closed": true
+  },
+  {
+   "change": "derive-article-favorites",
+   "bootstrap": false,
+   "rules": 4,
+   "covered": 4,
+   "missing": [],
+   "stale": [],
+   "tests": {
+    "rows": 8,
+    "proven": 8,
+    "red": 0,
+    "unproven": 0,
+    "orphaned": 0,
+    "keysWithoutRows": [],
+    "open": 0
+   },
+   "closed": true
+  },
+  {
+   "change": "derive-authentication-and-token-security",
+   "bootstrap": false,
+   "rules": 5,
+   "covered": 5,
+   "missing": [],
+   "stale": [],
+   "tests": {
+    "rows": 14,
+    "proven": 14,
+    "red": 0,
+    "unproven": 0,
+    "orphaned": 0,
+    "keysWithoutRows": [],
+    "open": 0
+   },
+   "closed": true
+  },
+  {
+   "change": "derive-comments",
+   "bootstrap": false,
+   "rules": 4,
+   "covered": 4,
+   "missing": [],
+   "stale": [],
+   "tests": {
+    "rows": 8,
+    "proven": 8,
+    "red": 0,
+    "unproven": 0,
+    "orphaned": 0,
+    "keysWithoutRows": [],
+    "open": 0
+   },
+   "closed": true
+  },
+  {
+   "change": "derive-development-and-test-environment-configuration",
+   "bootstrap": false,
+   "rules": 10,
+   "covered": 2,
+   "missing": [
+    "RULE-004",
+    "RULE-018",
+    "RULE-041",
+    "RULE-062",
+    "RULE-063",
+    "RULE-075",
+    "RULE-080",
+    "RULE-081"
+   ],
+   "stale": [],
+   "tests": {
+    "rows": 18,
+    "proven": 18,
+    "red": 0,
+    "unproven": 0,
+    "orphaned": 0,
+    "keysWithoutRows": [],
+    "open": 0
+   },
+   "closed": false
+  },
+  {
+   "change": "derive-production-runtime-configuration",
+   "bootstrap": false,
+   "rules": 10,
+   "covered": 1,
+   "missing": [
+    "RULE-035",
+    "RULE-058",
+    "RULE-059",
+    "RULE-060",
+    "RULE-061",
+    "RULE-064",
+    "RULE-077",
+    "RULE-078",
+    "RULE-079"
+   ],
+   "stale": [],
+   "tests": {
+    "rows": 20,
+    "proven": 20,
+    "red": 0,
+    "unproven": 0,
+    "orphaned": 0,
+    "keysWithoutRows": [],
+    "open": 0
+   },
+   "closed": false
+  },
+  {
+   "change": "derive-profiles-and-following",
+   "bootstrap": false,
+   "rules": 4,
+   "covered": 4,
+   "missing": [],
+   "stale": [],
+   "tests": {
+    "rows": 9,
+    "proven": 9,
+    "red": 0,
+    "unproven": 0,
+    "orphaned": 0,
+    "keysWithoutRows": [],
+    "open": 0
+   },
+   "closed": true
+  },
+  {
+   "change": "derive-ruby-on-rails-realworld-example-app-setup",
+   "bootstrap": true,
+   "rules": 22,
+   "covered": 18,
+   "missing": [
+    "RULE-045",
+    "RULE-047",
+    "RULE-057",
+    "RULE-072"
+   ],
+   "stale": [],
+   "tests": {
+    "rows": 37,
+    "proven": 37,
+    "red": 0,
+    "unproven": 0,
+    "orphaned": 0,
+    "keysWithoutRows": [],
+    "open": 0
+   },
+   "closed": false
+  },
+  {
+   "change": "derive-user-account-management",
+   "bootstrap": false,
+   "rules": 4,
+   "covered": 3,
+   "missing": [
+    "RULE-033"
+   ],
+   "stale": [],
+   "tests": {
+    "rows": 6,
+    "proven": 6,
+    "red": 0,
+    "unproven": 0,
+    "orphaned": 0,
+    "keysWithoutRows": [],
+    "open": 0
+   },
+   "closed": false
+  }
+ ],
+ "next": "derive-ruby-on-rails-realworld-example-app-setup",
+ "missing": 27,
+ "findings": [
+  {
+   "level": "warning",
+   "code": "W_PARITY_MISSING",
+   "message": "derive-application-server-and-mailer-defaults: 5 rule(s) without a current parity verdict",
+   "element": "RULE-070, RULE-071, RULE-082, RULE-083, RULE-084",
+   "where": null
+  },
+  {
+   "level": "warning",
+   "code": "W_PARITY_MISSING",
+   "message": "derive-development-and-test-environment-configuration: 8 rule(s) without a current parity verdict",
+   "element": "RULE-004, RULE-018, RULE-041, RULE-062, RULE-063, RULE-075, RULE-080, RULE-081",
+   "where": null
+  },
+  {
+   "level": "warning",
+   "code": "W_PARITY_MISSING",
+   "message": "derive-production-runtime-configuration: 9 rule(s) without a current parity verdict",
+   "element": "RULE-035, RULE-058, RULE-059, RULE-060, RULE-061, RULE-064, RULE-077, RULE-078",
+   "where": null
+  },
+  {
+   "level": "warning",
+   "code": "W_PARITY_MISSING",
+   "message": "derive-ruby-on-rails-realworld-example-app-setup: 4 rule(s) without a current parity verdict",
+   "element": "RULE-045, RULE-047, RULE-057, RULE-072",
+   "where": null
+  },
+  {
+   "level": "warning",
+   "code": "W_PARITY_MISSING",
+   "message": "derive-user-account-management: 1 rule(s) without a current parity verdict",
+   "element": "RULE-033",
+   "where": null
+  }
+ ]
+}

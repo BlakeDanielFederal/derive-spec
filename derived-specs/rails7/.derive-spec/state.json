@@ -1,0 +1,455 @@
+{
+ "runId": "run-20261116-035827",
+ "created": "2026-11-16T03:58:27+00:00",
+ "system": "ruby-on-rails-realworld-example-app",
+ "source": "/home/user/refs/alexeymezenin/ruby-on-rails-realworld-example-app",
+ "outputDir": "/home/user/derive-spec/derived-specs/rails7",
+ "configSha256": "{\"runner\":{\"type\":\"claude\",\"model\":\"claude-sonnet-5-5\",\"command\":[],\"env\":{},\"extra_args\":[],\"max_parallel\":4,\"retries\":2,\"timeout_s\":600},\"extract\":{\"batch_size\":8,\"referee_batch_size\":6,\"max_rounds\":2,\"module_pattern\":\"\"},\"acts\":{\"batch_size\":6},\"sites\":{\"patterns\":[]},\"budgets\":{\"max_calls\":600,\"max_cost_usd\":null,\"shard_cap\":200},\"target\":{\"stack\":\"Java 21, Spring Boot 3.3\",\"architecture\":null},\"openspec\":{\"context\":\"Specifications derived from a legacy codebase by derive-spec: every requirement traces to a cited file:line range in the legacy source and was verified by a second reader. Treat requirements as behavior contracts; suspected defects and open questions live in design.md, never in SHALL text.\"}}",
+ "runner": "claude",
+ "model": "claude-sonnet-5-5",
+ "target": {
+  "stack": "Java 21, Spring Boot 3.3",
+  "architectureMd": null
+ },
+ "modulePattern": "",
+ "sourceSnapshot": {
+  "files": 44,
+  "loc": 949,
+  "manifestSha": "6b43ec6011d05ca150220774a5e17855e2a1eed382785c4fa7e7b9939ec5f8ab",
+  "legacyManifestSha": "f61e3dca58a4165110c16211df5b6fe0f390a77e173a0a2482a3911f1537d8ef",
+  "commit": "aa966ca9f018bab33b3bab9f15f185879a8048bd",
+  "dirty": false
+ },
+ "extract": {
+  "status": "done",
+  "mode": "modules",
+  "counts": {
+   "shards": 11,
+   "confirmed": 85,
+   "p0": 13,
+   "rejected": 2,
+   "unverified": 0,
+   "folded": 8
+  },
+  "artifacts": [
+   "extract-rules.modules.json",
+   "rules_result.json",
+   "BUSINESS_RULES.md",
+   "DATA_OBJECTS.md"
+  ]
+ },
+ "group": {
+  "status": "done",
+  "artifacts": [
+   "GROUPINGS.json"
+  ],
+  "counts": {
+   "groups": 12,
+   "bootstrapRules": 22,
+   "violations": 0
+  }
+ },
+ "propose": {
+  "status": "done",
+  "changes": [
+   {
+    "changeId": "derive-ruby-on-rails-realworld-example-app-setup",
+    "slug": "ruby-on-rails-realworld-example-app-setup",
+    "capability": "platform/foundation",
+    "bootstrap": true,
+    "status": "gate-passed",
+    "ruleIds": [
+     "RULE-009",
+     "RULE-010",
+     "RULE-011",
+     "RULE-012",
+     "RULE-014",
+     "RULE-015",
+     "RULE-016",
+     "RULE-017",
+     "RULE-019",
+     "RULE-020",
+     "RULE-021",
+     "RULE-022",
+     "RULE-038",
+     "RULE-039",
+     "RULE-040",
+     "RULE-042",
+     "RULE-045",
+     "RULE-048",
+     "RULE-085",
+     "RULE-072",
+     "RULE-057",
+     "RULE-047"
+    ],
+    "artifacts": [
+     "proposal",
+     "specs",
+     "design",
+     "tasks"
+    ],
+    "gateAttempts": 0,
+    "issues": []
+   },
+   {
+    "changeId": "derive-authentication-and-token-security",
+    "slug": "authentication-and-token-security",
+    "capability": "identity-access/authentication",
+    "bootstrap": false,
+    "status": "gate-passed",
+    "ruleIds": [
+     "RULE-006",
+     "RULE-007",
+     "RULE-046",
+     "RULE-053",
+     "RULE-054"
+    ],
+    "artifacts": [
+     "proposal",
+     "specs",
+     "design",
+     "tasks"
+    ],
+    "gateAttempts": 0,
+    "issues": []
+   },
+   {
+    "changeId": "derive-user-account-management",
+    "slug": "user-account-management",
+    "capability": "identity-access/user-accounts",
+    "bootstrap": false,
+    "status": "gate-passed",
+    "ruleIds": [
+     "RULE-008",
+     "RULE-029",
+     "RULE-033",
+     "RULE-056"
+    ],
+    "artifacts": [
+     "proposal",
+     "specs",
+     "design",
+     "tasks"
+    ],
+    "gateAttempts": 0,
+    "issues": []
+   },
+   {
+    "changeId": "derive-article-authoring-and-ownership",
+    "slug": "article-authoring-and-ownership",
+    "capability": "content/article-authoring",
+    "bootstrap": false,
+    "status": "gate-passed",
+    "ruleIds": [
+     "RULE-001",
+     "RULE-005",
+     "RULE-013",
+     "RULE-023",
+     "RULE-025",
+     "RULE-030",
+     "RULE-049",
+     "RULE-067",
+     "RULE-043",
+     "RULE-044"
+    ],
+    "artifacts": [
+     "proposal",
+     "specs",
+     "design",
+     "tasks"
+    ],
+    "gateAttempts": 0,
+    "issues": []
+   },
+   {
+    "changeId": "derive-article-discovery-and-presentation",
+    "slug": "article-discovery-and-presentation",
+    "capability": "content/article-discovery",
+    "bootstrap": false,
+    "status": "gate-passed",
+    "ruleIds": [
+     "RULE-002",
+     "RULE-050",
+     "RULE-051",
+     "RULE-055",
+     "RULE-069"
+    ],
+    "artifacts": [
+     "proposal",
+     "specs",
+     "design",
+     "tasks"
+    ],
+    "gateAttempts": 0,
+    "issues": []
+   },
+   {
+    "changeId": "derive-article-favorites",
+    "slug": "article-favorites",
+    "capability": "engagement/favorites",
+    "bootstrap": false,
+    "status": "gate-passed",
+    "ruleIds": [
+     "RULE-026",
+     "RULE-031",
+     "RULE-032",
+     "RULE-036"
+    ],
+    "artifacts": [
+     "proposal",
+     "specs",
+     "design",
+     "tasks"
+    ],
+    "gateAttempts": 0,
+    "issues": []
+   },
+   {
+    "changeId": "derive-comments",
+    "slug": "comments",
+    "capability": "engagement/comments",
+    "bootstrap": false,
+    "status": "gate-passed",
+    "ruleIds": [
+     "RULE-003",
+     "RULE-024",
+     "RULE-027",
+     "RULE-052"
+    ],
+    "artifacts": [
+     "proposal",
+     "specs",
+     "design",
+     "tasks"
+    ],
+    "gateAttempts": 0,
+    "issues": []
+   },
+   {
+    "changeId": "derive-profiles-and-following",
+    "slug": "profiles-and-following",
+    "capability": "engagement/following",
+    "bootstrap": false,
+    "status": "gate-passed",
+    "ruleIds": [
+     "RULE-028",
+     "RULE-034",
+     "RULE-037",
+     "RULE-068"
+    ],
+    "artifacts": [
+     "proposal",
+     "specs",
+     "design",
+     "tasks"
+    ],
+    "gateAttempts": 0,
+    "issues": []
+   },
+   {
+    "changeId": "derive-api-routing-surface",
+    "slug": "api-routing-surface",
+    "capability": "platform/api-routing",
+    "bootstrap": false,
+    "status": "gate-passed",
+    "ruleIds": [
+     "RULE-065",
+     "RULE-066"
+    ],
+    "artifacts": [
+     "proposal",
+     "specs",
+     "design",
+     "tasks"
+    ],
+    "gateAttempts": 0,
+    "issues": []
+   },
+   {
+    "changeId": "derive-production-runtime-configuration",
+    "slug": "production-runtime-configuration",
+    "capability": "platform/production-config",
+    "bootstrap": false,
+    "status": "gate-passed",
+    "ruleIds": [
+     "RULE-035",
+     "RULE-058",
+     "RULE-059",
+     "RULE-060",
+     "RULE-061",
+     "RULE-064",
+     "RULE-076",
+     "RULE-077",
+     "RULE-078",
+     "RULE-079"
+    ],
+    "artifacts": [
+     "proposal",
+     "specs",
+     "design",
+     "tasks"
+    ],
+    "gateAttempts": 0,
+    "issues": []
+   },
+   {
+    "changeId": "derive-development-and-test-environment-configuration",
+    "slug": "development-and-test-environment-configuration",
+    "capability": "platform/dev-test-config",
+    "bootstrap": false,
+    "status": "gate-passed",
+    "ruleIds": [
+     "RULE-004",
+     "RULE-018",
+     "RULE-041",
+     "RULE-062",
+     "RULE-063",
+     "RULE-073",
+     "RULE-074",
+     "RULE-075",
+     "RULE-080",
+     "RULE-081"
+    ],
+    "artifacts": [
+     "proposal",
+     "specs",
+     "design",
+     "tasks"
+    ],
+    "gateAttempts": 0,
+    "issues": []
+   },
+   {
+    "changeId": "derive-application-server-and-mailer-defaults",
+    "slug": "application-server-and-mailer-defaults",
+    "capability": "platform/server-and-mailer",
+    "bootstrap": false,
+    "status": "gate-passed",
+    "ruleIds": [
+     "RULE-070",
+     "RULE-071",
+     "RULE-082",
+     "RULE-083",
+     "RULE-084"
+    ],
+    "artifacts": [
+     "proposal",
+     "specs",
+     "design",
+     "tasks"
+    ],
+    "gateAttempts": 0,
+    "issues": []
+   }
+  ],
+  "outOfScope": []
+ },
+ "acts": {
+  "status": "pending",
+  "counts": {}
+ },
+ "openItems": [],
+ "findings": [],
+ "calls": 97,
+ "invocations": [
+  {
+   "command": "extract",
+   "at": "2026-11-16T04:06:41+00:00",
+   "calls": 47,
+   "findings": [],
+   "replayed": {}
+  },
+  {
+   "command": "group --resume",
+   "at": "2026-11-16T04:07:28+00:00",
+   "calls": 2,
+   "findings": [],
+   "replayed": {}
+  },
+  {
+   "command": "propose --resume",
+   "at": "2026-11-16T04:23:34+00:00",
+   "calls": 48,
+   "findings": [
+    {
+     "level": "warning",
+     "code": "W_PACKET_OPEN",
+     "message": "derive-ruby-on-rails-realworld-example-app-setup: 13 flagged rule(s) have no recorded disposition (keep-by-default); build and answer a packet to steer them",
+     "element": "RULE-009, RULE-010, RULE-012, RULE-015, RULE-017, RULE-021, RULE-022, RULE-038",
+     "where": null
+    },
+    {
+     "level": "warning",
+     "code": "W_PACKET_OPEN",
+     "message": "derive-authentication-and-token-security: 3 flagged rule(s) have no recorded disposition (keep-by-default); build and answer a packet to steer them",
+     "element": "RULE-007, RULE-053, RULE-054",
+     "where": null
+    },
+    {
+     "level": "warning",
+     "code": "W_PACKET_OPEN",
+     "message": "derive-user-account-management: 1 flagged rule(s) have no recorded disposition (keep-by-default); build and answer a packet to steer them",
+     "element": "RULE-033",
+     "where": null
+    },
+    {
+     "level": "warning",
+     "code": "W_PACKET_OPEN",
+     "message": "derive-article-authoring-and-ownership: 6 flagged rule(s) have no recorded disposition (keep-by-default); build and answer a packet to steer them",
+     "element": "RULE-001, RULE-005, RULE-013, RULE-030, RULE-067, RULE-044",
+     "where": null
+    },
+    {
+     "level": "warning",
+     "code": "W_PACKET_OPEN",
+     "message": "derive-article-discovery-and-presentation: 4 flagged rule(s) have no recorded disposition (keep-by-default); build and answer a packet to steer them",
+     "element": "RULE-002, RULE-050, RULE-051, RULE-055",
+     "where": null
+    },
+    {
+     "level": "warning",
+     "code": "W_PACKET_OPEN",
+     "message": "derive-article-favorites: 2 flagged rule(s) have no recorded disposition (keep-by-default); build and answer a packet to steer them",
+     "element": "RULE-026, RULE-036",
+     "where": null
+    },
+    {
+     "level": "warning",
+     "code": "W_PACKET_OPEN",
+     "message": "derive-comments: 3 flagged rule(s) have no recorded disposition (keep-by-default); build and answer a packet to steer them",
+     "element": "RULE-003, RULE-024, RULE-052",
+     "where": null
+    },
+    {
+     "level": "warning",
+     "code": "W_PACKET_OPEN",
+     "message": "derive-profiles-and-following: 4 flagged rule(s) have no recorded disposition (keep-by-default); build and answer a packet to steer them",
+     "element": "RULE-028, RULE-034, RULE-037, RULE-068",
+     "where": null
+    },
+    {
+     "level": "warning",
+     "code": "W_PACKET_OPEN",
+     "message": "derive-api-routing-surface: 2 flagged rule(s) have no recorded disposition (keep-by-default); build and answer a packet to steer them",
+     "element": "RULE-065, RULE-066",
+     "where": null
+    },
+    {
+     "level": "warning",
+     "code": "W_PACKET_OPEN",
+     "message": "derive-production-runtime-configuration: 1 flagged rule(s) have no recorded disposition (keep-by-default); build and answer a packet to steer them",
+     "element": "RULE-060",
+     "where": null
+    },
+    {
+     "level": "warning",
+     "code": "W_PACKET_OPEN",
+     "message": "derive-application-server-and-mailer-defaults: 1 flagged rule(s) have no recorded disposition (keep-by-default); build and answer a packet to steer them",
+     "element": "RULE-070",
+     "where": null
+    }
+   ],
+   "replayed": {}
+  }
+ ]
+}

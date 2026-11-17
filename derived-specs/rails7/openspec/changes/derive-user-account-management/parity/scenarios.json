@@ -1,0 +1,54 @@
+{
+ "change": "derive-user-account-management",
+ "system": "ruby-on-rails-realworld-example-app",
+ "scenarios": [
+  {
+   "key": "RULE-008",
+   "given": "user params",
+   "act": "Model validation fails",
+   "expected": "422 {errors}",
+   "edgeCases": [
+    "Uniqueness/format rules are in the model (out of scope)"
+   ],
+   "citation": "app/controllers/users_controller.rb:8-16",
+   "anchor": "UsersController.create",
+   "alsoCited": [],
+   "hash": "95eec98e3030c11fad2f3d7f7def0672f4d37b384735d866b808d4ade1be5539"
+  },
+  {
+   "key": "RULE-029",
+   "given": "Authenticated user",
+   "act": "Update validation fails",
+   "expected": "422 with errors",
+   "edgeCases": [
+    "Password can be changed here with no current password check"
+   ],
+   "citation": "app/controllers/users_controller.rb:18-24",
+   "anchor": "UsersController.custom_update",
+   "alsoCited": [],
+   "hash": "2ee13a2e57609aeab0fa2e82d69459256f089c5a51d5c95364e42f748e1bcb85"
+  },
+  {
+   "key": "RULE-033",
+   "given": "A user with articles and comments",
+   "act": "The user is destroyed",
+   "expected": "Their articles and comments are destroyed",
+   "edgeCases": [],
+   "citation": "app/models/user.rb:22-23",
+   "anchor": "User",
+   "alsoCited": [],
+   "hash": "fe23aa697a2c499267ff6176a6ff78e364c5a764decd7d8859ce0ca9facdb26d"
+  },
+  {
+   "key": "RULE-056",
+   "given": "A user",
+   "act": "The user is serialized",
+   "expected": "Output contains only email, username, bio and image",
+   "edgeCases": [],
+   "citation": "app/models/user.rb:37-39",
+   "anchor": "User#as_json",
+   "alsoCited": [],
+   "hash": "5e8857b543bf6433e5556c0a6974f0368c24e5b74d4d98dc97b80d93f01ee083"
+  }
+ ]
+}

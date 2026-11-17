@@ -1,0 +1,47 @@
+# Test profile: local PostgreSQL 16 (Testcontainers unavailable in this environment).
+# Test environment policy (change derive-development-and-test-environment-configuration).
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/conduit_test
+    username: conduit
+    password: conduit
+  flyway:
+    clean-disabled: false
+  main:
+    # RULE-080: eager_load = ENV["CI"].present? -> lazy unless CI is set.
+    lazy-initialization: ${conduit.runtime.lazy-unless-ci}
+  cache:
+    # RULE-062: cache_store = :null_store.
+    type: none
+  web:
+    resources:
+      # RULE-004: public_file_server.enabled = true with Cache-Control public, max-age=3600.
+      add-mappings: true
+      cache:
+        cachecontrol:
+          max-age: 3600s
+          cache-public: true
+
+logging:
+  file:
+    name: ""
+  threshold:
+    console: TRACE
+
+conduit:
+  security:
+    secret-key-base: test-only-secret-key-base-not-for-production
+  password:
+    # Rails sets ActiveModel::SecurePassword.min_cost in the test environment.
+    bcrypt-cost: 4
+  errors:
+    # consider_all_requests_local = true (exceptions are raised in tests, RULE-062).
+    detailed: true
+  deprecation:
+    # RULE-081: deprecation = :stderr; disallowed list empty.
+    behavior: stderr
+  mailer:
+    # RULE-063: delivery_method = :test -> captured in the deliveries list, never sent.
+    delivery-method: test
+  storage:
+    service: test

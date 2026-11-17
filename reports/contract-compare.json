@@ -1,0 +1,380 @@
+{
+ "rows": [
+  {
+   "step": "register alice",
+   "req": "POST /api/users",
+   "rails": 201,
+   "rails2": "201 exact",
+   "port": "201 exact",
+   "ref1chz": "307 differs"
+  },
+  {
+   "step": "register bob",
+   "req": "POST /api/users",
+   "rails": 201,
+   "rails2": "201 exact",
+   "port": "201 exact",
+   "ref1chz": "307 differs"
+  },
+  {
+   "step": "register duplicate email",
+   "req": "POST /api/users",
+   "rails": 422,
+   "rails2": "422 exact",
+   "port": "422 exact",
+   "ref1chz": "400 differs"
+  },
+  {
+   "step": "register missing password",
+   "req": "POST /api/users",
+   "rails": 422,
+   "rails2": "422 exact",
+   "port": "422 exact",
+   "ref1chz": "400 differs"
+  },
+  {
+   "step": "login alice (top-level)",
+   "req": "POST /api/auth/login",
+   "rails": 200,
+   "rails2": "200 exact",
+   "port": "200 exact",
+   "ref1chz": "401 differs"
+  },
+  {
+   "step": "login bob (top-level)",
+   "req": "POST /api/auth/login",
+   "rails": 200,
+   "rails2": "200 exact",
+   "port": "200 exact",
+   "ref1chz": "401 differs"
+  },
+  {
+   "step": "login wrong password",
+   "req": "POST /api/auth/login",
+   "rails": 401,
+   "rails2": "401 exact",
+   "port": "401 exact",
+   "ref1chz": "401 status"
+  },
+  {
+   "step": "login spec-style nested",
+   "req": "POST /api/users/login",
+   "rails": 404,
+   "rails2": "404 shape",
+   "port": "404 status",
+   "ref1chz": "201 differs"
+  },
+  {
+   "step": "current user",
+   "req": "GET /api/user",
+   "rails": 200,
+   "rails2": "200 exact",
+   "port": "200 exact",
+   "ref1chz": "200 status"
+  },
+  {
+   "step": "current user no token",
+   "req": "GET /api/user",
+   "rails": 401,
+   "rails2": "401 exact",
+   "port": "401 exact",
+   "ref1chz": "401 status"
+  },
+  {
+   "step": "current user bad token",
+   "req": "GET /api/user",
+   "rails": 401,
+   "rails2": "401 exact",
+   "port": "401 exact",
+   "ref1chz": "401 status"
+  },
+  {
+   "step": "update user bio",
+   "req": "PUT /api/user",
+   "rails": 422,
+   "rails2": "422 exact",
+   "port": "422 exact",
+   "ref1chz": "200 differs"
+  },
+  {
+   "step": "show user by id-ish",
+   "req": "GET /api/users/alice39132",
+   "rails": 404,
+   "rails2": "404 shape",
+   "port": "404 status",
+   "ref1chz": "404 status"
+  },
+  {
+   "step": "profile anon",
+   "req": "GET /api/profiles/bob39132",
+   "rails": 200,
+   "rails2": "200 exact",
+   "port": "200 exact",
+   "ref1chz": "200 exact"
+  },
+  {
+   "step": "profile unknown",
+   "req": "GET /api/profiles/nobody_here_zz",
+   "rails": 500,
+   "rails2": "500 shape",
+   "port": "500 status",
+   "ref1chz": "404 differs"
+  },
+  {
+   "step": "follow bob",
+   "req": "POST /api/profiles/bob39132/follow",
+   "rails": 200,
+   "rails2": "200 exact",
+   "port": "200 exact",
+   "ref1chz": "200 exact"
+  },
+  {
+   "step": "profile after follow (auth)",
+   "req": "GET /api/profiles/bob39132",
+   "rails": 200,
+   "rails2": "200 exact",
+   "port": "200 exact",
+   "ref1chz": "200 shape"
+  },
+  {
+   "step": "unfollow bob",
+   "req": "DELETE /api/profiles/bob39132/follow",
+   "rails": 200,
+   "rails2": "200 exact",
+   "port": "200 exact",
+   "ref1chz": "200 exact"
+  },
+  {
+   "step": "follow no auth",
+   "req": "POST /api/profiles/bob39132/follow",
+   "rails": 401,
+   "rails2": "401 exact",
+   "port": "401 exact",
+   "ref1chz": "401 status"
+  },
+  {
+   "step": "create article",
+   "req": "POST /api/articles",
+   "rails": 200,
+   "rails2": "200 exact",
+   "port": "200 exact",
+   "ref1chz": "200 status"
+  },
+  {
+   "step": "create article no auth",
+   "req": "POST /api/articles",
+   "rails": 401,
+   "rails2": "401 exact",
+   "port": "401 exact",
+   "ref1chz": "401 status"
+  },
+  {
+   "step": "create article missing title",
+   "req": "POST /api/articles",
+   "rails": 422,
+   "rails2": "422 exact",
+   "port": "422 exact",
+   "ref1chz": "400 differs"
+  },
+  {
+   "step": "get article anon",
+   "req": "GET /api/articles/{slug}",
+   "rails": 401,
+   "rails2": "401 exact",
+   "port": "401 exact",
+   "ref1chz": "200 differs"
+  },
+  {
+   "step": "get article unknown slug",
+   "req": "GET /api/articles/no-such-slug-zz",
+   "rails": 401,
+   "rails2": "401 exact",
+   "port": "401 exact",
+   "ref1chz": "404 differs"
+  },
+  {
+   "step": "update article by owner",
+   "req": "PUT /api/articles/{slug}",
+   "rails": 200,
+   "rails2": "200 exact",
+   "port": "200 exact",
+   "ref1chz": "200 status"
+  },
+  {
+   "step": "update article by other",
+   "req": "PUT /api/articles/{slug}",
+   "rails": 401,
+   "rails2": "401 exact",
+   "port": "401 exact",
+   "ref1chz": "400 differs"
+  },
+  {
+   "step": "list by tag",
+   "req": "GET /api/articles?tag=t39132",
+   "rails": 401,
+   "rails2": "401 exact",
+   "port": "401 exact",
+   "ref1chz": "200 differs"
+  },
+  {
+   "step": "list by author",
+   "req": "GET /api/articles?author=alice39132",
+   "rails": 401,
+   "rails2": "401 exact",
+   "port": "401 exact",
+   "ref1chz": "200 differs"
+  },
+  {
+   "step": "list limit only",
+   "req": "GET /api/articles?author=alice39132&limit=1",
+   "rails": 401,
+   "rails2": "401 exact",
+   "port": "401 exact",
+   "ref1chz": "200 differs"
+  },
+  {
+   "step": "list limit+offset",
+   "req": "GET /api/articles?author=alice39132&limit=1&offset=0",
+   "rails": 401,
+   "rails2": "401 exact",
+   "port": "401 exact",
+   "ref1chz": "200 differs"
+  },
+  {
+   "step": "favorite by bob",
+   "req": "POST /api/articles/{slug}/favorite",
+   "rails": 200,
+   "rails2": "200 exact",
+   "port": "200 exact",
+   "ref1chz": "200 status"
+  },
+  {
+   "step": "list favorited by bob",
+   "req": "GET /api/articles?favorited=bob39132",
+   "rails": 401,
+   "rails2": "401 exact",
+   "port": "401 exact",
+   "ref1chz": "200 differs"
+  },
+  {
+   "step": "unfavorite by bob",
+   "req": "DELETE /api/articles/{slug}/favorite",
+   "rails": 200,
+   "rails2": "200 exact",
+   "port": "200 exact",
+   "ref1chz": "200 status"
+  },
+  {
+   "step": "bob follows alice",
+   "req": "POST /api/profiles/alice39132/follow",
+   "rails": 200,
+   "rails2": "200 exact",
+   "port": "200 exact",
+   "ref1chz": "200 status"
+  },
+  {
+   "step": "feed for bob",
+   "req": "GET /api/articles/feed",
+   "rails": 200,
+   "rails2": "200 exact",
+   "port": "200 exact",
+   "ref1chz": "200 status"
+  },
+  {
+   "step": "feed for alice",
+   "req": "GET /api/articles/feed",
+   "rails": 200,
+   "rails2": "200 exact",
+   "port": "200 exact",
+   "ref1chz": "200 exact"
+  },
+  {
+   "step": "add comment",
+   "req": "POST /api/articles/{slug}/comments",
+   "rails": 422,
+   "rails2": "422 exact",
+   "port": "422 exact",
+   "ref1chz": "200 differs"
+  },
+  {
+   "step": "add comment flat body",
+   "req": "POST /api/articles/{slug}/comments",
+   "rails": 201,
+   "rails2": "201 exact",
+   "port": "201 exact",
+   "ref1chz": "500 differs"
+  },
+  {
+   "step": "list comments",
+   "req": "GET /api/articles/{slug}/comments",
+   "rails": 401,
+   "rails2": "401 exact",
+   "port": "401 exact",
+   "ref1chz": "200 differs"
+  },
+  {
+   "step": "delete comment by non-author",
+   "req": "DELETE /api/articles/{slug}/comments/{cid2}",
+   "rails": 404,
+   "rails2": "404 shape",
+   "port": "404 status",
+   "ref1chz": "400 differs"
+  },
+  {
+   "step": "delete comment by author",
+   "req": "DELETE /api/articles/{slug}/comments/{cid2}",
+   "rails": 404,
+   "rails2": "404 shape",
+   "port": "404 status",
+   "ref1chz": "400 differs"
+  },
+  {
+   "step": "tags",
+   "req": "GET /api/tags",
+   "rails": 200,
+   "rails2": "200 shape",
+   "port": "200 exact",
+   "ref1chz": "200 status"
+  },
+  {
+   "step": "delete article by other",
+   "req": "DELETE /api/articles/{slug}",
+   "rails": 401,
+   "rails2": "401 exact",
+   "port": "401 exact",
+   "ref1chz": "400 differs"
+  },
+  {
+   "step": "delete article by owner",
+   "req": "DELETE /api/articles/{slug}",
+   "rails": 500,
+   "rails2": "500 shape",
+   "port": "500 status",
+   "ref1chz": "200 differs"
+  },
+  {
+   "step": "get deleted article",
+   "req": "GET /api/articles/{slug}",
+   "rails": 401,
+   "rails2": "401 exact",
+   "port": "401 exact",
+   "ref1chz": "404 differs"
+  }
+ ],
+ "summary": {
+  "rails2": {
+   "exact": 38,
+   "shape": 7
+  },
+  "port": {
+   "exact": 39,
+   "status": 6
+  },
+  "ref1chz": {
+   "differs": 26,
+   "status": 14,
+   "exact": 4,
+   "shape": 1
+  }
+ }
+}

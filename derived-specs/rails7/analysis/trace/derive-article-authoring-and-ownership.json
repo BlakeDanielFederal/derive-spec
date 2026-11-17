@@ -1,0 +1,92 @@
+[
+ {
+  "ruleId": "RULE-001",
+  "name": "Slug derived from title on every save",
+  "requirement": "Slug derived from title on every save",
+  "citation": "app/models/article.rb:43-45",
+  "capability": "content/article-authoring",
+  "artifact": "specs/content/article-authoring/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-005",
+  "name": "Only the author may edit an article",
+  "requirement": "Only the author may edit an article",
+  "citation": "app/controllers/articles_controller.rb:37-47",
+  "capability": "content/article-authoring",
+  "artifact": "specs/content/article-authoring/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-013",
+  "name": "Article lookup by slug without not-found handling",
+  "requirement": "Article lookup by slug without not-found handling",
+  "citation": "app/controllers/articles_controller.rb:71-73",
+  "capability": "content/article-authoring",
+  "artifact": "specs/content/article-authoring/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-023",
+  "name": "Only the author may delete an article",
+  "requirement": "Only the author may delete an article",
+  "citation": "app/controllers/articles_controller.rb:49-55",
+  "capability": "content/article-authoring",
+  "artifact": "specs/content/article-authoring/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-025",
+  "name": "Article creation with tag sync",
+  "requirement": "Article creation with tag sync",
+  "citation": "app/controllers/articles_controller.rb:25-35",
+  "capability": "content/article-authoring",
+  "artifact": "specs/content/article-authoring/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-030",
+  "name": "Tag sync by name with find-or-create",
+  "requirement": "Tag sync by name with find-or-create",
+  "citation": "app/models/article.rb:16-22",
+  "capability": "content/article-authoring",
+  "artifact": "specs/content/article-authoring/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-049",
+  "name": "Owner check helper",
+  "requirement": "Owner check helper",
+  "citation": "app/controllers/application_controller.rb:20-22",
+  "capability": "content/article-authoring",
+  "artifact": "specs/content/article-authoring/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-067",
+  "name": "Article slug lookup (non-unique)",
+  "requirement": "Article slug lookup (non-unique)",
+  "citation": "db/migrate/20230104113934_create_articles.rb:13-13",
+  "capability": "content/article-authoring",
+  "artifact": "specs/content/article-authoring/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-043",
+  "name": "Schema defines no state or status fields",
+  "requirement": "Schema defines no state or status fields",
+  "citation": "db/schema.rb:13-77",
+  "capability": "content/article-authoring",
+  "artifact": "specs/content/article-authoring/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-044",
+  "name": "Record timestamps",
+  "requirement": "Record timestamps",
+  "citation": "db/schema.rb:20-69",
+  "capability": "content/article-authoring",
+  "artifact": "specs/content/article-authoring/spec.md",
+  "disposition": ""
+ }
+]

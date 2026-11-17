@@ -1,0 +1,54 @@
+{
+ "change": "derive-comments",
+ "system": "ruby-on-rails-realworld-example-app",
+ "scenarios": [
+  {
+   "key": "RULE-003",
+   "given": "A comment and an optional viewer",
+   "act": "The comment is serialized",
+   "expected": "id and user_id are omitted. author = user. following = whether the comment author's following list includes current_user.",
+   "edgeCases": [
+    "With no current_user, following is false"
+   ],
+   "citation": "app/models/comment.rb:7-12",
+   "anchor": "Comment#as_json",
+   "alsoCited": [],
+   "hash": "4cc51b6bbfa71e628bb78e44d61977fb8f67c9766e2779b6c16e7ee5fce6fcee"
+  },
+  {
+   "key": "RULE-024",
+   "given": "Comment id",
+   "act": "Id is in the current user's comments",
+   "expected": "Comment destroyed",
+   "edgeCases": [
+    "Another user's comment id raises RecordNotFound (likely 404) rather than an explicit rejection; the article is not checked against the comment"
+   ],
+   "citation": "app/controllers/comments_controller.rb:18-20",
+   "anchor": "CommentsController.destroy",
+   "alsoCited": [],
+   "hash": "70192ab95505c314c020b4a0b88a3ad1d788badc9a6dde08a7f9431039087239"
+  },
+  {
+   "key": "RULE-027",
+   "given": "Article by slug and body",
+   "act": "Save succeeds",
+   "expected": "201 with comment",
+   "edgeCases": [],
+   "citation": "app/controllers/comments_controller.rb:8-16",
+   "anchor": "CommentsController.create",
+   "alsoCited": [],
+   "hash": "360e4c80ea4d475efcd364eaf32bb7dae1f2b84b6bcff6dd1cf2ea05c8ea0ef5"
+  },
+  {
+   "key": "RULE-052",
+   "given": "An article slug",
+   "act": "Index is requested",
+   "expected": "All comments from all articles are returned",
+   "edgeCases": [],
+   "citation": "app/controllers/comments_controller.rb:4-6",
+   "anchor": "CommentsController.index",
+   "alsoCited": [],
+   "hash": "20be3821750106d5e5596edec154f8496c9cac613a5b11fb42b9d37b4187239a"
+  }
+ ]
+}

@@ -1,0 +1,47 @@
+[
+ {
+  "ruleId": "RULE-002",
+  "name": "Article representation with favorites and tags",
+  "requirement": "Article representation with favorites and tags",
+  "citation": "app/models/article.rb:32-39",
+  "capability": "content/article-discovery",
+  "artifact": "specs/content/article-discovery/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-050",
+  "name": "Feed of followed users' articles",
+  "requirement": "Feed of followed users' articles",
+  "citation": "app/controllers/articles_controller.rb:15-19",
+  "capability": "content/article-discovery",
+  "artifact": "specs/content/article-discovery/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-051",
+  "name": "Article listing newest first with optional filters",
+  "requirement": "Article listing newest first with optional filters",
+  "citation": "app/controllers/articles_controller.rb:4-13",
+  "capability": "content/article-discovery",
+  "artifact": "specs/content/article-discovery/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-055",
+  "name": "Article filters by tag, author, favoriter",
+  "requirement": "Article filters by tag, author, favoriter",
+  "citation": "app/models/article.rb:12-14",
+  "capability": "content/article-discovery",
+  "artifact": "specs/content/article-discovery/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-069",
+  "name": "Tag listing",
+  "requirement": "Tag listing",
+  "citation": "app/controllers/tags_controller.rb:4-6",
+  "capability": "content/article-discovery",
+  "artifact": "specs/content/article-discovery/spec.md",
+  "disposition": ""
+ }
+]

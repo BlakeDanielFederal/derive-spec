@@ -1,0 +1,47 @@
+[
+ {
+  "ruleId": "RULE-006",
+  "name": "Login with email and password",
+  "requirement": "Login with email and password",
+  "citation": "app/controllers/authentication_controller.rb:4-13",
+  "capability": "identity-access/authentication",
+  "artifact": "specs/identity-access/authentication/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-007",
+  "name": "Token signature and expiry verification",
+  "requirement": "Token signature and expiry verification",
+  "citation": "app/controllers/concerns/json_web_token.rb:13-16",
+  "capability": "identity-access/authentication",
+  "artifact": "specs/identity-access/authentication/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-046",
+  "name": "Bearer token required for API access",
+  "requirement": "Bearer token required for API access",
+  "citation": "app/controllers/application_controller.rb:4-18",
+  "capability": "identity-access/authentication",
+  "artifact": "specs/identity-access/authentication/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-053",
+  "name": "Token expiry window",
+  "requirement": "Token expiry window",
+  "citation": "app/controllers/concerns/json_web_token.rb:8-11",
+  "capability": "identity-access/authentication",
+  "artifact": "specs/identity-access/authentication/spec.md",
+  "disposition": ""
+ },
+ {
+  "ruleId": "RULE-054",
+  "name": "Public endpoints exempt from authentication",
+  "requirement": "Public endpoints exempt from authentication",
+  "citation": "app/controllers/tags_controller.rb:2-2",
+  "capability": "identity-access/authentication",
+  "artifact": "specs/identity-access/authentication/spec.md",
+  "disposition": ""
+ }
+]
