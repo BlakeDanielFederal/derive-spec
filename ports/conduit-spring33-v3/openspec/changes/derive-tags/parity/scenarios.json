@@ -1,0 +1,32 @@
+{
+ "change": "derive-tags",
+ "system": "ruby-on-rails-realworld-example-app",
+ "scenarios": [
+  {
+   "key": "RULE-042",
+   "given": "Any request",
+   "act": "GET tags",
+   "expected": "Returns the names of all tags",
+   "edgeCases": [
+    "Skips authorize_request"
+   ],
+   "citation": "app/controllers/tags_controller.rb:2-6",
+   "anchor": "TagsController",
+   "alsoCited": [],
+   "hash": "3be84cbfd72556323bcf8e2e95e618b16d1f04536e808dc6b8b6686ed0c7fc86"
+  },
+  {
+   "key": "RULE-046",
+   "given": "A join row is inserted",
+   "act": "The index is evaluated",
+   "expected": "It does not index or constrain article_id or tag_id",
+   "edgeCases": [
+    "Duplicate article-tag pairs are not prevented."
+   ],
+   "citation": "db/schema.rb:26-30",
+   "anchor": "create_table articles_tags",
+   "alsoCited": [],
+   "hash": "f927f0aafcb7245bb7f1180012c2afaca039fc6a0825975202fbf68cdf650295"
+  }
+ ]
+}

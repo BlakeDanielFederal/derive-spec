@@ -1,0 +1,324 @@
+{
+ "runId": "run-20261117-133415",
+ "interface": "http",
+ "acts": {
+  "RULE-001": {
+   "key": "RULE-001",
+   "hand": "The 48-hour exp lives inside the signed token payload and the API never returns it. Showing it needs decoding the token with the secret or a clock past 48 hours, and HTTP requests alone can't do either."
+  },
+  "RULE-004": {
+   "key": "RULE-004",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r004",
+       "email": "r004@example.com",
+       "password": "pw-r004"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r004@example.com",
+      "password": "pw-r004"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "valid",
+     "method": "GET",
+     "path": "/api/user",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "missing",
+     "method": "GET",
+     "path": "/api/user",
+     "compare": true
+    },
+    {
+     "id": "garbage",
+     "method": "GET",
+     "path": "/api/user",
+     "headers": {
+      "Authorization": "Bearer not.a.token"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "valid.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "missing.status",
+     "op": "equals",
+     "value": 401
+    },
+    {
+     "at": "missing.body.errors",
+     "op": "equals",
+     "value": "Unauthorized"
+    },
+    {
+     "at": "garbage.status",
+     "op": "equals",
+     "value": 401
+    },
+    {
+     "at": "garbage.body.errors",
+     "op": "equals",
+     "value": "Unauthorized"
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/application_controller.rb",
+    "line": 15,
+    "before": "JWT::DecodeError",
+    "after": "ZeroDivisionError"
+   }
+  },
+  "RULE-005": {
+   "key": "RULE-005",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r005",
+       "email": "r005@example.com",
+       "password": "pw-r005"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "{{email}}",
+      "password": "{{password}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "login.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "login.body.token",
+     "op": "exists",
+     "value": null
+    },
+    {
+     "at": "login.body.email",
+     "op": "equals",
+     "value": "r005@example.com"
+    }
+   ],
+   "params": {
+    "email": "r005@example.com",
+    "password": "pw-r005"
+   },
+   "cases": [
+    {
+     "id": "ok",
+     "why": "Correct credentials",
+     "params": {
+      "email": "r005@example.com",
+      "password": "pw-r005"
+     },
+     "expect": [
+      {
+       "at": "login.status",
+       "op": "equals",
+       "value": 200
+      },
+      {
+       "at": "login.body.token",
+       "op": "exists",
+       "value": null
+      },
+      {
+       "at": "login.body.username",
+       "op": "equals",
+       "value": "r005"
+      }
+     ]
+    },
+    {
+     "id": "wrong_password",
+     "why": "Wrong password is refused",
+     "params": {
+      "email": "r005@example.com",
+      "password": "wrong"
+     },
+     "expect": [
+      {
+       "at": "login.status",
+       "op": "equals",
+       "value": 401
+      },
+      {
+       "at": "login.body.error",
+       "op": "equals",
+       "value": "Unauthorized"
+      }
+     ]
+    },
+    {
+     "id": "unknown_email",
+     "why": "Unknown email gives the same 401",
+     "params": {
+      "email": "nobody-r005@example.com",
+      "password": "pw-r005"
+     },
+     "expect": [
+      {
+       "at": "login.status",
+       "op": "equals",
+       "value": 401
+      },
+      {
+       "at": "login.body.error",
+       "op": "equals",
+       "value": "Unauthorized"
+      }
+     ]
+    },
+    {
+     "id": "case_email",
+     "why": "Email lookup is case-sensitive",
+     "params": {
+      "email": "R005@example.com",
+      "password": "pw-r005"
+     },
+     "expect": [
+      {
+       "at": "login.status",
+       "op": "equals",
+       "value": 401
+      }
+     ]
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/authentication_controller.rb",
+    "line": 7,
+    "before": "if @user&.authenticate",
+    "after": "unless @user&.authenticate"
+   }
+  },
+  "RULE-041": {
+   "key": "RULE-041",
+   "steps": [
+    {
+     "id": "reg",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r005_user",
+       "email": "r005_user@example.com",
+       "password": "pw-r005"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r005_user@example.com",
+      "password": "pw-r005"
+     },
+     "capture": {
+      "token": "body.token"
+     },
+     "compare": true
+    },
+    {
+     "id": "current",
+     "method": "GET",
+     "path": "/api/user",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "current_noauth",
+     "method": "GET",
+     "path": "/api/user",
+     "compare": true
+    },
+    {
+     "id": "user_delete",
+     "method": "DELETE",
+     "path": "/api/users/r005_user",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "login.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "login.body.token",
+     "op": "exists",
+     "value": null
+    },
+    {
+     "at": "current.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "current.body.user.username",
+     "op": "equals",
+     "value": "r005_user"
+    },
+    {
+     "at": "current_noauth.status",
+     "op": "equals",
+     "value": 401
+    },
+    {
+     "at": "user_delete.status",
+     "op": "equals",
+     "value": 404
+    }
+   ],
+   "mutation": {
+    "file": "config/routes.rb",
+    "line": 9,
+    "before": "users#current",
+    "after": "users#custom_update"
+   }
+  }
+ }
+}

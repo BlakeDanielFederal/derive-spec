@@ -1,0 +1,422 @@
+{
+ "runId": "run-20261117-133415",
+ "interface": "http",
+ "acts": {
+  "RULE-021": {
+   "key": "RULE-021",
+   "steps": [
+    {
+     "id": "reg_a",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r019a",
+       "email": "r019a@example.com",
+       "password": "pw-r019"
+      }
+     }
+    },
+    {
+     "id": "reg_b",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r019b",
+       "email": "r019b@example.com",
+       "password": "pw-r019"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r019a@example.com",
+      "password": "pw-r019"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "follow1",
+     "method": "POST",
+     "path": "/api/profiles/r019b/follow",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "follow2",
+     "method": "POST",
+     "path": "/api/profiles/r019b/follow",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "follow1.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "follow1.body.profile.following",
+     "op": "equals",
+     "value": true
+    },
+    {
+     "at": "follow1.body.profile.username",
+     "op": "equals",
+     "value": "r019b"
+    },
+    {
+     "at": "follow2.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "follow2.body.profile.following",
+     "op": "equals",
+     "value": true
+    }
+   ],
+   "mutation": {
+    "file": "app/models/user.rb",
+    "line": 30,
+    "before": "unless following.include? user",
+    "after": "if following.include? user"
+   }
+  },
+  "RULE-022": {
+   "key": "RULE-022",
+   "steps": [
+    {
+     "id": "reg_a",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r020a",
+       "email": "r020a@example.com",
+       "password": "pw-r020"
+      }
+     }
+    },
+    {
+     "id": "reg_b",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r020b",
+       "email": "r020b@example.com",
+       "password": "pw-r020"
+      }
+     }
+    },
+    {
+     "id": "login",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r020a@example.com",
+      "password": "pw-r020"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "follow",
+     "method": "POST",
+     "path": "/api/profiles/r020b/follow",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     }
+    },
+    {
+     "id": "unfollow",
+     "method": "DELETE",
+     "path": "/api/profiles/r020b/follow",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "unfollow_again",
+     "method": "DELETE",
+     "path": "/api/profiles/r020b/follow",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "follow.body.profile.following",
+     "op": "equals",
+     "value": true
+    },
+    {
+     "at": "unfollow.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "unfollow.body.profile.following",
+     "op": "equals",
+     "value": false
+    },
+    {
+     "at": "unfollow_again.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "unfollow_again.body.profile.following",
+     "op": "equals",
+     "value": false
+    }
+   ],
+   "mutation": {
+    "file": "app/models/user.rb",
+    "line": 34,
+    "before": "following.delete(user)",
+    "after": "following.to_a"
+   }
+  },
+  "RULE-037": {
+   "key": "RULE-037",
+   "steps": [
+    {
+     "id": "reg_a",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r001_follower",
+       "email": "r001_follower@example.com",
+       "password": "pw-r001"
+      }
+     }
+    },
+    {
+     "id": "reg_b",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r001_target",
+       "email": "r001_target@example.com",
+       "password": "pw-r001",
+       "bio": "r001 bio"
+      }
+     }
+    },
+    {
+     "id": "login_a",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r001_follower@example.com",
+      "password": "pw-r001"
+     },
+     "capture": {
+      "token": "body.token"
+     }
+    },
+    {
+     "id": "follow",
+     "method": "POST",
+     "path": "/api/profiles/r001_target/follow",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "show_authed",
+     "method": "GET",
+     "path": "/api/profiles/r001_target",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "unfollow",
+     "method": "DELETE",
+     "path": "/api/profiles/r001_target/follow",
+     "headers": {
+      "Authorization": "Bearer {{token}}"
+     },
+     "compare": true
+    },
+    {
+     "id": "follow_noauth",
+     "method": "POST",
+     "path": "/api/profiles/r001_target/follow",
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "follow.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "follow.body.profile.username",
+     "op": "equals",
+     "value": "r001_target"
+    },
+    {
+     "at": "follow.body.profile.following",
+     "op": "equals",
+     "value": true
+    },
+    {
+     "at": "show_authed.body.profile.following",
+     "op": "equals",
+     "value": false
+    },
+    {
+     "at": "unfollow.body.profile.following",
+     "op": "equals",
+     "value": false
+    },
+    {
+     "at": "follow_noauth.status",
+     "op": "equals",
+     "value": 401
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/profiles_controller.rb",
+    "line": 10,
+    "before": "@current_user.follow @user",
+    "after": "@current_user.unfollow @user"
+   }
+  },
+  "RULE-031": {
+   "key": "RULE-031",
+   "steps": [
+    {
+     "id": "reg_a",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r015_a",
+       "email": "r015_a@example.com",
+       "password": "pw015a"
+      }
+     }
+    },
+    {
+     "id": "reg_b",
+     "method": "POST",
+     "path": "/api/users",
+     "json": {
+      "user": {
+       "username": "r015_b",
+       "email": "r015_b@example.com",
+       "password": "pw015b"
+      }
+     }
+    },
+    {
+     "id": "login_a",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r015_a@example.com",
+      "password": "pw015a"
+     },
+     "capture": {
+      "ta": "body.token"
+     }
+    },
+    {
+     "id": "login_b",
+     "method": "POST",
+     "path": "/api/auth/login",
+     "json": {
+      "email": "r015_b@example.com",
+      "password": "pw015b"
+     },
+     "capture": {
+      "tb": "body.token"
+     }
+    },
+    {
+     "id": "a_follows_b",
+     "method": "POST",
+     "path": "/api/profiles/r015_b/follow",
+     "headers": {
+      "Authorization": "Bearer {{ta}}"
+     }
+    },
+    {
+     "id": "a_article",
+     "method": "POST",
+     "path": "/api/articles",
+     "json": {
+      "article": {
+       "title": "r015 feed article by a",
+       "description": "d",
+       "body": "b",
+       "tagList": [
+        "r015"
+       ]
+      }
+     },
+     "headers": {
+      "Authorization": "Bearer {{ta}}"
+     }
+    },
+    {
+     "id": "b_feed",
+     "method": "GET",
+     "path": "/api/articles/feed",
+     "headers": {
+      "Authorization": "Bearer {{tb}}"
+     },
+     "compare": true
+    }
+   ],
+   "expect": [
+    {
+     "at": "b_feed.status",
+     "op": "equals",
+     "value": 200
+    },
+    {
+     "at": "b_feed.body.articles",
+     "op": "exists",
+     "value": null
+    },
+    {
+     "at": "b_feed.body.articles[0].title",
+     "op": "equals",
+     "value": "r015 feed article by a"
+    }
+   ],
+   "mutation": {
+    "file": "app/controllers/articles_controller.rb",
+    "line": 16,
+    "before": "@current_user.followers",
+    "after": "@current_user.following"
+   }
+  }
+ }
+}

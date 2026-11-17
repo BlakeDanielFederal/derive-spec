@@ -1,0 +1,100 @@
+{
+ "change": "derive-article-publishing-and-access-control",
+ "system": "ruby-on-rails-realworld-example-app",
+ "scenarios": [
+  {
+   "key": "RULE-011",
+   "given": "An article is saved",
+   "act": "Slug or title is null or duplicated",
+   "expected": "The database accepts it",
+   "edgeCases": [
+    "Slug is the public lookup key in routes (:slug), so duplicate slugs make lookups ambiguous."
+   ],
+   "citation": "db/schema.rb:14-24",
+   "anchor": "create_table articles",
+   "alsoCited": [],
+   "hash": "3128609031f501f53a3d4e4ab28b71baf785a6826c80f9778cc7147f3be7bbf9"
+  },
+  {
+   "key": "RULE-027",
+   "given": "An authenticated user deletes an article",
+   "act": "not the owner",
+   "expected": "render_unauthorized",
+   "edgeCases": [
+    "has_many :comments has no dependent option, and comments have a foreign key in some schemas, so deletion may fail or orphan comments",
+    "Join rows for tags and favorites are removed by HABTM"
+   ],
+   "citation": "app/controllers/articles_controller.rb:49-55",
+   "anchor": "ArticlesController#destroy",
+   "alsoCited": [],
+   "hash": "88cd32c92dfa6af5c85441238e522ab2a3cff1d36bcc2f789c9ad6a34753eba8"
+  },
+  {
+   "key": "RULE-030",
+   "given": "A model with user_id",
+   "act": "owner? is called",
+   "expected": "Returns true only if user_id matches the current user's id",
+   "edgeCases": [
+    ""
+   ],
+   "citation": "app/controllers/application_controller.rb:20-22",
+   "anchor": "ApplicationController.owner?",
+   "alsoCited": [],
+   "hash": "e7819923bd1637507768eb7b3b5862e19fc626560ab8df4c6d79a0b1962eccdb"
+  },
+  {
+   "key": "RULE-032",
+   "given": "An authenticated user updates an article",
+   "act": "owner?(article) is false",
+   "expected": "render_unauthorized is returned",
+   "edgeCases": [
+    "A missing article gives nil, so owner? and the update fail with a server error rather than a 404",
+    "article_params permits tagList, but update passes it directly to update and may raise"
+   ],
+   "citation": "app/controllers/articles_controller.rb:37-47",
+   "anchor": "ArticlesController#update",
+   "alsoCited": [],
+   "hash": "2ee63f693758767e6f0c7ad5e020fdfb2422e54c43aeca8cc0ad49120445e31b"
+  },
+  {
+   "key": "RULE-033",
+   "given": "A list request",
+   "act": "params are present",
+   "expected": "Order is created_at desc. offset/limit apply only if both are present. Filters apply for tag, author and favorited.",
+   "edgeCases": [
+    "Offset or limit alone is ignored",
+    "The list is rendered with plain @articles, not as_json with the author, favorites or tags"
+   ],
+   "citation": "app/controllers/articles_controller.rb:4-13",
+   "anchor": "ArticlesController#index",
+   "alsoCited": [],
+   "hash": "4db60ac362eb65f7ad48f7482f68f42fc592276659954d887ccf216404177459"
+  },
+  {
+   "key": "RULE-034",
+   "given": "A slug param",
+   "act": "one of those actions runs",
+   "expected": "The first article with that slug is loaded",
+   "edgeCases": [
+    "No not-found handling: unknown slugs leave @article nil, despite the bang name"
+   ],
+   "citation": "app/controllers/articles_controller.rb:71-73",
+   "anchor": "ArticlesController#set_article!",
+   "alsoCited": [],
+   "hash": "af1d6e7ee9627057693b09f572e4ae52816732611644f6463a2a664f05a1f06b"
+  },
+  {
+   "key": "RULE-040",
+   "given": "A client calls /comments, /tags or /articles",
+   "act": "The path matches",
+   "expected": "Full CRUD actions are routed to the controllers",
+   "edgeCases": [
+    "These resources include update and destroy for tags and comments, which the API scope does not expose."
+   ],
+   "citation": "config/routes.rb:2-4",
+   "anchor": "Rails.application.routes.draw",
+   "alsoCited": [],
+   "hash": "f54195c7cf7cdd6daae84b43195eced6b8d02b2fdd2076348447d81bc694c3f5"
+  }
+ ]
+}

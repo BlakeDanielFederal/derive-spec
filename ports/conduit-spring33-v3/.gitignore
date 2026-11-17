@@ -1,0 +1,6 @@
+.gradle/
+build/
+**/build/
+*.log
+log/
+.derive-spec/run.json
