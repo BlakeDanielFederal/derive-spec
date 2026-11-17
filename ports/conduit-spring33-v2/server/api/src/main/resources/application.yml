@@ -1,0 +1,26 @@
+# Default profile: production-like. Every secret comes from the environment.
+server:
+  port: 8080
+spring:
+  application:
+    name: conduit
+  datasource:
+    url: ${CONDUIT_DB_URL:jdbc:postgresql://localhost:5432/conduit_v2}
+    username: ${CONDUIT_DB_USER:conduit}
+    password: ${CONDUIT_DB_PASSWORD:conduit}
+    hikari:
+      maximum-pool-size: 10
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+conduit:
+  # Required: at least 256 bits. Startup fails when it is missing or shorter.
+  secret: ${CONDUIT_SECRET:}
+  token-lifetime: 48h
+  password-cost: 12
+logging:
+  level:
+    root: INFO

@@ -1,0 +1,8 @@
+# Local development: demo users are seeded; the secret below is for development only.
+conduit:
+  secret: ${CONDUIT_SECRET:dev-only-signing-secret-0123456789abcdef-not-for-production}
+  seed:
+    password: ${CONDUIT_SEED_PASSWORD:secret}
+logging:
+  level:
+    io.conduit: DEBUG

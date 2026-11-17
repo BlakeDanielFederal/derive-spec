@@ -1,0 +1,12 @@
+# Test profile: the local PostgreSQL test database, a test-only secret, cheap BCrypt and
+# the demo seed password (test resources only).
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/conduit_v2_test
+    username: conduit
+    password: conduit
+conduit:
+  secret: test-only-signing-secret-0123456789abcdef-0123456789
+  password-cost: 4
+  seed:
+    password: secret
